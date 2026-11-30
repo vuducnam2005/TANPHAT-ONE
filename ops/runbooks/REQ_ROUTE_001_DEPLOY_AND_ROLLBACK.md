@@ -52,3 +52,11 @@ DNS hoặc domain. Không đưa thư mục `tests/` lên server.
 Rollback chỉ mã (giữ dữ liệu): khôi phục nguồn và chạy lại `-u tp_request` với nguồn cũ không đảo
 ngược migration; các bước `selected_admin/system_admin` và cờ `route_needs_review` sẽ hiển thị như
 quy tắc lạ trên mã cũ. Vì vậy ưu tiên sửa tiến (fix-forward) nếu DB đã có phiếu mới.
+
+## 5. Biên bản phát hành 30/11/2026 — CHG-20261130-002
+
+Bản `dcfffb03` đã push và triển khai; backup `C:\TANPHAT-backups\req-route001\20261130T104159`, dump 10.318.216 bytes, SHA256 `49493ce64c37feb0f843a806aa82cc1b7020ea56b8893502df4ec7d4ef54e429`, TOC 17.689 dòng; nguồn cũ `source-pre.tar.gz`. Release 29/29 SHA256; `-u tp_request` rc=0/0 ERROR, chỉ restart `tp-odoo`. Module mới 20.0.2.1.0; invariant dữ liệu không đổi; chỉ 4 rule loại mặc định đổi theo DEC-066.
+
+Lưu ý prewarm: `parse_config(..., setup_logging=False)` tránh DeprecationWarning. PowerShell 5 có thể biến stderr native thành NativeCommandError dù tiến trình còn chạy; bắt stdout/stderr riêng, kiểm exit code thật. Nếu sinh bundle ngoài HTTP gặp SerializationFailure do web worker cùng dọn asset, không chạy lại migration, không xóa attachment bằng SQL. Kiểm các bundle live hiện tại trước; bản phát hành này đã có JS `/web/assets/bf35eb7/web.assets_web.min.js` và CSS `/web/assets/52263c1/web.assets_web.min.css`, cùng HTTP 200/đủ marker mới. Đã thu post snapshot bằng `.local/req-route001/capture_post_snapshot.ps1` và kiểm HTTP/ORM qua `.local/req-route001/verify_deployed_readonly.py`.
+
+Giữ giới hạn kiểm public: HTTP/assets + ORM server theo 4 vai trò đã kiểm; không gửi/duyệt phiếu thật hoặc tạo phiên đăng nhập cạnh tranh. Hồ sơ chi tiết `.local/req-route001/deployment-receipt.json`. Tài liệu receipt đồng bộ riêng sau commit; không cần restart/upgrade Odoo thêm.

@@ -57,3 +57,15 @@ Nhãn: **AUTO** = Odoo test tự động trên DB test local `tp_tanphat_test` (
 
 Cập nhật trong lượt triển khai — xem mục “Kiểm chứng” của CHG-20261130-001 trong
 [PROJECT_STATUS](../PROJECT_STATUS.md); ảnh lưu ngoài Git tại `.local/req-route001/evidence/`.
+
+## 6. Phát hành thực tế — CHG-20261130-002
+
+- Source ứng dụng: `dcfffb0344c921b411ba4ae45802e9ffc1f33cf6`, đã push và áp lên PC server; module `tp_request 20.0.2.1.0`.
+- Test tiếp nhận chạy lại: `/tp_request` 39/39; AST/XML/JS/SCSS/ruff/diff-check/workflow đạt. Ảnh và 26 ca browser local của lượt bàn giao được giữ nguyên.
+- Backup: `C:\TANPHAT-backups\req-route001\20261130T104159`, dump 10.318.216 bytes, SHA256 `49493ce64c37feb0f843a806aa82cc1b7020ea56b8893502df4ec7d4ef54e429`, 17.689 dòng TOC, backup source. Kiểm 29/29 tệp release SHA256, upgrade exit 0/0 ERROR.
+- Dữ liệu: employee=39, active internal user=12, request=5, step=4, history=17, active grant=5, equipment=55, attendance day=1170; không có drift ngoài thay đổi rule/version dự kiến. Không có phiếu chờ cũ cần reroute.
+- **SERVER ORM READONLY:** Admin gốc/Admin ủy quyền/Trưởng phòng/Nhân viên gọi bootstrap/danh sách/counter đạt; Giám sát/Cần can thiệp chỉ Admin gốc được phép. Đây là kiểm trực tiếp backend với context người dùng, không phải kiểm browser bằng phiên đăng nhập tương ứng.
+- **PUBLIC HTTP/ASSETS:** health 200; 4 URL bảo vệ redirect 303 về đăng nhập; JS `bf35eb7` và CSS `52263c1` 200, có handler logo và AdminPicker/styles mới.
+- **Giới hạn:** không đăng nhập cạnh tranh để làm văng phiên đang dùng; không submit/approve phiếu thật. Vì vậy chưa xác nhận lại toàn bộ UI đã đăng nhập trên public hoặc workflow ghi thật; 26/26 browser là local. Không dùng số test kế thừa để tuyên bố nghiệm thu nghiệp vụ public.
+- Sự cố vận hành đã xử lý: prewarm trực tiếp gặp warning stderr/serialization asset cleanup; bundle live được Odoo tạo đã kiểm 200/đúng marker, không rollback dữ liệu hoặc chạy lại migration.
+- Lớp thực hiện sau duyệt Kho/IT giữ người nhận theo executor hiện hành; điều chỉnh công giữ DEC-061.
