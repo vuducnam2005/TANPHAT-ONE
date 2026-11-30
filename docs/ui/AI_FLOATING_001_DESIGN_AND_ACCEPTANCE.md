@@ -71,3 +71,17 @@ PROJECT_STATUS; **CHƯA** = chưa kiểm.
 
 Tổng: AUTO-NODE 5/5, BROWSER-LOCAL 84/84 kiểm, 0 lỗi trang. Ảnh trước/sau lưu ngoài Git tại
 `.local/ai-floating001/evidence/` (dữ liệu giả lập, không đưa lên Git).
+
+## 4. Triển khai PC server (CHG-20261130-008)
+
+| Mục | Kết quả |
+| --- | --- |
+| Commit | `503b93c6ebf2902db5021e1175549d94ea838a63`, release 10 file, 10/10 SHA256 |
+| Nâng cấp / restart | Không `-u`; chỉ restart `tp-odoo` |
+| Backup | `C:\TANPHAT-backups\ai-floating001\20261130T154353` (`tp_tanphat_dev.dump` 10.408.303 B, 17.817 dòng TOC; `source-pre.tar.gz`) |
+| Dữ liệu / cấu hình AI | `PRE_SNAP == POST_SNAP`; cấu hình AI 5/5 mục vẫn từ secret file server |
+| Bundle public | JS `0a327a2` / CSS `ba4c201` 200, có marker launcher mới, không backdrop, popup không `aria-modal` (PUBLIC) |
+| Tương tác UI trên public | **CHƯA** — không có phiên đăng nhập sẵn; không tạo phiên mới |
+
+Rollback: giải nén `source-pre.tar.gz` vào `C:\Projects\TANPHAT-ONE`, cập nhật mtime static
+`tp_enterprise_ops`, `docker restart tp-odoo`, prewarm. Không cần restore DB.

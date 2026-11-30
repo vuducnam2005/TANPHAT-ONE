@@ -1,13 +1,13 @@
 {
   "schema_version": 1,
   "scope_version": 1,
-  "updated_at": "2026-11-30T08:40:06.029655+00:00",
-  "last_change_id": "CHG-20261130-007",
+  "updated_at": "2026-11-30T08:53:05.335193+00:00",
+  "last_change_id": "CHG-20261130-008",
   "code_digest": "53ca8ad8467b80ed209028999bf4c04d516b90afb8bae3d168377f91bd9aee20",
   "code_file_count": 950,
   "documentation": {
-    "docs/PROJECT_STATUS.md": "464b34864b165464bd241955ad5c8db8aaf12b99587eb53ecfcb709012e7ee37",
-    "docs/CHANGELOG.md": "88a3ee0e808b26aebe86e689b27d40c983c0857b133d96e9f9235ea35481f5d3",
+    "docs/PROJECT_STATUS.md": "d0e32c369766c6753f7bc4083e8bb1b9c5f6835739ed481153b26f09514a891c",
+    "docs/CHANGELOG.md": "cb95c22b000983c78934cd136323883fc1bd7de4dc90c3471bcae51f91238970",
     "AGENTS.md": "72c31b7b0d24828d2313203ad211348f916aec386e61ad31b478fb3f80ad4448",
     "README_TANPHAT.md": "405fa341eb32b5cfa3d590f5ba8c68dc181026c7cfc2a851dbfd37fb27bc9bf2",
     "docs/AI_CHANGE_WORKFLOW.md": "e5d8b8b7b0cd5f3f652c9214f3cdbc8d05232aac9c714fef544e09ff9785d5e1",
@@ -20,6 +20,6 @@
     "docs/architecture/TP_PRODUCT_NAMING.md": "008b98f50c87a5a441f7da5c6c2c30072a99ac4d103cfeecadcd3a310d43d105"
   },
   "reported_checks": [
-    "node --check 5 JS OK; XML parse OK; libsass OK; node --test test_ai_launcher_geometry 5/5; Playwright local tp_tanphat_test 84/84 (1440/1280/1024/390/360), 0 pageerror; git diff --check OK"
+    "Deploy 503b93c6 server-pc: baseline 5/5, release 10/10 SHA256, no -u, restart tp-odoo only, PRE_SNAP==POST_SNAP, AI config 5/5 secret_file, log 0 ERROR; public /web/health 200, bundle JS 0a327a2 + CSS ba4c201 200 with launcher markers, no backdrop; public UI interaction not tested (no existing session)"
   ]
 }

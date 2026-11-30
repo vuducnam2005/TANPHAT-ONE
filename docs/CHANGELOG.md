@@ -1,5 +1,11 @@
 # TANPHAT ONE — Nhật ký thay đổi
 
+## CHG-20261130-008 — 2026-11-30 — Phát hành AI-FLOATING-001 lên PC server (`503b93c6`)
+
+- **Deploy:** baseline server khớp `15d026b0` (5/5 file mã, dạng CRLF); release `git archive 503b93c6` 10 file, **10/10 SHA256**; không `-u` (chỉ static + danh sách asset, version module giữ nguyên); chỉ restart `tp-odoo` (giữ `tp-postgres`/`tp-tunnel`, `9router` `localhost:20128` PID `21872`). Backup `C:\TANPHAT-backups\ai-floating001\20261130T154353`: `tp_tanphat_dev.dump` **10.408.303 B** SHA256 `6c6c8ce5…` **17.817** dòng TOC + `source-pre.tar.gz` (`tp_enterprise_ops` + 3 docs). `PRE_SNAP == POST_SNAP`; cấu hình AI vẫn đủ 5 mục từ secret file server (không đọc giá trị); log 15 phút 0 ERROR.
+- **Kiểm public:** `/web/health` 200; bundle `/web/assets/0a327a2/web.assets_web.min.js` (9.762.400 B) và `/web/assets/ba4c201/web.assets_web.min.css` (1.918.116 B) 200, có `ai_launcher_geometry`, `exceedsDragThreshold`, `tp_ai_launcher.v1`, `.tp-ai-fab` (`z-index:1030`, `touch-action:none`), không còn `tp-ai-backdrop`, template popup không `aria-modal`; logo 200. Chưa kiểm tương tác UI trên public vì không có phiên đăng nhập sẵn (không tạo phiên mới).
+- **Hồ sơ (ngoài Git):** `.local/ai-floating001/deployment-receipt.json`, `deploy-result.log`; rollback trong [thiết kế & nghiệm thu](ui/AI_FLOATING_001_DESIGN_AND_ACCEPTANCE.md) mục 4.
+
 ## CHG-20261130-007 — 2026-11-30 — AI-FLOATING-001: Trợ lý AI dạng icon logo nổi kéo thả, bấm mở thì về góc phải dưới rồi popup neo phía trên (`tp_enterprise_ops` static)
 
 - **Widget dùng chung:** thay modal giữa màn 880px + backdrop bằng một icon logo công ty (`tp_logo_mark.png`, badge AI) và một popup không modal neo trên icon, đăng ký một lần qua `main_components`; mọi nút “Trợ lý AI” (HR/Chấm công) đi qua cùng service `tp_ai_assistant`.
