@@ -1,8 +1,36 @@
 /** @odoo-module */
 import { proxy } from "@odoo/owl";
+import { browser } from "@web/core/browser/browser";
 import { registry } from "@web/core/registry";
+import { user } from "@web/core/user";
+import { session } from "@web/session";
 import { saveError } from "@tp_web_home/validation/validation";
 import { CorrectionFormDialog } from "@tp_hr_attendance/mine";
+import { parseStoredPosition } from "./ai_launcher_geometry";
+
+// AI-FLOATING-001: only the launcher position (never tokens or conversation) is persisted.
+function launcherStorageKey() {
+    return `tp_ai_launcher.v1.${session?.db || "db"}.${user?.userId || 0}`;
+}
+
+function readLauncherPosition() {
+    try {
+        return parseStoredPosition(browser.localStorage?.getItem(launcherStorageKey()));
+    } catch {
+        return { docked: true, x: null, y: null };
+    }
+}
+
+function writeLauncherPosition(pos) {
+    try {
+        browser.localStorage?.setItem(
+            launcherStorageKey(),
+            JSON.stringify(pos.docked ? { docked: true } : { docked: false, x: pos.x, y: pos.y })
+        );
+    } catch {
+        // Storage unavailable (private mode / quota): keep the in-memory state only.
+    }
+}
 
 function randomTurnToken() {
     if (typeof crypto !== "undefined" && crypto.randomUUID) {
@@ -17,8 +45,14 @@ export const tpAiAssistantService = {
     start(env, { orm, action, dialog }) {
         let requestEpoch = 0;
 
+        const stored = readLauncherPosition();
         const state = proxy({
+            // Floating widget state machine: collapsed | dragging | returning | open.
+            phase: "collapsed",
             open: false,
+            // Single source of truth for the launcher position (docked = default bottom-right).
+            launcher: { docked: stored.docked, x: stored.x, y: stored.y },
+            launcherAttached: 0,
             expanded: false,
             surface: "hr",
             pageContext: {},
@@ -48,10 +82,22 @@ export const tpAiAssistantService = {
             state.lastFailedText = "";
         }
 
-        async function loadBootstrap(force = false) {
+        let bootstrapPromise = null;
+
+        function loadBootstrap(force = false) {
             if (state.bootstrap && !force) {
-                return;
+                return Promise.resolve();
             }
+            if (bootstrapPromise && !force) {
+                return bootstrapPromise; // never fire the same bootstrap twice
+            }
+            bootstrapPromise = doLoadBootstrap().finally(() => {
+                bootstrapPromise = null;
+            });
+            return bootstrapPromise;
+        }
+
+        async function doLoadBootstrap() {
             const epoch = ++requestEpoch;
             state.loading = true;
             state.inlineError = null;
@@ -85,6 +131,22 @@ export const tpAiAssistantService = {
             state.pageContext = Object.assign({}, ctx);
         }
 
+        function setPhase(phase) {
+            state.phase = phase;
+            state.open = phase === "open";
+        }
+
+        function setLauncher(pos) {
+            state.launcher = pos.docked
+                ? { docked: true, x: null, y: null }
+                : { docked: false, x: Math.round(pos.x), y: Math.round(pos.y) };
+            writeLauncherPosition(state.launcher);
+        }
+
+        /**
+         * Every entry point (floating icon, HR/Chấm công buttons, bus events) opens through here:
+         * the icon first returns to the default dock, then the popup opens right above it.
+         */
         async function openDrawer(opts = {}) {
             if (opts.surface || opts.pageContext) {
                 setPageContext({ surface: opts.surface || state.surface, ...(opts.pageContext || {}) });
@@ -93,19 +155,72 @@ export const tpAiAssistantService = {
             if (state.bootstrap && curCompId && state.bootstrap.company_id !== curCompId) {
                 resetSessionCache();
             }
-            state.open = true;
-            await loadBootstrap(false);
             if (opts.prefillPrompt) {
                 state.draftText = opts.prefillPrompt;
+            }
+            if (state.phase === "open" || state.phase === "returning") {
+                return loadBootstrap(false); // already opening/open: no second popup or request
+            }
+            if (state.phase === "dragging") {
+                return; // the pointer still holds the icon; the next click opens it
+            }
+            if (!state.launcher.docked && state.launcherAttached > 0) {
+                setLauncher({ docked: true });
+                setPhase("returning"); // the launcher animates to the dock, then calls finishReturn()
+            } else {
+                if (!state.launcher.docked) {
+                    setLauncher({ docked: true });
+                }
+                setPhase("open");
+            }
+            return loadBootstrap(false);
+        }
+
+        function finishReturn() {
+            if (state.phase === "returning") {
+                setPhase("open");
             }
         }
 
         function closeDrawer() {
-            state.open = false;
+            if (state.phase === "open" || state.phase === "returning") {
+                setPhase("collapsed");
+            }
             state.confirmDeleteId = null;
         }
 
+        /** Drag really started (threshold passed): fold the popup, keep conversation and draft. */
+        function beginDrag() {
+            if (state.phase === "returning") {
+                return false;
+            }
+            state.confirmDeleteId = null;
+            setPhase("dragging");
+            return true;
+        }
+
+        /** Drop: the icon stays exactly where the user put it; the chat never opens by itself. */
+        function endDrag(pos) {
+            if (pos && Number.isFinite(pos.x) && Number.isFinite(pos.y)) {
+                setLauncher({ docked: false, x: pos.x, y: pos.y });
+            }
+            setPhase("collapsed");
+        }
+
+        function attachLauncher() {
+            state.launcherAttached += 1;
+            return () => {
+                state.launcherAttached = Math.max(0, state.launcherAttached - 1);
+                if (!state.launcherAttached && state.phase === "returning") {
+                    setPhase("open");
+                }
+            };
+        }
+
         async function toggleDrawer(opts = {}) {
+            if (state.phase === "returning") {
+                return;
+            }
             if (state.open) {
                 closeDrawer();
                 return;
@@ -316,12 +431,9 @@ export const tpAiAssistantService = {
             state.adminModalOpen = false;
         }
 
-        // Cancel stale pending turn when navigating/closing or company switches
+        // The widget is global: a pending answer survives page navigation and lands in the same
+        // conversation. Only a company switch resets the cached session.
         env.bus.addEventListener("ACTION_MANAGER:UI-UPDATED", () => {
-            if (state.sending) {
-                requestEpoch++;
-                state.sending = false;
-            }
             const curCompId = env.services?.company?.currentCompany?.id;
             if (state.bootstrap && curCompId && state.bootstrap.company_id !== curCompId) {
                 resetSessionCache();
@@ -338,6 +450,10 @@ export const tpAiAssistantService = {
             openDrawer,
             closeDrawer,
             toggleDrawer,
+            finishReturn,
+            beginDrag,
+            endDrag,
+            attachLauncher,
             toggleExpand,
             sendMessage,
             retryLast,

@@ -1,38 +1,163 @@
-.tp-ai-backdrop {
-    position: fixed;
-    inset: 0;
-    z-index: 1044;
-    background-color: rgba(15, 23, 42, 0.44);
-    backdrop-filter: blur(4px);
-    animation: tp-ai-fade-in 140ms ease-out;
+// AI-FLOATING-001 — floating logo launcher + non-modal chat popup anchored above it.
+// Layer: Bootstrap "fixed" level (1030) — above page content, below drawers/app switcher (1035+)
+// and below every modal backdrop (1050), so blocking dialogs always cover the widget.
+.tp-ai-widget {
+    --tp-ai-gap: 24px;
+    --tp-ai-fab: 58px;
+    --tp-ai-kb: 0px;
+    --tp-ai-popup-max-h: calc(100dvh - 160px);
+    --tp-ai-dock-right: calc(var(--tp-ai-gap) + env(safe-area-inset-right, 0px));
+    --tp-ai-dock-bottom: calc(var(--tp-ai-gap) + env(safe-area-inset-bottom, 0px) + var(--tp-ai-kb));
 }
 
-.tp-ai-popup,
-.tp-ai-drawer {
+.tp-ai-fab {
     position: fixed;
-    top: 50%;
-    left: 50%;
-    transform: translate(-50%, -50%);
-    width: 880px;
-    max-width: calc(100vw - 32px);
-    height: 700px;
-    max-height: calc(100dvh - 44px);
-    z-index: 1045;
-    background-color: #ffffff;
-    border: 1px solid #d8e2ef;
+    z-index: 1030;
+    width: var(--tp-ai-fab);
+    height: var(--tp-ai-fab);
+    padding: 0;
+    display: grid;
+    place-items: center;
+    border: 1px solid #c9dcf2;
     border-radius: 18px;
-    box-shadow: 0 24px 64px -12px rgba(15, 23, 42, 0.28), 0 4px 18px rgba(15, 23, 42, 0.08);
+    background: linear-gradient(160deg, #ffffff 0%, #f1f7fe 100%);
+    box-shadow: 0 12px 26px -10px rgba(3, 105, 204, 0.55), 0 2px 6px rgba(15, 23, 42, 0.12);
+    cursor: grab;
+    touch-action: none; // only the icon owns the drag gesture; the page keeps scrolling
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+    transition: box-shadow 160ms ease, border-color 160ms ease, transform 120ms ease;
+
+    &.is-docked {
+        right: var(--tp-ai-dock-right);
+        bottom: var(--tp-ai-dock-bottom);
+    }
+
+    &:hover {
+        border-color: #7db3ea;
+        box-shadow: 0 14px 30px -10px rgba(3, 105, 204, 0.6), 0 3px 8px rgba(15, 23, 42, 0.14);
+    }
+
+    &:focus {
+        outline: none;
+    }
+
+    &:focus-visible {
+        outline: 3px solid rgba(37, 99, 235, 0.55);
+        outline-offset: 3px;
+    }
+
+    &:active:not(.is-dragging) {
+        transform: scale(0.96);
+    }
+
+    &.is-dragging {
+        cursor: grabbing;
+        border-color: #3b8ee0;
+        box-shadow: 0 20px 38px -12px rgba(3, 105, 204, 0.6), 0 4px 12px rgba(15, 23, 42, 0.16);
+    }
+
+    &.is-open {
+        border-color: #3b8ee0;
+        background: #ffffff;
+    }
+}
+
+.tp-ai-fab-logo {
+    width: 60%;
+    height: 60%;
+    object-fit: contain;
+    pointer-events: none;
+    -webkit-user-drag: none;
+}
+
+.tp-ai-fab-badge {
+    position: absolute;
+    top: -7px;
+    right: -7px;
+    min-width: 24px;
+    height: 18px;
+    padding: 0 5px;
+    border: 2px solid #ffffff;
+    border-radius: 9px;
+    background: linear-gradient(135deg, #0369cc 0%, #2563eb 100%);
+    color: #ffffff;
+    font-size: 10px;
+    font-weight: 800;
+    line-height: 14px;
+    letter-spacing: 0.04em;
+    pointer-events: none;
+}
+
+.tp-ai-fab-tip {
+    position: absolute;
+    top: 50%;
+    right: calc(100% + 12px);
+    transform: translateY(-50%);
+    padding: 7px 11px;
+    border-radius: 9px;
+    background-color: #0f172a;
+    color: #ffffff;
+    font-size: 12.5px;
+    font-weight: 600;
+    line-height: 1.3;
+    text-align: left;
+    white-space: nowrap;
+    box-shadow: 0 8px 20px rgba(15, 23, 42, 0.22);
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition: opacity 140ms ease, visibility 140ms ease;
+
+    small {
+        display: block;
+        margin-top: 2px;
+        font-size: 11px;
+        font-weight: 500;
+        color: #cbd5e1;
+    }
+}
+
+.tp-ai-fab.is-tip-right .tp-ai-fab-tip {
+    right: auto;
+    left: calc(100% + 12px);
+}
+
+@media (hover: hover) {
+    .tp-ai-fab:hover:not(.is-dragging):not(.is-open) .tp-ai-fab-tip {
+        opacity: 1;
+        visibility: visible;
+        transition-delay: 350ms;
+    }
+}
+
+.tp-ai-fab:focus-visible:not(.is-open) .tp-ai-fab-tip {
+    opacity: 1;
+    visibility: visible;
+}
+
+.tp-ai-popup {
+    position: fixed;
+    z-index: 1030;
+    right: var(--tp-ai-dock-right);
+    bottom: calc(var(--tp-ai-dock-bottom) + var(--tp-ai-fab) + 12px);
+    width: unquote("min(410px, calc(100vw - 2 * var(--tp-ai-gap)))");
+    height: unquote("min(580px, var(--tp-ai-popup-max-h))");
+    background-color: #ffffff;
+    border: 1px solid #d3e0ef;
+    border-radius: 16px;
+    box-shadow: 0 22px 50px -14px rgba(15, 23, 42, 0.32), 0 4px 14px rgba(15, 23, 42, 0.08);
     display: flex;
     flex-direction: column;
     overflow: hidden;
-    transition: width 160ms cubic-bezier(0.16, 1, 0.3, 1), height 160ms cubic-bezier(0.16, 1, 0.3, 1);
-    animation: tp-ai-pop-in 160ms cubic-bezier(0.16, 1, 0.3, 1);
+    transform-origin: bottom right;
+    animation: tp-ai-pop-in 180ms cubic-bezier(0.16, 1, 0.3, 1);
 
     &.is-expanded {
-        width: 1140px;
-        max-width: calc(100vw - 28px);
-        height: 860px;
-        max-height: calc(100dvh - 28px);
+        width: unquote("min(760px, calc(100vw - 2 * var(--tp-ai-gap)))");
+        height: unquote("min(820px, var(--tp-ai-popup-max-h))");
     }
 }
 
@@ -79,13 +204,20 @@
     width: 38px;
     height: 38px;
     border-radius: 11px;
-    background: linear-gradient(135deg, #1e40af 0%, #2563eb 100%);
-    color: #ffffff;
+    border: 1px solid #c9dcf2;
+    background: linear-gradient(160deg, #ffffff 0%, #eef5fd 100%);
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    box-shadow: 0 4px 12px rgba(37, 99, 235, 0.24);
+    box-shadow: 0 3px 10px rgba(3, 105, 204, 0.16);
     flex-shrink: 0;
+
+    img {
+        width: 62%;
+        height: 62%;
+        object-fit: contain;
+        pointer-events: none;
+    }
 }
 
 .tp-ai-titles {
@@ -808,6 +940,138 @@
     }
 }
 
+// Compact layout of the shared chat panel inside the floating popup.
+.tp-ai-panel.is-floating {
+    font-size: 13.5px;
+
+    .tp-ai-head {
+        padding: 10px 10px 10px 14px;
+        gap: 8px;
+    }
+
+    .tp-ai-avatar {
+        width: 34px;
+        height: 34px;
+        border-radius: 10px;
+    }
+
+    .tp-ai-title {
+        font-size: 14.5px;
+    }
+
+    .tp-ai-subtitle {
+        font-size: 12px;
+    }
+
+    .tp-ai-role-pill {
+        font-size: 10.5px;
+        padding: 1px 7px;
+    }
+
+    .tp-ai-icon-btn {
+        width: 32px;
+        height: 32px;
+    }
+
+    .tp-ai-toolbar {
+        padding: 6px 12px;
+    }
+
+    .tp-ai-toolbar-inner {
+        gap: 6px;
+        flex-wrap: nowrap;
+    }
+
+    .tp-ai-select-wrap {
+        max-width: none;
+        width: auto;
+        flex: 1 1 auto;
+    }
+
+    .tp-ai-toolbar-btns {
+        width: auto;
+        flex: 0 0 auto;
+    }
+
+    .tp-ai-conv-select {
+        height: 32px;
+    }
+
+    .tp-ai-tool-btn {
+        padding: 0 9px;
+
+        span {
+            display: none;
+        }
+    }
+
+    .tp-ai-stream {
+        padding: 14px 12px 16px;
+        gap: 12px;
+    }
+
+    .tp-ai-hero {
+        padding: 14px 8px;
+        gap: 8px;
+    }
+
+    .tp-ai-hero-title {
+        font-size: 16px;
+    }
+
+    .tp-ai-hero-desc {
+        font-size: 12.5px;
+    }
+
+    .tp-ai-msg.is-user .tp-ai-bubble {
+        max-width: 88%;
+        padding: 9px 13px;
+    }
+
+    .tp-ai-msg.is-assistant .tp-ai-bubble {
+        padding: 11px 13px;
+    }
+
+    .tp-ai-bubble {
+        overflow-wrap: anywhere;
+        min-width: 0;
+    }
+
+    .tp-ai-table-scroll {
+        max-width: 100%;
+    }
+
+    // Keep cells on one line and let the table box scroll sideways instead of squeezing dates.
+    .tp-ai-md-table th,
+    .tp-ai-md-table td {
+        white-space: nowrap;
+        overflow-wrap: normal;
+    }
+
+    .tp-ai-foot {
+        padding: 8px 10px 10px;
+    }
+
+    .tp-ai-composer-box {
+        padding: 6px 6px 6px 12px;
+        gap: 8px;
+    }
+
+    .tp-ai-input {
+        max-height: 120px;
+    }
+
+    .tp-ai-send-btn {
+        height: 34px;
+        padding: 0 12px;
+    }
+
+    .tp-ai-foot-hint {
+        margin-top: 4px;
+        font-size: 10.5px;
+    }
+}
+
 @keyframes tp-ai-spin {
     to {
         transform: rotate(360deg);
@@ -836,36 +1100,29 @@
 @keyframes tp-ai-pop-in {
     from {
         opacity: 0;
-        transform: translate(-50%, -48%) scale(0.985);
+        transform: translateY(8px) scale(0.97);
     }
     to {
         opacity: 1;
-        transform: translate(-50%, -50%) scale(1);
+        transform: translateY(0) scale(1);
     }
 }
 
 @media (max-width: 767.98px) {
-    .tp-ai-popup,
-    .tp-ai-drawer {
-        top: 0;
-        right: 0;
-        bottom: 0;
-        left: 0;
-        transform: none;
-        width: 100vw;
-        max-width: 100vw;
-        height: 100dvh;
-        max-height: 100dvh;
-        border-radius: 0;
-        border: none;
-        animation: none;
+    .tp-ai-widget {
+        --tp-ai-gap: 14px;
+        --tp-ai-fab: 50px;
+    }
 
-        &.is-expanded {
-            width: 100vw;
-            max-width: 100vw;
-            height: 100dvh;
-            max-height: 100dvh;
-        }
+    .tp-ai-fab {
+        border-radius: 16px;
+    }
+
+    .tp-ai-popup,
+    .tp-ai-popup.is-expanded {
+        width: calc(100vw - 2 * var(--tp-ai-gap));
+        height: unquote("min(640px, var(--tp-ai-popup-max-h))");
+        border-radius: 14px;
     }
 
     .tp-ai-panel.is-embedded {
@@ -924,9 +1181,9 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .tp-ai-backdrop,
+    .tp-ai-fab,
+    .tp-ai-fab-tip,
     .tp-ai-popup,
-    .tp-ai-drawer,
     .tp-ai-spinner,
     .tp-ai-dot {
         animation: none !important;

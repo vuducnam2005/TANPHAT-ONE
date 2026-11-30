@@ -39,6 +39,7 @@
             'tp_enterprise_ops/static/src/home_card.js',
             'tp_enterprise_ops/static/src/enterprise_ops.scss',
             'tp_enterprise_ops/static/src/ai/ai_markdown.js',
+            'tp_enterprise_ops/static/src/ai/ai_launcher_geometry.js',
             'tp_enterprise_ops/static/src/ai/ai_assistant_service.js',
             'tp_enterprise_ops/static/src/ai/ai_drawer.scss',
             'tp_enterprise_ops/static/src/ai/ai_drawer.xml',

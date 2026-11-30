@@ -1,13 +1,13 @@
 {
   "schema_version": 1,
   "scope_version": 1,
-  "updated_at": "2026-11-30T06:28:28.894114+00:00",
-  "last_change_id": "CHG-20261130-006",
-  "code_digest": "30f966072e297132fbff44d018ef49564e63c598a400fac8fa052ab981e656c9",
-  "code_file_count": 949,
+  "updated_at": "2026-11-30T08:40:06.029655+00:00",
+  "last_change_id": "CHG-20261130-007",
+  "code_digest": "53ca8ad8467b80ed209028999bf4c04d516b90afb8bae3d168377f91bd9aee20",
+  "code_file_count": 950,
   "documentation": {
-    "docs/PROJECT_STATUS.md": "0bd1342682e8e81466cb68492bb4fa7f410ed437981fe20a929699d22478480f",
-    "docs/CHANGELOG.md": "57c0b8aa5c751729d092ac5d424b279456f356262fa78804dfa542e482517fe6",
+    "docs/PROJECT_STATUS.md": "464b34864b165464bd241955ad5c8db8aaf12b99587eb53ecfcb709012e7ee37",
+    "docs/CHANGELOG.md": "88a3ee0e808b26aebe86e689b27d40c983c0857b133d96e9f9235ea35481f5d3",
     "AGENTS.md": "72c31b7b0d24828d2313203ad211348f916aec386e61ad31b478fb3f80ad4448",
     "README_TANPHAT.md": "405fa341eb32b5cfa3d590f5ba8c68dc181026c7cfc2a851dbfd37fb27bc9bf2",
     "docs/AI_CHANGE_WORKFLOW.md": "e5d8b8b7b0cd5f3f652c9214f3cdbc8d05232aac9c714fef544e09ff9785d5e1",
@@ -20,6 +20,6 @@
     "docs/architecture/TP_PRODUCT_NAMING.md": "008b98f50c87a5a441f7da5c6c2c30072a99ac4d103cfeecadcd3a310d43d105"
   },
   "reported_checks": [
-    "Server deploy 6cd3ce81 (tp_tanphat_dev, 29/29 SHA256, UPGRADE_RC=0 ERR_LINES=0, PRE_SNAP==POST_SNAP), public tpone.tadic.vn /web/health 200 & live assets 4cdf43c/4b074c1 200, server ORM nam_nay_query 2 citations + gateway 1107ms + RBAC OK"
+    "node --check 5 JS OK; XML parse OK; libsass OK; node --test test_ai_launcher_geometry 5/5; Playwright local tp_tanphat_test 84/84 (1440/1280/1024/390/360), 0 pageerror; git diff --check OK"
   ]
 }

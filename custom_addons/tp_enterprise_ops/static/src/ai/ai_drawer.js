@@ -1,11 +1,29 @@
 /** @odoo-module */
-import { Component, onMounted, onWillUnmount, onWillUpdateProps, proxy, signal, useEffect, useProps } from "@odoo/owl";
+import {
+    Component,
+    onMounted,
+    onPatched,
+    onWillPatch,
+    onWillUnmount,
+    onWillUpdateProps,
+    proxy,
+    signal,
+    useEffect,
+    useProps,
+} from "@odoo/owl";
 import { registry } from "@web/core/registry";
+import { user } from "@web/core/user";
 import { useService } from "@web/core/utils/hooks";
 import { Dialog } from "@web/core/dialog/dialog";
 import { InlineErrors } from "@tp_web_home/validation/inline_errors";
 import { saveError } from "@tp_web_home/validation/validation";
 import { parseSafeMarkdownBlocks } from "./ai_markdown";
+import { clampPosition, dockGap, exceedsDragThreshold, fabSize, tipSide } from "./ai_launcher_geometry";
+
+export const TP_LOGO_MARK = "/tp_web_home/static/img/brand/tp_logo_mark.png";
+const RETURN_MS = 220;
+const POPUP_GAP_PX = 12;
+const TOP_RESERVE_PX = 64;
 
 class TpAiAdminConfigDialog extends Component {
     static template = "tp_enterprise_ops.AiAdminConfigDialog";
@@ -234,7 +252,7 @@ export class TpAiChatPanel extends Component {
     }
 
     onComposerKeydown(ev) {
-        if (ev.key === "Enter" && !ev.shiftKey && !ev.isComposing) {
+        if (ev.key === "Enter" && !ev.shiftKey && !ev.isComposing && ev.keyCode !== 229) {
             ev.preventDefault();
             this.submitDraft();
         }
@@ -276,24 +294,275 @@ export class TpAiChatPanel extends Component {
     }
 }
 
+/**
+ * AI-FLOATING-001 — one floating launcher (company logo) + one chat popup for the whole
+ * logged-in workspace. Drag the icon anywhere while collapsed; a click brings it back to the
+ * bottom-right dock first, then opens the popup right above it. All state lives in the
+ * tp_ai_assistant service (conversation, draft, pending turn, launcher position).
+ */
 export class TpAiAssistantDrawer extends Component {
     static template = "tp_enterprise_ops.AiAssistantDrawer";
     static components = { TpAiChatPanel };
 
+    rootRef = signal.ref();
+    fabRef = signal.ref();
+    popupRef = signal.ref();
+
     setup() {
         this.ai = useService("tp_ai_assistant");
-        this._onKeyDown = (ev) => {
-            if (ev.key === "Escape" && this.ai.state.open) {
-                ev.preventDefault();
-                this.ai.closeDrawer();
+        this.logoSrc = TP_LOGO_MARK;
+        this.visible = Boolean(user.isInternalUser);
+        this.ui = proxy({ dragging: false, vw: window.innerWidth });
+        this.drag = null;
+        this.suppressClick = false;
+        this.preRect = null;
+        this.focusFabAfterClose = false;
+        this.animation = null;
+        this.lastPhase = this.ai.state.phase;
+        this.onViewportChange = () => this.syncViewport();
+
+        onMounted(() => {
+            if (!this.visible) {
+                return;
             }
-        };
-        onMounted(() => window.addEventListener("keydown", this._onKeyDown));
-        onWillUnmount(() => window.removeEventListener("keydown", this._onKeyDown));
+            this.detachLauncher = this.ai.attachLauncher();
+            window.addEventListener("resize", this.onViewportChange);
+            window.visualViewport?.addEventListener("resize", this.onViewportChange);
+            window.visualViewport?.addEventListener("scroll", this.onViewportChange);
+            this.syncViewport();
+        });
+        onWillUnmount(() => {
+            window.removeEventListener("resize", this.onViewportChange);
+            window.visualViewport?.removeEventListener("resize", this.onViewportChange);
+            window.visualViewport?.removeEventListener("scroll", this.onViewportChange);
+            const anim = this.animation;
+            this.animation = null;
+            anim?.cancel();
+            this.detachLauncher?.();
+        });
+        onWillPatch(() => {
+            const phase = this.ai.state.phase;
+            if (phase === "returning" && this.lastPhase !== "returning") {
+                // FLIP: remember where the icon is before it jumps to the dock.
+                this.preRect = this.fabRef()?.getBoundingClientRect() || null;
+            }
+            if (this.lastPhase === "open" && phase !== "open") {
+                const popup = this.popupRef();
+                this.focusFabAfterClose = Boolean(popup && popup.contains(document.activeElement));
+            }
+        });
+        onPatched(() => this.afterRender());
     }
 
     get s() {
         return this.ai.state;
+    }
+
+    get docked() {
+        return this.s.launcher.docked || this.s.phase === "open" || this.s.phase === "returning";
+    }
+
+    get tipSide() {
+        return this.docked ? "left" : tipSide(this.s.launcher.x, this.ui.vw);
+    }
+
+    get fabLabel() {
+        return this.s.phase === "open" ? "Thu gọn Trợ lý AI TANPHAT ONE" : "Mở Trợ lý AI TANPHAT ONE";
+    }
+
+    viewportBox() {
+        const vv = window.visualViewport;
+        return {
+            left: vv ? vv.offsetLeft : 0,
+            top: vv ? vv.offsetTop : 0,
+            width: vv ? vv.width : window.innerWidth,
+            height: vv ? vv.height : window.innerHeight,
+        };
+    }
+
+    /** Keyboard inset / visible height as CSS variables; the popup and dock read them. */
+    syncViewport() {
+        const root = this.rootRef();
+        const box = this.viewportBox();
+        this.ui.vw = window.innerWidth;
+        if (root) {
+            const keyboard = Math.max(0, Math.round(window.innerHeight - (box.height + box.top)));
+            const gap = dockGap(window.innerWidth);
+            const size = fabSize(window.innerWidth);
+            const available = Math.round(box.height - (2 * gap + size + POPUP_GAP_PX) - TOP_RESERVE_PX);
+            root.style.setProperty("--tp-ai-kb", `${keyboard}px`);
+            root.style.setProperty("--tp-ai-popup-max-h", `${Math.max(220, available)}px`);
+        }
+        this.syncPosition();
+    }
+
+    /** The only place that writes the icon position to the DOM (outside an active drag). */
+    syncPosition() {
+        const btn = this.fabRef();
+        if (!btn || this.drag?.moved) {
+            return;
+        }
+        if (this.docked) {
+            btn.style.left = "";
+            btn.style.top = "";
+            return;
+        }
+        const { x, y } = clampPosition(this.s.launcher.x, this.s.launcher.y, this.viewportBox(), btn.offsetWidth || fabSize(window.innerWidth));
+        btn.style.left = `${x}px`;
+        btn.style.top = `${y}px`;
+    }
+
+    afterRender() {
+        const phase = this.s.phase;
+        this.syncPosition();
+        if (phase === "returning" && this.lastPhase !== "returning") {
+            this.runReturn();
+        }
+        if (this.lastPhase === "open" && phase === "collapsed" && this.focusFabAfterClose) {
+            this.focusFabAfterClose = false;
+            this.fabRef()?.focus();
+        }
+        this.lastPhase = phase;
+    }
+
+    /** Animate the icon from where it was to the dock, then let the service open the popup. */
+    runReturn() {
+        const btn = this.fabRef();
+        const from = this.preRect;
+        this.preRect = null;
+        const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+        if (!btn || !from || reduce || document.visibilityState !== "visible" || typeof btn.animate !== "function") {
+            this.ai.finishReturn();
+            return;
+        }
+        const to = btn.getBoundingClientRect();
+        const dx = from.left - to.left;
+        const dy = from.top - to.top;
+        if (Math.abs(dx) < 2 && Math.abs(dy) < 2) {
+            this.ai.finishReturn();
+            return;
+        }
+        this.animation?.cancel();
+        const anim = btn.animate(
+            [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "translate(0px, 0px)" }],
+            { duration: RETURN_MS, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" }
+        );
+        this.animation = anim;
+        const done = () => {
+            if (this.animation === anim) {
+                this.animation = null;
+            }
+            this.ai.finishReturn();
+        };
+        anim.finished.then(done, done);
+    }
+
+    // ------------------------------------------------------------ pointer gestures (icon only)
+    onPointerDown(ev) {
+        if (ev.pointerType === "mouse" && ev.button !== 0) {
+            return;
+        }
+        if (this.s.phase === "returning") {
+            return;
+        }
+        const btn = this.fabRef();
+        const rect = btn.getBoundingClientRect();
+        // No text selection / native image drag may start under the icon (it would cancel the
+        // pointer stream). Focus is kept explicitly since the compat mousedown is suppressed.
+        ev.preventDefault();
+        btn.focus({ preventScroll: true });
+        this.suppressClick = false;
+        this.drag = { id: ev.pointerId, sx: ev.clientX, sy: ev.clientY, ox: rect.left, oy: rect.top, x: rect.left, y: rect.top, moved: false };
+        try {
+            btn.setPointerCapture(ev.pointerId);
+        } catch {
+            // pointer already released
+        }
+    }
+
+    onPointerMove(ev) {
+        const d = this.drag;
+        if (!d || ev.pointerId !== d.id) {
+            return;
+        }
+        const dx = ev.clientX - d.sx;
+        const dy = ev.clientY - d.sy;
+        if (!d.moved) {
+            if (!exceedsDragThreshold(dx, dy)) {
+                return;
+            }
+            if (!this.ai.beginDrag()) {
+                this.drag = null;
+                return;
+            }
+            d.moved = true;
+            this.ui.dragging = true;
+        }
+        ev.preventDefault();
+        const btn = this.fabRef();
+        const pos = clampPosition(d.ox + dx, d.oy + dy, this.viewportBox(), btn.offsetWidth);
+        d.x = pos.x;
+        d.y = pos.y;
+        btn.style.left = `${pos.x}px`;
+        btn.style.top = `${pos.y}px`;
+    }
+
+    onDragStart(ev) {
+        ev.preventDefault();
+    }
+
+    onPointerUp(ev) {
+        this.finishPointer(ev);
+    }
+
+    onPointerCancel(ev) {
+        this.finishPointer(ev);
+    }
+
+    finishPointer(ev) {
+        const d = this.drag;
+        if (!d || ev.pointerId !== d.id) {
+            return;
+        }
+        this.drag = null;
+        try {
+            this.fabRef()?.releasePointerCapture(ev.pointerId);
+        } catch {
+            // already released
+        }
+        if (d.moved) {
+            this.suppressClick = true; // the click generated by this drop must not open the chat
+            this.ui.dragging = false;
+            this.ai.endDrag({ x: d.x, y: d.y });
+        }
+    }
+
+    onFabClick(ev) {
+        if (this.suppressClick) {
+            this.suppressClick = false;
+            if (ev.detail !== 0) {
+                ev.preventDefault();
+                return;
+            }
+        }
+        const phase = this.s.phase;
+        if (phase === "returning" || phase === "dragging") {
+            return;
+        }
+        if (phase === "open") {
+            this.ai.closeDrawer();
+            return;
+        }
+        this.ai.openDrawer({});
+    }
+
+    onWidgetKeydown(ev) {
+        if (ev.key === "Escape" && this.s.phase === "open") {
+            ev.preventDefault();
+            ev.stopPropagation();
+            this.focusFabAfterClose = true;
+            this.ai.closeDrawer();
+        }
     }
 }
 

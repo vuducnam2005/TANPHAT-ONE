@@ -1,36 +1,59 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <templates xml:space="preserve">
     <t t-name="tp_enterprise_ops.AiAssistantDrawer">
-        <t t-if="this.s.open">
-            <div class="tp-ai-backdrop" t-on-click="() => this.ai.closeDrawer()" aria-hidden="true"/>
+        <!-- AI-FLOATING-001: one non-modal popup anchored above one draggable logo launcher -->
+        <div t-if="this.visible" class="tp-ai-widget" t-ref="this.rootRef">
             <section
-                t-attf-class="tp-ai-popup tp-ai-drawer #{this.s.expanded ? 'is-expanded' : ''}"
+                t-if="this.s.phase === 'open'"
+                id="tp_ai_popup"
+                t-ref="this.popupRef"
+                t-attf-class="tp-ai-popup #{this.s.expanded ? 'is-expanded' : ''}"
                 role="dialog"
-                aria-modal="true"
                 aria-label="Trợ lý AI TANPHAT ONE"
+                t-on-keydown="this.onWidgetKeydown"
             >
-                <TpAiChatPanel embedded="false" autoFocus="true"/>
+                <TpAiChatPanel embedded="false" floating="true" autoFocus="true"/>
             </section>
-        </t>
+            <button
+                type="button"
+                id="tp_ai_fab"
+                t-ref="this.fabRef"
+                t-attf-class="tp-ai-fab is-tip-#{this.tipSide} #{this.docked ? 'is-docked' : ''} #{this.ui.dragging ? 'is-dragging' : ''} #{this.s.phase === 'open' ? 'is-open' : ''}"
+                t-att-aria-label="this.fabLabel"
+                t-att-aria-expanded="this.s.phase === 'open' ? 'true' : 'false'"
+                aria-controls="tp_ai_popup"
+                aria-haspopup="dialog"
+                t-on-pointerdown="this.onPointerDown"
+                t-on-pointermove="this.onPointerMove"
+                t-on-pointerup="this.onPointerUp"
+                t-on-pointercancel="this.onPointerCancel"
+                t-on-click="this.onFabClick"
+                t-on-dragstart="this.onDragStart"
+                t-on-keydown="this.onWidgetKeydown"
+            >
+                <img class="tp-ai-fab-logo" t-att-src="this.logoSrc" alt="" width="34" height="34" draggable="false"/>
+                <span class="tp-ai-fab-badge" aria-hidden="true">AI</span>
+                <span class="tp-ai-fab-tip" aria-hidden="true">
+                    Trợ lý AI TANPHAT ONE
+                    <small>Kéo để di chuyển</small>
+                </span>
+            </button>
+        </div>
     </t>
 
     <t t-name="tp_enterprise_ops.AiChatPanel">
-        <div t-attf-class="tp-ai-panel #{this.props.embedded ? 'is-embedded' : ''}">
+        <div t-attf-class="tp-ai-panel #{this.props.embedded ? 'is-embedded' : ''} #{this.props.floating ? 'is-floating' : ''}">
             <header class="tp-ai-head">
                 <div class="tp-ai-head-brand">
                     <span class="tp-ai-avatar" aria-hidden="true">
-                        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                            <path d="M12 3l1.9 4.5L18.5 9l-4.6 1.5L12 15l-1.9-4.5L5.5 9l4.6-1.5L12 3z"/>
-                            <path d="M5 17l.9 2.1L8 20l-2.1.9L5 23l-.9-2.1L2 20l2.1-.9L5 17z"/>
-                            <path d="M19 14l.7 1.6L21.3 16l-1.6.7L19 18.3l-.7-1.6L16.7 16l1.6-.7L19 14z"/>
-                        </svg>
+                        <img src="/tp_web_home/static/img/brand/tp_logo_mark.png" alt="" width="24" height="24" draggable="false"/>
                     </span>
                     <div class="tp-ai-titles">
                         <div class="tp-ai-title-row">
                             <h2 class="tp-ai-title">Trợ lý AI TANPHAT ONE</h2>
                             <span t-if="this.roleBadge" class="tp-ai-role-pill" t-out="this.roleBadge"/>
                         </div>
-                        <p class="tp-ai-subtitle">Hỗ trợ tra cứu nhân sự và chấm công</p>
+                        <p class="tp-ai-subtitle">Hỗ trợ nhân sự và chấm công</p>
                     </div>
                 </div>
 
@@ -80,8 +103,8 @@
                         t-if="!this.props.embedded"
                         type="button"
                         class="tp-ai-icon-btn tp-ai-close-btn"
-                        title="Đóng Trợ lý AI (Esc)"
-                        aria-label="Đóng Trợ lý AI"
+                        t-att-title="this.props.floating ? 'Thu gọn Trợ lý AI (Esc)' : 'Đóng Trợ lý AI (Esc)'"
+                        t-att-aria-label="this.props.floating ? 'Thu gọn Trợ lý AI' : 'Đóng Trợ lý AI'"
                         t-on-click="() => this.ai.closeDrawer()"
                     >
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -115,6 +138,8 @@
                         <button
                             type="button"
                             class="tp-ai-tool-btn"
+                            title="Cuộc trò chuyện mới"
+                            aria-label="Cuộc trò chuyện mới"
                             t-att-disabled="this.s.loading || this.s.sending"
                             t-on-click="() => this.ai.startNewConversation()"
                         >
@@ -131,6 +156,7 @@
                             t-att-disabled="this.s.loading || this.s.sending"
                             t-on-click="this.requestDeleteCurrent"
                             title="Xóa lịch sử hội thoại này"
+                            aria-label="Xóa lịch sử hội thoại này"
                         >
                             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                 <polyline points="3 6 5 6 21 6"/>
@@ -366,7 +392,7 @@
                             class="tp-ai-input"
                             rows="1"
                             maxlength="2000"
-                            placeholder="Hỏi về nhân sự, chấm công hoặc soạn đề nghị..."
+                            t-att-placeholder="this.props.floating ? 'Nhập câu hỏi…' : 'Hỏi về nhân sự, chấm công hoặc soạn đề nghị...'"
                             aria-label="Nhập câu hỏi cho Trợ lý AI TANPHAT ONE"
                             t-att-value="this.s.draftText"
                             t-att-disabled="this.s.sending"

@@ -1,5 +1,12 @@
 # TANPHAT ONE — Nhật ký thay đổi
 
+## CHG-20261130-007 — 2026-11-30 — AI-FLOATING-001: Trợ lý AI dạng icon logo nổi kéo thả, bấm mở thì về góc phải dưới rồi popup neo phía trên (`tp_enterprise_ops` static)
+
+- **Widget dùng chung:** thay modal giữa màn 880px + backdrop bằng một icon logo công ty (`tp_logo_mark.png`, badge AI) và một popup không modal neo trên icon, đăng ký một lần qua `main_components`; mọi nút “Trợ lý AI” (HR/Chấm công) đi qua cùng service `tp_ai_assistant`.
+- **Kéo thả & mở:** Pointer Events + capture chỉ trên icon, ngưỡng 7px, chặn click sau drag, kẹp theo `visualViewport`; máy trạng thái `collapsed/dragging/returning/open`; bấm mở → icon về dock (FLIP 220ms, tôn trọng reduced motion) rồi mới mở popup; một nguồn vị trí, localStorage chỉ lưu bố cục theo db/user; không hủy lượt trả lời khi chuyển trang; chống bootstrap trùng.
+- **Giao diện:** popup 410×≤580 (mobile theo màn hình, chiều cao theo bàn phím ảo), header logo, bản chat gọn, bảng cuộn ngang trong khung, Esc thu gọn và trả focus; lớp `z-index:1030` dưới modal/drawer.
+- **Kiểm:** `node --check`, XML, libsass; `node --test scripts/tests/test_ai_launcher_geometry.mjs` 5/5; Playwright local `tp_tanphat_test` 84/84 (1440/1280/1024/390/360, 0 pageerror). Chi tiết: [thiết kế & nghiệm thu](ui/AI_FLOATING_001_DESIGN_AND_ACCEPTANCE.md).
+
 ## CHG-20261130-006 — 2026-11-30 — Phát hành Trợ lý AI dạng Popup & toàn quyền Admin lên PC server (`6cd3ce81`)
 - Đồng bộ biên bản triển khai `6cd3ce81` lên PC server (`tp_tanphat_dev`, backup `C:\TANPHAT-backups\ai-hr-att\20261130T132002\tp_tanphat_dev.dump` `10.408.616` B SHA256 `282264e2...`, `29/29` SHA256, `UPGRADE_RC|0`, `ERR_LINES|0`, `PRE_SNAP == POST_SNAP`, bundle công khai `4cdf43c`/`4b074c1` `200`, kiểm ORM `cr.rollback()` truy vấn `"nam nay có đi làm không"` 2 citations & RBAC đạt) tiếp nối `CHG-20261130-005`.
 
