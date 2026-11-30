@@ -1,5 +1,13 @@
 # TANPHAT ONE — Nhật ký thay đổi
 
+## CHG-20261130-003 — 2026-11-30 — Triển khai Trợ lý AI TANPHAT ONE (Nhân sự & Chấm công)
+- Phạm vi:
+  - `custom_addons/tp_enterprise_ops` (`20.0.1.0.5`): tách mô-đun backend (`ai_config.py`, `ai_gateway.py`, `ai_tools.py`, `ai_assistant.py`), bảo vệ khóa API ngoài Git (`ENV > .local/ai_secrets.json`), `tp.ai.audit.log` & cấu hình kỹ thuật chỉ Admin gốc (`_tp_is_original_admin`), rate limit `tp.ai.usage.counter`, tool schema thực + ẩn danh alias `AliasRegistry`, fallback cục bộ an toàn, giao diện OWL/SCSS ngăn kéo nổi (`TpAiAssistantDrawer`, `TpAiChatPanel`, `TpAiAdminConfigDialog`) và sửa `enterprise_ops_workspace.js` không gọi query rỗng khi mở `/odoo/tro-ly-ai`.
+  - `custom_addons/tp_admin_delegation/models/guards.py`: bảo vệ tiền tố cấu hình `tp_ai` cho `ir.config_parameter`.
+  - `custom_addons/tp_hr_workspace` (`20.0.1.24.7`) và `custom_addons/tp_hr_attendance` (`20.0.4.0.5`): gắn nút "Trợ lý AI" dùng inline SVG qua kiểm tra `env.services?.tp_ai_assistant` (không phụ thuộc vòng).
+  - Tài liệu/kiểm chuẩn: cập nhật [TP_TABLE_FILTER_INVENTORY.md](ui/TP_TABLE_FILTER_INVENTORY.md), [TP_FORM_VALIDATION_STANDARD.md](ui/TP_FORM_VALIDATION_STANDARD.md), [AI_ASSISTANT_HR_ATT_001_DEPLOY_AND_ROLLBACK.md](../ops/runbooks/AI_ASSISTANT_HR_ATT_001_DEPLOY_AND_ROLLBACK.md).
+- Kiểm thử local (`tp_tanphat_test`): `ruff` + `py_compile` + `git diff --check` đạt; `TestAiAssistantHrAttendance` + `TestEnterprise18MandatoryCases` (8/8 cases [12 tests stats], `0 failed`), `TestDirectoryReadonly` (9/9, `0 failed`), `TestDec062SatellitesAndSecrets` + `TestAdminAccountPolicy` + `TestAttendanceAccess` (22/22, `0 failed`); Playwright desktop (`1440x900`, `1280x800`, `1024x768`) & mobile (`390x844`, `360x800`) đạt (0 lỗi console/page/500, live gateway test 905 ms, live directory citation, dialog stacking, inline retry).
+
 ## CHG-20261130-002 — 2026-11-30 — Hoàn tất phát hành REQ-ROUTE-001 + BRAND-HOME-001 lên PC server (`dcfffb03`)
 
 - Chạy lại `/tp_request` 39/39 PASS, static/workflow PASS; commit/push đúng 33 file, giữ 25 file diff ngoài phạm vi. Backup đúng server: dump 10.318.216 bytes, SHA256 `49493ce64c37feb0f843a806aa82cc1b7020ea56b8893502df4ec7d4ef54e429`, 17.689 dòng TOC, source backup tại `C:\TANPHAT-backups\req-route001\20261130T104159`. Kiểm 29/29 file release, upgrade `tp_request 20.0.2.1.0` exit 0/0 ERROR; chỉ restart `tp-odoo`.

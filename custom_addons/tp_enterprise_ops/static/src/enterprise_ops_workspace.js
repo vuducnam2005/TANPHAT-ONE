@@ -5,6 +5,7 @@ import { registry } from "@web/core/registry";
 import { useService } from "@web/core/utils/hooks";
 import { InlineErrors } from "@tp_web_home/validation/inline_errors";
 import { saveError } from "@tp_web_home/validation/validation";
+import { TpAiChatPanel } from "./ai/ai_drawer";
 
 const RAIL_PREF_KEY = "tp_enterprise_ops.sidebar_rail";
 const MONTH_OPTIONS = [
@@ -54,7 +55,7 @@ function foldSearchText(value) {
 
 class TpEnterpriseOpsBase extends Component {
     static template = "tp_enterprise_ops.Workspace";
-    static components = { InlineErrors };
+    static components = { InlineErrors, TpAiChatPanel };
     props = useProps();
     initialTab = "recruitment";
     monthOptions = MONTH_OPTIONS;
@@ -248,9 +249,13 @@ class TpEnterpriseOpsBase extends Component {
                 this.state.payrollDepartments = res.departments || [];
                 this.state.payrollLines = res.lines || [];
             } else {
-                this.state.aiResult = await this.orm.call("tp.ai.assistant", "tp_grounded_query", [
-                    this.state.aiQuery,
-                ]);
+                if ((this.state.aiQuery || "").trim()) {
+                    this.state.aiResult = await this.orm.call("tp.ai.assistant", "tp_grounded_query", [
+                        this.state.aiQuery,
+                    ]);
+                } else {
+                    this.state.aiResult = null;
+                }
             }
         } catch (err) {
             this.state.serverError = saveError(err, { verb: "tải dữ liệu phân hệ", write: false });

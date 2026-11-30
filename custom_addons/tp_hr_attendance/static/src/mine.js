@@ -105,7 +105,7 @@ export class CorrectionFormDialog extends Component {
             workDate: this.props.workDate || req?.workDate || "",
             requestedIn: (req ? req.requested_in : this.props.requestedIn) || "",
             requestedOut: (req ? req.requested_out : this.props.requestedOut) || "",
-            reason: req?.reason || "",
+            reason: req?.reason || this.props.initialReason || "",
             evidenceName: req?.evidence_name || "",
             evidenceFile: null,
             readingFile: false,
@@ -770,6 +770,23 @@ export class MyAttendance extends Component {
 
     openStandalone() {
         return this.action.doAction("tp_hr_attendance.action_mine");
+    }
+
+    get hasAiAssistant() {
+        return Boolean(this.env.services?.tp_ai_assistant);
+    }
+
+    openAiAssistant() {
+        this.env.services?.tp_ai_assistant?.toggleDrawer({
+            surface: "attendance",
+            pageContext: {
+                view: "mine",
+                mode: this.state.mode,
+                date: this.state.date,
+                from: this.state.from,
+                to: this.state.to,
+            },
+        });
     }
 }
 

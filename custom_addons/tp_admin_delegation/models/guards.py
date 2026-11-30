@@ -49,6 +49,7 @@ _SENSITIVE_PARAM_EXACT = frozenset({
 })
 _SENSITIVE_PARAM_PREFIXES = (
     'tp_admin',
+    'tp_ai',
     'tp_hr_attendance.enti_password',
     'tp_hr_attendance.enti_app_key',
     'tp_hr_attendance.enti_token',
@@ -58,6 +59,8 @@ _SECRET_VALUE_PARAM_EXACT = frozenset({
     'database.secret',
 })
 _SECRET_VALUE_PARAM_PREFIXES = (
+    'tp_ai.api_key',
+    'tp_ai.secret',
     'tp_hr_attendance.enti_password',
     'tp_hr_attendance.enti_app_key',
     'tp_hr_attendance.enti_token',

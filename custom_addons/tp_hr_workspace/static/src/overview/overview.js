@@ -130,6 +130,15 @@ export class HrOverview extends Component {
         const filters = this.loadedFilters;
         window.location.assign('/tp_hr/export?' + new URLSearchParams({department_id: filters.department_id || '', job_id: filters.job_id || '', status: filters.status, employment_kind: filters.employment_kind || ""}));
     }
+    get hasAiAssistant() {
+        return Boolean(this.env.services?.tp_ai_assistant);
+    }
+    openAiAssistant() {
+        this.env.services?.tp_ai_assistant?.toggleDrawer({
+            surface: "hr",
+            pageContext: { view: "overview" },
+        });
+    }
 }
 registry.category("actions").add("tp_hr_workspace.overview", HrOverview);
 

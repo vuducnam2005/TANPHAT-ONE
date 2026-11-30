@@ -30,3 +30,11 @@ access_tp_payroll_line_orig_admin,Payroll input line orig admin,tp.payroll.input
 access_tp_payroll_line_full_admin,Payroll input line full admin,tp.payroll.input.line,tp_admin_delegation.group_full_admin,crud,
 access_tp_payroll_line_system,Payroll input line system,tp.payroll.input.line,base.group_system,crud,
 rule_tp_payroll_line_company,Payroll input line company scope,tp.payroll.input.line,,crud,"[('company_id', 'in', company_ids)]"
+access_tp_ai_conv_user,AI conversation owner,tp.ai.conversation,base.group_user,crud,
+rule_tp_ai_conv_owner,AI conversation strict owner + company scope,tp.ai.conversation,,crud,"[('user_id', '=', user.id), ('company_id', 'in', company_ids)]"
+access_tp_ai_msg_user,AI message owner read,tp.ai.message,base.group_user,r,
+rule_tp_ai_msg_owner,AI message strict owner + company scope,tp.ai.message,,crud,"[('user_id', '=', user.id), ('company_id', 'in', company_ids)]"
+access_tp_ai_audit_orig_admin,AI technical audit log Original Admin only,tp.ai.audit.log,tp_admin_delegation.group_original_admin,r,
+rule_tp_ai_audit_company,AI technical audit log company scope,tp.ai.audit.log,,r,"['|', ('company_id', '=', False), ('company_id', 'in', company_ids)]"
+access_tp_ai_usage_orig_admin,AI usage counter Original Admin read,tp.ai.usage.counter,tp_admin_delegation.group_original_admin,r,
+rule_tp_ai_usage_company,AI usage counter company scope,tp.ai.usage.counter,,r,"[('company_id', 'in', company_ids)]"

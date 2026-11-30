@@ -1,4 +1,8 @@
 # Part of TANPHAT ONE. License LGPL-3 (see LICENSE of the Odoo distribution).
+# ruff: noqa: I001  (Keep ai_config imported before ai_gateway/ai_tools/ai_assistant for MetaModel registration)
+from . import ai_config
+from . import ai_gateway
+from . import ai_tools
 from . import ai_assistant
 from . import attendance_leave_bridge
 from . import payroll_preparation

@@ -46,6 +46,12 @@
                 </div>
             </div>
             <div class="o_tp_mine_actions">
+                <button t-if="this.hasAiAssistant" type="button" class="btn o_tp_mine_btn_tertiary o_tp_ai_trigger_btn" t-on-click="() => this.openAiAssistant()">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+                    </svg>
+                    <span>Trợ lý AI</span>
+                </button>
                 <button type="button" class="btn o_tp_mine_btn_tertiary" t-on-click="() => this.openRequests()">
                     <i class="oi" data-icon="receipt_long" aria-hidden="true"/>
                     <span>Yêu cầu của tôi</span>

@@ -689,33 +689,36 @@
                                 <span>Danh mục</span>
                             </button>
                             <div>
-                                <h1 class="tp-ops-title mb-0">Trợ lý AI Điều hành Nội bộ (Kiểm soát RBAC)</h1>
+                                <h1 class="tp-ops-title mb-0">Trợ lý AI TANPHAT ONE</h1>
                                 <p class="small text-muted mb-0">
-                                    Chỉ tra cứu văn bản, biên bản họp, hồ sơ dự án và công việc nằm trong phạm vi quyền ORM của người hỏi; loại trừ lương và hợp đồng hạn chế quyền.
+                                    Hỗ trợ tra cứu nhân sự, chấm công và điều hành nội bộ theo đúng dữ liệu và phân quyền hiện hành.
                                 </p>
                             </div>
                         </div>
                     </div>
 
+                    <div class="mb-3">
+                        <TpAiChatPanel embedded="true" surface="'ops'" autoFocus="false"/>
+                    </div>
+
                     <div class="tp-ops-card">
-                        <label for="ai_query_input" class="fw-semibold small mb-1 d-block">Tra cứu văn bản / biên bản / hồ sơ dự án có trích dẫn nguồn</label>
+                        <label for="ai_query_input" class="fw-semibold small mb-1 d-block">Tra cứu nhanh hồ sơ dự án / thiết bị / tuyển dụng</label>
                         <div class="d-flex flex-wrap gap-2 mb-3">
                             <input id="ai_query_input"
                                    type="search"
                                    class="tp-ops-input flex-grow-1"
-                                   placeholder="Nhập câu hỏi hoặc từ khóa rồi nhấn Enter (VD: quy định bản vẽ, biên bản cầu vượt, TKKT...)"
+                                   placeholder="Nhập từ khóa hồ sơ, thiết bị hoặc mã dự án rồi nhấn Enter..."
                                    t-att-value="this.state.aiQuery"
                                    t-on-input="this.onAiQueryInput"
                                    t-on-keydown="this.onAiQueryKeydown"/>
                             <button type="button" class="tp-ops-btn tp-ops-btn-primary" t-on-click="() => this.reloadTab()">
-                                Tra cứu có kiểm quyền
+                                Tra cứu bản ghi
                             </button>
                         </div>
 
                         <t t-if="this.state.aiResult">
                             <div class="p-3 bg-light rounded border mb-3">
-                                <div class="fw-semibold mb-1" t-out="this.state.aiResult.summary"/>
-                                <div class="small text-muted" t-out="this.state.aiResult.policy_notice"/>
+                                <div class="fw-semibold" t-out="this.state.aiResult.summary"/>
                             </div>
                             <div t-if="this.state.aiResult.citations.length" class="tp-ops-table-wrap">
                                 <table class="tp-ops-table">

@@ -488,6 +488,21 @@ export class AttendanceDashboard extends Component {
     openSources() {
         return this.action.doAction("tp_hr_attendance.action_sources");
     }
+    get hasAiAssistant() {
+        return Boolean(this.env.services?.tp_ai_assistant);
+    }
+    openAiAssistant() {
+        this.env.services?.tp_ai_assistant?.toggleDrawer({
+            surface: "attendance",
+            pageContext: {
+                view: "dashboard",
+                mode: this.state.mode,
+                date: this.state.date,
+                from: this.state.from,
+                to: this.state.to,
+            },
+        });
+    }
     async exportExcel() {
         if (this.state.exporting || !this.data) {
             return;

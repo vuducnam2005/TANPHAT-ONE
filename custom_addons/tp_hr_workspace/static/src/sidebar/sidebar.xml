@@ -52,6 +52,15 @@
                     <span t-out="'Menu ' + this.appTitle"/>
                 </button>
                 <span class="o_tp_hr_mobilebar_title" t-out="this.activeLabel()"/>
+                <button t-if="this.hasAiAssistant" type="button" class="o_tp_hr_mobile_ai"
+                        title="Mở Trợ lý AI TANPHAT ONE"
+                        aria-label="Mở Trợ lý AI TANPHAT ONE"
+                        t-on-click="() => this.openAiAssistant()">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+                    </svg>
+                    <span>Trợ lý AI</span>
+                </button>
             </div>
             <div t-if="this.state.drawer" class="o_tp_hr_backdrop" aria-hidden="true" t-on-click="this.closeDrawer"/>
             <aside t-att-id="this.sidebarId"
@@ -148,6 +157,12 @@
                 </nav>
 
                 <div class="o_tp_hr_sb_foot">
+                    <button t-if="this.hasAiAssistant" type="button" class="o_tp_hr_sb_leaf o_tp_hr_sb_ai" title="Trợ lý AI TANPHAT ONE" aria-label="Trợ lý AI TANPHAT ONE" t-on-click="() => this.openAiAssistant()">
+                        <svg class="o_tp_hr_sb_ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+                        </svg>
+                        <span class="o_tp_hr_sb_label">Trợ lý AI</span>
+                    </button>
                     <TpUserAccountMenu collapsed="this.rail()" onBeforeOpenProfile="() => this.closeDrawer()" onBeforeLogout="() => this.closeDrawer()"/>
                     <Dropdown position="'top-start'" menuClass="'o_tp_hr_prefs_menu'">
                         <button type="button" class="o_tp_hr_sb_leaf o_tp_hr_sb_prefs" title="Tùy chọn hiển thị">

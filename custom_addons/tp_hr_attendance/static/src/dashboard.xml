@@ -7,11 +7,19 @@
             <h1>Tổng quan chấm công</h1>
             <p class="o_tp_att_subtitle" t-out="this.heading"/>
         </div>
-        <button t-if="this.data?.can_export" type="button" class="btn btn-primary o_tp_att_ov_export" t-att-disabled="this.state.exporting"
-                t-on-click="() => this.exportExcel()">
-            <i class="oi me-1" t-att-data-icon="this.state.exporting ? 'hourglass_top' : 'download'" aria-hidden="true"/>
-            <t t-out="this.state.exporting ? 'Đang xuất…' : 'Xuất Excel'"/>
-        </button>
+        <div class="d-flex align-items-center gap-2">
+            <button t-if="this.hasAiAssistant" type="button" class="btn btn-outline-primary o_tp_ai_trigger_btn" t-on-click="() => this.openAiAssistant()">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+                </svg>
+                <span>Trợ lý AI</span>
+            </button>
+            <button t-if="this.data?.can_export" type="button" class="btn btn-primary o_tp_att_ov_export" t-att-disabled="this.state.exporting"
+                    t-on-click="() => this.exportExcel()">
+                <i class="oi me-1" t-att-data-icon="this.state.exporting ? 'hourglass_top' : 'download'" aria-hidden="true"/>
+                <t t-out="this.state.exporting ? 'Đang xuất…' : 'Xuất Excel'"/>
+            </button>
+        </div>
     </header>
 
     <InlineErrors errors="[]" server="this.state.serverError" attempt="this.state.attempt"/>

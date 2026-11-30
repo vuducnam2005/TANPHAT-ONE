@@ -453,6 +453,24 @@ export class TpHrSidebar extends Component {
         }
     }
 
+    get hasAiAssistant() {
+        return Boolean(this.env.services?.tp_ai_assistant);
+    }
+
+    openAiAssistant() {
+        const ai = this.env.services?.tp_ai_assistant;
+        if (!ai) {
+            return;
+        }
+        this.closeDrawer();
+        const appXmlId = this.app()?.xmlid || "";
+        const surface = appXmlId.includes("attendance") ? "attendance" : "hr";
+        ai.toggleDrawer({
+            surface,
+            pageContext: { view: this.activeLabel() },
+        });
+    }
+
     onKeydown(ev) {
         if (ev.key === "Escape") {
             if (this.state.query && ev.target === this.search()) {
