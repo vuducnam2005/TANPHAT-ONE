@@ -1,5 +1,9 @@
 # TANPHAT ONE — Nhật ký thay đổi
 
+## CHG-20261130-011 — 2026-11-30 — Sửa biên nhận AI-LATE-RANK-001
+
+- Sửa đường dẫn backup bị hỏng ký tự thoát trong biên nhận CHG-20261130-010 (đúng là `C:\TANPHAT-backups\ai-late-rank001\20261130T160328`) và bổ sung kết quả test local 10/10 vào CHG-20261130-009. Commit `ee6eeb3b` mang trạng thái workflow chưa chốt; mục này chốt lại. Không đổi mã nguồn.
+
 ## CHG-20261130-010 — 2026-11-30 — Phát hành AI-LATE-RANK-001 lên PC server (`eb0508fe`)
 
 - **Deploy:** baseline server 6/6 khớp `dd345063` (kiểm trước khi ghi), release 6 file 6/6 SHA256, không `-u`, chỉ restart `tp-odoo` (giữ `tp-postgres`/`tp-tunnel`/9router). Backup `C:\TANPHAT-backups\ai-late-rank001\20261130T160328`: dump 10.411.496 B SHA256 `947de9c406829c373bbb381f7b9904fc7c890e7fce6916eb7c12073893523383`, 17.817 dòng TOC, `source-pre.tar.gz` SHA256 `c9d1d533…`. `PRE_SNAP == POST_SNAP`.
