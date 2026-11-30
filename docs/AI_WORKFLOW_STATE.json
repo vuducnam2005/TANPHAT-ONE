@@ -1,13 +1,13 @@
 {
   "schema_version": 1,
   "scope_version": 1,
-  "updated_at": "2026-11-30T09:54:56.709494+00:00",
-  "last_change_id": "CHG-20261130-014",
+  "updated_at": "2026-11-30T09:59:13.074279+00:00",
+  "last_change_id": "CHG-20261130-015",
   "code_digest": "944889a3aa643bb44a83634b1cd395e919ff0e89b871495ac4ecba95517b7928",
   "code_file_count": 952,
   "documentation": {
-    "docs/PROJECT_STATUS.md": "46b90ba19e20e45276406f00fe297505852e7d4f917a7c017020d0bbcdd5364c",
-    "docs/CHANGELOG.md": "f1266e0db9d1fdd84821e683100a9321706564a06172fb94724aa72310368a44",
+    "docs/PROJECT_STATUS.md": "31d0e7a73c9df7fa3361a064402893a33183e3dc7c28a50a5fd5d531b2f21797",
+    "docs/CHANGELOG.md": "900797cfd96b4ced64855e463e3d26d206b31288935aef7175eaaf32d1407f5d",
     "AGENTS.md": "72c31b7b0d24828d2313203ad211348f916aec386e61ad31b478fb3f80ad4448",
     "README_TANPHAT.md": "405fa341eb32b5cfa3d590f5ba8c68dc181026c7cfc2a851dbfd37fb27bc9bf2",
     "docs/AI_CHANGE_WORKFLOW.md": "e5d8b8b7b0cd5f3f652c9214f3cdbc8d05232aac9c714fef544e09ff9785d5e1",
@@ -20,6 +20,6 @@
     "docs/architecture/TP_PRODUCT_NAMING.md": "008b98f50c87a5a441f7da5c6c2c30072a99ac4d103cfeecadcd3a310d43d105"
   },
   "reported_checks": [
-    "ruff/node --check/XML/SCSS OK; -u tp_hr_attendance + /tp_hr_attendance 122/122; Playwright local ui_check2 11/11 + ui_check 15/15, 0 page errors"
+    "Deploy fb740dba server-pc: baseline 11/11, 11/11 SHA256, no -u, restart tp-odoo only, snapshots equal; rollback verify sheet flags 39/0, info + dry-run edit previous month OK; public health 200 + bundle markers"
   ]
 }

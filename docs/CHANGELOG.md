@@ -1,5 +1,11 @@
 # TANPHAT ONE — Nhật ký thay đổi
 
+## CHG-20261130-015 — 2026-11-30 — Phát hành ATT-ADMIN-EDIT-002 lên PC server (`fb740dba`)
+
+- **Deploy:** baseline 11/11 khớp `84ff032b`, 11/11 SHA256, không `-u`, chỉ restart `tp-odoo`. Backup `C:\TANPHAT-backups\att-admin-edit002\20261130T165539`: dump 10.410.377 B SHA256 `d36f55e84a3fc36f202105af34d8a6544256e4f3992269c3c1e7b4af8b6edeb1`, 17.818 dòng TOC; `source-pre.tar.gz` SHA256 `27a48e7e…`. Snapshot trước/sau khớp.
+- **Kiểm server (rollback):** bundle có `tp_admin_edit_info`/`o_admin_editable`/`canEditCell`; Bảng chấm công tháng: Admin gốc 39/39 dòng sửa được, Admin ủy quyền 0 và bị từ chối; xem trước và sửa thử ngày 10/10/2026 (tháng trước, chưa có dữ liệu) cho kết quả đã duyệt 08:00–17:00 rồi hoàn tác. Log: cron ENTI bị ngắt lúc restart, chạy lại từ 16:58.
+- **Public:** `/web/health` 200; JS `/web/assets/ce84628/web.assets_web.min.js` và CSS `/web/assets/3601111/web.assets_web.min.css` 200 có mã mới. Chưa kiểm thao tác trên giao diện public (không có phiên đăng nhập sẵn). Hồ sơ: `.local/att-admin-edit002/deployment-receipt.json`.
+
 ## CHG-20261130-014 — 2026-11-30 — ATT-ADMIN-EDIT-002: Admin hệ thống sửa được mọi ngày đã qua (DEC-068, `tp_hr_attendance`)
 
 - **Yêu cầu:** “tôi muốn sửa đc tất cả các ngày” — trước đó hộp “Giờ theo ngày” ở chế độ Ngày chỉ hiện tuần hiện tại nên chỉ sửa được vài ngày.
