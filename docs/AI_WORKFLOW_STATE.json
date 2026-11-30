@@ -1,18 +1,18 @@
 {
   "schema_version": 1,
   "scope_version": 1,
-  "updated_at": "2026-11-30T08:53:05.335193+00:00",
-  "last_change_id": "CHG-20261130-008",
-  "code_digest": "53ca8ad8467b80ed209028999bf4c04d516b90afb8bae3d168377f91bd9aee20",
+  "updated_at": "2026-11-30T09:02:26.090260+00:00",
+  "last_change_id": "CHG-20261130-009",
+  "code_digest": "ed858a63b1585506d45bff4355bfae967073da2fbcbba2d49ac7dd1cf9319de7",
   "code_file_count": 950,
   "documentation": {
-    "docs/PROJECT_STATUS.md": "d0e32c369766c6753f7bc4083e8bb1b9c5f6835739ed481153b26f09514a891c",
-    "docs/CHANGELOG.md": "cb95c22b000983c78934cd136323883fc1bd7de4dc90c3471bcae51f91238970",
+    "docs/PROJECT_STATUS.md": "93ac2b11ca734ab7230f4a2c167d9fddd8edb9a0c53327c6ad89dd36de7ea05f",
+    "docs/CHANGELOG.md": "da3cc2b6b4a9271caa1c16bc5ea155bfeccc60f04b3be41fec2cb13c3875f395",
     "AGENTS.md": "72c31b7b0d24828d2313203ad211348f916aec386e61ad31b478fb3f80ad4448",
     "README_TANPHAT.md": "405fa341eb32b5cfa3d590f5ba8c68dc181026c7cfc2a851dbfd37fb27bc9bf2",
     "docs/AI_CHANGE_WORKFLOW.md": "e5d8b8b7b0cd5f3f652c9214f3cdbc8d05232aac9c714fef544e09ff9785d5e1",
     "docs/ROADMAP.md": "eb762826b3aa52ff6c476bcf4a61100e2b1a1ff2c685680a9f0b5771b4b8aeca",
-    "docs/DECISIONS.md": "e7e7210657a5f87660585b8d474fd4df006cf385d50af57b781d5284fbb0e443",
+    "docs/DECISIONS.md": "0a255bdf2b5650d83e6a4f2fec8ebb9c499f18eafa21f3f964abc671e70ee4e5",
     "docs/HANDOFF_TEMPLATE.md": "c7f2182efec0f0f66ac133dc7926f619b5935db5ba65d477b88830a3b2346471",
     "docs/architecture/TP_BUSINESS_WORKFLOW.md": "f8c4a09638a69615171befe9a6ac43fb953ee851995e178bf929cdda6e945ffa",
     "docs/architecture/TP_DATABASE_DESIGN.md": "a5f098aa502f1cac3e0e9465c692c6cfed643dce869753eecea3b4d0ed99526a",
@@ -20,6 +20,6 @@
     "docs/architecture/TP_PRODUCT_NAMING.md": "008b98f50c87a5a441f7da5c6c2c30072a99ac4d103cfeecadcd3a310d43d105"
   },
   "reported_checks": [
-    "Deploy 503b93c6 server-pc: baseline 5/5, release 10/10 SHA256, no -u, restart tp-odoo only, PRE_SNAP==POST_SNAP, AI config 5/5 secret_file, log 0 ERROR; public /web/health 200, bundle JS 0a327a2 + CSS ba4c201 200 with launcher markers, no backdrop; public UI interaction not tested (no existing session)"
+    "ruff OK on changed files; Odoo -u tp_enterprise_ops + --test-tags /tp_enterprise_ops on tp_tanphat_test: 10/10 tests, 0 failed (new test_06 late ordering/RBAC/fallback/prompt guard)"
   ]
 }

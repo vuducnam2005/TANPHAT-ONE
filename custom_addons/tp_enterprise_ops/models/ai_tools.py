@@ -120,6 +120,35 @@ def _parse_hhmm(val):
     return hh + mm / 60.0, f'{hh:02d}:{mm:02d}'
 
 
+LATE_SORT_KEYS = ('late_count', 'late_minutes')
+
+
+def late_sort_key(row, sort_by):
+    """Descending order on one late figure; ``late_minutes = None`` (source incomplete) sorts after known minutes."""
+    minutes = row.get('late_minutes')
+    count = row.get('late_count') or 0
+    if sort_by == 'late_minutes':
+        return (minutes is None, -(minutes or 0), -count)
+    return (-count, minutes is None, -(minutes or 0))
+
+
+def late_sort_meta(rows, sort_by):
+    """Facts the model needs to answer "nhiều nhất" honestly: the top value, how many people share it, gaps."""
+    top = rows[0].get(sort_by) if rows else None
+    label = 'số lần đi muộn' if sort_by == 'late_count' else 'số phút đi muộn'
+    return {
+        'sorted_by': sort_by,
+        'top_value': top,
+        'top_tie_count': sum(1 for row in rows if row.get(sort_by) == top) if top else 0,
+        'late_minutes_unknown_count': sum(1 for row in rows if row.get('late_minutes') is None),
+        'sort_note': (
+            f'Danh sách đã sắp giảm dần theo {label} trên toàn bộ nhân sự trong phạm vi quyền, trước khi cắt. '
+            'Nêu đủ top_tie_count người cùng giá trị cao nhất. late_minutes = null nghĩa là nguồn chưa đủ số phút. '
+            'Đây là số liệu thống kê theo nguồn chấm công, không phải đánh giá hay kết luận kỷ luật.'
+        ),
+    }
+
+
 class AliasRegistry:
     """Anonymizes colleague names/codes as P001..P999 before sending multi-row data to external LLM."""
 
@@ -398,6 +427,13 @@ class TpAiTools(models.AbstractModel):
         records_out = []
         counts_by_state = {}
         day_mode = ov_params['mode'] == 'day'
+        # Factual ordering of late figures (DEC-067): sort the whole permitted scope before truncation so
+        # "ai đi muộn nhiều nhất" is answered from complete data. A day has one late value, so day mode sorts by minutes.
+        sort_by = str(args.get('sort_by') or '').strip()
+        if sort_by not in LATE_SORT_KEYS:
+            sort_by = 'late_count' if state_filter == 'late' else ''
+        if sort_by and day_mode:
+            sort_by = 'late_minutes'
 
         for eid in target_ids:
             emp = emp_map[eid]
@@ -498,6 +534,11 @@ class TpAiTools(models.AbstractModel):
                     item['days'] = day_rows
                 records_out.append(item)
 
+        sort_meta = {}
+        if sort_by:
+            records_out.sort(key=lambda row: late_sort_key(row, sort_by))  # stable: ties keep employee-code order
+            sort_meta = late_sort_meta(records_out, sort_by)
+
         max_show = 40 if day_mode else 25
         cit_params = {'mode': 'day', 'date': start.isoformat()} if day_mode else {'mode': 'range', 'from': start.isoformat(), 'to': end.isoformat()}
         if dept_id:
@@ -532,6 +573,7 @@ class TpAiTools(models.AbstractModel):
             'disambiguation_needed': bool(employee_query and len(target_ids) > 1),
             'counts_by_state': counts_by_state,
             'records': records_out[:max_show],
+            **sort_meta,
             'updated_at': strip.get('updated_at') or '',
             'data_covered_to': strip.get('data_to') or strip.get('latest_date') or '',
             'source_health': strip.get('label') or '',
@@ -633,7 +675,8 @@ class TpAiTools(models.AbstractModel):
                     'name': 'get_attendance_summary',
                     'description': (
                         'Tổng hợp số liệu chấm công theo kỳ và phòng ban (tính trên toàn bộ tập dữ liệu backend, không lấy riêng trang 1). '
-                        'Dùng cho tổng quan quản lý/HR hoặc tổng hợp công khai theo phòng; không xếp hạng hay chấm điểm nhân viên.'
+                        'Dùng cho tổng quan quản lý/HR hoặc tổng hợp theo phòng; chỉ có số tổng, không có số của từng người. '
+                        'Hỏi ai đi muộn nhiều nhất/ít nhất → dùng get_employee_attendance với state_filter="late" và sort_by.'
                     ),
                     'parameters': {
                         'type': 'object',
@@ -691,7 +734,9 @@ class TpAiTools(models.AbstractModel):
                 'name': 'get_employee_attendance',
                 'description': (
                     'Tra cứu chi tiết chấm công của MỘT HOẶC NHIỀU NHÂN VIÊN theo tên, mã nhân viên, phòng ban hoặc theo ngày/khoảng ngày '
-                    '(ví dụ: "Nam hôm nay có đi làm không?", "Hôm nay ai đi làm / đi muộn / chưa chấm công?", "Bảng công tháng này của Thuỳ Anh"). '
+                    '(ví dụ: "Nam hôm nay có đi làm không?", "Hôm nay ai đi làm / đi muộn / chưa chấm công?", "Bảng công tháng này của Thuỳ Anh", '
+                    '"Tháng này ai đi muộn nhiều nhất?" → period="month", state_filter="late", sort_by="late_count" hoặc "late_minutes" nếu hỏi theo số phút). '
+                    'Kết quả có sort_by được sắp giảm dần trên toàn bộ phạm vi quyền trước khi cắt, kèm top_value/top_tie_count. '
                     'Admin/HR/Chấm công được xem toàn công ty; Trưởng phòng chỉ xem nhân viên thuộc phòng ban quản lý; nhân viên thường bị từ chối xem chi tiết của đồng nghiệp.'
                 ),
                 'parameters': {
@@ -706,6 +751,11 @@ class TpAiTools(models.AbstractModel):
                         'department_name': {'type': 'string'},
                         'department_id': {'type': 'integer'},
                         'state_filter': {'type': 'string', 'enum': ['', 'all', 'working', 'out_recorded', 'missing', 'review', 'attention', 'late', 'absent', 'no_punch', 'no_source', 'leave']},
+                        'sort_by': {
+                            'type': 'string',
+                            'enum': ['', *LATE_SORT_KEYS],
+                            'description': 'Sắp giảm dần theo số lần (late_count) hoặc số phút (late_minutes) đi muộn; mặc định late_count khi state_filter="late"',
+                        },
                     },
                 },
             },

@@ -10,8 +10,13 @@ from odoo import Command
 from odoo.exceptions import AccessError, ValidationError
 from odoo.tests import TransactionCase, tagged
 
+from odoo.addons.tp_enterprise_ops.models import ai_assistant as ai_assistant_module
 from odoo.addons.tp_enterprise_ops.models.ai_gateway import sanitize_public_text
-from odoo.addons.tp_enterprise_ops.models.ai_tools import AliasRegistry
+from odoo.addons.tp_enterprise_ops.models.ai_tools import (
+    AliasRegistry,
+    late_sort_key,
+    late_sort_meta,
+)
 from odoo.addons.tp_hr_attendance.models.attendance_common import (
     internal as att_internal,
 )
@@ -19,7 +24,10 @@ from odoo.addons.tp_hr_attendance.models.attendance_common import (
     local_to_utc,
     local_today,
 )
-from odoo.addons.tp_hr_attendance.models.attendance_logic import month_range
+from odoo.addons.tp_hr_attendance.models.attendance_logic import (
+    dates_between,
+    month_range,
+)
 
 
 class _FakeHttpResponse:
@@ -554,3 +562,111 @@ class TestAiAssistantHrAttendance(TransactionCase):
             emp_profile = emp_ai._tp_role_profile()
             blocked_emp = emp_ai._tp_execute_tool('get_employee_attendance', {'employee_query': 'Nam', 'period': 'today'}, emp_profile, [], AliasRegistry())
             self.assertFalse(blocked_emp.get('allowed'))
+
+    def test_06_late_ordering_is_factual_complete_and_rbac_scoped(self):
+        """DEC-067: "tháng này ai đi muộn nhiều nhất" is answered from data sorted over the whole permitted scope."""
+        Day = type(self.env['tp.hr.attendance.day'])
+        today = self.today
+        plan = {}  # employee id -> late minutes on today, yesterday, ... (0 = on time)
+
+        def fake_presence(_day, _company, employee_ids, start, end, ref_today):
+            cells = {}
+            for eid in employee_ids:
+                lates = plan.get(eid, [])
+                for d in dates_between(start, end):
+                    if d > ref_today:
+                        cells[eid, d] = {'state': 'future', 'late': None}
+                        continue
+                    back = (ref_today - d).days
+                    cells[eid, d] = {
+                        'state': 'out_recorded', 'label': 'Đủ vào/ra', 'in': '08:00', 'out': '17:30',
+                        'late': lates[back] if back < len(lates) else 0, 'source': 'api',
+                    }
+            return cells, False
+
+        # Pure ordering rules: unknown minutes sort last, ties stay stable, meta reports ties.
+        rows = [
+            {'person': 'P1', 'late_count': 2, 'late_minutes': 40},
+            {'person': 'P2', 'late_count': 3, 'late_minutes': None},
+            {'person': 'P3', 'late_count': 3, 'late_minutes': 20},
+        ]
+        self.assertEqual([r['person'] for r in sorted(rows, key=lambda r: late_sort_key(r, 'late_count'))], ['P3', 'P2', 'P1'])
+        self.assertEqual([r['person'] for r in sorted(rows, key=lambda r: late_sort_key(r, 'late_minutes'))], ['P1', 'P3', 'P2'])
+        meta = late_sort_meta(sorted(rows, key=lambda r: late_sort_key(r, 'late_count')), 'late_count')
+        self.assertEqual((meta['top_value'], meta['top_tie_count'], meta['late_minutes_unknown_count']), (3, 2, 1))
+
+        rng = {'period': 'range', 'date_from': (today - timedelta(days=2)).isoformat(), 'date_to': today.isoformat()}
+        with patch.object(Day, '_tp_presence', fake_presence):
+            # Officer is created after A/HR, so a correct top-1 proves the rows were sorted, not code-ordered.
+            plan.update({
+                self.emp_officer.id: [5, 5, 5],
+                self.emp_hr.id: [30, 30],
+                self.emp_a.id: [12],
+                self.emp_del.id: [],
+            })
+            adm_ai = self.env['tp.ai.assistant'].with_user(self.admin)
+            adm_profile = adm_ai._tp_role_profile()
+            for sort_by, expected in (
+                ('late_count', [self.emp_officer, self.emp_hr, self.emp_a]),
+                ('late_minutes', [self.emp_hr, self.emp_officer, self.emp_a]),
+            ):
+                aliases = AliasRegistry()
+                res = adm_ai._tp_execute_tool(
+                    'get_employee_attendance',
+                    dict(rng, department_id=self.dept_bridge.id, state_filter='late', sort_by=sort_by),
+                    adm_profile, [], aliases,
+                )
+                alias_emp = {alias: emp_id for emp_id, alias in aliases._emp_to_alias.items()}
+                self.assertEqual(res['sorted_by'], sort_by)
+                self.assertEqual([alias_emp[r['person']] for r in res['records']], [e.id for e in expected])
+                self.assertEqual(res['top_tie_count'], 1)
+                self.assertIn('không phải đánh giá', res['sort_note'])
+            self.assertEqual(res['records'][0]['late_minutes'], 60)
+
+            # Without sort_by, state_filter="late" still orders by count (default) before truncation.
+            default_res = adm_ai._tp_execute_tool(
+                'get_employee_attendance', dict(rng, department_id=self.dept_bridge.id, state_filter='late'),
+                adm_profile, [], AliasRegistry(),
+            )
+            self.assertEqual(default_res['sorted_by'], 'late_count')
+            self.assertEqual(default_res['top_value'], 3)
+
+            # Department head only sorts inside the managed department; plain employee is still refused.
+            mgr_ai = self.env['tp.ai.assistant'].with_user(self.user_emp_b)
+            mgr_aliases = AliasRegistry()
+            mgr_res = mgr_ai._tp_execute_tool(
+                'get_employee_attendance', dict(rng, state_filter='late', sort_by='late_count'),
+                mgr_ai._tp_role_profile(), [], mgr_aliases,
+            )
+            self.assertTrue(mgr_res['allowed'])
+            self.assertEqual(mgr_res['records'], [])
+            self.assertFalse(set(mgr_aliases._emp_to_alias) & {self.emp_officer.id, self.emp_hr.id, self.emp_a.id})
+            emp_ai = self.env['tp.ai.assistant'].with_user(self.user_emp_a)
+            denied = emp_ai._tp_execute_tool(
+                'get_employee_attendance', dict(rng, state_filter='late', sort_by='late_count'),
+                emp_ai._tp_role_profile(), [], AliasRegistry(),
+            )
+            self.assertFalse(denied['allowed'])
+
+            # Grounded fallback (no external model): the user's own wording, typo "a" included, gets a sorted table.
+            plan.clear()
+            plan.update({self.emp_officer.id: [50, 50, 50], self.emp_hr.id: [20, 20], self.emp_a.id: [10]})
+            with patch.dict(os.environ, {'TP_AI_ENABLED': '0'}):
+                reply = adm_ai.tp_send_message(False, 'trong tháng này a đi làm muộn nhiều nhất', 'attendance', {}, 'tok_late_rank_1')
+            txt = reply['assistant_message']['content']
+            self.assertIn('Sắp xếp giảm dần theo số lần đi muộn', txt)
+            self.assertLess(txt.index(self.emp_officer.name), txt.index(self.emp_hr.name))
+            self.assertLess(txt.index(self.emp_hr.name), txt.index('Nguyễn Văn An'))
+            for banned in ('xếp hạng', 'chấm điểm', 'kỷ luật'):
+                self.assertNotIn(banned, txt.lower())
+
+        # The system prompt keeps the no-scoring guard next to the new permission.
+        prompt = ai_assistant_module._SYSTEM_PROMPT
+        self.assertIn('sort_by', prompt)
+        self.assertIn('KHÔNG chấm điểm', prompt)
+        tool_props = next(
+            t['function']['parameters']['properties']
+            for t in self.env['tp.ai.assistant'].with_user(self.admin)._tp_tool_definitions(adm_profile)
+            if t['function']['name'] == 'get_employee_attendance'
+        )
+        self.assertEqual(tool_props['sort_by']['enum'], ['', 'late_count', 'late_minutes'])

@@ -1,5 +1,13 @@
 # TANPHAT ONE — Sổ quyết định
 
+## DEC-067 — Trợ lý AI được sắp xếp số liệu đi muộn; vẫn không chấm điểm hay kết luận kỷ luật (30/11/2026)
+
+**Người dùng (Admin gốc) yêu cầu trực tiếp** sau khi Trợ lý AI từ chối câu “trong tháng này ai đi làm muộn nhiều nhất”. Thay phần “không xếp hạng” trong quy tắc công bằng của lời nhắc hệ thống Trợ lý AI (AI-ASSISTANT-HR-ATT-001); không đổi phân quyền.
+
+- **Được phép:** liệt kê và sắp xếp giảm dần số lần / số phút đi muộn theo nguồn chấm công (ENTI) trong kỳ, trả lời thẳng người cao nhất kèm bảng, nêu đủ người bằng nhau và người nguồn chưa đủ số phút. Công cụ `get_employee_attendance` nhận `sort_by` (`late_count` / `late_minutes`, mặc định `late_count` khi lọc đi muộn) và sắp trên **toàn bộ phạm vi quyền trước khi cắt** danh sách.
+- **Phạm vi quyền giữ nguyên:** Admin gốc, Admin ủy quyền, HR/Chấm công xem toàn công ty; Trưởng phòng chỉ phòng mình quản lý; nhân viên thường không xem chấm công đồng nghiệp. Tên gửi mô hình vẫn ẩn danh `P001…`.
+- **Vẫn cấm:** chấm điểm, đánh giá năng lực, kết luận kỷ luật, gắn nhãn tiêu cực hay đề xuất xử lý nhân viên từ số liệu chấm công; không suy diễn nguyên nhân (giữ các quy tắc thiếu một lần chấm / chưa đồng bộ / ngày nghỉ không phải vắng).
+
 ## DEC-066 — Request đi theo cấp quản lý; Admin ủy quyền chỉ xử lý khi được chọn; Admin hệ thống luôn nhận (30/11/2026)
 
 **Người dùng yêu cầu trực tiếp** (REQ-ROUTE-001). Đây là quy tắc **định tuyến và giao xử lý của Yêu cầu phê duyệt (`tp_request`)**, không thu hồi hay hạ quyền admin ở phân hệ khác (DEC-053/054/062 giữ nguyên; admin ủy quyền vẫn xem được hồ sơ như trước).

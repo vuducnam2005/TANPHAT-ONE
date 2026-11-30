@@ -1,5 +1,11 @@
 # TANPHAT ONE — Nhật ký thay đổi
 
+## CHG-20261130-009 — 2026-11-30 — AI-LATE-RANK-001: Trợ lý AI trả lời “ai đi muộn nhiều nhất” (DEC-067, `tp_enterprise_ops` Python)
+
+- **Nguyên nhân:** lời nhắc hệ thống cấm “xếp hạng … từ chấm công” nên mô hình từ chối; công cụ `get_employee_attendance` theo kỳ trả danh sách theo mã nhân viên và cắt 25 dòng, nên người muộn nhiều nhất có thể bị cắt mất.
+- **Sửa:** lời nhắc tách “được sắp xếp số liệu thực tế cho người có quyền” khỏi “không chấm điểm / kết luận kỷ luật”; công cụ thêm `sort_by` (`late_count`/`late_minutes`, mặc định khi lọc đi muộn), sắp trên toàn bộ phạm vi quyền trước khi cắt, trả `top_value`, `top_tie_count`, `late_minutes_unknown_count`, `sort_note`; mô tả `get_attendance_summary` chỉ sang công cụ này; bộ định tuyến dự phòng nhận “nhiều nhất/ít nhất/nhiều lần/nhiều phút” (kể cả gõ “a” thay “ai”) và bảng dự phòng ghi rõ thứ tự. Không đổi quyền, model, cấu hình hay dữ liệu; không cần `-u` (chỉ Python, restart `tp-odoo`).
+- **Kiểm:** test mới `test_06_late_ordering_is_factual_complete_and_rbac_scoped` (thứ tự theo số lần/số phút, mặc định, phạm vi Trưởng phòng, nhân viên bị từ chối, đường dự phòng với câu gốc của người dùng, lời nhắc giữ cấm chấm điểm).
+
 ## CHG-20261130-008 — 2026-11-30 — Phát hành AI-FLOATING-001 lên PC server (`503b93c6`)
 
 - **Deploy:** baseline server khớp `15d026b0` (5/5 file mã, dạng CRLF); release `git archive 503b93c6` 10 file, **10/10 SHA256**; không `-u` (chỉ static + danh sách asset, version module giữ nguyên); chỉ restart `tp-odoo` (giữ `tp-postgres`/`tp-tunnel`, `9router` `localhost:20128` PID `21872`). Backup `C:\TANPHAT-backups\ai-floating001\20261130T154353`: `tp_tanphat_dev.dump` **10.408.303 B** SHA256 `6c6c8ce5…` **17.817** dòng TOC + `source-pre.tar.gz` (`tp_enterprise_ops` + 3 docs). `PRE_SNAP == POST_SNAP`; cấu hình AI vẫn đủ 5 mục từ secret file server (không đọc giá trị); log 15 phút 0 ERROR.
