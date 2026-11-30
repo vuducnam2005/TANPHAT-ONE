@@ -149,6 +149,26 @@ def require_correction_admin(env, company):
                                 'đề nghị điều chỉnh công. Trưởng phòng, HR và người được phân công không có quyền này.'))
 
 
+def is_original_admin(env, company, lock=False):
+    """True only for the Original Admin (system admin) with ``company`` open in the session (DEC-068).
+
+    Delegated Full Admins are excluded on purpose: they approve correction requests (DEC-061) but do not
+    edit another person's attendance directly. Without the delegation module nobody qualifies (fail closed).
+    """
+    if not company or company not in env.companies or not _delegation_ready(env):
+        return False
+    if lock and not env.cr.readonly:
+        env.user.sudo()._tp_admin_lock()
+    user = env.user.sudo().with_context(active_test=False)
+    return bool(company in user.company_ids and user._tp_is_original_admin())
+
+
+def require_original_admin(env, company):
+    if not is_original_admin(env, company, lock=True):
+        raise AccessError(env._('Chỉ Admin hệ thống (admin gốc) được sửa trực tiếp chấm công của người khác. '
+                                'Admin được ủy quyền, HR và trưởng phòng dùng luồng đề nghị điều chỉnh công.'))
+
+
 def require(env, capability, company, departments=None):
     if not can(env, capability, company, departments):
         labels = {'import': 'nhập dữ liệu công', 'review': 'duyệt điều chỉnh công', 'lock': 'chốt kỳ công'}

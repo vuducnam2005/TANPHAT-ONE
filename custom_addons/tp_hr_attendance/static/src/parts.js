@@ -3,6 +3,7 @@ import { Dialog } from "@web/core/dialog/dialog";
 import { useService } from "@web/core/utils/hooks";
 import { InlineErrors } from "@tp_web_home/validation/inline_errors";
 import { saveError } from "@tp_web_home/validation/validation";
+import { AdminEditDayDialog } from "./admin_edit";
 import { PAGE_SIZES, cellNote, formatDate, lateText, pagerText } from "./common";
 
 const HEALTH = {
@@ -94,6 +95,10 @@ export class PersonDetail extends Component {
         const late = this.late;
         return late.state === "exact" ? late.note || `Theo Excel máy · kỳ ${late.source}` : late.text;
     }
+    /** "Sửa" column: Original Admin only (server flag ``can_admin_edit``) and a handler from the dialog. */
+    get canEdit() {
+        return Boolean(this.props.onEdit && this.props.data.can_admin_edit);
+    }
 }
 
 export class PersonDialog extends Component {
@@ -102,8 +107,22 @@ export class PersonDialog extends Component {
     props = useProps();
     setup() {
         this.orm = useService("orm");
+        this.dialog = useService("dialog");
         this.state = proxy({ data: null, serverError: null, attempt: 0 });
         onWillStart(() => this.load());
+    }
+    editDay(row) {
+        const employee = this.state.data?.employee;
+        if (!employee || row.future) {
+            return;
+        }
+        this.dialog.add(AdminEditDayDialog, {
+            employee,
+            workDate: row.date,
+            currentIn: row.in || "",
+            currentOut: row.out || "",
+            onSaved: () => this.load(),
+        });
     }
     async load() {
         try {

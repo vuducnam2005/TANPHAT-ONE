@@ -1,5 +1,12 @@
 # TANPHAT ONE — Nhật ký thay đổi
 
+## CHG-20261130-012 — 2026-11-30 — ATT-ADMIN-EDIT-001: Admin hệ thống sửa trực tiếp chấm công của người khác (DEC-068, `tp_hr_attendance` 20.0.4.0.6)
+
+- **Quyền:** chỉ Admin gốc (`require_original_admin` trong `attendance_common`); Admin ủy quyền, HR, người được phân công, trưởng phòng, nhân viên bị chặn ở backend. Không tự sửa công của mình; ngày có đề nghị chờ duyệt phải xử lý phiếu trước.
+- **Lõi:** `tp.hr.attendance.correction.tp_admin_edit_day` tạo bản ghi điều chỉnh `admin_edit` ở trạng thái đã duyệt (người lập = người duyệt = Admin gốc, bắt buộc lý do, mã thao tác chống lặp) và dùng chung `_tp_apply_requested_times` tách từ `action_approve`: giữ giờ cũ, đóng lỗi mở, làm mới ngày công, kỳ đã chốt thành đính chính, nhật ký `correction_admin_edit`; ENTI/Excel sau đó không ghi đè. Trường mới `admin_edit` (cần `-u tp_hr_attendance`).
+- **Giao diện:** Bảng chấm công → bấm tên → “Giờ theo ngày” có cột **Sửa** (chỉ Admin gốc, ngày đã qua/hôm nay) mở hộp thoại “Sửa chấm công” (giờ vào/ra 24h, lý do); dòng ngày đã sửa có nhãn “Đã điều chỉnh”; “Công của tôi” của nhân viên ghi “Admin hệ thống đã sửa” kèm lý do. `parseClockToFloat` chuyển sang `common.js` dùng chung.
+- **Kiểm (local `tp_tanphat_test`):** ruff, `node --check`, XML đạt; `-u tp_hr_attendance` + `/tp_hr_attendance` **121/121 đạt** (2 test mới `test_dec068_*`); Playwright `.local/att-admin-edit001/ui_check.cjs` **15/15** (Admin gốc sửa được desktop 1440 + mobile 390; Admin ủy quyền và nhân viên không thấy cột Sửa, gọi RPC bị `AccessError`; 0 lỗi trang).
+
 ## CHG-20261130-011 — 2026-11-30 — Sửa biên nhận AI-LATE-RANK-001
 
 - Sửa đường dẫn backup bị hỏng ký tự thoát trong biên nhận CHG-20261130-010 (đúng là `C:\TANPHAT-backups\ai-late-rank001\20261130T160328`) và bổ sung kết quả test local 10/10 vào CHG-20261130-009. Commit `ee6eeb3b` mang trạng thái workflow chưa chốt; mục này chốt lại. Không đổi mã nguồn.

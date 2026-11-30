@@ -73,6 +73,20 @@ export function formatHours(value) {
     return `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, "0")}`;
 }
 
+/** "HH:MM" (24h) -> decimal hours, or ``null`` when not a valid clock of one day. */
+export function parseClockToFloat(value) {
+    const match = /^(\d{2}):(\d{2})$/.exec(value);
+    if (!match) {
+        return null;
+    }
+    const hours = Number(match[1]);
+    const minutes = Number(match[2]);
+    if (hours < 0 || hours > 23 || minutes < 0 || minutes > 59) {
+        return null;
+    }
+    return hours + minutes / 60;
+}
+
 /** Next anchor date for prev/next in day / week (Mon–Sun) / month / free range modes. */
 export function stepPeriod(mode, data, delta) {
     if (mode === "month") {

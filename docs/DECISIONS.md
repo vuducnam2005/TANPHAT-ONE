@@ -1,5 +1,14 @@
 # TANPHAT ONE — Sổ quyết định
 
+## DEC-068 — Chỉ Admin hệ thống (admin gốc) được sửa trực tiếp chấm công của người khác (30/11/2026)
+
+**Người dùng (Admin gốc) yêu cầu trực tiếp:** “admin có thể sửa được thông tin chấm công của người khác, chỉ admin hệ thống k phải admin phân quyền”. Bổ sung DEC-061 (duyệt đề nghị điều chỉnh công giữ nguyên cho Admin gốc + Admin ủy quyền); DEC-053 “admin ủy quyền toàn quyền” có ngoại lệ mới này, giống ngoại lệ cấp/thu quyền admin của DEC-054.
+
+- **Ai được sửa:** chỉ Admin hệ thống = Admin gốc theo `tp_admin_delegation` (`group_original_admin`, quyền hệ thống, không có grant ủy quyền), công ty đang mở trong phiên. Admin ủy quyền, HR, người được phân công chấm công, trưởng phòng và nhân viên bị chặn ở backend (`require_original_admin`), không chỉ ẩn nút. Mất vai trò Admin gốc = mất quyền ngay.
+- **Sửa gì, ở đâu:** giờ vào và giờ ra của một ngày đã qua, từ Bảng chấm công → bấm tên nhân viên → “Giờ theo ngày” → nút **Sửa** trên từng ngày. Bắt buộc nhập lý do. Không sửa ngày tương lai; giờ ra phải sau giờ vào.
+- **Cách lưu:** một bản ghi điều chỉnh công “Admin hệ thống đã sửa” (`admin_edit`), sinh ra ở trạng thái đã duyệt với người lập = người duyệt = Admin gốc; dùng chung lõi áp giờ với duyệt đề nghị: giờ cũ giữ lại dạng phiên không hiệu lực + `replaced_times`, đóng lỗi mở của ngày, ghi nhật ký `correction_admin_edit`, đồng bộ ENTI/Excel sau đó **không ghi đè**. Nhân viên xem được bản ghi và lý do trong “Công của tôi”.
+- **Giới hạn:** không tự sửa công của chính mình (gửi đề nghị để admin khác duyệt); ngày đang có đề nghị chờ duyệt phải duyệt/trả lại phiếu đó trước; ngày trong kỳ đã chốt được sửa như một đính chính (lý do là căn cứ đính chính, tăng phiên bản kỳ). Thao tác lặp với cùng mã thao tác chỉ ghi một lần.
+
 ## DEC-067 — Trợ lý AI được sắp xếp số liệu đi muộn; vẫn không chấm điểm hay kết luận kỷ luật (30/11/2026)
 
 **Người dùng (Admin gốc) yêu cầu trực tiếp** sau khi Trợ lý AI từ chối câu “trong tháng này ai đi làm muộn nhiều nhất”. Thay phần “không xếp hạng” trong quy tắc công bằng của lời nhắc hệ thống Trợ lý AI (AI-ASSISTANT-HR-ATT-001); không đổi phân quyền.

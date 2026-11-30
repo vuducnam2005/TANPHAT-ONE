@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+<t t-name="tp_hr_attendance.AdminEditDayDialog">
+    <Dialog title="'Sửa chấm công'" size="'md'">
+        <div class="o_tp_att_dialog o_tp_att_admin_edit">
+            <InlineErrors errors="this.fieldErrors" server="this.state.serverError" attempt="this.state.attempt"/>
+            <p class="mb-2">
+                <strong t-out="this.props.employee.name"/>
+                <span class="o_tp_att_muted"> · <t t-out="this.props.employee.code or 'Chưa có mã'"/> · <t t-out="this.formatDate(this.props.workDate)"/></span>
+            </p>
+            <p class="o_tp_att_muted small mb-3">
+                Đang ghi: Vào <strong t-out="this.props.currentIn or '—'"/> · Ra <strong t-out="this.props.currentOut or '—'"/>
+            </p>
+            <div class="alert alert-warning mb-3" role="note">
+                Chỉ Admin hệ thống được sửa trực tiếp. Bản sửa có hiệu lực ngay, đồng bộ máy chấm công không ghi đè;
+                giờ cũ và lý do được lưu lịch sử, nhân viên xem được.
+            </div>
+            <div class="row g-3 mb-3">
+                <div class="col-6">
+                    <label for="tp_att_admin_edit_in" class="form-label fw-semibold">Giờ vào <span class="text-danger">*</span></label>
+                    <TpTime24Field id="'tp_att_admin_edit_in'" value="this.state.requestedIn"
+                        invalid="this.hasFieldError('in')" disabled="!!this.state.busy" stepMinutes="1"
+                        onChange="(val) => { this.state.requestedIn = val; }"/>
+                </div>
+                <div class="col-6">
+                    <label for="tp_att_admin_edit_out" class="form-label fw-semibold">Giờ ra <span class="text-danger">*</span></label>
+                    <TpTime24Field id="'tp_att_admin_edit_out'" value="this.state.requestedOut"
+                        invalid="this.hasFieldError('out')" disabled="!!this.state.busy" stepMinutes="1"
+                        onChange="(val) => { this.state.requestedOut = val; }"/>
+                </div>
+            </div>
+            <div class="mb-2">
+                <label for="tp_att_admin_edit_reason" class="form-label fw-semibold">Lý do sửa <span class="text-danger">*</span></label>
+                <textarea id="tp_att_admin_edit_reason" class="form-control" rows="3" placeholder="Căn cứ sửa (ví dụ: máy chấm công lỗi, đi công tác…)"
+                    t-model.proxy="this.state.reason" t-att-disabled="this.state.busy"/>
+            </div>
+        </div>
+        <t t-set-slot="footer">
+            <button type="button" class="btn btn-primary" t-att-disabled="this.state.busy" t-on-click="() => this.save()">
+                <t t-if="this.state.busy">Đang lưu…</t>
+                <t t-else="">Lưu sửa công</t>
+            </button>
+            <button type="button" class="btn btn-secondary" t-att-disabled="this.state.busy" t-on-click="() => this.props.close()">Hủy</button>
+        </t>
+    </Dialog>
+</t>
+</templates>

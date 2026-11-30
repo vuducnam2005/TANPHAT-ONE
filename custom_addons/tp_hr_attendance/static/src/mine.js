@@ -15,6 +15,7 @@ import {
     downloadBase64,
     formatHours,
     mineStatusInfo,
+    parseClockToFloat,
     readStore,
     rpcError,
     stepPeriod,
@@ -63,19 +64,6 @@ const WEEKDAY_OPTIONS = [
 ];
 
 const CORRECTION_BUS_TYPE = "tp_hr_attendance/correction_updated";
-
-function parseClockToFloat(value) {
-    const match = /^(\d{2}):(\d{2})$/.exec(value);
-    if (!match) {
-        return null;
-    }
-    const hours = Number(match[1]);
-    const minutes = Number(match[2]);
-    if (hours < 0 || hours > 23 || minutes < 0 || minutes > 59) {
-        return null;
-    }
-    return hours + minutes / 60;
-}
 
 function readFileAsBase64(file) {
     return new Promise((resolve, reject) => {

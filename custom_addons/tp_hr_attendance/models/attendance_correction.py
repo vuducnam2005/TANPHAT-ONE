@@ -25,10 +25,12 @@ from .attendance_common import (
     correction_admins,
     internal,
     is_internal,
+    is_original_admin,
     local_to_utc,
     local_today,
     require,
     require_correction_admin,
+    require_original_admin,
     utc_to_local,
 )
 from .attendance_import import ADVISORY_KEY
@@ -112,6 +114,8 @@ class AttendanceCorrection(models.Model):
     day_id = fields.Many2one('tp.hr.attendance.day', 'Ngày công tổng hợp', readonly=True, copy=False, ondelete='set null')
     session_id = fields.Many2one('tp.hr.attendance.session', 'Phiên ghi nhận sau duyệt', readonly=True, copy=False, ondelete='set null')
     replaced_times = fields.Char('Giờ gốc được thay', readonly=True, copy=False)
+    admin_edit = fields.Boolean('Admin hệ thống sửa trực tiếp', readonly=True, copy=False,
+                                help='Bản ghi do Admin hệ thống (admin gốc) sửa công trực tiếp, không qua đề nghị của nhân viên (DEC-068).')
     version = fields.Integer('Phiên bản', default=1, readonly=True, copy=False)
 
     tp_is_owner = fields.Boolean(compute='_compute_tp_flags')
@@ -471,6 +475,18 @@ class AttendanceCorrection(models.Model):
             raise UserError(self.env._('Phiếu không còn chờ duyệt (đã được xử lý trước đó).'))
         self._tp_check_reviewer()
         self._tp_validate()
+        self._tp_apply_requested_times(note, 'correction_approve')
+        self._tp_notify_bus('approve')
+        return True
+
+    def _tp_apply_requested_times(self, note, log_action, **log_detail):
+        """Make the requested in/out the day's active session (shared by approval and the admin direct edit).
+
+        Caller has checked the right to act. Takes the company import lock, supersedes the other sessions
+        of that day (kept inactive, linked to this record), closes open issues, refreshes the day summary
+        and records the old times. A day inside a locked period needs the lock right and a note.
+        """
+        self.ensure_one()
         self.env.cr.execute('SELECT pg_advisory_xact_lock(%s, %s)', [ADVISORY_KEY, self.company_id.id])
         period = self.env['tp.hr.attendance.period'].sudo().search([
             ('company_id', '=', self.company_id.id), ('state', '=', 'locked'),
@@ -519,9 +535,86 @@ class AttendanceCorrection(models.Model):
                 'new': {'in': clock_label(self.requested_in), 'out': clock_label(self.requested_out)}})
         internal(self).write(vals)
         self._tp_sync_reviewers()
-        self._tp_log('correction_approve', original=original, issues_closed=len(issues), amendment=bool(period))
-        self._tp_notify_bus('approve')
+        self._tp_log(log_action, original=original, issues_closed=len(issues), amendment=bool(period), **log_detail)
         return True
+
+    # ------------------------------------------------ admin direct edit
+    @api.model
+    def _tp_can_admin_edit(self, company, employee):
+        """Display hint for the day dialog; ``tp_admin_edit_day`` re-checks everything under lock."""
+        return bool(employee and is_original_admin(self.env, company) and employee.sudo().user_id != self.env.user)
+
+    @api.model
+    def tp_admin_edit_day(self, employee_id, work_date, requested_in, requested_out, reason, operation_token=False):
+        """Original Admin sets another person's in/out for one day directly (DEC-068).
+
+        Stored as an approved correction flagged ``admin_edit`` (author = reviewer = the admin), so the
+        existing guarantees hold: ENTI sync never overwrites the day, the old times stay as inactive
+        sessions, a locked period needs a note (the reason) and the employee sees the record and reason.
+        Delegated admins, HR and department heads are refused. A retry with the same token returns the
+        first result instead of editing twice.
+        """
+        company = self.env.company
+        require_original_admin(self.env, company)
+        if operation_token and (not isinstance(operation_token, str) or not re.fullmatch(r'[0-9a-f]{16}', operation_token)):
+            raise ValidationError(self.env._('Mã thao tác lưu không hợp lệ.'))
+        employee = self.env['hr.employee'].sudo().with_context(active_test=False).browse(int(employee_id or 0)).exists()
+        if not employee or employee.company_id != company:
+            raise UserError(self.env._('Không tìm thấy nhân viên trong công ty đang chọn.'))
+        if employee.user_id == self.env.user:
+            raise AccessError(self.env._('Không tự sửa chấm công của chính mình; gửi đề nghị điều chỉnh để admin khác duyệt.'))
+        try:
+            day_date = fields.Date.to_date(work_date) if work_date else False
+        except (TypeError, ValueError):
+            day_date = False
+        if not day_date:
+            raise ValidationError(self.env._('Chọn ngày công cần sửa.'))
+        for value in (requested_in, requested_out):
+            if isinstance(value, bool) or float_clock(value) is None:
+                raise ValidationError(self.env._('Nhập đủ giờ vào và giờ ra hợp lệ (00:00–23:59).'))
+        reason = (reason or '').strip()
+        if not reason:
+            raise UserError(self.env._('Nhập lý do sửa công; lý do được lưu cùng lịch sử và nhân viên xem được.'))
+        Sudo = self.sudo()
+        if operation_token:
+            done = Sudo.search([('employee_id', '=', employee.id), ('create_token', '=like', f'{operation_token}:%')], limit=1)
+            if done:
+                return done._tp_admin_edit_result()
+        pending = Sudo.search([('employee_id', '=', employee.id), ('work_date', '=', day_date), ('state', '=', 'submitted')], limit=1)
+        if pending:
+            raise UserError(self.env._('Ngày này đang có đề nghị %(name)s chờ duyệt; duyệt hoặc trả lại phiếu đó trước khi sửa trực tiếp.',
+                                       name=pending.name))
+        day = self.env['tp.hr.attendance.day'].sudo().search([('employee_id', '=', employee.id), ('work_date', '=', day_date)], limit=1)
+        try:
+            with self.env.cr.savepoint():
+                # Born approved (never a draft or a pending request): author and reviewer are this admin.
+                record = internal(self).create({
+                    'employee_id': employee.id, 'company_id': company.id, 'department_id': employee.department_id.id,
+                    'employee_code': employee.tp_employee_code, 'employee_name': employee.name, 'work_date': day_date,
+                    'requested_in': requested_in, 'requested_out': requested_out, 'reason': reason, 'admin_edit': True,
+                    'state': 'approved', 'reviewer_id': self.env.user.id, 'reviewed_at': fields.Datetime.now(),
+                    'current_in': day.in_time or False, 'current_out': day.out_time or False, 'day_id': day.id or False,
+                    'create_token': f'{operation_token}:admin_edit' if operation_token else False,
+                })
+        except UniqueViolation as error:
+            if error.diag.constraint_name == self._one_create_token.full_name(self):
+                message = 'Concurrent admin attendance edit'
+                raise ConcurrencyError(message) from error
+            raise
+        record = record.with_env(self.env)
+        record._tp_apply_requested_times(reason, 'correction_admin_edit', admin_edit=True)
+        record._tp_notify_bus('approve')
+        return record._tp_admin_edit_result()
+
+    def _tp_admin_edit_result(self):
+        self.ensure_one()
+        record = self.sudo()
+        return {
+            'id': record.id, 'name': record.name, 'state': record.state,
+            'work_date': record.work_date.isoformat() if record.work_date else '',
+            'in': clock_label(record.requested_in), 'out': clock_label(record.requested_out),
+            'replaced_times': record.replaced_times or '', 'amendment': bool(record.is_amendment),
+        }
 
     # ------------------------------------------------------------ dialogs
     def _tp_wizard(self, decision):

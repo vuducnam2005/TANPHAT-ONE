@@ -1,7 +1,7 @@
 {
     "name": "TANPHAT ONE — Chấm công",
     "summary": "Chấm công tự động, quản trị kết nối và xuất bảng công theo kỳ",
-    "version": "20.0.4.0.5",
+    "version": "20.0.4.0.6",
     "category": "Human Resources/Attendances",
     "license": "LGPL-3",
     "author": "Tan Phat JSC",
@@ -29,6 +29,8 @@
             "tp_hr_attendance/static/src/filter_profiles.js",
             "tp_hr_attendance/static/src/common.js",
             "tp_hr_attendance/static/src/live.js",
+            "tp_hr_attendance/static/src/admin_edit.js",
+            "tp_hr_attendance/static/src/admin_edit.xml",
             "tp_hr_attendance/static/src/parts.js",
             "tp_hr_attendance/static/src/parts.xml",
             "tp_hr_attendance/static/src/board/board.js",

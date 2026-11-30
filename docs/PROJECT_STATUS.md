@@ -1,5 +1,7 @@
 # TANPHAT ONE — Trạng thái dự án
 
+**CHG-20261130-012 — ATT-ADMIN-EDIT-001 (DEC-068) — IMPLEMENTED_VERIFIED_LOCAL, chờ deploy.** Admin hệ thống (admin gốc) sửa trực tiếp giờ vào/ra của người khác từ Bảng chấm công → “Giờ theo ngày” → Sửa (bắt buộc lý do, lưu lịch sử, ENTI không ghi đè, nhân viên xem được); Admin ủy quyền/HR/trưởng phòng bị chặn ở backend. `tp_hr_attendance` 20.0.4.0.6 (trường `admin_edit`, cần `-u`). Kiểm local: `/tp_hr_attendance` 121/121, Playwright 15/15. [DEC-068](DECISIONS.md).
+
 **CHG-20261130-011 — Sửa biên nhận CHG-20261130-010** (đường dẫn backup, kết quả test local); không đổi mã nguồn.
 
 **CHG-20261130-010 — AI-LATE-RANK-001 (DEC-067) — PC_SERVER_APPLIED_LIVE_AI_VERIFIED (`eb0508fe`).** Bản `eb0508fe5decaabea441b1d94fbd520ffe2685d6` chạy trên PC server: baseline 6/6 khớp `dd345063`, 6/6 SHA256, không `-u`, chỉ restart `tp-odoo`. Backup `C:\TANPHAT-backups\ai-late-rank001\20261130T160328` (`tp_tanphat_dev.dump` 10.411.496 B, SHA256 `947de9c4…`, 17.817 dòng TOC; `source-pre.tar.gz`). `PRE_SNAP == POST_SNAP`. Kiểm trong `tp-odoo` bằng Admin gốc rồi `cr.rollback()`: công cụ tháng 11/2026 trả 38 người có đi muộn, sắp giảm dần (cao nhất 25 lần, 1 người); câu gốc “trong tháng này a đi làm muộn nhiều nhất” qua model thật trả lời thẳng người cao nhất, không còn từ chối. Log: 4 dòng lỗi cron ENTI do restart đóng kết nối, cron chạy lại bình thường sau 2 phút. Public `/web/health` 200. Rollback: giải nén `source-pre.tar.gz`, restart `tp-odoo`. **Next action:** người dùng hỏi lại trên `https://tpone.tadic.vn`. Hồ sơ ngoài Git: `.local/ai-late-rank001/deployment-receipt.json`.
@@ -647,7 +649,7 @@
 **Baseline ứng dụng gần nhất — giữ nguyên CHG-20261114-004 trên main 18069:** UI-SHELL-UNIFY-001 và các delta personal/history đã áp main `18069` (`backup-main-v4`). Menu người dùng 2 mục `Thông tin cá nhân` + `Đăng xuất`.
 
 **Mục tiêu trước (UI-INPUT-001):** đã áp main 18069 (`tp_web_home` 20.0.1.7.0, `tp_web_login` 20.0.1.4.2, `tp_hr_workspace` 20.0.1.11.4, `tp_kd_workspace` 20.0.1.9.1). Ô nhập/chọn/ngày dùng một bộ token chung và có khung 4 cạnh, focus, lỗi, chỉ đọc rõ ràng; Danh sách nhân viên hiện avatar trước tên.
-Last change: `CHG-20261130-011`
+Last change: `CHG-20261130-012`
 **EQUIP-SIMPLE-003 — CHG-20261116-003: IMPLEMENTED_RUNTIME_OBSERVED_MAIN_PENDING_ADMIN_FLOW_CHECK.** Thực thi [prompt](prompts/CLAUDE_EQUIP_SIMPLE_003.md) / DEC-047 kèm lưu ý CHG-20261116-002 (chỉ gán/đổi sang máy trong kho, chưa có người giữ; kiểm cả UI và backend). Backup `.local/equip-simple003/backup-pre-simple003/` (dump 9.259.433 bytes, filestore 855 tệp, source, manifest sha256); không commit/push.
 - **Source:** `models/quick_action.py` mới (TransientModel `tp.equipment.quick.action`, RPC `tp_quick_action`, `free_domain`, trạng thái/nút tính toán); `move.py` (`tp_request_key`/`tp_request_hash`, guard stock còn người giữ); `proposal.py` (`need_type`, phòng ban từ HR); 1 dòng ACL; views/menus/static Kho. `tp_web_home` và module khác không đổi.
 - **Kiểm thực:** `-u` exit 0/0 ERROR; ruff file đã đổi, compileall, 23 XML, ACL CSV, 13 JS syntax, `git diff --check` đạt; Playwright `verify_simple003.mjs` (mở/Hủy, không xác nhận) và probe RPC từ chối; DB 18 bảng giữ count/hash, `tp_equipment_move` chỉ thêm 2 cột NULL. Mức từng mục ở [acceptance](demo/EQUIP_001_ACCEPTANCE.md).

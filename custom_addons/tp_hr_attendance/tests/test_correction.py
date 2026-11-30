@@ -319,6 +319,85 @@ class TestAttendanceCorrection(AttendanceCase):
         logs = self.env['tp.hr.attendance.log'].sudo().search([('model', '=', request._name), ('res_id', '=', request.id)])
         self.assertIn('correction_approve', logs.mapped('action'))
 
+    def test_dec068_only_original_admin_edits_attendance_directly(self):
+        """DEC-068: the system admin sets another person's in/out at once; delegated admin, HR, assignee, owner refused."""
+        self.upload('07:37', '17:05')
+        self.assign()
+        delegate = self.delegate()
+        edit_args = (self.emp_a.id, DAY.isoformat(), 8.0, 17.5, 'Synthetic máy chấm công lỗi')
+        for user in (delegate, self.manager, self.officer, self.viewer, self.colleague):
+            with self.assertRaises(AccessError):
+                self.env_for(user)['tp.hr.attendance.correction'].tp_admin_edit_day(*edit_args)
+        person = {'employee_id': self.emp_a.id, 'mode': 'range', 'from': DAY.isoformat(), 'to': DAY.isoformat()}
+        self.assertTrue(self.env_for(self.root)['tp.hr.attendance.day'].tp_person(person)['can_admin_edit'])
+        self.assertFalse(self.env_for(delegate)['tp.hr.attendance.day'].tp_person(person)['can_admin_edit'])
+        self.assertEqual(self.day(self.emp_a, DAY).in_time, '07:37')
+
+        Admin = self.env_for(self.root)['tp.hr.attendance.correction']
+        with self.assertRaises(UserError):
+            Admin.tp_admin_edit_day(self.emp_a.id, DAY.isoformat(), 8.0, 17.5, '  ')
+        with self.assertRaises(ValidationError):
+            Admin.tp_admin_edit_day(self.emp_a.id, DAY.isoformat(), 17.5, 8.0, 'Synthetic reason')
+        with self.assertRaises(ValidationError):
+            Admin.tp_admin_edit_day(self.emp_a.id, date(2999, 1, 4).isoformat(), 8.0, 17.5, 'Synthetic reason')
+
+        token = '0123456789abcdef'
+        result = Admin.tp_admin_edit_day(*edit_args, token)
+        self.assertEqual((result['state'], result['in'], result['out']), ('approved', '08:00', '17:30'))
+        self.assertIn('07:37–17:05', result['replaced_times'])
+        self.assertEqual(Admin.tp_admin_edit_day(*edit_args, token)['id'], result['id'])  # retry = same edit
+        edits = self.env['tp.hr.attendance.correction'].sudo().search([('employee_id', '=', self.emp_a.id), ('admin_edit', '=', True)])
+        self.assertEqual(len(edits), 1)
+        self.assertEqual((edits.reviewer_id, edits.create_uid, edits.reason), (self.root, self.root, 'Synthetic máy chấm công lỗi'))
+        day = self.day(self.emp_a, DAY)
+        self.assertEqual((day.in_time, day.out_time), ('08:00', '17:30'))
+        active = self.env['tp.hr.attendance.session'].search([('employee_id', '=', self.emp_a.id), ('work_date', '=', DAY)])
+        self.assertEqual((len(active), active.source), (1, 'correction'))
+        logs = self.env['tp.hr.attendance.log'].sudo().search([('model', '=', edits._name), ('res_id', '=', edits.id)])
+        self.assertIn('correction_admin_edit', logs.mapped('action'))
+
+        # The employee sees the edit and its reason; the sheet shows the new times; a later import keeps them.
+        mine = self.env_for(self.viewer)['tp.hr.attendance.day'].tp_mine({'mode': 'month', 'date': DAY.isoformat()})
+        row = next(row for row in mine['rows'] if row['date'] == DAY.isoformat())
+        self.assertEqual((row['in'], row['out']), ('08:00', '17:30'))
+        self.assertEqual(row['requests'][0]['state_label'], 'Admin hệ thống đã sửa')
+        self.assertTrue(row['requests'][0]['admin_edit'])
+        detail = self.env_for(self.root)['tp.hr.attendance.day'].tp_person(person)
+        self.assertTrue(next(r for r in detail['rows'] if r['date'] == DAY.isoformat())['corrected'])
+        self.upload('07:50', '17:20')
+        day.invalidate_recordset()
+        self.assertEqual((day.in_time, day.out_time), ('08:00', '17:30'))
+
+        # A pending request of that day must be handled first; the admin never edits their own attendance.
+        pending = self.request()
+        pending.action_submit()
+        with self.assertRaisesRegex(UserError, pending.name):
+            Admin.tp_admin_edit_day(*edit_args)
+        own = self.employee(name='Synthetic Admin Chính', department_id=self.dept_other.id, user_id=self.root.id)
+        self.assertFalse(Admin._tp_can_admin_edit(self.company, own))
+        with self.assertRaises(AccessError):
+            Admin.tp_admin_edit_day(own.id, DAY.isoformat(), 8.0, 17.0, 'Synthetic self edit')
+
+        # Losing the Original Admin role removes the right at once (no fallback to system rights).
+        self.root.write({'group_ids': [Command.unlink(self.env.ref('tp_admin_delegation.group_original_admin').id)]})
+        with self.assertRaises(AccessError):
+            self.env_for(self.root)['tp.hr.attendance.correction'].tp_admin_edit_day(self.emp_b.id, DAY.isoformat(), 8.0, 17.0, 'Synthetic')
+
+    def test_dec068_admin_edit_in_locked_period_is_an_amendment(self):
+        self.upload('07:37', '17:05')
+        period = self.env_for(self.root)['tp.hr.attendance.period'].create({
+            'name': 'Synthetic locked period', 'company_id': self.company.id, 'date_from': DAY, 'date_to': DAY})
+        self.env_for(self.root)['tp.hr.attendance.period.wizard'].create({
+            'period_id': period.id, 'operation': 'lock', 'reason': 'Synthetic lock'}).action_confirm()
+        period.invalidate_recordset()
+        self.assertEqual(period.state, 'locked')
+        result = self.env_for(self.root)['tp.hr.attendance.correction'].tp_admin_edit_day(
+            self.emp_a.id, DAY.isoformat(), 8.0, 17.0, 'Synthetic amendment basis')
+        self.assertTrue(result['amendment'])
+        self.assertEqual(self.day(self.emp_a, DAY).in_time, '08:00')
+        period.invalidate_recordset()
+        self.assertEqual(period.state, 'locked')
+
     def test_admin005_failed_approval_rolls_back_everything(self):
         self.upload('07:37', '17:05')
         request = self.request()

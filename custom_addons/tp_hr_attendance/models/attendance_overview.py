@@ -945,7 +945,8 @@ class AttendanceDayOverview(models.Model):
             rows.append({'date': work_date.isoformat(), 'day_label': day_label(work_date), 'in': cell['in'], 'out': cell['out'],
                          'state': cell['state'], 'state_label': cell['label'], 'weekend': work_date.weekday() >= 5,
                          'sunday': work_date.weekday() == 6, 'late': late_of(cell) if cell['state'] not in UNDRAWN else None,
-                         'future': work_date > today, 'is_today': work_date == today})
+                         'future': work_date > today, 'is_today': work_date == today,
+                         'corrected': cell.get('source') == 'correction'})
         return {'employee': {key: person[key] for key in ('id', 'name', 'code', 'department')},
                 'start': start.isoformat(), 'end': end.isoformat(), 'period_label': range_label(start, end),
                 'late': view, 'absent': dict(absence, note=absence_note), 'rows': rows, 'today': today.isoformat(),
@@ -964,7 +965,11 @@ class AttendanceDayOverview(models.Model):
         people = self._tp_people(company, start=start, end=end)
         if employee_id not in people:
             raise UserError(self.env._('Không tìm thấy nhân viên trong công ty đang chọn.'))
-        return self._tp_person_data(company, people[employee_id], start, end, today)
+        result = self._tp_person_data(company, people[employee_id], start, end, today)
+        # Only the Original Admin gets the "Sửa công" action (DEC-068); the edit RPC re-checks it.
+        employee = self.env['hr.employee'].sudo().with_context(active_test=False).browse(employee_id)
+        result['can_admin_edit'] = self.env['tp.hr.attendance.correction']._tp_can_admin_edit(company, employee)
+        return result
 
     # ----------------------------------------------------------- own view
     @api.model
@@ -992,7 +997,9 @@ class AttendanceDayOverview(models.Model):
         by_date_requests = defaultdict(list)
         for req in requests:
             by_date_requests[req.work_date].append({
-                'id': req.id, 'name': req.name, 'state': req.state, 'state_label': request_states[req.state],
+                'id': req.id, 'name': req.name, 'state': req.state,
+                'state_label': 'Admin hệ thống đã sửa' if req.admin_edit else request_states[req.state],
+                'admin_edit': req.admin_edit,
                 'requested_in': clock_label(req.requested_in), 'requested_out': clock_label(req.requested_out),
                 'requested_in_float': req.requested_in, 'requested_out_float': req.requested_out,
                 'reason': req.reason or '', 'evidence_name': req.evidence_name or '',
