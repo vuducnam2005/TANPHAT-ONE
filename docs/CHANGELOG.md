@@ -1,5 +1,11 @@
 # TANPHAT ONE — Nhật ký thay đổi
 
+## CHG-20261130-013 — 2026-11-30 — Phát hành ATT-ADMIN-EDIT-001 lên PC server (`046c2d82`)
+
+- **Deploy:** baseline 12/12 khớp `8bfbc252` (cho phép CRLF/LF; lần chạy đầu tự dừng trước mọi thay đổi vì `parts.xml` chỉ khác kiểu xuống dòng), 14/14 SHA256, `-u tp_hr_attendance` rc=0 / 0 ERROR (20.0.4.0.5 → 20.0.4.0.6), chỉ restart `tp-odoo`. Backup `C:\TANPHAT-backups\att-admin-edit001\20261130T164030`: dump 10.412.766 B SHA256 `2d43bdf7313e61372178e34bbff0004c4ea0d66ea006997f3b16b931d7fb2597`, 17.817 dòng TOC; `source-pre.tar.gz` SHA256 `8bac1174…`. Snapshot trước/sau khớp (nhân viên 39, ngày công 1170, phiên 959, điều chỉnh 3), chỉ đổi phiên bản module.
+- **Kiểm server (rollback):** bundle có `AdminEditDayDialog`/`tp_admin_edit_day`/`o_col_admin_edit`; có trường `admin_edit`; Admin gốc sửa được, Admin ủy quyền bị `AccessError`; chạy thử trên một ngày thật cho kết quả đã duyệt 08:00–17:00 rồi hoàn tác. Log: cron ENTI bị ngắt lúc nâng cấp/restart, chạy lại từ 16:44.
+- **Public:** `/web/health` 200; JS `/web/assets/572f467/web.assets_web.min.js` 200 có mã mới; `/app/cham-cong/bang-cong` 303 → `/dang-nhap`. Chưa kiểm thao tác trên giao diện public (không có phiên đăng nhập sẵn); bằng chứng giao diện là Playwright local 15/15. Hồ sơ: `.local/att-admin-edit001/deployment-receipt.json`.
+
 ## CHG-20261130-012 — 2026-11-30 — ATT-ADMIN-EDIT-001: Admin hệ thống sửa trực tiếp chấm công của người khác (DEC-068, `tp_hr_attendance` 20.0.4.0.6)
 
 - **Quyền:** chỉ Admin gốc (`require_original_admin` trong `attendance_common`); Admin ủy quyền, HR, người được phân công, trưởng phòng, nhân viên bị chặn ở backend. Không tự sửa công của mình; ngày có đề nghị chờ duyệt phải xử lý phiếu trước.
