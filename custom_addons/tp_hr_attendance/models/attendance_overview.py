@@ -914,11 +914,17 @@ class AttendanceDayOverview(models.Model):
         absence_note = self._tp_absence_note(company, start, end)
         absences = self._tp_absences(list(people), cells, start, end, absence_note == RULE_NOTE) if mode == 'day' else absences
         codes = self._tp_sheet_codes(company, [row['id'] for row in page_rows])
+        # DEC-068: the Original Admin may click any past/today cell to edit it; never their own row.
+        Correction = self.env['tp.hr.attendance.correction']
+        can_admin_edit = Correction._tp_is_edit_admin(company)
+        own_ids = set(Correction._tp_own_employee_ids(company)) if can_admin_edit else set()
+        result['can_admin_edit'] = can_admin_edit
         serials = defaultdict(int)
         for row in rows:
             serials[row['department_id']] += 1
             row['stt'] = serials[row['department_id']]
         for row in page_rows:
+            row['can_edit'] = can_admin_edit and row['id'] not in own_ids
             row.update(machine_code=codes.get(row['id'], ''), late=views[row['id']], absent=absences[row['id']],
                        cells=[{'date': day.isoformat(), **{key: cells[row['id'], day][key]
                                                           for key in ('in', 'out', 'state', 'label', 'late', 'leave_note', 'conflict_note')}}

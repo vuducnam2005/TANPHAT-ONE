@@ -249,6 +249,19 @@
     font-variant-numeric: tabular-nums;
 }
 
+/* DEC-068: cells the Original Admin can click to edit (Bảng chấm công). */
+.o_matrix_cell.o_admin_editable {
+    cursor: pointer;
+    &:hover {
+        background-color: #eaf2ff;
+        box-shadow: inset 0 0 0 1px #93b8f0;
+    }
+    &:focus-visible {
+        outline: 2px solid #2563eb;
+        outline-offset: -2px;
+    }
+}
+
 .o_col_late_group,
 .o_matrix_late,
 .o_matrix_absent {

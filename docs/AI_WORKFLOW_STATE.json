@@ -1,18 +1,18 @@
 {
   "schema_version": 1,
   "scope_version": 1,
-  "updated_at": "2026-11-30T09:45:17.263171+00:00",
-  "last_change_id": "CHG-20261130-013",
-  "code_digest": "6ab6d2d5ce5028f4f8057458c853feef08c026803197de6e47e8d39e0686e6e2",
+  "updated_at": "2026-11-30T09:54:56.709494+00:00",
+  "last_change_id": "CHG-20261130-014",
+  "code_digest": "944889a3aa643bb44a83634b1cd395e919ff0e89b871495ac4ecba95517b7928",
   "code_file_count": 952,
   "documentation": {
-    "docs/PROJECT_STATUS.md": "91168e39339594f412cabda97e1ab2ad39553e3d939b73d8cad32155b280a6bf",
-    "docs/CHANGELOG.md": "e98635bf39a1d615420a0d28908b1074c8e38eb19c20558a595758f3075405a5",
+    "docs/PROJECT_STATUS.md": "46b90ba19e20e45276406f00fe297505852e7d4f917a7c017020d0bbcdd5364c",
+    "docs/CHANGELOG.md": "f1266e0db9d1fdd84821e683100a9321706564a06172fb94724aa72310368a44",
     "AGENTS.md": "72c31b7b0d24828d2313203ad211348f916aec386e61ad31b478fb3f80ad4448",
     "README_TANPHAT.md": "405fa341eb32b5cfa3d590f5ba8c68dc181026c7cfc2a851dbfd37fb27bc9bf2",
     "docs/AI_CHANGE_WORKFLOW.md": "e5d8b8b7b0cd5f3f652c9214f3cdbc8d05232aac9c714fef544e09ff9785d5e1",
     "docs/ROADMAP.md": "eb762826b3aa52ff6c476bcf4a61100e2b1a1ff2c685680a9f0b5771b4b8aeca",
-    "docs/DECISIONS.md": "04572ab3c1540178c2222b7af13d44650070e2c12bb91b9691ed6a43f1623ff9",
+    "docs/DECISIONS.md": "8f38dc931b7640314a17f5776233c0ca631b3f213027f414cfba38f69d1f937e",
     "docs/HANDOFF_TEMPLATE.md": "c7f2182efec0f0f66ac133dc7926f619b5935db5ba65d477b88830a3b2346471",
     "docs/architecture/TP_BUSINESS_WORKFLOW.md": "f8c4a09638a69615171befe9a6ac43fb953ee851995e178bf929cdda6e945ffa",
     "docs/architecture/TP_DATABASE_DESIGN.md": "a5f098aa502f1cac3e0e9465c692c6cfed643dce869753eecea3b4d0ed99526a",
@@ -20,6 +20,6 @@
     "docs/architecture/TP_PRODUCT_NAMING.md": "008b98f50c87a5a441f7da5c6c2c30072a99ac4d103cfeecadcd3a310d43d105"
   },
   "reported_checks": [
-    "Deploy 046c2d82 server-pc: baseline 12/12, 14/14 SHA256, -u tp_hr_attendance rc=0, restart tp-odoo only, snapshots equal; rollback verify original edits/delegate refused/dry run ok; public health 200 + bundle markers"
+    "ruff/node --check/XML/SCSS OK; -u tp_hr_attendance + /tp_hr_attendance 122/122; Playwright local ui_check2 11/11 + ui_check 15/15, 0 page errors"
   ]
 }

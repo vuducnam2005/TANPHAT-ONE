@@ -4,13 +4,35 @@
     <Dialog title="'Sửa chấm công'" size="'md'">
         <div class="o_tp_att_dialog o_tp_att_admin_edit">
             <InlineErrors errors="this.fieldErrors" server="this.state.serverError" attempt="this.state.attempt"/>
-            <p class="mb-2">
-                <strong t-out="this.props.employee.name"/>
-                <span class="o_tp_att_muted"> · <t t-out="this.props.employee.code or 'Chưa có mã'"/> · <t t-out="this.formatDate(this.props.workDate)"/></span>
+            <p class="mb-3">
+                <strong t-out="this.employee.name"/>
+                <span class="o_tp_att_muted"> · <t t-out="this.employee.code or 'Chưa có mã'"/></span>
             </p>
-            <p class="o_tp_att_muted small mb-3">
-                Đang ghi: Vào <strong t-out="this.props.currentIn or '—'"/> · Ra <strong t-out="this.props.currentOut or '—'"/>
-            </p>
+            <div class="row g-3 mb-2 align-items-end">
+                <div class="col-sm-6">
+                    <label for="tp_att_admin_edit_date" class="form-label fw-semibold">Ngày công <span class="text-danger">*</span></label>
+                    <input id="tp_att_admin_edit_date" type="date" class="form-control" t-att-value="this.state.workDate"
+                        t-att-max="this.state.info?.today" t-att-class="{'is-invalid': this.hasFieldError('date')}"
+                        t-att-disabled="this.state.busy" t-on-change="(ev) => this.onDateChange(ev)"/>
+                </div>
+                <div class="col-sm-6 o_tp_att_muted small" role="status" aria-live="polite">
+                    <t t-if="this.state.loadingInfo">Đang tải giờ của ngày…</t>
+                    <t t-elif="this.state.info">
+                        Đang ghi: Vào <strong t-out="this.state.info.in or '—'"/> · Ra <strong t-out="this.state.info.out or '—'"/>
+                        <t t-if="this.state.info.state_label"> (<t t-out="this.state.info.state_label"/>)</t>
+                        <span t-if="this.state.info.corrected" class="d-block">Ngày này đã được điều chỉnh trước đó.</span>
+                    </t>
+                </div>
+            </div>
+            <div t-if="this.state.info?.pending" class="alert alert-danger mb-3" role="alert">
+                Ngày này có đề nghị <strong t-out="this.state.info.pending"/> đang chờ duyệt. Duyệt hoặc trả lại phiếu đó trước khi sửa trực tiếp.
+            </div>
+            <div t-elif="this.state.info?.future" class="alert alert-danger mb-3" role="alert">
+                Ngày chưa đến: chỉ sửa được ngày đã qua hoặc hôm nay.
+            </div>
+            <div t-elif="this.state.info?.locked" class="alert alert-info mb-3" role="note">
+                Ngày thuộc kỳ công đã chốt: bản sửa được ghi là đính chính kỳ, lý do là căn cứ đính chính.
+            </div>
             <div class="alert alert-warning mb-3" role="note">
                 Chỉ Admin hệ thống được sửa trực tiếp. Bản sửa có hiệu lực ngay, đồng bộ máy chấm công không ghi đè;
                 giờ cũ và lý do được lưu lịch sử, nhân viên xem được.
@@ -36,7 +58,7 @@
             </div>
         </div>
         <t t-set-slot="footer">
-            <button type="button" class="btn btn-primary" t-att-disabled="this.state.busy" t-on-click="() => this.save()">
+            <button type="button" class="btn btn-primary" t-att-disabled="this.state.busy or this.state.loadingInfo or this.blocked" t-on-click="() => this.save()">
                 <t t-if="this.state.busy">Đang lưu…</t>
                 <t t-else="">Lưu sửa công</t>
             </button>

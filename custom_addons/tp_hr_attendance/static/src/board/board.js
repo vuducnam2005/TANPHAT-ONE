@@ -3,6 +3,7 @@ import { registry } from "@web/core/registry";
 import { useService } from "@web/core/utils/hooks";
 import { InlineErrors } from "@tp_web_home/validation/inline_errors";
 import { saveError } from "@tp_web_home/validation/validation";
+import { AdminEditDayDialog } from "../admin_edit";
 import { cellNote, downloadBase64, formatDate, lateText, readStore, stepPeriod, writeStore } from "../common";
 import { useAttendanceLive } from "../live";
 import { AttPager, LateDialog, PersonDialog, SourceStrip } from "../parts";
@@ -118,10 +119,33 @@ export class AttendanceBoard extends Component {
         }
         return [...groups.values()];
     }
-    cellTitle(cell) {
+    cellTitle(cell, row = null) {
         const base = `${this.formatDate(cell.date)} · ${cell.label || ""}`;
         const note = cell.conflict_note || cell.leave_note || "";
-        return note ? `${base} · ${note}` : base;
+        const text = note ? `${base} · ${note}` : base;
+        return row && this.canEditCell(row, cell) ? `${text} · Bấm để sửa` : text;
+    }
+    /** DEC-068: the Original Admin edits any past/today cell of another person (server flags; RPC re-checks). */
+    canEditCell(row, cell) {
+        return Boolean(this.data?.can_admin_edit && row.can_edit && cell.state !== "future");
+    }
+    editCell(row, cell) {
+        if (!this.canEditCell(row, cell)) {
+            return;
+        }
+        this.dialog.add(AdminEditDayDialog, {
+            employee: { id: row.id, name: row.name, code: row.code },
+            workDate: cell.date,
+            currentIn: cell.in || "",
+            currentOut: cell.out || "",
+            onSaved: () => this.load({ silent: true }),
+        });
+    }
+    onCellKeydown(ev, row, cell) {
+        if ((ev.key === "Enter" || ev.key === " ") && this.canEditCell(row, cell)) {
+            ev.preventDefault();
+            this.editCell(row, cell);
+        }
     }
     /** Follows the loaded data, so a mode switch never renders day rows in the period table (or back). */
     get isDay() {

@@ -383,6 +383,44 @@ class TestAttendanceCorrection(AttendanceCase):
         with self.assertRaises(AccessError):
             self.env_for(self.root)['tp.hr.attendance.correction'].tp_admin_edit_day(self.emp_b.id, DAY.isoformat(), 8.0, 17.0, 'Synthetic')
 
+    def test_dec068_any_past_day_from_the_sheet(self):
+        """Every past/today cell of another person is editable by the system admin, including days without any data."""
+        self.upload('07:37', '17:05')
+        delegate = self.delegate()
+        own = self.employee(name='Synthetic Admin Chính', department_id=self.dept_other.id, user_id=self.root.id)
+        params = {'mode': 'month', 'date': DAY.isoformat(), 'page_size': 100}
+        sheet = self.env_for(self.root)['tp.hr.attendance.day'].tp_sheet(params)
+        self.assertTrue(sheet['can_admin_edit'])
+        flags = {row['id']: row['can_edit'] for row in sheet['rows']}
+        self.assertTrue(flags[self.emp_a.id] and flags[self.emp_b.id])
+        self.assertFalse(flags.get(own.id, False))
+        other = self.env_for(delegate)['tp.hr.attendance.day'].tp_sheet(params)
+        self.assertFalse(other['can_admin_edit'])
+        self.assertFalse(any(row['can_edit'] for row in other['rows']))
+
+        Admin = self.env_for(self.root)['tp.hr.attendance.correction']
+        info = Admin.tp_admin_edit_info(self.emp_a.id, DAY.isoformat())
+        self.assertEqual((info['in'], info['out'], info['future'], info['pending'], info['locked']), ('07:37', '17:05', False, '', False))
+        self.assertTrue(Admin.tp_admin_edit_info(self.emp_a.id, date(2999, 1, 4).isoformat())['future'])
+        with self.assertRaises(AccessError):
+            self.env_for(delegate)['tp.hr.attendance.correction'].tp_admin_edit_info(self.emp_a.id, DAY.isoformat())
+        with self.assertRaises(AccessError):
+            Admin.tp_admin_edit_info(own.id, DAY.isoformat())
+        pending = self.request()
+        pending.action_submit()
+        self.assertEqual(Admin.tp_admin_edit_info(self.emp_a.id, DAY.isoformat())['pending'], pending.name)
+
+        # A day in an earlier month with no punch, day or session at all.
+        old_day = date(2026, 10, 15)
+        self.assertFalse(self.day(self.emp_b, old_day))
+        self.assertEqual(Admin.tp_admin_edit_info(self.emp_b.id, old_day.isoformat())['in'], '')
+        result = Admin.tp_admin_edit_day(self.emp_b.id, old_day.isoformat(), 7.5, 16.75, 'Synthetic quên chấm cả ngày')
+        self.assertEqual((result['state'], result['in'], result['out'], result['replaced_times']), ('approved', '07:30', '16:45', ''))
+        created = self.day(self.emp_b, old_day)
+        self.assertEqual((created.in_time, created.out_time), ('07:30', '16:45'))
+        info = Admin.tp_admin_edit_info(self.emp_b.id, old_day.isoformat())
+        self.assertEqual((info['in'], info['out'], info['corrected']), ('07:30', '16:45', True))
+
     def test_dec068_admin_edit_in_locked_period_is_an_amendment(self):
         self.upload('07:37', '17:05')
         period = self.env_for(self.root)['tp.hr.attendance.period'].create({

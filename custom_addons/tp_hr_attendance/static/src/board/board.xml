@@ -151,14 +151,18 @@
                             <td rowspan="2" class="o_col_machine" t-out="row.machine_code or '—'"/>
                             <td rowspan="2" class="o_col_title" t-out="row.job or '—'"/>
                             <th scope="row" class="o_col_io o_io_vao">Vào</th>
-                            <td t-foreach="row.cells" t-as="cell" t-key="cell.date" class="o_matrix_cell" t-att-class="{'o_weekend': this.data.day_columns[cell_index].weekend, 'o_sheet_attention': cell.state === 'missing' or cell.state === 'review', 'o_sheet_absent': cell.state === 'absent', 'o_sheet_late': cell.late > 0}" t-att-title="this.cellTitle(cell)" t-att-aria-label="this.cellTitle(cell) + ', Vào ' + (cell.in or 'chưa có giờ')"><span class="o_time" t-out="cell.in"/></td>
+                            <td t-foreach="row.cells" t-as="cell" t-key="cell.date" class="o_matrix_cell" t-att-class="{'o_weekend': this.data.day_columns[cell_index].weekend, 'o_sheet_attention': cell.state === 'missing' or cell.state === 'review', 'o_sheet_absent': cell.state === 'absent', 'o_sheet_late': cell.late > 0, 'o_admin_editable': this.canEditCell(row, cell)}" t-att-title="this.cellTitle(cell, row)" t-att-aria-label="this.cellTitle(cell, row) + ', Vào ' + (cell.in or 'chưa có giờ')"
+                                t-att-tabindex="this.canEditCell(row, cell) ? '0' : undefined" t-att-role="this.canEditCell(row, cell) ? 'button' : undefined"
+                                t-on-click="() => this.editCell(row, cell)" t-on-keydown="(ev) => this.onCellKeydown(ev, row, cell)"><span class="o_time" t-out="cell.in"/></td>
                             <td rowspan="2" class="o_matrix_late" t-att-title="row.late.note or row.late.text" t-out="row.late.count === null ? '—' : row.late.count"/>
                             <td rowspan="2" class="o_matrix_late" t-att-title="row.late.note or row.late.text" t-out="row.late.minutes === null ? '—' : row.late.minutes"/>
                             <td rowspan="2" class="o_matrix_absent" t-att-title="this.data.absence_note"><t t-out="row.absent.days"/><small t-if="row.absent.unknown" class="d-block o_tp_att_muted" t-att-title="row.absent.unknown + ' ngày chưa có dữ liệu, không tính vắng'">Chưa đủ</small></td>
                         </tr>
                         <tr class="o_person_row o_person_ra">
                             <th scope="row" class="o_col_io o_io_ra">Ra</th>
-                            <td t-foreach="row.cells" t-as="cell" t-key="cell.date" class="o_matrix_cell" t-att-class="{'o_weekend': this.data.day_columns[cell_index].weekend, 'o_sheet_attention': cell.state === 'missing' or cell.state === 'review', 'o_sheet_absent': cell.state === 'absent'}" t-att-title="this.cellTitle(cell)" t-att-aria-label="this.cellTitle(cell) + ', Ra ' + (cell.out or 'chưa có giờ')"><span class="o_time" t-out="cell.out"/></td>
+                            <td t-foreach="row.cells" t-as="cell" t-key="cell.date" class="o_matrix_cell" t-att-class="{'o_weekend': this.data.day_columns[cell_index].weekend, 'o_sheet_attention': cell.state === 'missing' or cell.state === 'review', 'o_sheet_absent': cell.state === 'absent', 'o_admin_editable': this.canEditCell(row, cell)}" t-att-title="this.cellTitle(cell, row)" t-att-aria-label="this.cellTitle(cell, row) + ', Ra ' + (cell.out or 'chưa có giờ')"
+                                t-att-tabindex="this.canEditCell(row, cell) ? '0' : undefined" t-att-role="this.canEditCell(row, cell) ? 'button' : undefined"
+                                t-on-click="() => this.editCell(row, cell)" t-on-keydown="(ev) => this.onCellKeydown(ev, row, cell)"><span class="o_time" t-out="cell.out"/></td>
                         </tr>
                     </tbody>
                 </t>

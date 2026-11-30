@@ -1,5 +1,7 @@
 # TANPHAT ONE — Trạng thái dự án
 
+**CHG-20261130-014 — ATT-ADMIN-EDIT-002 (DEC-068) — IMPLEMENTED_VERIFIED_LOCAL, chờ deploy.** Admin hệ thống sửa được mọi ngày đã qua: bấm thẳng ô ngày trên Bảng chấm công ở mọi chế độ (kể cả tháng trước) hoặc đổi ngày trong hộp “Sửa chấm công” (tự lấy giờ đang ghi, báo phiếu chờ duyệt/kỳ đã chốt). Kiểm local: `/tp_hr_attendance` 122/122, Playwright 11/11 + hồi quy 15/15. Không cần `-u`, restart `tp-odoo`.
+
 **CHG-20261130-013 — ATT-ADMIN-EDIT-001 (DEC-068) — PC_SERVER_APPLIED_PUBLIC_ASSETS_VERIFIED (`046c2d82`).** `tp_hr_attendance` 20.0.4.0.6 chạy trên PC server (`-u` rc=0, chỉ restart `tp-odoo`, backup `C:\TANPHAT-backups\att-admin-edit001\20261130T164030`). Kiểm server trong rollback: Admin gốc sửa được, Admin ủy quyền bị từ chối, chạy thử đúng rồi hoàn tác; dữ liệu trước/sau khớp. Public bundle có mã mới. Chưa kiểm thao tác trên giao diện public. **Next action:** Admin gốc `Ctrl+F5` → Bảng chấm công → bấm tên nhân viên → Sửa.
 
 **CHG-20261130-012 — ATT-ADMIN-EDIT-001 (DEC-068) — ĐÃ PHÁT HÀNH (xem CHG-20261130-013).** Admin hệ thống (admin gốc) sửa trực tiếp giờ vào/ra của người khác từ Bảng chấm công → “Giờ theo ngày” → Sửa (bắt buộc lý do, lưu lịch sử, ENTI không ghi đè, nhân viên xem được); Admin ủy quyền/HR/trưởng phòng bị chặn ở backend. `tp_hr_attendance` 20.0.4.0.6 (trường `admin_edit`, cần `-u`). Kiểm local: `/tp_hr_attendance` 121/121, Playwright 15/15. [DEC-068](DECISIONS.md).
@@ -651,7 +653,7 @@
 **Baseline ứng dụng gần nhất — giữ nguyên CHG-20261114-004 trên main 18069:** UI-SHELL-UNIFY-001 và các delta personal/history đã áp main `18069` (`backup-main-v4`). Menu người dùng 2 mục `Thông tin cá nhân` + `Đăng xuất`.
 
 **Mục tiêu trước (UI-INPUT-001):** đã áp main 18069 (`tp_web_home` 20.0.1.7.0, `tp_web_login` 20.0.1.4.2, `tp_hr_workspace` 20.0.1.11.4, `tp_kd_workspace` 20.0.1.9.1). Ô nhập/chọn/ngày dùng một bộ token chung và có khung 4 cạnh, focus, lỗi, chỉ đọc rõ ràng; Danh sách nhân viên hiện avatar trước tên.
-Last change: `CHG-20261130-013`
+Last change: `CHG-20261130-014`
 **EQUIP-SIMPLE-003 — CHG-20261116-003: IMPLEMENTED_RUNTIME_OBSERVED_MAIN_PENDING_ADMIN_FLOW_CHECK.** Thực thi [prompt](prompts/CLAUDE_EQUIP_SIMPLE_003.md) / DEC-047 kèm lưu ý CHG-20261116-002 (chỉ gán/đổi sang máy trong kho, chưa có người giữ; kiểm cả UI và backend). Backup `.local/equip-simple003/backup-pre-simple003/` (dump 9.259.433 bytes, filestore 855 tệp, source, manifest sha256); không commit/push.
 - **Source:** `models/quick_action.py` mới (TransientModel `tp.equipment.quick.action`, RPC `tp_quick_action`, `free_domain`, trạng thái/nút tính toán); `move.py` (`tp_request_key`/`tp_request_hash`, guard stock còn người giữ); `proposal.py` (`need_type`, phòng ban từ HR); 1 dòng ACL; views/menus/static Kho. `tp_web_home` và module khác không đổi.
 - **Kiểm thực:** `-u` exit 0/0 ERROR; ruff file đã đổi, compileall, 23 XML, ACL CSV, 13 JS syntax, `git diff --check` đạt; Playwright `verify_simple003.mjs` (mở/Hủy, không xác nhận) và probe RPC từ chối; DB 18 bảng giữ count/hash, `tp_equipment_move` chỉ thêm 2 cột NULL. Mức từng mục ở [acceptance](demo/EQUIP_001_ACCEPTANCE.md).

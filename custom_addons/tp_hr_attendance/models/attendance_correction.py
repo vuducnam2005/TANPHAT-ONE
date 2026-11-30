@@ -540,24 +540,26 @@ class AttendanceCorrection(models.Model):
 
     # ------------------------------------------------ admin direct edit
     @api.model
+    def _tp_is_edit_admin(self, company):
+        """Display hint: session user is the Original Admin of ``company`` (no lock; actions re-check)."""
+        return is_original_admin(self.env, company)
+
+    @api.model
+    def _tp_own_employee_ids(self, company):
+        return self.env['hr.employee'].sudo().with_context(active_test=False).search(
+            [('user_id', '=', self.env.uid), ('company_id', '=', company.id)]).ids
+
+    @api.model
     def _tp_can_admin_edit(self, company, employee):
         """Display hint for the day dialog; ``tp_admin_edit_day`` re-checks everything under lock."""
         return bool(employee and is_original_admin(self.env, company) and employee.sudo().user_id != self.env.user)
 
     @api.model
-    def tp_admin_edit_day(self, employee_id, work_date, requested_in, requested_out, reason, operation_token=False):
-        """Original Admin sets another person's in/out for one day directly (DEC-068).
-
-        Stored as an approved correction flagged ``admin_edit`` (author = reviewer = the admin), so the
-        existing guarantees hold: ENTI sync never overwrites the day, the old times stay as inactive
-        sessions, a locked period needs a note (the reason) and the employee sees the record and reason.
-        Delegated admins, HR and department heads are refused. A retry with the same token returns the
-        first result instead of editing twice.
-        """
+    def _tp_admin_edit_target(self, employee_id, work_date):
+        """Shared checks of the admin edit: right, employee of the session company (not self), a valid date."""
         company = self.env.company
-        require_original_admin(self.env, company)
-        if operation_token and (not isinstance(operation_token, str) or not re.fullmatch(r'[0-9a-f]{16}', operation_token)):
-            raise ValidationError(self.env._('Mã thao tác lưu không hợp lệ.'))
+        if not is_original_admin(self.env, company):
+            require_original_admin(self.env, company)
         employee = self.env['hr.employee'].sudo().with_context(active_test=False).browse(int(employee_id or 0)).exists()
         if not employee or employee.company_id != company:
             raise UserError(self.env._('Không tìm thấy nhân viên trong công ty đang chọn.'))
@@ -569,6 +571,41 @@ class AttendanceCorrection(models.Model):
             day_date = False
         if not day_date:
             raise ValidationError(self.env._('Chọn ngày công cần sửa.'))
+        return company, employee, day_date
+
+    @api.model
+    def tp_admin_edit_info(self, employee_id, work_date):
+        """What the "Sửa chấm công" dialog shows for any day: times now on the sheet, a pending request, lock."""
+        company, employee, day_date = self._tp_admin_edit_target(employee_id, work_date)
+        today = local_today(DEFAULT_TZ)
+        Day = self.env['tp.hr.attendance.day']
+        cell = {}
+        if day_date <= today:
+            cells, _leave = Day._tp_presence(company, [employee.id], day_date, day_date, today)
+            cell = cells.get((employee.id, day_date)) or {}
+        pending = self.sudo().search([('employee_id', '=', employee.id), ('work_date', '=', day_date), ('state', '=', 'submitted')], limit=1)
+        return {
+            'employee': {'id': employee.id, 'name': employee.name or '', 'code': employee.tp_employee_code or ''},
+            'date': day_date.isoformat(), 'today': today.isoformat(), 'future': day_date > today,
+            'in': cell.get('in') or '', 'out': cell.get('out') or '', 'state_label': cell.get('label') or '',
+            'corrected': cell.get('source') == 'correction', 'pending': pending.name or '',
+            'locked': bool(self.env['tp.hr.attendance.period']._tp_is_locked(company.id, day_date)),
+        }
+
+    @api.model
+    def tp_admin_edit_day(self, employee_id, work_date, requested_in, requested_out, reason, operation_token=False):
+        """Original Admin sets another person's in/out for one day directly (DEC-068).
+
+        Stored as an approved correction flagged ``admin_edit`` (author = reviewer = the admin), so the
+        existing guarantees hold: ENTI sync never overwrites the day, the old times stay as inactive
+        sessions, a locked period needs a note (the reason) and the employee sees the record and reason.
+        Delegated admins, HR and department heads are refused. A retry with the same token returns the
+        first result instead of editing twice.
+        """
+        require_original_admin(self.env, self.env.company)  # under the delegation lock: a concurrent revoke serializes
+        if operation_token and (not isinstance(operation_token, str) or not re.fullmatch(r'[0-9a-f]{16}', operation_token)):
+            raise ValidationError(self.env._('Mã thao tác lưu không hợp lệ.'))
+        company, employee, day_date = self._tp_admin_edit_target(employee_id, work_date)
         for value in (requested_in, requested_out):
             if isinstance(value, bool) or float_clock(value) is None:
                 raise ValidationError(self.env._('Nhập đủ giờ vào và giờ ra hợp lệ (00:00–23:59).'))

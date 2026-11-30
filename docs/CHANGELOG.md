@@ -1,5 +1,12 @@
 # TANPHAT ONE — Nhật ký thay đổi
 
+## CHG-20261130-014 — 2026-11-30 — ATT-ADMIN-EDIT-002: Admin hệ thống sửa được mọi ngày đã qua (DEC-068, `tp_hr_attendance`)
+
+- **Yêu cầu:** “tôi muốn sửa đc tất cả các ngày” — trước đó hộp “Giờ theo ngày” ở chế độ Ngày chỉ hiện tuần hiện tại nên chỉ sửa được vài ngày.
+- **Bảng chấm công:** Admin gốc bấm thẳng (hoặc Tab + Enter) vào ô Vào/Ra của bất kỳ ngày đã qua/hôm nay ở mọi chế độ Ngày/Tuần/Tháng/Khoảng ngày, kể cả tháng trước; ô có viền khi rê chuột. `tp_sheet` trả `can_admin_edit` và `can_edit` theo dòng (không có dòng của chính admin); Admin ủy quyền/nhân viên không có ô bấm được.
+- **Hộp “Sửa chấm công”:** đổi được ngày công ngay trong hộp (tối đa hôm nay); RPC mới `tp_admin_edit_info` trả giờ đang ghi, trạng thái, đã điều chỉnh, phiếu chờ duyệt (chặn lưu), kỳ đã chốt (báo đính chính), ngày chưa đến (chặn). Ngày chưa có dữ liệu chấm cũng sửa được. `tp_admin_edit_day` dùng chung phần kiểm `_tp_admin_edit_target`.
+- **Kiểm (local):** ruff/`node --check`/XML/SCSS đạt; `/tp_hr_attendance` **122/122** (test mới `test_dec068_any_past_day_from_the_sheet`); Playwright `ui_check2.cjs` **11/11** (tháng trước 1.984 ô bấm được, bấm ô → đổi ngày → lưu → ô bảng cập nhật, Enter mở hộp, Admin ủy quyền không bấm được) và hồi quy `ui_check.cjs` **15/15**, 0 lỗi trang. Không đổi trường/dữ liệu (không cần `-u`).
+
 ## CHG-20261130-013 — 2026-11-30 — Phát hành ATT-ADMIN-EDIT-001 lên PC server (`046c2d82`)
 
 - **Deploy:** baseline 12/12 khớp `8bfbc252` (cho phép CRLF/LF; lần chạy đầu tự dừng trước mọi thay đổi vì `parts.xml` chỉ khác kiểu xuống dòng), 14/14 SHA256, `-u tp_hr_attendance` rc=0 / 0 ERROR (20.0.4.0.5 → 20.0.4.0.6), chỉ restart `tp-odoo`. Backup `C:\TANPHAT-backups\att-admin-edit001\20261130T164030`: dump 10.412.766 B SHA256 `2d43bdf7313e61372178e34bbff0004c4ea0d66ea006997f3b16b931d7fb2597`, 17.817 dòng TOC; `source-pre.tar.gz` SHA256 `8bac1174…`. Snapshot trước/sau khớp (nhân viên 39, ngày công 1170, phiên 959, điều chỉnh 3), chỉ đổi phiên bản module.
