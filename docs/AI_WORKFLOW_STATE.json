@@ -1,13 +1,13 @@
 {
   "schema_version": 1,
   "scope_version": 1,
-  "updated_at": "2026-11-30T09:02:26.090260+00:00",
-  "last_change_id": "CHG-20261130-009",
+  "updated_at": "2026-11-30T09:06:32.047537+00:00",
+  "last_change_id": "CHG-20261130-010",
   "code_digest": "ed858a63b1585506d45bff4355bfae967073da2fbcbba2d49ac7dd1cf9319de7",
   "code_file_count": 950,
   "documentation": {
-    "docs/PROJECT_STATUS.md": "93ac2b11ca734ab7230f4a2c167d9fddd8edb9a0c53327c6ad89dd36de7ea05f",
-    "docs/CHANGELOG.md": "da3cc2b6b4a9271caa1c16bc5ea155bfeccc60f04b3be41fec2cb13c3875f395",
+    "docs/PROJECT_STATUS.md": "1d9036b7f16556ba2c3be9636b069dcbb5ebdf8a3b746dd2b30fd80820eade27",
+    "docs/CHANGELOG.md": "8be3b01745cda686701b1153d2453fbeaaa47fffc2709fd55a651cb58154b08b",
     "AGENTS.md": "72c31b7b0d24828d2313203ad211348f916aec386e61ad31b478fb3f80ad4448",
     "README_TANPHAT.md": "405fa341eb32b5cfa3d590f5ba8c68dc181026c7cfc2a851dbfd37fb27bc9bf2",
     "docs/AI_CHANGE_WORKFLOW.md": "e5d8b8b7b0cd5f3f652c9214f3cdbc8d05232aac9c714fef544e09ff9785d5e1",
@@ -20,6 +20,6 @@
     "docs/architecture/TP_PRODUCT_NAMING.md": "008b98f50c87a5a441f7da5c6c2c30072a99ac4d103cfeecadcd3a310d43d105"
   },
   "reported_checks": [
-    "ruff OK on changed files; Odoo -u tp_enterprise_ops + --test-tags /tp_enterprise_ops on tp_tanphat_test: 10/10 tests, 0 failed (new test_06 late ordering/RBAC/fallback/prompt guard)"
+    "Deploy eb0508fe server-pc: baseline 6/6 dd345063, release 6/6 SHA256, no -u, restart tp-odoo only, PRE_SNAP==POST_SNAP; rollback verify: tool sorted 38 late people top 25 times; live model answers the original question without refusal; public health 200"
   ]
 }

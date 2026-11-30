@@ -1,10 +1,16 @@
 # TANPHAT ONE — Nhật ký thay đổi
 
+## CHG-20261130-010 — 2026-11-30 — Phát hành AI-LATE-RANK-001 lên PC server (`eb0508fe`)
+
+- **Deploy:** baseline server 6/6 khớp `dd345063` (kiểm trước khi ghi), release 6 file 6/6 SHA256, không `-u`, chỉ restart `tp-odoo` (giữ `tp-postgres`/`tp-tunnel`/9router). Backup `C:\TANPHAT-backups\ai-late-rank001\20261130T160328`: dump 10.411.496 B SHA256 `947de9c406829c373bbb381f7b9904fc7c890e7fce6916eb7c12073893523383`, 17.817 dòng TOC, `source-pre.tar.gz` SHA256 `c9d1d533…`. `PRE_SNAP == POST_SNAP`.
+- **Kiểm (Admin gốc, `cr.rollback()`):** `get_employee_attendance` tháng 11/2026 lọc đi muộn: 38 người, hiện 25, sắp giảm dần, cao nhất 25 lần (1 người), 1 người nguồn chưa đủ số phút; `tp_send_message` với câu gốc của người dùng: model thật (`mode=ai`), không từ chối, nêu đúng người cao nhất. Public `/web/health` 200.
+- **Log:** 4 dòng ERROR/CRITICAL lúc restart là cron đồng bộ ENTI bị đóng kết nối giữa chừng (`connection already closed`); cron chạy lại bình thường từ 16:05. Hồ sơ ngoài Git: `.local/ai-late-rank001/deployment-receipt.json`, `readback.log`.
+
 ## CHG-20261130-009 — 2026-11-30 — AI-LATE-RANK-001: Trợ lý AI trả lời “ai đi muộn nhiều nhất” (DEC-067, `tp_enterprise_ops` Python)
 
 - **Nguyên nhân:** lời nhắc hệ thống cấm “xếp hạng … từ chấm công” nên mô hình từ chối; công cụ `get_employee_attendance` theo kỳ trả danh sách theo mã nhân viên và cắt 25 dòng, nên người muộn nhiều nhất có thể bị cắt mất.
 - **Sửa:** lời nhắc tách “được sắp xếp số liệu thực tế cho người có quyền” khỏi “không chấm điểm / kết luận kỷ luật”; công cụ thêm `sort_by` (`late_count`/`late_minutes`, mặc định khi lọc đi muộn), sắp trên toàn bộ phạm vi quyền trước khi cắt, trả `top_value`, `top_tie_count`, `late_minutes_unknown_count`, `sort_note`; mô tả `get_attendance_summary` chỉ sang công cụ này; bộ định tuyến dự phòng nhận “nhiều nhất/ít nhất/nhiều lần/nhiều phút” (kể cả gõ “a” thay “ai”) và bảng dự phòng ghi rõ thứ tự. Không đổi quyền, model, cấu hình hay dữ liệu; không cần `-u` (chỉ Python, restart `tp-odoo`).
-- **Kiểm:** test mới `test_06_late_ordering_is_factual_complete_and_rbac_scoped` (thứ tự theo số lần/số phút, mặc định, phạm vi Trưởng phòng, nhân viên bị từ chối, đường dự phòng với câu gốc của người dùng, lời nhắc giữ cấm chấm điểm).
+- **Kiểm:** ruff đạt; `-u tp_enterprise_ops` + `--test-tags /tp_enterprise_ops` trên `tp_tanphat_test` **10/10 đạt, 0 lỗi**, gồm test mới `test_06_late_ordering_is_factual_complete_and_rbac_scoped` (thứ tự theo số lần/số phút, mặc định, phạm vi Trưởng phòng, nhân viên bị từ chối, đường dự phòng với câu gốc của người dùng, lời nhắc giữ cấm chấm điểm).
 
 ## CHG-20261130-008 — 2026-11-30 — Phát hành AI-FLOATING-001 lên PC server (`503b93c6`)
 
