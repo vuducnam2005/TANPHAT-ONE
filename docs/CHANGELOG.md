@@ -1,5 +1,8 @@
 # TANPHAT ONE — Nhật ký thay đổi
 
+## CHG-20261130-006 — 2026-11-30 — Phát hành Trợ lý AI dạng Popup & toàn quyền Admin lên PC server (`6cd3ce81`)
+- Đồng bộ biên bản triển khai `6cd3ce81` lên PC server (`tp_tanphat_dev`, backup `C:\TANPHAT-backups\ai-hr-att\20261130T132002\tp_tanphat_dev.dump` `10.408.616` B SHA256 `282264e2...`, `29/29` SHA256, `UPGRADE_RC|0`, `ERR_LINES|0`, `PRE_SNAP == POST_SNAP`, bundle công khai `4cdf43c`/`4b074c1` `200`, kiểm ORM `cr.rollback()` truy vấn `"nam nay có đi làm không"` 2 citations & RBAC đạt) tiếp nối `CHG-20261130-005`.
+
 ## CHG-20261130-005 — 2026-11-30 — Thiết kế lại Trợ lý AI dạng Popup & mở toàn quyền tra cứu nhân sự/công cho Admin
 - Phạm vi: `custom_addons/tp_enterprise_ops` (`models/ai_tools.py`, `models/ai_assistant.py`, `static/src/ai/ai_markdown.js`, `ai_drawer.js`, `ai_drawer.xml`, `ai_drawer.scss`, `tests/test_ai_assistant_hr_attendance.py`).
 - Giao diện Popup: chuyển thành modal popup căn giữa (`880px` / mở rộng `1140px`, mobile full-screen `100vw×100dvh`), bỏ toàn bộ câu hỏi gợi ý sẵn ở màn chào & thanh trên ô nhập, hỗ trợ bảng Markdown & `*in nghiêng*` an toàn qua `t-out`.
