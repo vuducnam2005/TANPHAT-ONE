@@ -1,13 +1,13 @@
 {
   "schema_version": 1,
   "scope_version": 1,
-  "updated_at": "2026-11-30T05:13:20.878480+00:00",
-  "last_change_id": "CHG-20261130-004",
-  "code_digest": "e45228c6e75cc08f2576e189b2dac5ff0d07ee9e400e1f4435c8dcc5df7ba7ff",
+  "updated_at": "2026-11-30T06:19:10.715718+00:00",
+  "last_change_id": "CHG-20261130-005",
+  "code_digest": "30f966072e297132fbff44d018ef49564e63c598a400fac8fa052ab981e656c9",
   "code_file_count": 949,
   "documentation": {
-    "docs/PROJECT_STATUS.md": "a8fccb8a6f1b1b7d5a1e2aca10fd7aadf37e0a2a3908812ed92a2f382ab0aed1",
-    "docs/CHANGELOG.md": "ebd6c40c636aaebb87b13524a307457040a25cd7eef85b04eeab850e80e72345",
+    "docs/PROJECT_STATUS.md": "ccd6a784f245ec6789664472d1c880dd0624923d0cf7335eb229621abc6b1ddf",
+    "docs/CHANGELOG.md": "eb11ed49eb17ad1f866bd648d72c59c5bf5f1aa99907d36dcab593180fcb8996",
     "AGENTS.md": "72c31b7b0d24828d2313203ad211348f916aec386e61ad31b478fb3f80ad4448",
     "README_TANPHAT.md": "405fa341eb32b5cfa3d590f5ba8c68dc181026c7cfc2a851dbfd37fb27bc9bf2",
     "docs/AI_CHANGE_WORKFLOW.md": "e5d8b8b7b0cd5f3f652c9214f3cdbc8d05232aac9c714fef544e09ff9785d5e1",
@@ -20,6 +20,6 @@
     "docs/architecture/TP_PRODUCT_NAMING.md": "008b98f50c87a5a441f7da5c6c2c30072a99ac4d103cfeecadcd3a310d43d105"
   },
   "reported_checks": [
-    "Server deploy 5306e4d0 (tp_tanphat_dev, 29/29 SHA256, UPGRADE_RC=0 REAL_ODOO_ERRORS=0, PRE_SNAP==POST_SNAP), public tpone.tadic.vn /web/health 200 & live assets 0c999e3/35fdb54 200, container ORM rollback RBAC & live gateway 821 ms OK; docs-only receipt sync"
+    "ruff+py_compile+libsass(16382B)+node --check OK; Odoo tp_enterprise_ops 9/9 (13 tests stats) OK; Playwright desktop/mobile 0 console/page/500 errors"
   ]
 }

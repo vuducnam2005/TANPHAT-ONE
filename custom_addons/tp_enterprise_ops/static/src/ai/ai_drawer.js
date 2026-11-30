@@ -207,8 +207,19 @@ export class TpAiChatPanel extends Component {
         return !!this.s.bootstrap?.capabilities?.can_technical_config;
     }
 
-    get suggestions() {
-        return this.s.bootstrap?.suggestions || [];
+    get roleBadge() {
+        return this.s.bootstrap?.role_label || "";
+    }
+
+    get greetingSubtitle() {
+        const caps = this.s.bootstrap?.capabilities || {};
+        if (caps.can_attendance_all || caps.can_hr_all) {
+            return "Tra cứu chấm công toàn công ty, nhân sự, hồ sơ cần bổ sung và hỗ trợ kiểm tra đề nghị trực tiếp trên dữ liệu thật của TANPHAT ONE.";
+        }
+        if (caps.can_manage_dept) {
+            return "Tra cứu chấm công, nhân sự trong phòng ban phụ trách và soạn sẵn bản xem trước đề nghị điều chỉnh trên dữ liệu thật của TANPHAT ONE.";
+        }
+        return "Tra cứu chấm công cá nhân, danh bạ nhân sự được phép và soạn sẵn bản xem trước đề nghị điều chỉnh công trên dữ liệu thật của TANPHAT ONE.";
     }
 
     blocksFor(content) {
@@ -217,6 +228,9 @@ export class TpAiChatPanel extends Component {
 
     onDraftInput(ev) {
         this.s.draftText = ev.target.value;
+        const el = ev.target;
+        el.style.height = "auto";
+        el.style.height = `${Math.min(el.scrollHeight, 148)}px`;
     }
 
     onComposerKeydown(ev) {
@@ -227,11 +241,11 @@ export class TpAiChatPanel extends Component {
     }
 
     submitDraft() {
+        const el = this.composerRef();
+        if (el) {
+            el.style.height = "auto";
+        }
         this.ai.sendMessage();
-    }
-
-    askSuggestion(text) {
-        this.ai.sendMessage(text);
     }
 
     onConversationChange(ev) {

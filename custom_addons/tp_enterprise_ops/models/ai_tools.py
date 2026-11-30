@@ -14,7 +14,18 @@ from odoo.addons.tp_hr_attendance.models.attendance_common import (
     local_today,
 )
 from odoo.addons.tp_hr_attendance.models.attendance_correction import clock_label
-from odoo.addons.tp_hr_attendance.models.attendance_logic import month_range, week_range
+from odoo.addons.tp_hr_attendance.models.attendance_figures import (
+    UNDRAWN,
+    fold_text,
+    late_of,
+)
+from odoo.addons.tp_hr_attendance.models.attendance_logic import (
+    WEEKDAY_FULL_LABELS,
+    dates_between,
+    month_range,
+    week_range,
+)
+from odoo.addons.tp_hr_attendance.models.attendance_overview import LABELS as ATT_LABELS
 from odoo.addons.tp_request.models.request_common import (
     is_live_admin_user,
     resolve_department_head,
@@ -155,6 +166,11 @@ class TpAiTools(models.AbstractModel):
         is_orig_admin = bool(self._tp_is_original_admin(user))
         can_att_all = bool(is_hr_manager or is_att_officer or is_admin)
         can_hr_all = bool(is_hr or is_admin)
+        managed_depts = self.env['hr.department'].sudo().search([
+            ('company_id', 'in', [company.id, False]),
+            ('manager_id.user_id', '=', user.id),
+        ])
+        managed_dept_ids = self.env['hr.department'].sudo().search([('id', 'child_of', managed_depts.ids)]).ids if managed_depts else []
         req_approver = False
         if 'tp.request' in self.env:
             Req = self.env['tp.request']
@@ -162,6 +178,18 @@ class TpAiTools(models.AbstractModel):
                 req_approver = bool(is_admin or Req.search_count(Req._tp_mode_domain('to_approve')))
             except (AccessError, KeyError, AttributeError):
                 req_approver = bool(is_admin)
+        if is_orig_admin:
+            role_label = 'Toàn quyền quản trị (Admin gốc)'
+        elif is_admin:
+            role_label = 'Toàn quyền quản trị'
+        elif is_hr_manager or is_att_officer:
+            role_label = 'Quản lý nhân sự & chấm công'
+        elif is_hr:
+            role_label = 'Nhân sự'
+        elif managed_dept_ids:
+            role_label = 'Quản lý phòng ban'
+        else:
+            role_label = 'Tra cứu cá nhân'
         return {
             'user': user,
             'company': company,
@@ -173,6 +201,8 @@ class TpAiTools(models.AbstractModel):
             'is_original_admin': is_orig_admin,
             'can_attendance_all': can_att_all,
             'can_hr_all': can_hr_all,
+            'managed_department_ids': managed_dept_ids,
+            'role_label': role_label,
             'can_approve': bool(is_admin or req_approver),
         }
 
@@ -256,6 +286,260 @@ class TpAiTools(models.AbstractModel):
 
         s, e = month_range(today)
         return {'mode': 'month', 'month': today.strftime('%Y-%m'), 'from': s.isoformat(), 'to': e.isoformat()}
+
+    @api.model
+    def _tp_resolve_overview_params(self, raw_args, today, default_period='today'):
+        """Resolve period args into tp_overview / _tp_presence parameters (day or range)."""
+        args = dict(raw_args or {})
+        if not any(args.get(k) for k in ('period', 'mode', 'work_date', 'date', 'date_from', 'from', 'date_to', 'to', 'month')):
+            args['period'] = default_period
+        p = self._tp_resolve_period_params(args, today)
+        d_from = p.get('from') or today.isoformat()
+        d_to = p.get('to') or d_from
+        if d_from == d_to:
+            return {'mode': 'day', 'date': d_from, 'from': d_from, 'to': d_from}
+        return {'mode': 'range', 'from': d_from, 'to': d_to}
+
+    @api.model
+    def _tp_match_permitted_employees(self, company, employee_query='', dept_id=0, managed_dept_ids=None, use_full_model=False):
+        """Find employees inside caller scope supporting both accented SQL ilike and Vietnamese folded match."""
+        model_name = 'hr.employee' if use_full_model else 'hr.employee.public'
+        Emp = self.env[model_name]
+        Emp.check_access('read')
+        dom = [('company_id', '=', company.id)]
+        if managed_dept_ids is not None:
+            dom.append(('department_id', 'in', managed_dept_ids or [0]))
+        if dept_id:
+            dom.append(('department_id', 'child_of', dept_id))
+
+        q = str(employee_query or '').strip()
+        if not q:
+            return Emp.search(dom, order='tp_employee_code asc, name asc')
+
+        sql_dom = dom + ['|', ('name', 'ilike', q), ('tp_employee_code', 'ilike', q)]
+        found = Emp.search(sql_dom, order='tp_employee_code asc, name asc')
+        if found:
+            return found
+
+        q_folded = fold_text(q)
+        if not q_folded:
+            return Emp.browse()
+        all_recs = Emp.search(dom, order='tp_employee_code asc, name asc')
+        q_tokens = [tok for tok in q_folded.split() if tok]
+        matched_ids = []
+        for rec in all_recs:
+            name_f = fold_text(rec.name or '')
+            code_f = fold_text(rec.tp_employee_code or '')
+            if q_folded in name_f or q_folded in code_f:
+                matched_ids.append(rec.id)
+                continue
+            if len(q_tokens) > 1 and all(tok in name_f.split() for tok in q_tokens):
+                matched_ids.append(rec.id)
+        return Emp.browse(matched_ids)
+
+    @api.model
+    def _tp_exec_employee_attendance(self, args, profile, today, company, citations_bag, alias_registry):
+        """RBAC-enforced employee/team attendance lookup reusing Day._tp_presence & _tp_source_strip."""
+        can_all = bool(profile['can_attendance_all'])
+        managed_depts = profile.get('managed_department_ids') or []
+        if not can_all and not managed_depts:
+            return {
+                'allowed': False,
+                'error': 'Chỉ Quản trị hệ thống, Nhân sự/Chấm công hoặc Trưởng phòng trong phạm vi quản lý mới được tra cứu chấm công của nhân viên khác.',
+            }
+
+        Day = self.env['tp.hr.attendance.day']
+        Day.check_access('read')
+
+        dept_id = self._tp_find_department_id(args, company)
+        if not can_all and dept_id and dept_id not in managed_depts:
+            return {
+                'allowed': False,
+                'error': 'Bạn chỉ được phép tra cứu chấm công nhân viên thuộc phòng ban mình quản lý.',
+            }
+
+        employee_query = str(args.get('employee_query') or args.get('query') or '').strip()
+        emp_recs = self._tp_match_permitted_employees(
+            company,
+            employee_query=employee_query,
+            dept_id=dept_id,
+            managed_dept_ids=None if can_all else managed_depts,
+            use_full_model=bool(profile['can_hr_all']),
+        )
+        if employee_query and not emp_recs:
+            cit_board = self._tp_make_citation('tp_hr_attendance.action_board', 'Mở Bảng chấm công', params={'search': employee_query})
+            if cit_board:
+                citations_bag.append(cit_board)
+            return {
+                'allowed': True,
+                'matched_count': 0,
+                'query': employee_query,
+                'message': f'Không tìm thấy nhân sự nào khớp "{employee_query}" trong phạm vi quyền hiện tại.',
+            }
+
+        ov_params = self._tp_resolve_overview_params(args, today, default_period='today')
+        start = date.fromisoformat(ov_params['from'])
+        end = date.fromisoformat(ov_params['to'])
+        if (end - start).days > 62:
+            end = start + timedelta(days=62)
+
+        target_ids = emp_recs.ids
+        cells, _has_leave = Day._tp_presence(company, target_ids, start, end, today)
+        strip = Day._tp_source_strip(company, today)
+        dates = [d for d in dates_between(start, end) if d <= today]
+        if not dates:
+            dates = [start]
+
+        state_filter = str(args.get('state_filter') or '').strip()
+        if state_filter == 'all':
+            state_filter = ''
+
+        emp_map = {e.id: e for e in emp_recs}
+        records_out = []
+        counts_by_state = {}
+        day_mode = ov_params['mode'] == 'day'
+
+        for eid in target_ids:
+            emp = emp_map[eid]
+            dept_name = emp.department_id.name if emp.department_id else ''
+            if day_mode:
+                d0 = dates[0]
+                cell = cells.get((eid, d0)) or {}
+                st = cell.get('state') or 'no_source'
+                if st in UNDRAWN:
+                    st_label = 'Ngoài lịch làm việc' if d0 > today else 'Ngoài kỳ làm việc'
+                else:
+                    st_label = cell.get('label') or ATT_LABELS.get(st, st)
+                counts_by_state[st_label] = counts_by_state.get(st_label, 0) + 1
+
+                if state_filter:
+                    if state_filter == 'attention' and st not in ('missing', 'review'):
+                        continue
+                    if state_filter == 'late' and not ((late_of(cell) or 0) > 0):
+                        continue
+                    if state_filter not in ('attention', 'late') and st != state_filter:
+                        continue
+
+                alias = alias_registry.register(emp.id, emp.name, emp.tp_employee_code or '')
+                late_val = late_of(cell)
+                records_out.append({
+                    'person': alias,
+                    'department': dept_name,
+                    'date': f'{d0:%d/%m/%Y}',
+                    'weekday': WEEKDAY_FULL_LABELS[d0.weekday()],
+                    'in': cell.get('in') or '',
+                    'out': cell.get('out') or '',
+                    'status': st_label,
+                    'state_code': st,
+                    'late_minutes': late_val,
+                    'source': cell.get('source') or '',
+                })
+            else:
+                worked = 0
+                complete = 0
+                missing = 0
+                review = 0
+                absent = 0
+                leave = 0
+                late_cnt = 0
+                late_mins = 0
+                late_known = True
+                day_rows = []
+                for d in dates:
+                    cell = cells.get((eid, d)) or {}
+                    st = cell.get('state') or 'no_source'
+                    if st in UNDRAWN:
+                        continue
+                    if st in ('working', 'out_recorded', 'missing', 'review'):
+                        worked += 1
+                    if st == 'out_recorded':
+                        complete += 1
+                    elif st == 'missing':
+                        missing += 1
+                    elif st == 'review':
+                        review += 1
+                    elif st == 'absent':
+                        absent += 1
+                    elif st == 'leave':
+                        leave += 1
+                    lv = late_of(cell)
+                    if lv is None and st in ('working', 'out_recorded', 'missing', 'review'):
+                        late_known = False
+                    elif lv and lv > 0:
+                        late_cnt += 1
+                        late_mins += lv
+                    if len(target_ids) <= 3 and len(day_rows) < 20:
+                        day_rows.append({
+                            'date': f'{d:%d/%m/%Y}',
+                            'weekday': WEEKDAY_FULL_LABELS[d.weekday()],
+                            'in': cell.get('in') or '',
+                            'out': cell.get('out') or '',
+                            'status': cell.get('label') or ATT_LABELS.get(st, st),
+                            'late_minutes': lv,
+                        })
+                if state_filter == 'late' and late_cnt == 0:
+                    continue
+                if state_filter == 'attention' and (missing + review) == 0:
+                    continue
+                alias = alias_registry.register(emp.id, emp.name, emp.tp_employee_code or '')
+                item = {
+                    'person': alias,
+                    'department': dept_name,
+                    'worked_days': worked,
+                    'complete_days': complete,
+                    'missing_days': missing,
+                    'review_days': review,
+                    'absent_days': absent,
+                    'leave_days': leave,
+                    'late_count': late_cnt,
+                    'late_minutes': late_mins if late_known else None,
+                }
+                if day_rows:
+                    item['days'] = day_rows
+                records_out.append(item)
+
+        max_show = 40 if day_mode else 25
+        cit_params = {'mode': 'day', 'date': start.isoformat()} if day_mode else {'mode': 'range', 'from': start.isoformat(), 'to': end.isoformat()}
+        if dept_id:
+            cit_params['department_id'] = dept_id
+        if employee_query and len(target_ids) <= 3:
+            cit_params['search'] = emp_recs[0].name if len(target_ids) == 1 else employee_query
+        cit_board = self._tp_make_citation('tp_hr_attendance.action_board', 'Mở Bảng chấm công', params=cit_params)
+        if cit_board:
+            citations_bag.append(cit_board)
+
+        if profile['can_hr_all'] and 1 <= len(emp_recs) <= 3:
+            for e in emp_recs:
+                cit_emp = self._tp_make_citation(
+                    'tp_hr_workspace.action_employees',
+                    f"Hồ sơ: {e.name}" + (f" ({e.tp_employee_code})" if e.tp_employee_code else ''),
+                    res_model='hr.employee',
+                    res_id=e.id,
+                    subtitle=e.department_id.name if e.department_id else '',
+                )
+                if cit_emp:
+                    citations_bag.append(cit_emp)
+
+        return {
+            'allowed': True,
+            'mode': 'day' if day_mode else 'range',
+            'range_display': f'{start:%d/%m/%Y}' if day_mode else f'{start:%d/%m/%Y} – {end:%d/%m/%Y}',
+            'today': f'{today:%d/%m/%Y}',
+            'query': employee_query,
+            'matched_count': len(target_ids),
+            'filtered_count': len(records_out),
+            'truncated': len(records_out) > max_show,
+            'disambiguation_needed': bool(employee_query and len(target_ids) > 1),
+            'counts_by_state': counts_by_state,
+            'records': records_out[:max_show],
+            'updated_at': strip.get('updated_at') or '',
+            'data_covered_to': strip.get('data_to') or strip.get('latest_date') or '',
+            'source_health': strip.get('label') or '',
+            'rules_note': (
+                'Thiếu giờ vào hoặc ra không bị tính là vắng; ngày chưa đồng bộ nguồn (Chưa có dữ liệu) không bị tính là vắng; '
+                'ngày Chủ nhật/nghỉ theo lịch hoặc ngày tương lai không phải vắng.'
+            ),
+        }
 
     @api.model
     def _tp_tool_definitions(self, profile):
@@ -401,6 +685,31 @@ class TpAiTools(models.AbstractModel):
                 },
             },
         })
+        tools.append({
+            'type': 'function',
+            'function': {
+                'name': 'get_employee_attendance',
+                'description': (
+                    'Tra cứu chi tiết chấm công của MỘT HOẶC NHIỀU NHÂN VIÊN theo tên, mã nhân viên, phòng ban hoặc theo ngày/khoảng ngày '
+                    '(ví dụ: "Nam hôm nay có đi làm không?", "Hôm nay ai đi làm / đi muộn / chưa chấm công?", "Bảng công tháng này của Thuỳ Anh"). '
+                    'Admin/HR/Chấm công được xem toàn công ty; Trưởng phòng chỉ xem nhân viên thuộc phòng ban quản lý; nhân viên thường bị từ chối xem chi tiết của đồng nghiệp.'
+                ),
+                'parameters': {
+                    'type': 'object',
+                    'properties': {
+                        'employee_query': {'type': 'string', 'description': 'Tên hoặc mã nhân viên cần kiểm tra công (bỏ trống nếu hỏi danh sách nhiều người hôm nay/phòng ban)'},
+                        'period': {'type': 'string', 'enum': ['today', 'yesterday', 'week', 'last_week', 'month', 'last_month', 'range']},
+                        'month': {'type': 'string'},
+                        'work_date': {'type': 'string', 'description': 'YYYY-MM-DD hoặc DD/MM/YYYY'},
+                        'date_from': {'type': 'string'},
+                        'date_to': {'type': 'string'},
+                        'department_name': {'type': 'string'},
+                        'department_id': {'type': 'integer'},
+                        'state_filter': {'type': 'string', 'enum': ['', 'all', 'working', 'out_recorded', 'missing', 'review', 'attention', 'late', 'absent', 'no_punch', 'no_source', 'leave']},
+                    },
+                },
+            },
+        })
         return tools
 
     @api.model
@@ -410,6 +719,7 @@ class TpAiTools(models.AbstractModel):
         company = profile['company']
         handlers = {
             'get_my_attendance': self._tp_exec_my_attendance,
+            'get_employee_attendance': self._tp_exec_employee_attendance,
             'get_attendance_issues': self._tp_exec_attendance_issues,
             'preview_attendance_correction': self._tp_exec_preview_correction,
             'search_employee_directory': self._tp_exec_employee_directory,
@@ -446,8 +756,18 @@ class TpAiTools(models.AbstractModel):
         Day.check_access('read')
         employee = profile['employee']
         if not employee:
+            if profile['can_attendance_all'] or profile.get('managed_department_ids'):
+                return {
+                    'has_employee': False,
+                    'can_lookup_others': True,
+                    'message': (
+                        'Tài khoản quản trị/quản lý hiện tại chưa gắn hồ sơ nhân viên cá nhân nên không có thẻ chấm công riêng, '
+                        'nhưng bạn có quyền tra cứu chấm công của nhân viên hoặc phòng ban (ví dụ dùng get_employee_attendance hoặc get_attendance_issues).'
+                    ),
+                }
             return {
                 'has_employee': False,
+                'can_lookup_others': False,
                 'message': 'Tài khoản của bạn chưa gắn hồ sơ nhân viên trong công ty hiện tại nên chưa có dữ liệu Công của tôi.',
             }
         period_params = self._tp_resolve_period_params(args, today)
@@ -557,11 +877,10 @@ class TpAiTools(models.AbstractModel):
     def _tp_exec_attendance_issues(self, args, profile, today, company, citations_bag, alias_registry):
         Day = self.env['tp.hr.attendance.day']
         Day.check_access('read')
-        period_params = self._tp_resolve_period_params(args, today)
-
+        period_params = self._tp_resolve_overview_params(args, today, default_period='month')
         if not profile['can_attendance_all']:
             # Regular employee: strictly return OWN issues & OWN pending corrections only
-            own_res = self._tp_exec_my_attendance({'period': period_params.get('mode'), 'date_from': period_params.get('from'), 'date_to': period_params.get('to'), 'month': period_params.get('month'), 'state_filter': 'attention'}, profile, today, company, citations_bag, alias_registry)
+            own_res = self._tp_exec_my_attendance({'period': period_params.get('mode'), 'date_from': period_params.get('from'), 'date_to': period_params.get('to'), 'state_filter': 'attention'}, profile, today, company, citations_bag, alias_registry)
             Correction = self.env['tp.hr.attendance.correction']
             own_pending = Correction.search([
                 ('company_id', '=', company.id),
@@ -624,11 +943,13 @@ class TpAiTools(models.AbstractModel):
         # Anonymize employee names into P001.. before returning multi-person rows to LLM
         issue_items = []
         for row in (ov.get('rows') or [])[:30]:
-            alias = alias_registry.register(row.get('employee_id'), row.get('employee_name') or '', row.get('employee_code') or '')
+            emp_name = row.get('name') or row.get('employee_name') or ''
+            emp_code = row.get('code') or row.get('employee_code') or ''
+            alias = alias_registry.register(row.get('employee_id'), emp_name, emp_code)
             issue_items.append({
                 'person': alias,
                 'department': row.get('department') or '',
-                'date': row.get('date_display') or row.get('date'),
+                'date': row.get('day_label') or row.get('date_display') or row.get('date'),
                 'in': row.get('in') or '',
                 'out': row.get('out') or '',
                 'status': row.get('state_label') or row.get('state'),
@@ -982,7 +1303,7 @@ class TpAiTools(models.AbstractModel):
     def _tp_exec_attendance_summary(self, args, profile, today, company, citations_bag, _aliases):
         Day = self.env['tp.hr.attendance.day']
         Day.check_access('read')
-        period_params = self._tp_resolve_period_params(args, today)
+        period_params = self._tp_resolve_overview_params(args, today, default_period='month')
         dept_id = self._tp_find_department_id(args, company)
         ov_params = dict(period_params, status='attention', page=1, page_size=100)
         if dept_id:

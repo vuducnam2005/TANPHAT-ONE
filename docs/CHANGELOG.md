@@ -1,5 +1,11 @@
 # TANPHAT ONE — Nhật ký thay đổi
 
+## CHG-20261130-005 — 2026-11-30 — Thiết kế lại Trợ lý AI dạng Popup & mở toàn quyền tra cứu nhân sự/công cho Admin
+- Phạm vi: `custom_addons/tp_enterprise_ops` (`models/ai_tools.py`, `models/ai_assistant.py`, `static/src/ai/ai_markdown.js`, `ai_drawer.js`, `ai_drawer.xml`, `ai_drawer.scss`, `tests/test_ai_assistant_hr_attendance.py`).
+- Giao diện Popup: chuyển thành modal popup căn giữa (`880px` / mở rộng `1140px`, mobile full-screen `100vw×100dvh`), bỏ toàn bộ câu hỏi gợi ý sẵn ở màn chào & thanh trên ô nhập, hỗ trợ bảng Markdown & `*in nghiêng*` an toàn qua `t-out`.
+- Nghiệp vụ & RBAC: bổ sung tool `get_employee_attendance` dùng `Day._tp_presence` + `fold_text` và cập nhật `_heuristic_intent`/`_SYSTEM_PROMPT` để Admin (không cần hồ sơ `hr.employee` cá nhân) tra cứu mọi nhân viên/ngày/phòng ban (`"nam nay có đi làm không"`, `"hôm nay ai đi làm"`), Trưởng phòng chỉ xem phòng mình, nhân viên thường bị từ chối xem giờ công chi tiết đồng nghiệp; `tp_bootstrap` trả `suggestions: []`.
+- Kiểm thử (`tp_tanphat_test`): `ruff`, `py_compile`, `libsass` (`16382` B), `node --check`, `git diff --check` đạt; Odoo `/tp_enterprise_ops` `9/9` (`13 tests stats`, `0 failed`); Playwright desktop (`1440×900`, `1280×800`, `1024×768`) & mobile (`390×844`, `360×800`) đạt `0` console/page/500 errors.
+
 ## CHG-20261130-004 — 2026-11-30 — Hoàn tất phát hành Trợ lý AI TANPHAT ONE lên PC server (`5306e4d0`)
 - Đồng bộ biên bản triển khai PC server (`tp_tanphat_dev`, backup `C:\TANPHAT-backups\ai-hr-att\20261130T120351\tp_tanphat_dev.dump` `10.327.733` B SHA256 `9a9ff201...`, `PRE_SNAP == POST_SNAP`, `/web/health` `200`, bundle công khai `0c999e3`/`35fdb54` `200`, live gateway `821 ms`, ORM RBAC đạt) tiếp nối `CHG-20261130-003`.
 

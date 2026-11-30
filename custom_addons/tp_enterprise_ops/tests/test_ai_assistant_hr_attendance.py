@@ -11,6 +11,7 @@ from odoo.exceptions import AccessError, ValidationError
 from odoo.tests import TransactionCase, tagged
 
 from odoo.addons.tp_enterprise_ops.models.ai_gateway import sanitize_public_text
+from odoo.addons.tp_enterprise_ops.models.ai_tools import AliasRegistry
 from odoo.addons.tp_hr_attendance.models.attendance_common import (
     internal as att_internal,
 )
@@ -489,3 +490,67 @@ class TestAiAssistantHrAttendance(TransactionCase):
             sanitized = sanitize_public_text('Call gemini-3.5-flash-lite via 9router with Bearer AQ.FAKE_TEST_KEY_12345678 and HTTP 503')
             for bad in ('9router', 'gemini-3.5-flash-lite', 'AQ.FAKE_TEST_KEY_12345678', 'HTTP 503'):
                 self.assertNotIn(bad, sanitized)
+
+    def test_05_admin_full_attendance_lookup_and_no_canned_suggestions(self):
+        """Admin without own hr.employee can check any employee attendance ('nam nay có đi làm không'), and UI has zero canned questions."""
+        with patch.dict(os.environ, {'TP_AI_ENABLED': '0'}):
+            # 1. Zero canned question suggestions in bootstrap for all roles + valid role_label
+            for user in (self.admin, self.user_del_admin, self.user_emp_a):
+                boot = self.env['tp.ai.assistant'].with_user(user).tp_bootstrap('hr', {})
+                self.assertEqual(boot['suggestions'], [])
+                self.assertTrue(boot.get('role_label'))
+
+            # 2. Create employee "Nguyễn Hoàng Nam" with morning punch today via internal helper
+            user_nam = self._make_user('ai.test.nam', 'Nguyễn Hoàng Nam', [self.env.ref('base.group_user').id])
+            emp_nam = self._make_employee(user_nam, self.dept_bridge, 'Kỹ sư cầu', self.job_bridge.id)
+            t_nam_in = local_to_utc(self.today, time(8, 2))
+            att_internal(self.env['tp.hr.attendance.day']).create({
+                'employee_id': emp_nam.id,
+                'employee_name': emp_nam.name,
+                'company_id': self.company.id,
+                'department_id': self.dept_bridge.id,
+                'work_date': self.today,
+                'rule_id': self.rule.id,
+                'first_in': t_nam_in,
+                'in_time': '08:02',
+                'out_time': False,
+                'recorded_hours': 0.0,
+                'units': 0.0,
+                'units_state': 'pending',
+                'data_state': 'missing',
+                'source_kind': 'enti',
+            })
+
+            # 3. Admin WITHOUT hr.employee asks "nam nay có đi làm không" -> real lookup, NOT missing-employee error
+            adm_res = self.env['tp.ai.assistant'].with_user(self.admin).tp_send_message(
+                False, 'nam nay có đi làm không', 'attendance', {}, 'tok_adm_nam_1',
+            )
+            adm_txt = adm_res['assistant_message']['content']
+            self.assertNotIn('chưa gắn hồ sơ nhân viên', adm_txt.lower())
+            self.assertIn('Nguyễn Hoàng Nam', adm_txt)
+            self.assertIn('08:02', adm_txt)
+            self.assertTrue(any(c['action_xmlid'] == 'tp_hr_attendance.action_board' for c in adm_res['assistant_message']['citations']))
+
+            # 4. Delegated Admin also has full employee attendance visibility
+            del_tool = self.env['tp.ai.assistant'].with_user(self.user_del_admin)._tp_execute_tool(
+                'get_employee_attendance',
+                {'employee_query': 'Nam', 'period': 'today'},
+                self.env['tp.ai.assistant'].with_user(self.user_del_admin)._tp_role_profile(),
+                [], AliasRegistry(),
+            )
+            self.assertTrue(del_tool.get('allowed'))
+            self.assertGreaterEqual(del_tool.get('matched_count', 0), 1)
+
+            # 5. Department Head (dept_survey) allowed own dept, denied other dept (dept_bridge)
+            mgr_ai = self.env['tp.ai.assistant'].with_user(self.user_emp_b)
+            mgr_profile = mgr_ai._tp_role_profile()
+            ok_mgr = mgr_ai._tp_execute_tool('get_employee_attendance', {'department_id': self.dept_survey.id, 'period': 'today'}, mgr_profile, [], AliasRegistry())
+            self.assertTrue(ok_mgr.get('allowed'))
+            blocked_mgr = mgr_ai._tp_execute_tool('get_employee_attendance', {'department_id': self.dept_bridge.id, 'period': 'today'}, mgr_profile, [], AliasRegistry())
+            self.assertFalse(blocked_mgr.get('allowed'))
+
+            # 6. Regular non-manager employee denied detailed colleague attendance lookup
+            emp_ai = self.env['tp.ai.assistant'].with_user(self.user_emp_a)
+            emp_profile = emp_ai._tp_role_profile()
+            blocked_emp = emp_ai._tp_execute_tool('get_employee_attendance', {'employee_query': 'Nam', 'period': 'today'}, emp_profile, [], AliasRegistry())
+            self.assertFalse(blocked_emp.get('allowed'))

@@ -3,7 +3,7 @@
 
 function parseInlineSpans(line) {
     const spans = [];
-    const pattern = /(\*\*[^*]+\*\*|_[^_]+_|`[^`]+`)/g;
+    const pattern = /(\*\*[^*\n]+\*\*|\*[^*\n]+\*|_[^_\n]+_|`[^`\n]+`)/g;
     let lastIndex = 0;
     let match;
     while ((match = pattern.exec(line)) !== null) {
@@ -13,6 +13,8 @@ function parseInlineSpans(line) {
         const token = match[0];
         if (token.startsWith("**") && token.endsWith("**")) {
             spans.push({ kind: "bold", text: token.slice(2, -2) });
+        } else if (token.startsWith("*") && token.endsWith("*")) {
+            spans.push({ kind: "italic", text: token.slice(1, -1) });
         } else if (token.startsWith("_") && token.endsWith("_")) {
             spans.push({ kind: "italic", text: token.slice(1, -1) });
         } else if (token.startsWith("`") && token.endsWith("`")) {
@@ -24,6 +26,30 @@ function parseInlineSpans(line) {
         spans.push({ kind: "text", text: line.slice(lastIndex) });
     }
     return spans.length ? spans : [{ kind: "text", text: "" }];
+}
+
+function splitTableRow(line) {
+    let raw = String(line || "").trim();
+    if (raw.startsWith("|")) {
+        raw = raw.slice(1);
+    }
+    if (raw.endsWith("|")) {
+        raw = raw.slice(0, -1);
+    }
+    return raw.split("|").map((cell) => cell.trim());
+}
+
+function isTableSeparator(line) {
+    const cells = splitTableRow(line);
+    if (!cells.length) {
+        return false;
+    }
+    return cells.every((c) => /^:?-{2,}:?$/.test(c));
+}
+
+function looksLikeTableRow(line) {
+    const trimmed = String(line || "").trim();
+    return trimmed.startsWith("|") && trimmed.includes("|", 1);
 }
 
 export function parseSafeMarkdownBlocks(rawText) {
@@ -49,11 +75,34 @@ export function parseSafeMarkdownBlocks(rawText) {
             flushList();
             continue;
         }
+        if (looksLikeTableRow(trimmed) && i + 1 < lines.length && isTableSeparator(lines[i + 1].trim())) {
+            flushList();
+            const headers = splitTableRow(trimmed).map((h) => parseInlineSpans(h));
+            const rows = [];
+            i += 2;
+            while (i < lines.length && looksLikeTableRow(lines[i].trim())) {
+                const rawCells = splitTableRow(lines[i].trim());
+                const normalized = headers.map((_, colIdx) => parseInlineSpans(rawCells[colIdx] ?? ""));
+                rows.push(normalized);
+                i++;
+            }
+            i--;
+            blocks.push({ kind: "table", headers, rows });
+            continue;
+        }
         if (/^#{1,4}\s+/.test(trimmed)) {
             flushList();
             blocks.push({
                 kind: "heading",
                 spans: parseInlineSpans(trimmed.replace(/^#{1,4}\s+/, "")),
+            });
+            continue;
+        }
+        if (/^>\s+/.test(trimmed)) {
+            flushList();
+            blocks.push({
+                kind: "quote",
+                spans: parseInlineSpans(trimmed.replace(/^>\s+/, "")),
             });
             continue;
         }
