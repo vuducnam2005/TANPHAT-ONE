@@ -371,25 +371,43 @@ class TestTpRequestWorkflow(TransactionCase):
         req_exec.action_complete_execution(result_note='Đã hoàn thành bàn giao kết quả', expected_version=req_exec.version)
         self.assertEqual(req_exec.execution_state, 'done')
 
-        # (7) Anti-self-approval even for Admin!
+        # (7) Anti-self-approval even for Admin! (REQ-ROUTE-001: the Admin's route is computed live)
         type_it = self.env.ref('tp_request.type_it_support')
-        res_adm = self.env['tp.request'].with_user(self.admin).tp_save_request({
+        adm_preview = self.env['tp.request'].with_user(self.admin).tp_preview_route(type_it.id)
+        adm_choice = {'admin_user_ids': [self.user_delegated.id]} if adm_preview['route']['needs_admin_choice'] else None
+        payload = {
             'type_id': type_it.id,
             'title': 'Admin tự gửi hỗ trợ IT',
             'description': 'Test chống tự duyệt',
             'it_category': 'software',
-        }, submit=True)
+        }
+        if adm_choice:
+            payload['route_choice'] = adm_choice
+        res_adm = self.env['tp.request'].with_user(self.admin).tp_save_request(payload, submit=True)
         req_adm = self.env['tp.request'].with_user(self.admin).browse(res_adm['id'])
         self.assertNotIn(self.admin, req_adm.current_approver_ids)
         with self.assertRaises(AccessError):
             req_adm.action_approve_step(note='Tự duyệt', expected_version=req_adm.version)
+        with self.assertRaises(AccessError):
+            req_adm.action_approve_step(note='Tự duyệt can thiệp', expected_version=req_adm.version, intervene=True)
+        with self.assertRaises(AccessError):  # never re-routes their own request
+            req_adm.action_transfer_approver([self.user_step2.id], reason='Tự chuyển', expected_version=req_adm.version)
 
-        # (18) Manager transfer approver with mandatory reason & audit log (cannot transfer to requester)
+        # (18) Admin hệ thống transfers a head step with mandatory reason & audit log (never to requester)
+        res_t = ReqEmp.tp_save_request({
+            'type_id': type_it.id, 'title': 'Hỗ trợ IT cần chuyển giao', 'description': 'Cần người duyệt thay',
+            'it_category': 'software',
+        }, submit=True)
+        req_t = self.env['tp.request'].with_user(self.admin).browse(res_t['id'])
+        self.assertEqual(req_t.current_approver_ids, self.user_mgr)
         with self.assertRaises(UserError):
-            req_adm.action_transfer_approver([self.admin.id], reason='Chuyển về chính mình', expected_version=req_adm.version)
-        req_adm.action_transfer_approver([self.user_step2.id], reason='Phân công duyệt thay', expected_version=req_adm.version)
-        self.assertEqual(req_adm.current_approver_ids, self.user_step2)
-        self.assertTrue(any(h.action == 'transfer_approver' for h in req_adm.history_ids))
+            req_t.action_transfer_approver([self.user_emp.id], reason='Chuyển về người gửi', expected_version=req_t.version)
+        with self.assertRaises(AccessError):
+            self.env['tp.request'].with_user(self.user_delegated).browse(req_t.id).action_transfer_approver(
+                [self.user_step2.id], reason='Admin ủy quyền tự điều phối', expected_version=req_t.version)
+        req_t.action_transfer_approver([self.user_step2.id], reason='Phân công duyệt thay', expected_version=req_t.version)
+        self.assertEqual(req_t.current_approver_ids, self.user_step2)
+        self.assertTrue(any(h.action == 'transfer_approver' for h in req_t.history_ids))
 
     # ------------------------------------------------------------------ 6, 17: Revoked Delegated Admin loses rights immediately + DEC-062 intact
     def test_06_17_revoked_delegated_admin_and_policy_preservation(self):
@@ -402,9 +420,16 @@ class TestTpRequestWorkflow(TransactionCase):
         }, submit=True)
         req_id = res['id']
 
-        # Delegated admin can read admin console & approve while active
+        # Delegated admin can read admin console but is NOT assigned until chosen (REQ-ROUTE-001)
         self.assertTrue(self.env['tp.request'].with_user(self.user_delegated).tp_admin_data()['types'])
         req_del = self.env['tp.request'].with_user(self.user_delegated).browse(req_id)
+        self.assertNotIn(self.user_delegated, req_del.current_approver_ids)
+        with self.assertRaises(AccessError):
+            req_del.action_approve_step(note='Chưa được giao', expected_version=req_del.version)
+        req_mgr = self.env['tp.request'].with_user(self.user_mgr).browse(req_id)
+        req_mgr.action_escalate_to_admin(admin_user_ids=[self.user_delegated.id], note='Nhờ IT xử lý',
+                                         expected_version=req_mgr.version)
+        req_del.invalidate_recordset()
         self.assertIn(self.user_delegated, req_del.current_approver_ids)
 
         # Now original admin revokes delegation
@@ -535,8 +560,12 @@ class TestTpRequestWorkflow(TransactionCase):
 
         r1 = self.env['tp.request'].with_user(self.admin).browse(r1_id)
         r2 = self.env['tp.request'].with_user(self.admin).browse(r2_id)
-        r1.action_approve_step(note='Duyệt cấp 1', expected_version=r1.version)
-        r2.action_approve_step(note='Duyệt cấp 2', expected_version=r2.version)
+        # REQ-ROUTE-001: the department head approves; Kho/IT admins execute afterwards
+        for rid in (r1_id, r2_id):
+            r_mgr = self.env['tp.request'].with_user(self.user_mgr).browse(rid)
+            r_mgr.action_approve_step(note='Trưởng phòng duyệt cấp', expected_version=r_mgr.version)
+        r1.invalidate_recordset()
+        r2.invalidate_recordset()
         self.assertEqual(r1.approval_state, 'approved')
         self.assertEqual(r1.execution_state, 'pending')  # Distinct from done!
 
@@ -575,7 +604,9 @@ class TestTpRequestWorkflow(TransactionCase):
             'description': 'Máy cũ chạy chậm', 'equipment_id': self.eq_assigned.id,
         }, submit=True)['id']
         rswap = self.env['tp.request'].with_user(self.admin).browse(rswap_id)
-        rswap.action_approve_step(note='Đồng ý đổi', expected_version=rswap.version)
+        rswap_mgr = self.env['tp.request'].with_user(self.user_mgr).browse(rswap_id)
+        rswap_mgr.action_approve_step(note='Đồng ý đổi', expected_version=rswap_mgr.version)
+        rswap.invalidate_recordset()
         # Missing old condition must fail
         with self.assertRaises(UserError):
             rswap.action_complete_execution(
@@ -606,7 +637,7 @@ class TestTpRequestWorkflow(TransactionCase):
         }, submit=True)['id']
         # Step 1 = dept manager, Step 2 = admin_group
         rbuy_mgr = self.env['tp.request'].with_user(self.user_mgr).browse(rbuy_id)
-        rbuy_mgr.action_approve_step(note='TP nhất trí', expected_version=rbuy_mgr.version)
+        rbuy_mgr.action_approve_step(note='TP nhất trí', expected_version=rbuy_mgr.version, system_admin=True)
         rbuy_adm = self.env['tp.request'].with_user(self.admin).browse(rbuy_id)
         rbuy_adm.action_approve_step(note='Duyệt chủ trương mua', expected_version=rbuy_adm.version)
         self.assertEqual(self.env['maintenance.equipment'].sudo().search_count([]), eq_count_before)
@@ -778,7 +809,8 @@ class TestTpRequestHttp(HttpCase):
             'name': 'private_doc.txt', 'raw': b'PRIVATE_REQ_BYTES',
             'res_model': 'tp.request', 'res_id': req_id, 'mimetype': 'text/plain', 'public': False,
         })
-        self.env['tp.request'].with_user(u_owner).browse(req_id).action_submit()
+        # REQ-ROUTE-001: owner has no department head → explicit exception route to the Admin hệ thống
+        self.env['tp.request'].with_user(u_owner).browse(req_id).action_submit(route_choice={'system_admin': True})
 
         # Unrelated user gets 403/404 on attachment download
         self.authenticate('http.req.other', 'TpReqTestPassword123!')

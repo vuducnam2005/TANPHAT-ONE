@@ -63,8 +63,8 @@
         <record id="step_equip_assign_1" model="tp.request.type.step">
             <field name="type_id" ref="type_equipment_assign"/>
             <field name="sequence">10</field>
-            <field name="name">Quản trị phê duyệt cấp phát</field>
-            <field name="approver_rule">admin_group</field>
+            <field name="name">Trưởng phòng phê duyệt cấp phát</field>
+            <field name="approver_rule">department_manager</field>
             <field name="approval_policy">any_one</field>
             <field name="sla_hours">24.0</field>
             <field name="can_return" eval="True"/>
@@ -98,8 +98,8 @@
         <record id="step_equip_swap_1" model="tp.request.type.step">
             <field name="type_id" ref="type_equipment_swap"/>
             <field name="sequence">10</field>
-            <field name="name">Quản trị phê duyệt đổi thiết bị</field>
-            <field name="approver_rule">admin_group</field>
+            <field name="name">Trưởng phòng phê duyệt đổi thiết bị</field>
+            <field name="approver_rule">department_manager</field>
             <field name="approval_policy">any_one</field>
             <field name="sla_hours">24.0</field>
             <field name="can_return" eval="True"/>
@@ -133,8 +133,8 @@
         <record id="step_equip_repair_1" model="tp.request.type.step">
             <field name="type_id" ref="type_equipment_repair"/>
             <field name="sequence">10</field>
-            <field name="name">Tiếp nhận &amp; duyệt sửa chữa</field>
-            <field name="approver_rule">admin_group</field>
+            <field name="name">Trưởng phòng xác nhận sửa chữa</field>
+            <field name="approver_rule">department_manager</field>
             <field name="approval_policy">any_one</field>
             <field name="sla_hours">16.0</field>
             <field name="can_return" eval="True"/>
@@ -213,8 +213,8 @@
         <record id="step_it_support_1" model="tp.request.type.step">
             <field name="type_id" ref="type_it_support"/>
             <field name="sequence">10</field>
-            <field name="name">Duyệt yêu cầu hỗ trợ IT</field>
-            <field name="approver_rule">admin_group</field>
+            <field name="name">Trưởng phòng xác nhận hỗ trợ IT</field>
+            <field name="approver_rule">department_manager</field>
             <field name="approval_policy">any_one</field>
             <field name="sla_hours">8.0</field>
             <field name="can_return" eval="True"/>

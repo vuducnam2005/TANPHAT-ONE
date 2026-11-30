@@ -121,6 +121,20 @@ Các quy tắc dưới đây là **Proposed-TP** từ workflow BIZ-002 H/I, chư
 
 Không suy quyền từ chức danh. Quyền phải kiểm company/project/department scope, capability, field tiền và attachment grant. Người có quyền sửa request không mặc nhiên được xem số tiền hoặc cấp grant.
 
+### 5.1 Tuyến quản lý đã triển khai trong `tp_request` (DEC-066 / REQ-ROUTE-001, Implemented-TP)
+
+Đây là quy tắc TANPHAT đã code và test, không phải quan sát BASE.
+
+| Vai trò | Xem | Nhận thông báo | Được giao xử lý | Ghi chú |
+| --- | --- | --- | --- | --- |
+| Nhân viên / phó phòng | Phiếu của mình | Kết quả phiếu của mình | Không | Phiếu đi tới trưởng phòng; không tự chọn người duyệt |
+| Trưởng phòng | Phiếu được giao + phiếu đã xử lý/chuyển (vẫn theo dõi) | Khi được giao | Bước Trưởng phòng của phòng mình | Phê duyệt / Trả lại / Từ chối / Chuyển lên admin; tự gửi → chọn admin |
+| Admin ủy quyền được chọn | Theo DEC-053 (xem toàn hệ thống) | Chỉ phiếu được chọn | Chỉ bước được chọn, kiểm grant trực tiếp mỗi thao tác | Một người trong số được chọn là đủ |
+| Admin ủy quyền không được chọn | Theo DEC-053 | Không | Không (UI và RPC đều chặn) | Không có trong “Chờ tôi duyệt” |
+| Admin hệ thống (Admin gốc) | Mọi phiếu đã gửi | Luôn: gửi, chuyển lên admin, kết quả, mất người xử lý | Khi được chọn hoặc ngoại lệ; ngoài ra chỉ can thiệp có lý do | Giám sát toàn hệ thống / Cần can thiệp / Chuyển giao người xử lý |
+
+Instance step dùng `department_manager`, `selected_admin`, `system_admin`; `admin_group` trên phiếu chỉ còn là tuyến cũ hoặc Điều chỉnh công (DEC-061). Trạng thái hiển thị lấy từ `approval_state` + bước hiện tại: Nháp, Chờ trưởng phòng duyệt, Chờ admin được chọn duyệt, Chờ admin hệ thống xử lý, Cần bổ sung, Đã duyệt, Từ chối, Đã thu hồi; lớp thực hiện sau duyệt vẫn là `execution_state` / `financial_settlement_state`.
+
 ## 6. Dữ liệu TANPHAT cần liên kết khi chưa có API
 
 Giai đoạn đầu, reference thủ công là phương án an toàn:

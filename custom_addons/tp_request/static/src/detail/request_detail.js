@@ -17,6 +17,7 @@ import {
     openRequestDetail,
     readLastListMode,
 } from "../prefs";
+import { TpRequestAdminPicker } from "../route/admin_picker";
 
 function resolveRequestId(props) {
     const candidates = [
@@ -41,7 +42,7 @@ function resolveRequestId(props) {
 
 export class TpRequestDetail extends Component {
     static template = "tp_request.Detail";
-    static components = { InlineErrors, TpTime24Field };
+    static components = { InlineErrors, TpTime24Field, TpRequestAdminPicker };
     props = useProps();
 
     setup() {
@@ -75,7 +76,14 @@ export class TpRequestDetail extends Component {
             // Withdraw panel
             showWithdraw: false,
             withdrawReason: "",
-            // Transfer approver panel (manager)
+            // REQ-ROUTE-001: admin choice when the requester is a head (draft / returned)
+            draftChoice: { admin_user_ids: [], system_admin: false },
+            draftPreview: null,
+            // "Chuyển lên admin" / approve-to-admin / intervention dialog
+            routeDialog: null,
+            interveneNote: "",
+            interveneError: "",
+            // Transfer approver panel (Admin hệ thống)
             showTransfer: false,
             transferUserIds: [],
             transferReason: "",
@@ -137,6 +145,10 @@ export class TpRequestDetail extends Component {
             ]);
             this.state.data = data;
             this.state.error = "";
+            if (!data.permissions?.can_edit) {
+                this.state.draftPreview = null;
+                this.state.draftChoice = { admin_user_ids: [], system_admin: false };
+            }
             this.syncCanonicalUrl();
             // Pre-select first eligible stock machine if only 1 matches or none selected
             if (!this.state.execFulfilledEquipId && data.equipment?.eligible_stock?.length === 1) {
@@ -259,6 +271,16 @@ export class TpRequestDetail extends Component {
 
     async saveEdit(submitAfter = false) {
         if (!this.state.editForm || this.state.busy) return;
+        if (submitAfter) {
+            const routeError = this.draftRouteError();
+            if (routeError) {
+                this.state.editAttempt += 1;
+                this.state.editFieldErrors = [{
+                    id: "req_route_admin", label: "Admin nhận xử lý", location: "Tuyến phê duyệt", message: routeError,
+                }];
+                return;
+            }
+        }
         this.state.busy = true;
         this.state.editAttempt += 1;
         this.state.editFieldErrors = [];
@@ -276,6 +298,7 @@ export class TpRequestDetail extends Component {
                     it_device_id: this.state.editForm.it_device_id ? Number(this.state.editForm.it_device_id) : false,
                     leave_days_count: Number(this.state.editForm.leave_days_count) || 0,
                     requested_amount: Number(this.state.editForm.requested_amount) || 0,
+                    ...(submitAfter ? { route_choice: this.state.draftChoice } : {}),
                 },
                 submitAfter,
             ]);
@@ -300,11 +323,17 @@ export class TpRequestDetail extends Component {
     async submitDirectly() {
         const d = this.state.data;
         if (!d || this.state.busy) return;
+        const routeError = this.draftRouteError();
+        if (routeError) {
+            this.state.decisionError = routeError;
+            return;
+        }
         this.state.busy = true;
         this.state.decisionError = "";
         try {
             await this.orm.call("tp.request", "action_submit", [[d.id]], {
                 expected_version: d.version,
+                route_choice: this.state.draftChoice,
             });
             this.state.bannerMessage = "Đã gửi hồ sơ đề nghị thành công và thông báo đến người duyệt bước đầu tiên.";
             this.notification.add("Đã gửi đề nghị phê duyệt.", { type: "success" });
@@ -361,6 +390,10 @@ export class TpRequestDetail extends Component {
     async doApprove() {
         const d = this.state.data;
         if (!d || this.state.busy) return;
+        if (d.permissions?.approve_needs_admin_choice) {
+            this.openRouteDialog("approve");
+            return;
+        }
         this.state.busy = true;
         this.state.decisionError = "";
         try {
@@ -375,6 +408,7 @@ export class TpRequestDetail extends Component {
             this.env.bus.trigger("TP_REQUEST:LIVE_UPDATED", { request_id: this.state.requestId });
         } catch (err) {
             this.state.decisionError = extractErrorMessage(err, "Không thể phê duyệt hồ sơ.");
+            await this.load(true);
         } finally {
             this.state.busy = false;
         }
@@ -401,6 +435,7 @@ export class TpRequestDetail extends Component {
             this.env.bus.trigger("TP_REQUEST:LIVE_UPDATED", { request_id: this.state.requestId });
         } catch (err) {
             this.state.decisionError = extractErrorMessage(err, "Không thể trả lại hồ sơ.");
+            await this.load(true);
         } finally {
             this.state.busy = false;
         }
@@ -427,6 +462,7 @@ export class TpRequestDetail extends Component {
             this.env.bus.trigger("TP_REQUEST:LIVE_UPDATED", { request_id: this.state.requestId });
         } catch (err) {
             this.state.decisionError = extractErrorMessage(err, "Không thể từ chối hồ sơ.");
+            await this.load(true);
         } finally {
             this.state.busy = false;
         }
@@ -772,6 +808,184 @@ export class TpRequestDetail extends Component {
 
     renderComment(body) {
         return markup(String(body || ""));
+    }
+
+    // --------------------------------------------------------- REQ-ROUTE-001 route choice / escalation
+    get draftRoute() {
+        return (this.state.draftPreview || this.state.data?.route_preview)?.route || null;
+    }
+
+    get showDraftPicker() {
+        const r = this.draftRoute;
+        return Boolean(r && r.mode !== "special" && (r.needs_admin_choice || r.exception_available));
+    }
+
+    names(list) {
+        return (list || []).map((u) => u.name).join(", ");
+    }
+
+    draftRouteError() {
+        const r = this.draftRoute;
+        const preview = this.state.draftPreview || this.state.data?.route_preview;
+        if (!r || r.mode === "special" || (this.state.draftPreview && preview?.can_submit)) {
+            return "";
+        }
+        const c = this.state.draftChoice;
+        if (r.needs_admin_choice && !(c.system_admin || c.admin_user_ids.length)) {
+            return "Chọn Admin ủy quyền nhận xử lý hoặc chọn “Gửi admin hệ thống xử lý” trước khi gửi.";
+        }
+        if (r.exception_available && !c.system_admin) {
+            return `${r.head_message || "Phòng ban chưa có Trưởng phòng hợp lệ."} Chọn “Gửi admin hệ thống xử lý” nếu muốn gửi ngoại lệ.`;
+        }
+        return "";
+    }
+
+    async onDraftChoice(next) {
+        const d = this.state.data;
+        this.state.draftChoice = {
+            admin_user_ids: [...(next?.admin_user_ids || [])],
+            system_admin: Boolean(next?.system_admin),
+        };
+        this.state.decisionError = "";
+        this.state.editFieldErrors = (this.state.editFieldErrors || []).filter((e) => e.id !== "req_route_admin");
+        if (!d) return;
+        try {
+            this.state.draftPreview = await this.orm.silent.call("tp.request", "tp_preview_route", [
+                d.type_id,
+                d.project_id || false,
+                this.state.draftChoice,
+            ]);
+        } catch {
+            this.state.draftPreview = null;
+        }
+    }
+
+    openRouteDialog(mode) {
+        const d = this.state.data;
+        if (!d) return;
+        this.state.routeDialog = {
+            mode,
+            choice: { admin_user_ids: [], system_admin: false },
+            note: mode === "intervene_approve" ? this.state.interveneNote : this.state.decisionNote,
+            error: "",
+        };
+    }
+
+    closeRouteDialog() {
+        if (this.state.busy) return;
+        this.state.routeDialog = null;
+    }
+
+    onDialogKeydown(ev) {
+        if (ev.key === "Escape") {
+            ev.stopPropagation();
+            this.closeRouteDialog();
+        }
+    }
+
+    onDialogChoice(next) {
+        if (!this.state.routeDialog) return;
+        this.state.routeDialog.choice = {
+            admin_user_ids: [...(next?.admin_user_ids || [])],
+            system_admin: Boolean(next?.system_admin),
+        };
+        this.state.routeDialog.error = "";
+    }
+
+    get routeDialogTitle() {
+        const mode = this.state.routeDialog?.mode;
+        if (mode === "escalate") return "Chuyển lên admin";
+        if (mode === "intervene_approve") return "Admin hệ thống phê duyệt (can thiệp)";
+        return "Phê duyệt và chuyển Admin xử lý bước tiếp theo";
+    }
+
+    get routeDialogConfirmLabel() {
+        const mode = this.state.routeDialog?.mode;
+        if (mode === "escalate") return "Chuyển yêu cầu";
+        return "Phê duyệt";
+    }
+
+    async confirmRouteDialog() {
+        const d = this.state.data;
+        const dlg = this.state.routeDialog;
+        if (!d || !dlg || this.state.busy) return;
+        const c = dlg.choice;
+        if (!(c.system_admin || c.admin_user_ids.length)) {
+            dlg.error = "Chọn ít nhất một Admin nhận xử lý, hoặc chọn “Gửi admin hệ thống xử lý”.";
+            return;
+        }
+        if (dlg.mode === "intervene_approve" && !(dlg.note || "").trim()) {
+            dlg.error = "Admin hệ thống can thiệp ngoài tuyến phải nhập lý do rõ ràng.";
+            return;
+        }
+        this.state.busy = true;
+        dlg.error = "";
+        try {
+            let res;
+            if (dlg.mode === "escalate") {
+                res = await this.orm.call("tp.request", "action_escalate_to_admin", [[d.id]], {
+                    admin_user_ids: c.admin_user_ids,
+                    system_admin: c.system_admin,
+                    note: dlg.note,
+                    expected_version: d.version,
+                });
+            } else {
+                res = await this.orm.call("tp.request", "action_approve_step", [[d.id]], {
+                    note: dlg.note,
+                    expected_version: d.version,
+                    admin_user_ids: c.admin_user_ids,
+                    system_admin: c.system_admin,
+                    intervene: dlg.mode === "intervene_approve",
+                });
+            }
+            this.state.routeDialog = null;
+            this.state.decisionNote = "";
+            this.state.interveneNote = "";
+            this.state.bannerMessage = res?.next_label || "Đã cập nhật tuyến xử lý.";
+            this.notification.add(this.state.bannerMessage, { type: "success" });
+            await this.load();
+            this.env.bus.trigger("TP_REQUEST:LIVE_UPDATED", { request_id: this.state.requestId });
+            this.env.bus.trigger("TP_REQUEST:REFRESH_COUNTS");
+        } catch (err) {
+            dlg.error = extractErrorMessage(err, "Không thể cập nhật tuyến xử lý.");
+            await this.load(true);
+        } finally {
+            this.state.busy = false;
+        }
+    }
+
+    async doIntervene(kind) {
+        const d = this.state.data;
+        if (!d || this.state.busy) return;
+        const reason = (this.state.interveneNote || "").trim();
+        if (!reason) {
+            this.state.interveneError = "Admin hệ thống can thiệp ngoài tuyến phải nhập lý do rõ ràng.";
+            return;
+        }
+        if (kind === "approve" && d.permissions?.approve_needs_admin_choice) {
+            this.openRouteDialog("intervene_approve");
+            return;
+        }
+        const method = { approve: "action_approve_step", return: "action_return", reject: "action_reject" }[kind];
+        const kwargs = kind === "approve"
+            ? { note: reason, expected_version: d.version, intervene: true }
+            : { reason, expected_version: d.version, intervene: true };
+        this.state.busy = true;
+        this.state.interveneError = "";
+        try {
+            const res = await this.orm.call("tp.request", method, [[d.id]], kwargs);
+            this.state.interveneNote = "";
+            this.state.bannerMessage = res?.next_label || "Admin hệ thống đã xử lý hồ sơ và ghi lịch sử can thiệp.";
+            this.notification.add(this.state.bannerMessage, { type: "success" });
+            await this.load();
+            this.env.bus.trigger("TP_REQUEST:LIVE_UPDATED", { request_id: this.state.requestId });
+            this.env.bus.trigger("TP_REQUEST:REFRESH_COUNTS");
+        } catch (err) {
+            this.state.interveneError = extractErrorMessage(err, "Không thể xử lý can thiệp.");
+            await this.load(true);
+        } finally {
+            this.state.busy = false;
+        }
     }
 
     get latestSteps() {

@@ -50,7 +50,7 @@
                             </span>
                             <span t-attf-class="tp_req_badge #{ap.cls}">
                                 <i class="oi" t-att-data-icon="ap.icon || 'info'" aria-hidden="true"/>
-                                <t t-out="d.approval_state_label"/>
+                                <t t-out="d.route?.status_label || d.approval_state_label"/>
                             </span>
                             <span t-if="d.requires_execution and d.execution_state !== 'not_applicable'"
                                   t-attf-class="tp_req_badge #{ex.cls}">
@@ -143,7 +143,7 @@
                     <div class="tp_req_detail_main">
                         <!-- Requester Snapshot Card -->
                         <div class="tp_req_card">
-                            <div class="tp_req_card_head"><h3>Thông tin người gửi</h3></div>
+                            <div class="tp_req_card_head"><h3>Người gửi gốc</h3></div>
                             <div class="tp_req_requester_box">
                                 <img class="tp_req_avatar" t-att-src="d.requester.avatar_url" alt=""/>
                                 <div class="tp_req_requester_meta">
@@ -152,7 +152,7 @@
                                         <span class="tp_req_code_sub" t-if="d.requester.employee_code">· <t t-out="d.requester.employee_code"/></span>
                                     </div>
                                     <div class="tp_req_req_sub">
-                                        <span>Phòng ban: <strong><t t-out="d.requester.department_name || '—'"/></strong></span>
+                                        <span>Phòng ban lúc gửi: <strong><t t-out="d.requester.department_name || '—'"/></strong></span>
                                         <span t-if="d.submitted_at">· Gửi lúc: <strong><t t-out="d.submitted_at"/></strong></span>
                                         <span t-else="">· Tạo lúc: <strong><t t-out="d.created_at"/></strong></span>
                                     </div>
@@ -685,6 +685,89 @@
 
                     <!-- RIGHT SIDEBAR: Action Panels (Approver / Executor / Transfer) + Sequential Route -->
                     <div class="tp_req_detail_side">
+                        <!-- REQ-ROUTE-001: who handles / who monitors -->
+                        <div class="tp_req_card tp_req_route_card" t-if="d.route and d.approval_state !== 'draft'">
+                            <div class="tp_req_card_head">
+                                <h3>Người xử lý &amp; theo dõi</h3>
+                                <span t-attf-class="tp_req_badge #{ap.cls}" t-out="d.route.status_label"/>
+                            </div>
+                            <dl class="tp_req_route_dl">
+                                <t t-if="d.approval_state === 'pending'">
+                                    <dt>Người đang xử lý</dt>
+                                    <dd>
+                                        <span t-foreach="d.route.current_handlers" t-as="h" t-key="h.id"
+                                              class="tp_req_person_chip" t-att-class="{'is-invalid': !h.valid}">
+                                            <t t-out="h.name"/><t t-if="!h.valid"> (không còn quyền xử lý)</t>
+                                        </span>
+                                        <span t-if="!d.route.current_handlers.length" class="tp_req_muted">Chưa có người xử lý hợp lệ</span>
+                                        <div class="tp_req_route_sub" t-if="d.route.policy_label" t-out="d.route.policy_label"/>
+                                    </dd>
+                                </t>
+                                <t t-if="d.route.selected_admins.length">
+                                    <dt>Admin được chọn</dt>
+                                    <dd><t t-out="this.names(d.route.selected_admins)"/></dd>
+                                </t>
+                                <t t-if="d.route.escalated_by">
+                                    <dt>Người chuyển lên admin</dt>
+                                    <dd><t t-out="d.route.escalated_by"/></dd>
+                                </t>
+                            </dl>
+                            <div class="tp_req_system_chip_row" t-if="!d.route.is_special">
+                                <span class="tp_req_system_chip" t-att-title="this.names(d.route.system_admins) or null">
+                                    <i class="oi" data-icon="verified_user" aria-hidden="true"/>
+                                    <span>Admin hệ thống — Tự động nhận</span>
+                                </span>
+                            </div>
+                            <div class="tp_req_alert is-warning" t-if="d.route.intervention_reasons.length">
+                                <i class="oi" data-icon="report" aria-hidden="true"/>
+                                <div>
+                                    <strong>Cần Admin hệ thống can thiệp:</strong>
+                                    <ul class="tp_req_warn_list">
+                                        <li t-foreach="d.route.intervention_reasons" t-as="why" t-key="why_index" t-out="why"/>
+                                    </ul>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Admin hệ thống intervention (outside the assigned route, mandatory reason) -->
+                        <div class="tp_req_card tp_req_action_card is-intervene" t-if="d.permissions.can_intervene">
+                            <div class="tp_req_card_head">
+                                <h3>Admin hệ thống can thiệp</h3>
+                            </div>
+                            <p class="tp_req_muted tp_req_note_small">
+                                Bạn không phải người được giao bước này. Thao tác can thiệp bắt buộc có lý do và được ghi lịch sử
+                                riêng (không ghi thay tên Trưởng phòng hoặc Admin được chọn). Có thể dùng “Chuyển giao” để đổi người xử lý.
+                            </p>
+                            <div class="tp_req_alert is-danger" t-if="this.state.interveneError">
+                                <i class="oi" data-icon="error" aria-hidden="true"/>
+                                <span><t t-out="this.state.interveneError"/></span>
+                            </div>
+                            <div class="tp_req_field">
+                                <label class="tp_req_label" for="req_intervene_note">Lý do can thiệp <span class="tp_req_star">*</span></label>
+                                <textarea id="req_intervene_note" rows="3" class="tp_req_textarea"
+                                          placeholder="Nhập lý do Admin hệ thống xử lý ngoài tuyến..."
+                                          t-att-value="this.state.interveneNote"
+                                          t-on-input="(ev) => { this.state.interveneNote = ev.target.value; this.state.interveneError = ''; }"/>
+                            </div>
+                            <div class="tp_req_decision_btns">
+                                <button type="button" class="tp_req_btn tp_req_btn_success"
+                                        t-on-click="() => this.doIntervene('approve')" t-att-disabled="this.state.busy">
+                                    <i class="oi" data-icon="check_circle" aria-hidden="true"/>
+                                    <span>Phê duyệt</span>
+                                </button>
+                                <button type="button" class="tp_req_btn tp_req_btn_warning" t-if="d.permissions.can_intervene_return"
+                                        t-on-click="() => this.doIntervene('return')" t-att-disabled="this.state.busy">
+                                    <i class="oi" data-icon="undo" aria-hidden="true"/>
+                                    <span>Trả lại bổ sung</span>
+                                </button>
+                                <button type="button" class="tp_req_btn tp_req_btn_danger" t-if="d.permissions.can_intervene_reject"
+                                        t-on-click="() => this.doIntervene('reject')" t-att-disabled="this.state.busy">
+                                    <i class="oi" data-icon="cancel" aria-hidden="true"/>
+                                    <span>Từ chối</span>
+                                </button>
+                            </div>
+                        </div>
+
                         <!-- Approver Action Panel -->
                         <div class="tp_req_card tp_req_action_card is-approve" t-if="d.permissions.can_approve or d.permissions.can_return or d.permissions.can_reject">
                             <div class="tp_req_card_head">
@@ -719,7 +802,13 @@
                                         t-if="d.permissions.can_approve"
                                         t-on-click="this.doApprove" t-att-disabled="this.state.busy">
                                     <i class="oi" data-icon="check_circle" aria-hidden="true"/>
-                                    <span>Chấp thuận</span>
+                                    <span>Phê duyệt</span>
+                                </button>
+                                <button type="button" class="tp_req_btn tp_req_btn_secondary"
+                                        t-if="d.permissions.can_escalate"
+                                        t-on-click="() => this.openRouteDialog('escalate')" t-att-disabled="this.state.busy">
+                                    <i class="oi" data-icon="forward" aria-hidden="true"/>
+                                    <span>Chuyển lên admin</span>
                                 </button>
                                 <button type="button" class="tp_req_btn tp_req_btn_warning"
                                         t-if="d.permissions.can_return"
@@ -956,7 +1045,41 @@
 
                             <!-- Draft / Returned route preview -->
                             <t t-if="d.permissions.can_edit and d.route_preview">
-                                <div class="tp_req_alert is-warning" t-if="!d.route_preview.can_submit">
+                                <t t-set="dr" t-value="this.draftRoute"/>
+                                <div class="tp_req_route_summary" t-if="dr and dr.mode !== 'special'">
+                                    <div class="tp_req_route_line" t-if="dr.head and !dr.skip_manager">
+                                        <span class="tp_req_route_key">Người duyệt:</span>
+                                        <strong t-out="dr.head.name"/>
+                                        <span class="tp_req_route_sub">(Trưởng phòng <t t-out="dr.department_name"/>)</span>
+                                    </div>
+                                    <div class="tp_req_route_line is-info" t-if="dr.skip_manager and dr.requester_is_head">
+                                        Bạn là Trưởng phòng: yêu cầu bỏ qua bước Trưởng phòng và chuyển thẳng tới Admin bạn chọn.
+                                    </div>
+                                    <div class="tp_req_route_line is-warn" t-if="dr.exception_available">
+                                        <strong>Chưa có Trưởng phòng hợp lệ.</strong> <t t-out="dr.head_message"/>
+                                    </div>
+                                    <TpRequestAdminPicker t-if="this.showDraftPicker"
+                                                          fieldId="'req_route_admin'"
+                                                          title="dr.needs_admin_choice ? 'Admin nhận xử lý' : 'Người nhận ngoại lệ'"
+                                                          required="true"
+                                                          candidates="dr.needs_admin_choice ? dr.admin_candidates : []"
+                                                          noCandidates="dr.no_candidates"
+                                                          showCandidates="dr.needs_admin_choice"
+                                                          systemReceivers="dr.system_receivers"
+                                                          allowSystem="dr.system_admin_option"
+                                                          systemLabel="dr.needs_admin_choice ? 'Gửi admin hệ thống xử lý' : 'Gửi admin hệ thống xử lý (ngoại lệ)'"
+                                                          value="this.state.draftChoice"
+                                                          disabled="this.state.busy"
+                                                          onChange="(next) => this.onDraftChoice(next)"/>
+                                    <div class="tp_req_system_chip_row">
+                                        <span class="tp_req_system_chip" t-att-title="this.names(dr.system_admins) or null">
+                                            <i class="oi" data-icon="verified_user" aria-hidden="true"/>
+                                            <span>Admin hệ thống — Tự động nhận</span>
+                                        </span>
+                                        <span class="tp_req_system_note" t-out="dr.notice"/>
+                                    </div>
+                                </div>
+                                <div class="tp_req_alert is-warning" t-if="!d.route_preview.can_submit_now">
                                     <i class="oi" data-icon="warning" aria-hidden="true"/>
                                     <div>
                                         <strong>Chưa thể gửi do thiếu cấu hình:</strong>
@@ -966,13 +1089,16 @@
                                     </div>
                                 </div>
                                 <ol class="tp_req_route_steps">
-                                    <li t-foreach="d.route_preview.steps" t-as="st" t-key="st.order"
+                                    <li t-foreach="(this.state.draftPreview || d.route_preview).steps" t-as="st" t-key="st.order"
                                         t-attf-class="tp_req_route_step #{!st.ready ? 'is-missing' : 'is-waiting'}">
                                         <div class="tp_req_rs_title">
                                             <strong>Bước <t t-out="st_index + 1"/>: <t t-out="st.name"/></strong>
                                             <span class="tp_req_rs_policy" t-if="st.approvers.length > 1">Một người duyệt là đủ</span>
                                         </div>
-                                        <div class="tp_req_rs_users" t-if="st.approvers.length">
+                                        <div class="tp_req_rs_users" t-if="st.selection === 'previous'">
+                                            Người nhận được chọn khi bước trước phê duyệt.
+                                        </div>
+                                        <div class="tp_req_rs_users" t-elif="st.approvers.length">
                                             <t t-out="st.approvers.map((u) => u.name).join(', ')"/>
                                         </div>
                                         <div class="tp_req_rs_missing" t-else="">
@@ -994,11 +1120,17 @@
                                         <t t-out="st.approval_policy_label || 'Một người duyệt là đủ'"/>
                                         <span t-if="st.transferred"> · Đã chuyển giao</span>
                                     </div>
-                                    <div class="tp_req_rs_users">
+                                    <div class="tp_req_rs_users" t-if="st.selection_pending">
+                                        Người nhận sẽ được chọn khi bước trước phê duyệt.
+                                    </div>
+                                    <div class="tp_req_rs_users" t-else="">
                                         Người duyệt: <t t-out="st.eligible_users.map((u) => u.name).join(', ') || '—'"/>
                                     </div>
                                     <div class="tp_req_rs_decided" t-if="st.decided_by">
-                                        Đã xử lý bởi <strong><t t-out="st.decided_by"/></strong> · <t t-out="st.decided_at"/>
+                                        <t t-if="st.decision_mode === 'forward'">Đã chuyển bởi&#160;</t>
+                                        <t t-elif="st.decision_mode === 'intervention'">Admin hệ thống can thiệp:&#160;</t>
+                                        <t t-else="">Đã xử lý bởi&#160;</t>
+                                        <strong><t t-out="st.decided_by"/></strong> · <t t-out="st.decided_at"/>
                                         <div class="tp_req_rs_note" t-if="st.decision_note">“<t t-out="st.decision_note"/>”</div>
                                     </div>
                                     <div class="tp_req_rs_due" t-elif="st.state === 'pending' and st.due_at">
@@ -1035,6 +1167,69 @@
                                     </li>
                                 </ul>
                             </details>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- REQ-ROUTE-001 dialog: "Chuyển lên admin" / approve to the admin level / intervention -->
+                <div class="tp_req_modal_backdrop" t-if="this.state.routeDialog" role="dialog" aria-modal="true"
+                     aria-labelledby="tp_req_route_dialog_title" t-on-keydown="(ev) => this.onDialogKeydown(ev)">
+                    <div class="tp_req_modal tp_req_route_dialog">
+                        <div class="tp_req_modal_head">
+                            <h2 class="tp_req_modal_title" id="tp_req_route_dialog_title" t-out="this.routeDialogTitle"/>
+                            <button type="button" class="tp_req_icon_btn" title="Đóng" aria-label="Đóng"
+                                    t-att-disabled="this.state.busy" t-on-click="() => this.closeRouteDialog()">
+                                <i class="oi" data-icon="close" aria-hidden="true"/>
+                            </button>
+                        </div>
+                        <div class="tp_req_modal_body">
+                            <dl class="tp_req_route_dl">
+                                <dt>Yêu cầu</dt>
+                                <dd><strong t-out="d.code"/> — <t t-out="d.title"/></dd>
+                                <dt>Người gửi gốc</dt>
+                                <dd t-out="d.requester.name"/>
+                                <dt>Phòng ban</dt>
+                                <dd t-out="d.requester.department_name || '—'"/>
+                            </dl>
+                            <div class="tp_req_alert is-danger" t-if="this.state.routeDialog.error" role="alert">
+                                <i class="oi" data-icon="error" aria-hidden="true"/>
+                                <span t-out="this.state.routeDialog.error"/>
+                            </div>
+                            <TpRequestAdminPicker title="'Admin nhận xử lý'"
+                                                  required="true"
+                                                  candidates="d.choice_options?.admin_candidates || []"
+                                                  noCandidates="d.choice_options?.no_candidates"
+                                                  systemReceivers="d.choice_options?.system_receivers || []"
+                                                  allowSystem="true"
+                                                  value="this.state.routeDialog.choice"
+                                                  disabled="this.state.busy"
+                                                  onChange="(next) => this.onDialogChoice(next)"/>
+                            <div class="tp_req_field">
+                                <label class="tp_req_label" for="req_route_dialog_note">
+                                    <t t-if="this.state.routeDialog.mode === 'escalate'">Nội dung chuyển / ghi chú</t>
+                                    <t t-elif="this.state.routeDialog.mode === 'intervene_approve'">Lý do can thiệp <span class="tp_req_star">*</span></t>
+                                    <t t-else="">Ý kiến phê duyệt</t>
+                                </label>
+                                <textarea id="req_route_dialog_note" rows="3" class="tp_req_textarea"
+                                          t-att-value="this.state.routeDialog.note"
+                                          t-on-input="(ev) => { this.state.routeDialog.note = ev.target.value; }"/>
+                            </div>
+                            <p class="tp_req_muted tp_req_note_small" t-if="this.state.routeDialog.mode === 'escalate'">
+                                Bạn sẽ không còn là người xử lý bước này nhưng vẫn theo dõi được kết quả. Người gửi gốc giữ nguyên;
+                                hồ sơ không được tính là đã duyệt chỉ vì đã chuyển.
+                            </p>
+                        </div>
+                        <div class="tp_req_modal_foot">
+                            <button type="button" class="tp_req_btn_secondary" t-att-disabled="this.state.busy"
+                                    t-on-click="() => this.closeRouteDialog()">Hủy</button>
+                            <div class="tp_req_modal_foot_right">
+                                <button type="button" class="tp_req_btn_primary" t-att-disabled="this.state.busy"
+                                        t-att-aria-busy="this.state.busy ? 'true' : 'false'"
+                                        t-on-click="() => this.confirmRouteDialog()">
+                                    <t t-if="this.state.busy">Đang xử lý...</t>
+                                    <t t-else="" t-out="this.routeDialogConfirmLabel"/>
+                                </button>
+                            </div>
                         </div>
                     </div>
                 </div>

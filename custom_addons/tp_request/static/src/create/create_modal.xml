@@ -437,7 +437,53 @@
                             <h4 class="tp_req_preview_title">Xem trước tuyến phê duyệt</h4>
                             <div t-if="this.state.previewLoading" class="tp_req_hint">Đang kiểm tra tuyến duyệt...</div>
                             <t t-elif="this.state.preview">
-                                <div t-if="!this.state.preview.can_submit" class="tp_req_alert_warn">
+                                <!-- REQ-ROUTE-001: who receives the request, shown before sending -->
+                                <div class="tp_req_route_summary" t-if="this.route">
+                                    <t t-if="this.route.mode === 'special'">
+                                        <p class="tp_req_route_line" t-out="this.route.special_label"/>
+                                    </t>
+                                    <t t-else="">
+                                        <div class="tp_req_route_line" t-if="this.route.head and !this.route.skip_manager">
+                                            <span class="tp_req_route_key">Người duyệt:</span>
+                                            <strong t-out="this.route.head.name"/>
+                                            <span class="tp_req_route_sub">(Trưởng phòng <t t-out="this.route.department_name"/>)</span>
+                                        </div>
+                                        <div class="tp_req_route_line is-info" t-if="this.route.skip_manager and this.route.requester_is_head">
+                                            Bạn là Trưởng phòng: yêu cầu bỏ qua bước Trưởng phòng và chuyển thẳng tới Admin bạn chọn.
+                                        </div>
+                                        <div class="tp_req_route_line is-warn" t-if="this.route.exception_available">
+                                            <strong>Chưa có Trưởng phòng hợp lệ.</strong>
+                                            <span t-out="this.route.head_message"/>
+                                            <span> Bạn có thể chủ động chọn “Gửi admin hệ thống xử lý”.</span>
+                                        </div>
+                                        <div class="tp_req_route_line" t-if="this.route.status_label and this.state.preview.can_submit">
+                                            <span class="tp_req_route_key">Sau khi gửi:</span>
+                                            <span class="tp_req_badge is-pending" t-out="this.route.status_label"/>
+                                        </div>
+                                        <TpRequestAdminPicker t-if="this.showAdminPicker"
+                                                              fieldId="'req_route_admin'"
+                                                              title="this.route.needs_admin_choice ? 'Admin nhận xử lý' : 'Người nhận ngoại lệ'"
+                                                              required="true"
+                                                              invalid="this.hasError('req_route_admin')"
+                                                              candidates="this.route.needs_admin_choice ? this.route.admin_candidates : []"
+                                                              noCandidates="this.route.no_candidates"
+                                                              showCandidates="this.route.needs_admin_choice"
+                                                              systemReceivers="this.route.system_receivers"
+                                                              allowSystem="this.route.system_admin_option"
+                                                              systemLabel="this.route.needs_admin_choice ? 'Gửi admin hệ thống xử lý' : 'Gửi admin hệ thống xử lý (ngoại lệ)'"
+                                                              value="this.state.routeChoice"
+                                                              disabled="this.state.submitting"
+                                                              onChange="(next) => this.onRouteChoice(next)"/>
+                                        <div class="tp_req_system_chip_row">
+                                            <span class="tp_req_system_chip" t-att-title="this.systemAdminNames or null">
+                                                <i class="oi" data-icon="verified_user" aria-hidden="true"/>
+                                                <span>Admin hệ thống — Tự động nhận</span>
+                                            </span>
+                                            <span class="tp_req_system_note" t-out="this.route.notice"/>
+                                        </div>
+                                    </t>
+                                </div>
+                                <div t-if="!this.state.preview.can_submit_now" class="tp_req_alert_warn">
                                     <strong>Chưa thể gửi đề nghị ngay</strong>
                                     <p>Bạn vẫn có thể <strong>Lưu nháp</strong>. Các bước sau đang thiếu cấu hình người duyệt/thực hiện:</p>
                                     <ul>
@@ -453,9 +499,12 @@
                                         </div>
                                         <div class="tp_req_step_meta">
                                             <span t-out="st.approver_rule_label"/>
-                                            <span t-if="st.approvers.length > 1"> · Một người duyệt là đủ</span>
+                                            <span t-if="st.approvers.length > 1"> · Một trong những người được chọn có thể xử lý</span>
                                         </div>
-                                        <div t-if="st.ready" class="tp_req_step_people">
+                                        <div t-if="st.ready and st.selection === 'previous'" class="tp_req_step_meta">
+                                            Người nhận được chọn khi bước trước phê duyệt.
+                                        </div>
+                                        <div t-elif="st.ready" class="tp_req_step_people">
                                             <span t-foreach="st.approvers" t-as="ap" t-key="ap.id" class="tp_req_person_chip" t-out="ap.name"/>
                                         </div>
                                         <div t-else="" class="tp_req_step_err" t-out="st.missing_reason"/>
@@ -487,11 +536,12 @@
                             Lưu nháp
                         </button>
                         <button type="button" class="tp_req_btn_primary"
-                                t-att-disabled="this.state.submitting || (this.state.preview and !this.state.preview.can_submit)"
-                                t-att-title="(this.state.preview and !this.state.preview.can_submit) ? 'Cần hoàn thiện cấu hình người duyệt trước khi gửi' : null"
+                                t-att-disabled="this.state.submitting || this.state.previewLoading || (this.state.preview and !this.state.preview.can_submit_now)"
+                                t-att-aria-busy="this.state.submitting ? 'true' : 'false'"
+                                t-att-title="(this.state.preview and !this.state.preview.can_submit_now) ? 'Cần hoàn thiện cấu hình người duyệt trước khi gửi' : null"
                                 t-on-click="() => this.save(true)">
                             <t t-if="this.state.submitting">Đang gửi...</t>
-                            <t t-else="">Gửi phê duyệt</t>
+                            <t t-else="">Gửi yêu cầu</t>
                         </button>
                     </div>
                 </div>

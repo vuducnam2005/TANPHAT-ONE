@@ -7,7 +7,7 @@ from zoneinfo import ZoneInfo
 
 from psycopg2 import errors as pg_errors
 
-from odoo import _
+from odoo import _, fields
 from odoo.exceptions import AccessError, UserError
 from odoo.tools import SQL
 
@@ -82,10 +82,20 @@ SUBMITTER_SCOPES = [
 APPROVER_RULES = [
     ('specific_users', 'Người dùng cụ thể'),
     ('direct_manager', 'Quản lý trực tiếp (hồ sơ nhân sự)'),
-    ('department_manager', 'Trưởng phòng (danh mục phòng ban)'),
+    ('department_manager', 'Trưởng phòng — tuyến quản lý (trưởng phòng tự gửi → Admin được chọn)'),
     ('project_lead', 'Chủ trì dự án (phân công dự án)'),
-    ('admin_group', 'Nhóm Quản trị hệ thống (Admin gốc & ủy quyền)'),
+    ('admin_group', 'Cấp Admin — Admin ủy quyền được chọn (mặc định Admin hệ thống)'),
+    # Instance-only rules (REQ-ROUTE-001): never offered in the type configuration console.
+    ('selected_admin', 'Admin ủy quyền được chọn xử lý'),
+    ('system_admin', 'Admin hệ thống xử lý'),
 ]
+# Rules an Admin may configure on a request type; instance-only keys are created by the route engine.
+TYPE_APPROVER_RULE_KEYS = ('specific_users', 'direct_manager', 'department_manager', 'project_lead', 'admin_group')
+# Instance steps that belong to the admin level of the management route.
+ADMIN_LEVEL_RULES = ('selected_admin', 'system_admin', 'admin_group')
+# Legacy instance steps created before REQ-ROUTE-001 used 'admin_group' = every live admin.
+LEGACY_ADMIN_RULE_LABEL = 'Tuyến cũ: toàn bộ Admin gốc & Admin ủy quyền'
+ONE_OF_SELECTED_LABEL = 'Một trong những người được chọn có thể xử lý'
 
 APPROVAL_POLICIES = [
     ('any_one', 'Một người duyệt là đủ'),
@@ -125,6 +135,13 @@ STEP_STATES = [
     ('returned', 'Đã trả lại'),
     ('rejected', 'Đã từ chối'),
     ('skipped', 'Đã dừng / hủy'),
+    ('forwarded', 'Đã chuyển lên admin'),
+]
+
+STEP_DECISION_MODES = [
+    ('assignee', 'Người được giao xử lý'),
+    ('intervention', 'Admin hệ thống can thiệp'),
+    ('forward', 'Chuyển lên admin'),
 ]
 
 HISTORY_ACTIONS = [
@@ -139,6 +156,9 @@ HISTORY_ACTIONS = [
     ('reject', 'Từ chối'),
     ('withdraw', 'Rút / hủy đề nghị'),
     ('transfer_approver', 'Chuyển giao người duyệt'),
+    ('escalate', 'Chuyển lên admin'),
+    ('admin_intervene', 'Admin hệ thống can thiệp'),
+    ('reroute', 'Điều chỉnh tuyến xử lý'),
     ('assign_executor', 'Nhận / phân công thực hiện'),
     ('start_execution', 'Bắt đầu thực hiện'),
     ('update_progress', 'Cập nhật tiến độ thực hiện'),
@@ -233,6 +253,162 @@ def live_admin_users(env, company=None):
     candidates = env['res.users'].sudo().with_context(active_test=False).search(domain, order='id')
     valid_ids = [u.id for u in candidates if is_live_admin_user(u, company=company)]
     return env['res.users'].browse(valid_ids)
+
+
+def original_admin_users(env, company=None):
+    """Live Original Admin(s) = "Admin hệ thống" (DEC-054 mechanism, never base.group_system alone).
+
+    They always receive and monitor every submitted request of their company (REQ-ROUTE-001).
+    """
+    if not _delegation_ready(env):
+        return env['res.users']
+    group = env.ref('tp_admin_delegation.group_original_admin', raise_if_not_found=False)
+    if not group:
+        return env['res.users']
+    domain = [('active', '=', True), ('share', '=', False), ('all_group_ids', 'in', group.id)]
+    if company:
+        domain.append(('company_ids', 'in', company.id))
+    candidates = env['res.users'].sudo().with_context(active_test=False).search(domain, order='id')
+    return env['res.users'].browse([u.id for u in candidates if u._tp_is_original_admin()])
+
+
+def is_original_admin_user(user, company=None, lock=False):
+    """True only for a live Original Admin with access to company."""
+    if not user:
+        return False
+    user = user.sudo().with_context(active_test=False)
+    if not user.active or user.share:
+        return False
+    if company and company not in user.company_ids:
+        return False
+    if not _delegation_ready(user.env):
+        return False
+    if lock and not user.env.cr.readonly:
+        user._tp_admin_lock()
+        user.invalidate_recordset(['active', 'share', 'company_ids', 'group_ids', 'all_group_ids'])
+        if not user.active or user.share:
+            return False
+    return bool(user._tp_is_original_admin())
+
+
+def delegated_admin_users(env, company):
+    """Live Delegated Full Admins (active grant in company): the only selectable "Admin ủy quyền"."""
+    Users = env['res.users']
+    if not company or not _delegation_ready(env):
+        return Users
+    sys_group = env.ref('base.group_system', raise_if_not_found=False)
+    if not sys_group:
+        return Users
+    candidates = Users.sudo().with_context(active_test=False).search([
+        ('active', '=', True),
+        ('share', '=', False),
+        ('all_group_ids', 'in', sys_group.id),
+        ('company_ids', 'in', company.id),
+    ], order='name, id')
+    valid_ids = [
+        u.id for u in candidates
+        if not u._tp_is_original_admin() and u._tp_has_live_admin_grant(company=company)
+    ]
+    return Users.browse(valid_ids)
+
+
+def resolve_department_head(env, department, company=None):
+    """Resolve the live head of a department from existing HR data only (REQ-ROUTE-001).
+
+    Sources: ``hr.department.manager_id`` (danh mục phòng ban) and the live HEAD responsibility
+    ``tp.kd.department.role`` (bổ nhiệm Trưởng phòng ở Nhân sự). Never job titles, never a guess:
+    conflicting sources are reported as a configuration problem and nobody is picked.
+
+    Returns dict(user, state in ok|missing|no_account|conflict, message, department_name).
+    """
+    Users = env['res.users']
+    result = {'user': Users, 'state': 'missing', 'message': '', 'department_name': ''}
+    if not department:
+        result['message'] = 'Hồ sơ nhân sự chưa gắn phòng ban nên chưa xác định được Trưởng phòng.'
+        return result
+    dept = department.sudo()
+    company = company or dept.company_id
+    dept_name = dept.name or ''
+    result['department_name'] = dept_name
+    manager_emp = dept.manager_id
+    catalog_user = manager_emp.user_id if manager_emp else Users
+    role_users = Users
+    if 'tp.kd.department.role' in env:
+        Role = env['tp.kd.department.role'].sudo().with_context(active_test=False)
+        today = fields.Date.context_today(Role)
+        roles = Role.search([
+            ('company_id', '=', company.id),
+            ('department_id', '=', dept.id),
+            ('active', '=', True),
+        ])
+        live = roles.filtered(lambda r: r.date_start and r.date_start <= today and (not r.date_end or r.date_end >= today))
+        role_users = live.mapped('user_id')
+
+    candidate = Users
+    if manager_emp and role_users:
+        if catalog_user and len(role_users) == 1 and catalog_user == role_users:
+            candidate = catalog_user
+        else:
+            result['state'] = 'conflict'
+            result['message'] = (
+                f'Phòng ban “{dept_name}” có dữ liệu Trưởng phòng không thống nhất: danh mục phòng ban ghi '
+                f'“{manager_emp.name}”, bổ nhiệm Trưởng phòng ghi “{", ".join(role_users.sudo().mapped("name"))}”. '
+                'Cần Admin hệ thống kiểm tra cấu hình; hệ thống không tự chọn người duyệt.'
+            )
+            return result
+    elif manager_emp:
+        if not catalog_user:
+            result['state'] = 'no_account'
+            result['message'] = (
+                f'Trưởng phòng “{dept_name}” ({manager_emp.name}) chưa có tài khoản đăng nhập nên chưa nhận được yêu cầu.'
+            )
+            return result
+        candidate = catalog_user
+    elif role_users:
+        if len(role_users) > 1:
+            result['state'] = 'conflict'
+            result['message'] = (
+                f'Phòng ban “{dept_name}” đang có nhiều bổ nhiệm Trưởng phòng hiệu lực '
+                f'({", ".join(role_users.sudo().mapped("name"))}). Cần Admin hệ thống kiểm tra cấu hình.'
+            )
+            return result
+        candidate = role_users
+    else:
+        result['message'] = (
+            f'Phòng ban “{dept_name}” chưa cấu hình Trưởng phòng (danh mục phòng ban hoặc bổ nhiệm Trưởng phòng ở Nhân sự).'
+        )
+        return result
+
+    valid = active_internal_users(candidate, company=company)
+    if not valid:
+        result['state'] = 'no_account'
+        result['message'] = (
+            f'Trưởng phòng “{dept_name}” ({candidate.sudo().name}) chưa có tài khoản đăng nhập đang hoạt động.'
+        )
+        return result
+    result.update(user=valid, state='ok', message='')
+    return result
+
+
+def user_identity_rows(users, company=None):
+    """Name + login + department/job so two admins with similar names stay distinguishable."""
+    rows = []
+    if not users:
+        return rows
+    Emp = users.env['hr.employee'].sudo()
+    for user in users.sudo():
+        domain = [('user_id', '=', user.id)]
+        if company:
+            domain.append(('company_id', '=', company.id))
+        emp = Emp.search(domain, limit=1)
+        rows.append({
+            'id': user.id,
+            'name': (emp.name if emp else '') or user.name,
+            'login': user.login or '',
+            'department': emp.department_id.name if emp and emp.department_id else '',
+            'job': (emp.job_title or (emp.job_id.name if emp.job_id else '')) if emp else '',
+        })
+    return rows
 
 
 def is_request_manager(env, company=None, user=None, lock=False):

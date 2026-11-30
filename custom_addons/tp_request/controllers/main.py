@@ -207,6 +207,7 @@ class TpRequestController(http.Controller):
         headers = [
             'Mã đề nghị', 'Tiêu đề', 'Loại đề nghị', 'Người gửi', 'Mã NV', 'Phòng ban',
             'Ngày gửi', 'Bước hiện tại', 'Hạn xử lý', 'Ưu tiên', 'Trạng thái duyệt', 'Trạng thái thực hiện', 'Quá hạn',
+            'Người xử lý',
         ]
         ws.append(headers)
         header_fill = PatternFill('solid', fgColor='17324D')
@@ -233,12 +234,13 @@ class TpRequestController(http.Controller):
                 _safe_excel_cell(r.current_step_name or '—'),
                 _safe_excel_cell(format_dt_local(due)),
                 _safe_excel_cell(prio_map.get(r.priority, r.priority)),
-                _safe_excel_cell(state_map.get(r.approval_state, r.approval_state)),
+                _safe_excel_cell(r._tp_status_label() or state_map.get(r.approval_state, r.approval_state)),
                 _safe_excel_cell(exec_map.get(r.execution_state, r.execution_state) if r.type_id.requires_execution else '—'),
                 'Có' if r.is_overdue else 'Không',
+                _safe_excel_cell(', '.join(r.current_approver_ids.sudo().mapped('name')) or '—'),
             ])
 
-        widths = [16, 36, 24, 24, 10, 22, 18, 26, 18, 13, 18, 20, 10]
+        widths = [16, 36, 24, 24, 10, 22, 18, 26, 18, 13, 22, 20, 10, 28]
         for idx, width in enumerate(widths, start=1):
             ws.column_dimensions[openpyxl.utils.get_column_letter(idx)].width = width
 

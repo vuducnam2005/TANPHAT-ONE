@@ -13,6 +13,22 @@
     font-family: "Segoe UI", system-ui, sans-serif;
 
     .tp-shell-brand { display: flex; align-items: center; gap: 9px; flex-shrink: 0; padding: 0 18px 0 10px; font-size: 14px; font-weight: 750; letter-spacing: .025em; }
+    // BRAND-HOME-001: the brand is a link to Home; keep the same footprint, add a light hover/focus.
+    a.tp-shell-brand {
+        min-height: var(--tp-ui-nav-entry-h, 40px);
+        border-radius: 9px;
+        color: #fff;
+        text-decoration: none;
+        cursor: pointer;
+        user-select: none;
+        -webkit-tap-highlight-color: transparent;
+        transition: background-color 160ms ease, box-shadow 160ms ease;
+        &:hover { color: #fff; background-color: rgba(255, 255, 255, 0.10); }
+        &:hover .tp-shell-logo { box-shadow: 0 1px 4px rgba(0, 0, 0, 0.32), inset 0 0 0 1px rgba(255, 255, 255, 0.8), 0 0 0 2px rgba(179, 217, 242, 0.45); }
+        &:active { background-color: rgba(255, 255, 255, 0.16); }
+        &:focus { color: #fff; outline: none; }
+        &:focus-visible { outline: 2px solid #b3d9f2; outline-offset: -2px; }
+    }
     // BRAND-LOGO-001: company mark on a white tile so the blue logo stays clear on the dark navbar.
     .tp-shell-logo { display: inline-grid; place-items: center; flex-shrink: 0; width: 32px; height: 32px; border-radius: 8px; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.28), inset 0 0 0 1px rgba(255, 255, 255, 0.6); }
     .tp-shell-logo img { display: block; width: 24px; height: 24px; object-fit: contain; user-select: none; }
@@ -95,6 +111,7 @@ body:has(.tp-account-security, .tp-not-found-shell) {
 @media (max-width: 767.98px) {
     .o_main_navbar.tp-shell-navbar { padding: 4px; gap: 0; overflow: hidden;
         .tp-shell-brand { padding: 0 6px 0 2px; gap: 5px; font-size: 12px; }
+        a.tp-shell-brand { min-height: 44px; min-width: 44px; }
         .tp-shell-logo { width: 28px; height: 28px; border-radius: 7px; }
         .tp-shell-logo img { width: 21px; height: 21px; }
         .tp-shell-wordmark { display: none; }
@@ -116,4 +133,4 @@ body:has(.tp-account-security, .tp-not-found-shell) {
     }
 }
 @media (max-width: 359.98px) { .tp-shell-navbar .tp-shell-mobile-context { display: none; } }
-@media (prefers-reduced-motion: reduce) { .tp-shell-navbar *, .tp-shell-user-item { animation: none !important; transition: none !important; } }
+@media (prefers-reduced-motion: reduce) { .tp-shell-navbar *, .tp-shell-navbar a.tp-shell-brand, .tp-shell-user-item { animation: none !important; transition: none !important; } }

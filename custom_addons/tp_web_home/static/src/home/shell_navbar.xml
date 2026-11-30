@@ -17,11 +17,17 @@
             <attribute name="class" add="tp-shell-navbar" separator=" "/>
         </xpath>
         <xpath expr="//t[@t-call='web.NavBar.AppsMenu']" position="after">
-            <div class="tp-shell-brand" title="TANPHAT ONE">
+            <!-- BRAND-HOME-001: logo + wordmark = one link to the main Home (/app/trang-chu). -->
+            <a class="tp-shell-brand"
+               t-att-href="this.tpBrandHomeHref"
+               title="Về Trang chủ TANPHAT ONE"
+               aria-label="Về Trang chủ TANPHAT ONE"
+               draggable="false"
+               t-on-click="this.onTpBrandClick">
                 <span class="tp-shell-logo" aria-hidden="true"><img src="/tp_web_home/static/img/brand/tp_logo_mark.png" alt="" width="24" height="24" draggable="false"/></span>
-                <span class="tp-shell-wordmark">TANPHAT ONE</span>
-                <span class="tp-shell-shortmark">TP ONE</span>
-            </div>
+                <span class="tp-shell-wordmark" aria-hidden="true">TANPHAT ONE</span>
+                <span class="tp-shell-shortmark" aria-hidden="true">TP ONE</span>
+            </a>
             <span t-if="this.ui.isSmall" class="tp-shell-mobile-context" t-att-title="this.tpCurrentAppLabel" t-out="this.tpCurrentAppLabel"/>
         </xpath>
         <xpath expr="//DropdownItem[contains(@class, 'o_menu_brand')]" position="attributes">

@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+    <t t-name="tp_request.AdminPicker">
+        <fieldset class="tp_req_admin_picker" t-att-id="this.props.fieldId or null"
+                  t-att-class="{'is-invalid': this.props.invalid}">
+            <legend class="tp_req_label">
+                <t t-out="this.props.title || 'Admin nhận xử lý'"/>
+                <span class="tp_req_star" t-if="this.props.required">*</span>
+            </legend>
+            <p class="tp_req_picker_hint" t-if="this.candidates.length">
+                Chọn một hoặc nhiều Admin ủy quyền. Một trong những người được chọn có thể xử lý.
+            </p>
+            <div class="tp_req_picker_empty" t-if="this.props.noCandidates and this.props.showCandidates !== false">
+                Hiện chưa có Admin ủy quyền hợp lệ để chọn (tài khoản đang mở, quyền admin còn hiệu lực tại công ty này).
+            </div>
+            <div class="tp_req_admin_options" role="group" t-if="this.candidates.length"
+                 t-att-aria-label="this.props.title || 'Admin nhận xử lý'">
+                <label t-foreach="this.candidates" t-as="cand" t-key="cand.id"
+                       class="tp_req_admin_option"
+                       t-att-class="{'is-selected': this.isSelected(cand.id), 'is-disabled': this.props.disabled or this.systemAdmin}">
+                    <input type="checkbox"
+                           t-att-checked="this.isSelected(cand.id)"
+                           t-att-disabled="this.props.disabled or this.systemAdmin"
+                           t-on-change="(ev) => this.toggle(cand.id, ev)"/>
+                    <span class="tp_req_admin_text">
+                        <span class="tp_req_admin_name" t-out="cand.name"/>
+                        <span class="tp_req_admin_meta" t-if="this.meta(cand)" t-out="this.meta(cand)"/>
+                    </span>
+                </label>
+            </div>
+            <label t-if="this.props.allowSystem" class="tp_req_admin_option is-system"
+                   t-att-class="{'is-selected': this.systemAdmin, 'is-disabled': this.props.disabled}">
+                <input type="checkbox"
+                       t-att-checked="this.systemAdmin"
+                       t-att-disabled="this.props.disabled"
+                       t-on-change="(ev) => this.toggleSystem(ev)"/>
+                <span class="tp_req_admin_text">
+                    <span class="tp_req_admin_name">
+                        <t t-out="this.props.systemLabel || 'Gửi admin hệ thống xử lý'"/>
+                    </span>
+                    <span class="tp_req_admin_meta" t-if="this.systemNames">Người nhận: <t t-out="this.systemNames"/></span>
+                    <span class="tp_req_admin_meta is-danger" t-else="">Không có Admin hệ thống hợp lệ khác người gửi.</span>
+                </span>
+            </label>
+        </fieldset>
+    </t>
+</templates>

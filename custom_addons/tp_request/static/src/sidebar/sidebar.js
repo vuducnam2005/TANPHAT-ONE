@@ -105,7 +105,7 @@ export class TpRequestSidebar extends Component {
         this.state = proxy({
             drawer: false,
             active: 0,
-            counts: { to_approve: 0, to_execute: 0, mine_returned: 0, overdue: 0 },
+            counts: { to_approve: 0, to_execute: 0, mine_returned: 0, overdue: 0, intervene: 0 },
         });
         this.pendingLeaf = 0;
 
@@ -161,11 +161,15 @@ export class TpRequestSidebar extends Component {
         if (leaf.xmlid === "tp_request.menu_mine") {
             return this.state.counts.mine_returned || 0;
         }
+        if (leaf.xmlid === "tp_request.menu_watching") {
+            // REQ-ROUTE-001: Admin hệ thống sees how many pending requests need intervention.
+            return this.state.counts.intervene || 0;
+        }
         return 0;
     }
 
     badgeKind(leaf) {
-        if (leaf.xmlid === "tp_request.menu_mine") {
+        if (leaf.xmlid === "tp_request.menu_mine" || leaf.xmlid === "tp_request.menu_watching") {
             return "is-warn";
         }
         return "is-primary";

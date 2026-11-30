@@ -1,0 +1,307 @@
+/* Part of TANPHAT ONE. License LGPL-3 (see LICENSE of the Odoo distribution). */
+/* REQ-ROUTE-001 — management route: receiver preview, admin picker, system-admin chip, scopes. */
+
+.tp_req_route_summary {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-bottom: 12px;
+    padding: 10px 12px;
+    border: 1px solid var(--tp-req-border, #e2e8f0);
+    border-radius: 10px;
+    background: #ffffff;
+    font-size: 13px;
+}
+
+.tp_req_route_line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 6px;
+    color: var(--tp-req-ink-2, #334155);
+    line-height: 1.45;
+
+    &.is-info {
+        padding: 6px 8px;
+        border-radius: 8px;
+        background: #eff6ff;
+        color: #1e40af;
+    }
+
+    &.is-warn {
+        padding: 6px 8px;
+        border-radius: 8px;
+        background: #fffbeb;
+        color: #92400e;
+    }
+}
+
+.tp_req_route_key {
+    color: var(--tp-req-muted, #64748b);
+    font-weight: 600;
+}
+
+.tp_req_route_sub {
+    color: var(--tp-req-muted, #64748b);
+    font-size: 12px;
+}
+
+.tp_req_admin_picker {
+    margin: 0;
+    padding: 10px;
+    min-width: 0;
+    border: 1px solid var(--tp-req-border-strong, #cbd5e1);
+    border-radius: 10px;
+    background: #f8fafc;
+
+    &.is-invalid {
+        border-color: var(--tp-req-danger, #dc2626);
+        box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.12);
+    }
+
+    > legend {
+        float: none;
+        width: auto;
+        margin: 0 0 4px;
+        padding: 0 4px;
+        font-size: 13px;
+        font-weight: 700;
+    }
+}
+
+.tp_req_picker_hint,
+.tp_req_picker_empty {
+    margin: 0 0 8px;
+    font-size: 12px;
+    color: var(--tp-req-muted, #64748b);
+}
+
+.tp_req_picker_empty {
+    color: #92400e;
+}
+
+.tp_req_admin_options {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-height: 220px;
+    overflow-y: auto;
+    margin-bottom: 6px;
+}
+
+.tp_req_admin_option {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    min-height: 44px;
+    padding: 8px 10px;
+    border: 1px solid var(--tp-req-border, #e2e8f0);
+    border-radius: 9px;
+    background: #ffffff;
+    cursor: pointer;
+    transition: border-color 160ms ease, background-color 160ms ease, box-shadow 160ms ease;
+
+    input[type="checkbox"] {
+        flex-shrink: 0;
+        width: 18px;
+        height: 18px;
+        margin-top: 2px;
+        accent-color: var(--tp-req-primary, #2563eb);
+        cursor: inherit;
+    }
+
+    &:hover {
+        border-color: #93c5fd;
+    }
+
+    &:focus-within {
+        box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.18);
+    }
+
+    &.is-selected {
+        border-color: var(--tp-req-primary, #2563eb);
+        background: #eff6ff;
+    }
+
+    &.is-system {
+        border-style: dashed;
+    }
+
+    &.is-disabled {
+        cursor: not-allowed;
+        opacity: 0.6;
+    }
+}
+
+.tp_req_admin_text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.tp_req_admin_name {
+    font-weight: 600;
+    color: var(--tp-req-ink, #0f172a);
+    overflow-wrap: anywhere;
+}
+
+.tp_req_admin_meta {
+    font-size: 12px;
+    color: var(--tp-req-muted, #64748b);
+    overflow-wrap: anywhere;
+
+    &.is-danger {
+        color: var(--tp-req-danger, #dc2626);
+    }
+}
+
+.tp_req_system_chip_row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 8px;
+}
+
+.tp_req_system_chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    border: 1px solid #a7f3d0;
+    background: #ecfdf5;
+    color: #065f46;
+    font-size: 12.5px;
+    font-weight: 600;
+    white-space: nowrap;
+
+    .oi {
+        font-size: 15px;
+    }
+}
+
+.tp_req_system_note {
+    font-size: 12px;
+    color: var(--tp-req-muted, #64748b);
+}
+
+.tp_req_route_dl {
+    display: grid;
+    grid-template-columns: minmax(110px, max-content) 1fr;
+    gap: 6px 12px;
+    margin: 0 0 10px;
+    font-size: 13px;
+
+    dt {
+        color: var(--tp-req-muted, #64748b);
+        font-weight: 600;
+    }
+
+    dd {
+        margin: 0;
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
+}
+
+.tp_req_person_chip.is-invalid {
+    background: #fef2f2;
+    color: #b91c1c;
+    text-decoration: line-through;
+}
+
+.tp_req_route_step.is-forwarded {
+    border-left-color: #7c3aed;
+    background: #faf5ff;
+}
+
+.tp_req_action_card.is-intervene {
+    border-top: 3px solid #f59e0b;
+}
+
+.tp_req_cell_sub.is-warn {
+    color: #b45309;
+    font-weight: 600;
+    white-space: normal;
+}
+
+.tp_req_scope_bar {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-bottom: 12px;
+    padding: 4px;
+    border: 1px solid var(--tp-req-border, #e2e8f0);
+    border-radius: 11px;
+    background: #ffffff;
+    box-shadow: var(--tp-req-shadow);
+}
+
+.tp_req_scope_btn {
+    min-height: 38px;
+    padding: 6px 14px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--tp-req-ink-2, #334155);
+    font-size: 13.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 160ms ease, color 160ms ease;
+
+    &:hover {
+        background: #f1f5f9;
+    }
+
+    &:focus-visible {
+        outline: 2px solid var(--tp-req-primary, #2563eb);
+        outline-offset: 1px;
+    }
+
+    &.is-active {
+        background: var(--tp-req-primary, #2563eb);
+        color: #ffffff;
+    }
+}
+
+.tp_req_route_dialog {
+    max-width: 620px;
+
+    .tp_req_modal_body {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+    }
+}
+
+@media (max-width: 767.98px) {
+    .tp_req_route_dl {
+        grid-template-columns: 1fr;
+        gap: 2px;
+
+        dd {
+            margin-bottom: 6px;
+        }
+    }
+
+    .tp_req_scope_bar {
+        display: flex;
+        width: 100%;
+    }
+
+    .tp_req_scope_btn {
+        flex: 1 1 auto;
+        min-height: 44px;
+    }
+
+    .tp_req_system_chip {
+        white-space: normal;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .tp_req_admin_option,
+    .tp_req_scope_btn {
+        transition: none;
+    }
+}

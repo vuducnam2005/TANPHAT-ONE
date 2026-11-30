@@ -1,5 +1,6 @@
 /** @odoo-module **/
 import { Component, onMounted, onWillStart, proxy, signal, useProps } from "@odoo/owl";
+import { browser } from "@web/core/browser/browser";
 import { registry } from "@web/core/registry";
 import { useBus, useService } from "@web/core/utils/hooks";
 import { TpRequestCreateModal } from "../create/create_modal";
@@ -21,10 +22,10 @@ const MODE_META = {
             { key: "all", label: "Tất cả" },
             { key: "draft", label: "Nháp" },
             { key: "pending", label: "Chờ duyệt" },
-            { key: "returned", label: "Trả lại bổ sung" },
+            { key: "returned", label: "Cần bổ sung" },
             { key: "approved", label: "Đã duyệt" },
             { key: "rejected", label: "Từ chối" },
-            { key: "withdrawn", label: "Đã rút" },
+            { key: "withdrawn", label: "Đã thu hồi" },
         ],
     },
     to_approve: {
@@ -50,12 +51,43 @@ const MODE_META = {
         subtitle: "Hồ sơ bạn theo dõi hoặc đã từng tham gia phê duyệt / thực hiện.",
         tabs: [
             { key: "all", label: "Tất cả" },
-            { key: "pending", label: "Chờ duyệt" },
-            { key: "returned", label: "Trả lại" },
+            { key: "wait_manager", label: "Chờ trưởng phòng" },
+            { key: "wait_admin", label: "Chờ admin" },
+            { key: "returned", label: "Cần bổ sung" },
             { key: "approved", label: "Đã duyệt" },
             { key: "rejected", label: "Từ chối" },
             { key: "overdue", label: "Quá hạn" },
         ],
+    },
+    handled: {
+        title: "Tôi đã xử lý",
+        subtitle: "Hồ sơ bạn đã phê duyệt, trả lại, từ chối hoặc chuyển lên admin; theo dõi kết quả sau khi chuyển.",
+        tabs: [
+            { key: "all", label: "Tất cả" },
+            { key: "wait_manager", label: "Chờ trưởng phòng" },
+            { key: "wait_admin", label: "Chờ admin" },
+            { key: "returned", label: "Cần bổ sung" },
+            { key: "approved", label: "Đã duyệt" },
+            { key: "rejected", label: "Từ chối" },
+        ],
+    },
+    monitor: {
+        title: "Giám sát toàn hệ thống",
+        subtitle: "Admin hệ thống tự động nhận mọi yêu cầu đã gửi; đây là giám sát, không phải việc phải duyệt thêm.",
+        tabs: [
+            { key: "all", label: "Tất cả" },
+            { key: "wait_manager", label: "Chờ trưởng phòng" },
+            { key: "wait_admin", label: "Chờ admin" },
+            { key: "returned", label: "Cần bổ sung" },
+            { key: "approved", label: "Đã duyệt" },
+            { key: "rejected", label: "Từ chối" },
+            { key: "overdue", label: "Quá hạn" },
+        ],
+    },
+    intervene: {
+        title: "Cần can thiệp",
+        subtitle: "Hồ sơ đang chờ nhưng mất người xử lý hợp lệ, theo tuyến cũ cần xác nhận hoặc đã quá hạn.",
+        tabs: [{ key: "all", label: "Tất cả" }],
     },
     admin_all: {
         title: "Toàn bộ hồ sơ công ty",
@@ -63,12 +95,58 @@ const MODE_META = {
         tabs: [
             { key: "all", label: "Tất cả" },
             { key: "pending", label: "Chờ duyệt" },
-            { key: "returned", label: "Trả lại" },
+            { key: "returned", label: "Cần bổ sung" },
             { key: "approved", label: "Đã duyệt" },
             { key: "rejected", label: "Từ chối" },
             { key: "overdue", label: "Quá hạn" },
         ],
     },
+};
+
+// REQ-ROUTE-001: extra lists live as scopes of existing screens (no new /app route needed).
+const SCOPES = {
+    to_approve: [
+        { mode: "to_approve", label: "Chờ tôi duyệt" },
+        { mode: "handled", label: "Tôi đã xử lý" },
+    ],
+    watching: [
+        { mode: "watching", label: "Tôi đang theo dõi" },
+        { mode: "monitor", label: "Giám sát toàn hệ thống", systemAdmin: true },
+        { mode: "intervene", label: "Cần can thiệp", systemAdmin: true },
+    ],
+};
+
+function scopeKey(baseMode) {
+    return `tp_request.scope.${baseMode}`;
+}
+
+function readScope(baseMode) {
+    try {
+        return browser.sessionStorage?.getItem(scopeKey(baseMode)) || baseMode;
+    } catch {
+        return baseMode;
+    }
+}
+
+function writeScope(baseMode, mode) {
+    try {
+        browser.sessionStorage?.setItem(scopeKey(baseMode), mode);
+    } catch {
+        // ignore
+    }
+}
+
+const BLANK_FILTERS = {
+    search: "",
+    type_id: "",
+    department_id: "",
+    requester_user_id: "",
+    approver_user_id: "",
+    route_stage: "",
+    priority: "",
+    date_from: "",
+    date_to: "",
+    overdue_only: false,
 };
 
 export class TpRequestList extends Component {
@@ -84,37 +162,23 @@ export class TpRequestList extends Component {
         this.PRIORITY_BADGE = PRIORITY_BADGE;
         this.scrollRef = signal.ref();
 
-        const mode = this.props.mode || this.props.action?.params?.mode || "mine";
+        const baseMode = this.props.mode || this.props.action?.params?.mode || "mine";
+        this.baseMode = baseMode;
+        const scoped = SCOPES[baseMode] && !this.props.embedded ? readScope(baseMode) : baseMode;
+        const mode = (SCOPES[baseMode] || []).some((sc) => sc.mode === scoped) ? scoped : baseMode;
         const saved = readListState(mode) || {};
 
         this.state = proxy({
             mode,
+            isSystemAdmin: false,
             loading: true,
             error: "",
             data: null,
             showCreate: false,
             tab: saved.tab || "all",
             // Draft vs Applied filters (TP_TABLE_FILTER_STANDARD DEC-044)
-            draft: {
-                search: saved.search || "",
-                type_id: saved.type_id || "",
-                department_id: saved.department_id || "",
-                requester_user_id: saved.requester_user_id || "",
-                priority: saved.priority || "",
-                date_from: saved.date_from || "",
-                date_to: saved.date_to || "",
-                overdue_only: Boolean(saved.overdue_only),
-            },
-            applied: {
-                search: saved.search || "",
-                type_id: saved.type_id || "",
-                department_id: saved.department_id || "",
-                requester_user_id: saved.requester_user_id || "",
-                priority: saved.priority || "",
-                date_from: saved.date_from || "",
-                date_to: saved.date_to || "",
-                overdue_only: Boolean(saved.overdue_only),
-            },
+            draft: this.filtersFrom(saved),
+            applied: this.filtersFrom(saved),
             page: saved.page || 1,
             pageSize: saved.page_size || 100,
             savedScrollTop: saved.scrollTop || 0,
@@ -128,6 +192,39 @@ export class TpRequestList extends Component {
                 this.scrollRef().scrollTop = this.state.savedScrollTop;
             }
         });
+    }
+
+    filtersFrom(saved) {
+        const out = { ...BLANK_FILTERS };
+        for (const key of Object.keys(BLANK_FILTERS)) {
+            if (key === "overdue_only") {
+                out[key] = Boolean(saved?.[key]);
+            } else if (saved?.[key]) {
+                out[key] = saved[key];
+            }
+        }
+        return out;
+    }
+
+    get scopes() {
+        const list = SCOPES[this.baseMode] || [];
+        if (this.isEmbedded) return [];
+        const isSystemAdmin = Boolean(this.state.data?.is_system_admin || this.state.isSystemAdmin);
+        return list.filter((sc) => !sc.systemAdmin || isSystemAdmin);
+    }
+
+    selectScope(mode) {
+        if (mode === this.state.mode) return;
+        this.persistState();
+        writeScope(this.baseMode, mode);
+        const saved = readListState(mode) || {};
+        this.state.mode = mode;
+        this.state.tab = saved.tab || "all";
+        Object.assign(this.state.draft, this.filtersFrom(saved));
+        Object.assign(this.state.applied, this.filtersFrom(saved));
+        this.state.page = saved.page || 1;
+        this.state.data = null;
+        this.load();
     }
 
     get meta() {
@@ -155,6 +252,8 @@ export class TpRequestList extends Component {
             type_id: this.state.applied.type_id || false,
             department_id: this.state.applied.department_id || false,
             requester_user_id: this.state.applied.requester_user_id || false,
+            approver_user_id: this.state.applied.approver_user_id || false,
+            route_stage: this.state.applied.route_stage || "",
             priority: this.state.applied.priority || "",
             date_from: this.state.applied.date_from || "",
             date_to: this.state.applied.date_to || "",
@@ -177,12 +276,17 @@ export class TpRequestList extends Component {
             ]);
             if (seq !== this.reqSeq) return;
             this.state.data = data;
+            this.state.isSystemAdmin = Boolean(data.is_system_admin);
             this.state.page = data.page || 1;
             this.state.error = "";
             this.persistState();
         } catch (err) {
             if (seq === this.reqSeq && !silent) {
                 this.state.error = extractErrorMessage(err, "Không tải được danh sách đề nghị.");
+                if (this.state.mode !== this.baseMode && SCOPES[this.baseMode]) {
+                    // Lost the system-admin scope (e.g. right revoked): fall back to the base list.
+                    writeScope(this.baseMode, this.baseMode);
+                }
             }
         } finally {
             if (seq === this.reqSeq) {
@@ -219,18 +323,8 @@ export class TpRequestList extends Component {
     }
 
     clearFilters() {
-        const blank = {
-            search: "",
-            type_id: "",
-            department_id: "",
-            requester_user_id: "",
-            priority: "",
-            date_from: "",
-            date_to: "",
-            overdue_only: false,
-        };
-        Object.assign(this.state.draft, blank);
-        Object.assign(this.state.applied, blank);
+        Object.assign(this.state.draft, { ...BLANK_FILTERS });
+        Object.assign(this.state.applied, { ...BLANK_FILTERS });
         this.state.tab = "all";
         this.state.page = 1;
         this.load();
@@ -261,6 +355,14 @@ export class TpRequestList extends Component {
         if (this.state.applied.requester_user_id) {
             const found = (opts.requesters || []).find((u) => String(u.id) === String(this.state.applied.requester_user_id));
             chips.push({ key: "requester_user_id", label: `Người gửi: ${found?.name || this.state.applied.requester_user_id}` });
+        }
+        if (this.state.applied.approver_user_id) {
+            const found = (opts.approvers || []).find((u) => String(u.id) === String(this.state.applied.approver_user_id));
+            chips.push({ key: "approver_user_id", label: `Người xử lý: ${found?.name || this.state.applied.approver_user_id}` });
+        }
+        if (this.state.applied.route_stage) {
+            const found = (opts.route_stages || []).find((o) => o.key === this.state.applied.route_stage);
+            chips.push({ key: "route_stage", label: `Giai đoạn: ${found?.label || this.state.applied.route_stage}` });
         }
         if (this.state.applied.priority) {
             chips.push({ key: "priority", label: `Ưu tiên: ${PRIORITY_BADGE[this.state.applied.priority]?.label || this.state.applied.priority}` });

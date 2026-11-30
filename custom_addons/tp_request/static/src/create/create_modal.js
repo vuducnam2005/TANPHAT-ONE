@@ -5,6 +5,7 @@ import { TpTime24Field } from "@tp_web_home/inputs/time24";
 import { InlineErrors } from "@tp_web_home/validation/inline_errors";
 import { saveError } from "@tp_web_home/validation/validation";
 import { formatFileSize } from "../prefs";
+import { TpRequestAdminPicker } from "../route/admin_picker";
 
 function todayLocalIso() {
     const d = new Date();
@@ -13,7 +14,7 @@ function todayLocalIso() {
 
 export class TpRequestCreateModal extends Component {
     static template = "tp_request.CreateModal";
-    static components = { InlineErrors, TpTime24Field };
+    static components = { InlineErrors, TpTime24Field, TpRequestAdminPicker };
     props = useProps();
 
     setup() {
@@ -28,6 +29,8 @@ export class TpRequestCreateModal extends Component {
             selectedType: null,
             preview: null,
             previewLoading: false,
+            // REQ-ROUTE-001: only a wish, the backend re-validates head/admin/grant on submit.
+            routeChoice: { admin_user_ids: [], system_admin: false },
             submitting: false,
             uploading: false,
             attempt: 0,
@@ -90,6 +93,7 @@ export class TpRequestCreateModal extends Component {
     async selectType(typeCard) {
         this.state.selectedType = typeCard;
         this.state.step = "form";
+        this.state.routeChoice = { admin_user_ids: [], system_admin: false };
         this.state.fieldErrors = [];
         this.state.serverError = null;
         this.state.form.priority = typeCard.default_priority || "normal";
@@ -114,20 +118,53 @@ export class TpRequestCreateModal extends Component {
         this.state.serverError = null;
     }
 
-    async loadPreview() {
+    async loadPreview({ silent = false } = {}) {
         if (!this.state.selectedType) return;
-        this.state.previewLoading = true;
+        const seq = (this.previewSeq = (this.previewSeq || 0) + 1);
+        if (!silent) {
+            this.state.previewLoading = true;
+        }
         try {
-            this.state.preview = await this.orm.call("tp.request", "tp_preview_route", [
+            const preview = await this.orm.call("tp.request", "tp_preview_route", [
                 this.state.selectedType.id,
                 this.state.form.project_id ? Number(this.state.form.project_id) : false,
+                this.state.routeChoice,
             ]);
+            if (seq === this.previewSeq) {
+                this.state.preview = preview;
+            }
         } catch (err) {
-            this.state.preview = null;
-            this.state.serverError = saveError(err, { verb: "xem trước tuyến duyệt", write: false });
+            if (seq === this.previewSeq) {
+                this.state.preview = null;
+                this.state.serverError = saveError(err, { verb: "xem trước tuyến duyệt", write: false });
+            }
         } finally {
-            this.state.previewLoading = false;
+            if (seq === this.previewSeq) {
+                this.state.previewLoading = false;
+            }
         }
+    }
+
+    get route() {
+        return this.state.preview?.route || null;
+    }
+
+    get systemAdminNames() {
+        return (this.route?.system_admins || []).map((u) => u.name).join(", ");
+    }
+
+    get showAdminPicker() {
+        const r = this.route;
+        return Boolean(r && r.mode !== "special" && (r.needs_admin_choice || r.exception_available));
+    }
+
+    onRouteChoice(next) {
+        this.state.routeChoice = {
+            admin_user_ids: [...(next?.admin_user_ids || [])],
+            system_admin: Boolean(next?.system_admin),
+        };
+        this.state.fieldErrors = this.state.fieldErrors.filter((e) => e.id !== "req_route_admin");
+        this.loadPreview({ silent: true });
     }
 
     onFieldInput(field, ev) {
@@ -256,18 +293,55 @@ export class TpRequestCreateModal extends Component {
         }, 30);
     }
 
+    routeChoiceErrors() {
+        const r = this.route;
+        if (!r || r.mode === "special" || this.state.preview?.can_submit) {
+            return [];
+        }
+        const choice = this.state.routeChoice;
+        const hasChoice = choice.system_admin || choice.admin_user_ids.length;
+        if (r.needs_admin_choice && !hasChoice) {
+            return [{
+                id: "req_route_admin",
+                label: "Admin nhận xử lý",
+                location: "Tuyến phê duyệt",
+                message: "Chọn Admin ủy quyền nhận xử lý hoặc chọn “Gửi admin hệ thống xử lý”.",
+            }];
+        }
+        if (r.exception_available && !choice.system_admin) {
+            return [{
+                id: "req_route_admin",
+                label: "Người duyệt",
+                location: "Tuyến phê duyệt",
+                message: `${r.head_message || "Phòng ban chưa có Trưởng phòng hợp lệ."} Chọn “Gửi admin hệ thống xử lý” nếu muốn gửi ngoại lệ.`,
+            }];
+        }
+        return [];
+    }
+
     async save(submit = false) {
         if (this.state.submitting || !this.state.selectedType) return;
-        this.state.submitting = true;
         this.state.attempt += 1;
         this.state.fieldErrors = [];
         this.state.serverError = null;
+        if (submit) {
+            const routeErrors = this.routeChoiceErrors();
+            if (routeErrors.length) {
+                this.state.fieldErrors = routeErrors;
+                this.focusFirstError(routeErrors);
+                return;
+            }
+        }
+        this.state.submitting = true;
         try {
             const payload = {
                 ...this.state.form,
                 type_id: this.state.selectedType.id,
                 attachment_ids: this.state.attachments.map((a) => a.id),
             };
+            if (submit) {
+                payload.route_choice = this.state.routeChoice;
+            }
             const res = await this.orm.call("tp.request", "tp_save_request", [payload, submit]);
             if (!res?.ok) {
                 this.state.fieldErrors = res?.field_errors || [];

@@ -137,7 +137,12 @@ class TestEnterpriseRequestTypes(TransactionCase):
         exp = self.env['tp.request'].browse(res['id'])
 
         # Step 1 & Step 2 approval
-        exp.with_user(self.user_mgr).action_approve_step(note='Trưởng phòng duyệt nhu cầu')
+        # REQ-ROUTE-001: the finance admin step is no longer sent to every admin; the head
+        # chooses who receives it (here the Admin hệ thống).
+        with self.assertRaises(UserError):
+            exp.with_user(self.user_mgr).action_approve_step(note='Thiếu người nhận bước sau')
+        exp.with_user(self.user_mgr).action_approve_step(note='Trưởng phòng duyệt nhu cầu', system_admin=True)
+        self.assertIn(self.admin, exp.current_approver_ids)
         exp.with_user(self.admin).action_approve_step(note='Ban giám đốc duyệt chủ trương')
 
         self.assertEqual(exp.approval_state, 'approved')

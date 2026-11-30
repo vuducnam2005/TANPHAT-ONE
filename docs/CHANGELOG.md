@@ -1,5 +1,15 @@
 # TANPHAT ONE — Nhật ký thay đổi
 
+## CHG-20261130-001 — 2026-11-30 — REQ-ROUTE-001: Yêu cầu theo cấp quản lý, chọn Admin nhận xử lý, Admin hệ thống luôn nhận; logo TANPHAT ONE về Trang chủ (`tp_request 20.0.2.1.0`, asset `tp_web_home`)
+
+- **Định tuyến Request (DEC-066):** nhân viên/phó phòng → trưởng phòng thật (đối chiếu `hr.department.manager_id` với bổ nhiệm `tp.kd.department.role`, xung đột thì báo cấu hình); trưởng phòng Phê duyệt / Trả lại / Từ chối / **Chuyển lên admin** (`action_escalate_to_admin`, bước ghi “Đã chuyển lên admin”); trưởng phòng tự gửi chọn Admin ủy quyền nhận xử lý; bước cấp Admin chỉ gồm admin được chọn (`selected_admin`) hoặc Admin hệ thống (`system_admin`), không còn `live_admin_users()` cho tuyến duyệt; kiểm lại người xử lý (trưởng phòng hiện tại, grant còn hiệu lực) ở mọi thao tác; Admin hệ thống nhận thông báo khi gửi/chuyển/kết quả, Giám sát toàn hệ thống, Cần can thiệp, can thiệp bắt buộc lý do (`admin_intervene`), chỉ Admin hệ thống chuyển giao; cron cảnh báo phiếu mất người xử lý; đóng thông báo chờ cũ khi bước kết thúc. Điều chỉnh công giữ DEC-061.
+- **Giao diện:** form gửi hiển thị “Người duyệt”, chọn “Admin nhận xử lý” khi cần, chip cố định “Admin hệ thống — Tự động nhận”, lựa chọn ngoại lệ khi thiếu trưởng phòng, “Gửi yêu cầu” chống bấm đúp; chi tiết có thẻ Người xử lý & theo dõi, hộp thoại Chuyển lên admin, phê duyệt chọn admin bước sau, khối can thiệp; danh sách thêm phân đoạn Tôi đã xử lý / Giám sát toàn hệ thống / Cần can thiệp, lọc Người xử lý + Giai đoạn, nhãn trạng thái theo tuyến; Excel thêm cột Người xử lý.
+- **Logo (BRAND-HOME-001):** logo + chữ TANPHAT ONE trên navbar là liên kết `/app/trang-chu` qua menu Trang chủ (không `window.location`); bấm khi form có thay đổi chưa lưu hiện hộp thoại sẵn có “Lưu và rời trang / Bỏ thay đổi / Ở lại” thay vì tự lưu; hover/focus, nhãn truy cập, vùng chạm 44px mobile.
+- **Dữ liệu:** migration `20.0.2.1.0` idempotent chuyển 4 loại mặc định (Cấp/Đổi/Sửa thiết bị, Hỗ trợ IT) sang bước Trưởng phòng nếu chưa tùy chỉnh; phiếu chờ ở tuyến “toàn bộ admin” → Admin hệ thống điều phối + `reroute`, không gửi lại thông báo.
+- **Kiểm:** ruff/py_compile, XML parse, libsass, `node --check`; Odoo `/tp_request` **39/39 PASS** trên `tp_tanphat_test` (17 ca định tuyến mới + test cũ cập nhật). Chi tiết kiểm khác và triển khai: [nghiệm thu](demo/REQ_ROUTE_001_ACCEPTANCE.md).
+
+- **Tiếp nhận phát hành:** chạy lại `/tp_request` 39/39 PASS, ruff/Python AST/XML/JS/SCSS/diff-check PASS; preflight 98 tệp runtime server khớp nội dung HEAD sau chuẩn hóa CRLF/LF; chưa coi bước này là deploy hoặc nghiệm thu public.
+
 ## CHG-20261128-003 — 2026-11-28 — AUDIT-SWEEP-PUBLIC-SIGNOFF: Biên bản triển khai `ca0f4c1f` lên PC server & Kết quả Kiểm thử Hồi quy Trực tiếp trên `https://tpone.tadic.vn` (docs-only)
 
 - **Triển khai `ca0f4c1f` (`tp_tanphat_dev`):** backup nhị phân `tp_tanphat_dev.dump` (`10.271.189` B, SHA256 `f6fb1ed2...`, `17.689` dòng TOC), `14/14` SHA256, `-u` 5 module đạt `rc=0, error_lines=0`, chỉ khởi động lại `tp-odoo`, giữ bất biến 100% dữ liệu doanh nghiệp (`STRICT_INVARIANT_DRIFTS: {}`).

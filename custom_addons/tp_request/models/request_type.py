@@ -1,19 +1,55 @@
 # Part of TANPHAT ONE. License LGPL-3 (see LICENSE of the Odoo distribution).
 """Request types and sequential approval route configuration."""
 from odoo import _, api, fields, models
-from odoo.exceptions import AccessError, ValidationError
+from odoo.exceptions import AccessError, UserError, ValidationError
 
 from .request_common import (
     APPROVAL_POLICIES,
     APPROVER_RULES,
     EXECUTOR_MODES,
     HANDLER_KINDS,
+    LEGACY_ADMIN_RULE_LABEL,
+    ONE_OF_SELECTED_LABEL,
     PRIORITIES,
     SUBMITTER_SCOPES,
+    TYPE_APPROVER_RULE_KEYS,
     active_internal_users,
+    delegated_admin_users,
+    is_original_admin_user,
     live_admin_users,
+    original_admin_users,
     require_request_manager,
+    resolve_department_head,
+    user_identity_rows,
 )
+
+SYSTEM_ADMIN_NOTICE = 'Admin hệ thống tự động nhận để theo dõi và xử lý khi cần.'
+CHOICE_MISSING = 'Chọn Admin nhận xử lý hoặc chọn “Gửi admin hệ thống xử lý”.'
+NO_SYSTEM_ADMIN = (
+    'Không có Admin hệ thống hợp lệ khác người gửi để nhận yêu cầu. '
+    'Hồ sơ được giữ nguyên; vui lòng liên hệ Admin hệ thống.'
+)
+ROUTE_STATUS_LABELS = {
+    'department_manager': 'Chờ trưởng phòng duyệt',
+    'selected_admin': 'Chờ admin được chọn duyệt',
+    'system_admin': 'Chờ admin hệ thống xử lý',
+    'admin_group': 'Chờ admin duyệt',
+}
+
+
+def route_status_label(rule, step_name=''):
+    """Human status for a pending request from its current instance step rule."""
+    if rule in ROUTE_STATUS_LABELS:
+        return ROUTE_STATUS_LABELS[rule]
+    return f'Chờ duyệt — {step_name}' if step_name else 'Chờ duyệt'
+
+
+def instance_rule_label(rule):
+    if rule == 'admin_group':
+        return LEGACY_ADMIN_RULE_LABEL
+    if rule == 'department_manager':
+        return 'Trưởng phòng của phòng ban người gửi'
+    return dict(APPROVER_RULES).get(rule, rule or '')
 
 
 class TpRequestType(models.Model):
@@ -94,7 +130,7 @@ class TpRequestType(models.Model):
         counts = dict(
             self.env['tp.request'].sudo()._read_group(
                 [('type_id', 'in', self.ids)], ['type_id'], ['__count'],
-            )
+            ),
         )
         for rec in self:
             rec.request_count = counts.get(rec, 0)
@@ -120,16 +156,26 @@ class TpRequestType(models.Model):
                 if not valid:
                     warnings.append(_('Bước %(idx)s (%(name)s): chưa chọn người duyệt cụ thể đang hoạt động.', idx=idx, name=step.name))
             elif step.approver_rule == 'admin_group':
-                admins = live_admin_users(self.env, company=company)
-                if not admins:
-                    warnings.append(_('Bước %(idx)s (%(name)s): công ty chưa có Admin gốc hoặc Admin ủy quyền hiệu lực.', idx=idx, name=step.name))
+                if self.handler_kind == 'attendance_correction':
+                    admins = live_admin_users(self.env, company=company)
+                    if not admins:
+                        warnings.append(_('Bước %(idx)s (%(name)s): công ty chưa có Admin gốc hoặc Admin ủy quyền hiệu lực.', idx=idx, name=step.name))
+                elif not original_admin_users(self.env, company=company):
+                    warnings.append(_('Bước %(idx)s (%(name)s): công ty chưa có Admin hệ thống (Admin gốc) hiệu lực để nhận yêu cầu.', idx=idx, name=step.name))
             elif step.approver_rule == 'department_manager':
                 depts = self.env['hr.department'].sudo().search([('company_id', '=', company.id), ('active', '=', True)])
-                missing = depts.filtered(lambda d: not (d.manager_id and d.manager_id.user_id and d.manager_id.user_id.active and not d.manager_id.user_id.share))
+                problems = [
+                    resolve_department_head(self.env, d, company)
+                    for d in depts
+                ]
+                missing = [p for p in problems if p['state'] != 'ok']
                 if missing:
+                    conflicts = [p['department_name'] for p in missing if p['state'] == 'conflict']
                     warnings.append(_(
-                        'Bước %(idx)s (%(name)s): %(miss)s/%(total)s phòng ban chưa gắn Trưởng phòng có tài khoản hoạt động (phòng thiếu sẽ bị chặn gửi).',
+                        'Bước %(idx)s (%(name)s): %(miss)s/%(total)s phòng ban chưa có Trưởng phòng hợp lệ '
+                        '(nhân viên phòng đó được chọn chủ động gửi Admin hệ thống xử lý ngoại lệ).%(conf)s',
                         idx=idx, name=step.name, miss=len(missing), total=len(depts),
+                        conf=(' Dữ liệu Trưởng phòng không thống nhất: ' + ', '.join(conflicts) + '.') if conflicts else '',
                     ))
             elif step.approver_rule == 'direct_manager':
                 emps = self.env['hr.employee'].sudo().search([('company_id', '=', company.id), ('active', '=', True), ('user_id', '!=', False)])
@@ -182,11 +228,46 @@ class TpRequestType(models.Model):
             return active_internal_users(emps.mapped('user_id'), company=company)
         return self.env['res.users']
 
-    def _tp_resolve_route_preview(self, requester_user, company=None, employee=None, project=None):
-        """Resolve every sequential step for a specific requester/employee/project.
+    # ------------------------------------------------------------------ Management route (REQ-ROUTE-001)
+    def _tp_route_context(self, requester, employee, company):
+        """Facts of the management route for one requester: head, head-requester, selectable admins."""
+        dept = employee.department_id if employee else self.env['hr.department']
+        head = resolve_department_head(self.env, dept, company)
+        requester_is_head = head['state'] == 'ok' and head['user'] == requester
+        is_top = is_original_admin_user(requester, company=company)
+        return {
+            'department': dept,
+            'head': head,
+            'requester_is_head': requester_is_head,
+            'requester_is_system_admin': is_top,
+            # A head (or the Original Admin without a valid head above) goes straight to the admin level.
+            'skip_manager': bool(requester_is_head or (is_top and head['state'] != 'ok')),
+            'candidates': delegated_admin_users(self.env, company) - requester,
+            'system_admins': original_admin_users(self.env, company=company),
+        }
 
-        Never guesses from job_title text and never picks a random real person.
-        Removes requester_user from eligible approvers to enforce anti-self-approval.
+    @staticmethod
+    def _tp_parse_route_choice(route_choice):
+        choice = route_choice if isinstance(route_choice, dict) else {}
+        ids = []
+        for raw in choice.get('admin_user_ids') or []:
+            try:
+                ids.append(int(raw))
+            except (TypeError, ValueError):
+                continue
+        return ids, bool(choice.get('system_admin'))
+
+    def _tp_resolve_route_preview(self, requester_user, company=None, employee=None, project=None,
+                                  route_choice=None, strict=False):
+        """Resolve the route of a specific requester (REQ-ROUTE-001).
+
+        * Employee / deputy: the department head of their real department (manager level).
+        * Head (or Original Admin without head): skips the manager level and picks the admin level.
+        * Admin level = only the Delegated Admins chosen for this request, or "Admin hệ thống" when
+          chosen explicitly; never every live admin. The Original Admin monitors every request.
+        * Missing / conflicting head: nobody is guessed; the requester may explicitly send the request
+          to the Admin hệ thống as an exception.
+        ``strict`` validates the requester's choice (submit time) instead of ignoring stale ids.
         """
         self.ensure_one()
         company = company or self.company_id or self.env.company
@@ -198,7 +279,205 @@ class TpRequestType(models.Model):
             ], limit=1)
         else:
             employee = employee.sudo()
+        if self.handler_kind == 'attendance_correction':
+            return self._tp_resolve_configured_preview(requester, company, employee, project)
 
+        Users = self.env['res.users']
+        ctx = self._tp_route_context(requester, employee, company)
+        wanted_ids, want_system = self._tp_parse_route_choice(route_choice)
+        chosen = ctx['candidates'].filtered(lambda u: u.id in wanted_ids)
+        if strict:
+            if wanted_ids and want_system:
+                raise UserError(_('Chọn Admin ủy quyền nhận xử lý hoặc “Gửi admin hệ thống xử lý”, không chọn cả hai.'))
+            if set(wanted_ids) - set(chosen.ids):
+                raise UserError(_(
+                    'Admin được chọn không còn hợp lệ (tài khoản bị khóa, quyền admin đã hết hoặc bị thu hồi, '
+                    'hoặc trùng người gửi). Vui lòng tải lại và chọn lại người nhận.',
+                ))
+        system_receivers = ctx['system_admins'] - requester
+        head = ctx['head']
+
+        plan = []
+        admin_level_slot = None
+        exception_available = False
+        exception_used = False
+        ordered_steps = self.step_ids.sorted(lambda s: (s.sequence, s.id))
+        for step in ordered_steps:
+            base = {
+                'step_template_id': step.id,
+                'sequence': step.sequence,
+                'name': step.name,
+                'config_rule': step.approver_rule,
+                'approval_policy': step.approval_policy,
+                'sla_hours': step.sla_hours or self.sla_hours or 24.0,
+                'can_return': bool(step.can_return and self.allow_return),
+                'can_reject': bool(step.can_reject and self.allow_reject),
+                'selection': '',
+                'missing': '',
+                'resolvable': False,
+                'users': Users,
+            }
+            rule = step.approver_rule
+            if rule == 'department_manager':
+                if ctx['skip_manager']:
+                    if admin_level_slot is None:
+                        admin_level_slot = (len(plan), base)
+                    continue
+                if head['state'] == 'ok':
+                    plan.append(dict(base, kind='manager', instance_rule='department_manager', users=head['user']))
+                    continue
+                exception_available = True
+                if want_system:
+                    exception_used = True
+                    if admin_level_slot is None:
+                        admin_level_slot = (len(plan), base)
+                    continue
+                plan.append(dict(base, kind='manager', instance_rule='department_manager',
+                                 missing=head['message'], resolvable=True))
+                continue
+            if rule == 'admin_group':
+                plan.append(dict(base, kind='admin', instance_rule='selected_admin',
+                                 selection='previous' if plan else 'requester'))
+                continue
+            users, reason = step._tp_resolve_approvers(
+                requester=requester, employee=employee, company=company, project=project,
+            )
+            eligible = users - requester
+            if not eligible and not reason:
+                reason = (
+                    _('Người duyệt cấu hình trùng với người gửi (%(name)s). Hệ thống không cho phép tự duyệt và không tự thay thế người duyệt.',
+                      name=requester.name)
+                    if requester in users else _('Chưa xác định được người duyệt hợp lệ cho bước này.')
+                )
+            plan.append(dict(base, kind='configured', instance_rule=rule, users=eligible, missing=reason or ''))
+
+        if admin_level_slot is not None and not any(p['kind'] == 'admin' for p in plan):
+            idx, base = admin_level_slot
+            plan.insert(idx, dict(base, name=_('Admin nhận xử lý'), kind='admin', instance_rule='selected_admin',
+                                  selection='previous' if idx else 'requester'))
+
+        needs_choice = False
+        for p in plan:
+            if p['kind'] != 'admin':
+                continue
+            if p['selection'] == 'requester':
+                if exception_used or not ctx['skip_manager']:
+                    # Exception (no valid head) or an admin-first type for a normal employee:
+                    # the Admin hệ thống receives and dispatches; delegated admins are never auto-added.
+                    p.update(instance_rule='system_admin', users=system_receivers, selection='',
+                             name=_('Admin hệ thống xử lý (ngoại lệ: phòng chưa có Trưởng phòng hợp lệ)') if exception_used
+                             else _('Admin hệ thống tiếp nhận và điều phối'))
+                    if not system_receivers:
+                        p['missing'] = NO_SYSTEM_ADMIN
+                    continue
+                needs_choice = True
+                if chosen:
+                    p.update(instance_rule='selected_admin', users=chosen)
+                elif want_system:
+                    p.update(instance_rule='system_admin', users=system_receivers, name=_('Admin hệ thống xử lý'))
+                    if not system_receivers:
+                        p['missing'] = NO_SYSTEM_ADMIN
+                else:
+                    p.update(missing=CHOICE_MISSING if (ctx['candidates'] or system_receivers) else NO_SYSTEM_ADMIN,
+                             resolvable=bool(ctx['candidates'] or system_receivers))
+            elif not (ctx['candidates'] or system_receivers):
+                p['missing'] = _('Chưa có Admin ủy quyền hoặc Admin hệ thống hợp lệ để nhận bước này.')
+
+        if strict:
+            if wanted_ids and not needs_choice:
+                raise UserError(_('Tuyến duyệt của bạn không cần chọn Admin nhận xử lý; vui lòng tải lại biểu mẫu.'))
+            if want_system and not (needs_choice or exception_available):
+                raise UserError(_('Lựa chọn “Gửi admin hệ thống xử lý” chỉ áp dụng khi chưa có Trưởng phòng hợp lệ hoặc khi Trưởng phòng tự gửi.'))
+
+        steps_data = []
+        missing_steps = []
+        hard_missing = []
+        if not plan:
+            missing_steps.append(_('Loại đề nghị chưa có bước duyệt nào được cấu hình.'))
+            hard_missing.append(missing_steps[-1])
+        for idx, p in enumerate(plan, start=1):
+            users = p['users']
+            text = p['missing']
+            if not text and not users and p['selection'] != 'previous':
+                text = _('Chưa xác định được người duyệt hợp lệ cho bước này.')
+            if text:
+                line = f'Bước {idx} ({p["name"]}): {text}'
+                missing_steps.append(line)
+                if not p['resolvable']:
+                    hard_missing.append(line)
+            rule_label = (
+                _('Người duyệt bước trước chọn Admin nhận xử lý') if p['selection'] == 'previous'
+                else instance_rule_label(p['instance_rule'])
+            )
+            steps_data.append({
+                'step_template_id': p['step_template_id'],
+                'sequence': p['sequence'],
+                'order': idx,
+                'name': p['name'],
+                'kind': p['kind'],
+                'approver_rule': p['instance_rule'],
+                'approver_rule_label': rule_label,
+                'selection': p['selection'],
+                'approval_policy': p['approval_policy'],
+                'approval_policy_label': ONE_OF_SELECTED_LABEL if len(users) > 1 else dict(APPROVAL_POLICIES).get(p['approval_policy'], ''),
+                'sla_hours': p['sla_hours'],
+                'can_return': p['can_return'],
+                'can_reject': p['can_reject'],
+                'approver_ids': users.ids,
+                'approvers': [{'id': u.id, 'name': u.name} for u in users.sudo()],
+                'missing_reason': text or '',
+                'ready': not bool(text),
+            })
+
+        executors = self._tp_resolve_executors(company=company)
+        exec_missing = ''
+        if self.requires_execution and not executors:
+            exec_missing = _('Chưa cấu hình người thực hiện hợp lệ sau phê duyệt.')
+            missing_steps.append(exec_missing)
+            hard_missing.append(exec_missing)
+
+        first = plan[0] if plan else None
+        monitors = ctx['system_admins'] - requester
+        return {
+            'type_id': self.id,
+            'config_version': self.config_version,
+            'steps': steps_data,
+            'requires_execution': self.requires_execution,
+            'executor_mode': self.executor_mode,
+            'executor_mode_label': dict(EXECUTOR_MODES).get(self.executor_mode, ''),
+            'executor_ids': executors.ids,
+            'executors': [{'id': u.id, 'name': u.name} for u in executors],
+            'executor_missing': exec_missing,
+            'can_submit': not bool(missing_steps),
+            'can_submit_now': not bool(hard_missing),
+            'missing_reasons': missing_steps,
+            'route': {
+                'mode': 'management',
+                'department_name': ctx['department'].sudo().name if ctx['department'] else '',
+                'requester_is_head': ctx['requester_is_head'],
+                'skip_manager': ctx['skip_manager'],
+                'head': ({'id': head['user'].id, 'name': head['user'].sudo().name} if head['state'] == 'ok' else None),
+                'head_state': head['state'],
+                'head_message': head['message'],
+                'needs_admin_choice': needs_choice,
+                'admin_candidates': user_identity_rows(ctx['candidates'], company=company) if needs_choice else [],
+                'system_admins': [{'id': u.id, 'name': u.name} for u in monitors.sudo()],
+                'system_receivers': [{'id': u.id, 'name': u.name} for u in system_receivers.sudo()],
+                'system_admin_option': bool(needs_choice or exception_available),
+                'exception_available': exception_available,
+                'exception_used': exception_used,
+                'no_candidates': bool(needs_choice and not ctx['candidates']),
+                'choice': {'admin_user_ids': chosen.ids, 'system_admin': bool(want_system)},
+                'first_rule': first['instance_rule'] if first else '',
+                'status_label': route_status_label(first['instance_rule'], first['name']) if first else '',
+                'policy_label': ONE_OF_SELECTED_LABEL,
+                'notice': SYSTEM_ADMIN_NOTICE,
+            },
+        }
+
+    def _tp_resolve_configured_preview(self, requester, company, employee, project):
+        """Specialised types keeping their own approval policy (attendance correction = DEC-061)."""
+        self.ensure_one()
         steps_data = []
         missing_steps = []
         ordered_steps = self.step_ids.sorted(lambda s: (s.sequence, s.id))
@@ -227,8 +506,14 @@ class TpRequestType(models.Model):
                 'sequence': step.sequence,
                 'order': idx,
                 'name': step.name,
+                'kind': 'configured',
+                'selection': '',
                 'approver_rule': step.approver_rule,
-                'approver_rule_label': dict(APPROVER_RULES).get(step.approver_rule, step.approver_rule),
+                'approver_rule_label': (
+                    _('Admin gốc & Admin ủy quyền hiệu lực (quy định chấm công DEC-061)')
+                    if step.approver_rule == 'admin_group'
+                    else dict(APPROVER_RULES).get(step.approver_rule, step.approver_rule)
+                ),
                 'approval_policy': step.approval_policy,
                 'approval_policy_label': dict(APPROVAL_POLICIES).get(step.approval_policy, ''),
                 'sla_hours': step.sla_hours or self.sla_hours or 24.0,
@@ -257,7 +542,28 @@ class TpRequestType(models.Model):
             'executors': [{'id': u.id, 'name': u.name} for u in executors],
             'executor_missing': exec_missing,
             'can_submit': not bool(missing_steps),
+            'can_submit_now': not bool(missing_steps),
             'missing_reasons': missing_steps,
+            'route': {
+                'mode': 'special',
+                'special_label': _(
+                    'Quy định chuyên biệt chấm công (DEC-061): Admin gốc và Admin ủy quyền hiệu lực cùng nhận '
+                    'và xử lý đề nghị điều chỉnh công; Trưởng phòng không duyệt dữ liệu chấm công.',
+                ),
+                'needs_admin_choice': False,
+                'admin_candidates': [],
+                'system_admins': [],
+                'system_receivers': [],
+                'system_admin_option': False,
+                'exception_available': False,
+                'exception_used': False,
+                'no_candidates': False,
+                'choice': {'admin_user_ids': [], 'system_admin': False},
+                'first_rule': steps_data[0]['approver_rule'] if steps_data else '',
+                'status_label': 'Chờ admin duyệt',
+                'policy_label': ONE_OF_SELECTED_LABEL,
+                'notice': '',
+            },
         }
 
     # ------------------------------------------------------------------ ORM guards
@@ -303,6 +609,13 @@ class TpRequestTypeStep(models.Model):
     sequence = fields.Integer(string='Thứ tự bước', default=10, required=True)
     name = fields.Char(string='Tên bước duyệt', required=True)
     approver_rule = fields.Selection(APPROVER_RULES, string='Quy tắc xác định người duyệt', required=True, default='specific_users')
+
+    @api.constrains('approver_rule')
+    def _check_type_rule(self):
+        for rec in self:
+            if rec.approver_rule not in TYPE_APPROVER_RULE_KEYS:
+                raise ValidationError(_('Quy tắc “%s” chỉ do hệ thống tạo khi định tuyến hồ sơ, không cấu hình trên loại đề nghị.',
+                                        dict(APPROVER_RULES).get(rec.approver_rule, rec.approver_rule)))
     approver_user_ids = fields.Many2many(
         'res.users', 'tp_req_step_user_rel', 'step_id', 'user_id', string='Người duyệt cụ thể',
         domain=[('share', '=', False), ('active', '=', True)],
@@ -351,21 +664,12 @@ class TpRequestTypeStep(models.Model):
             return mgr_user, ''
 
         if rule == 'department_manager':
-            if not employee or not employee.department_id:
-                return Users, _('Hồ sơ nhân sự chưa gắn phòng ban nên chưa xác định được Trưởng phòng.')
-            dept = employee.department_id.sudo()
-            if not dept.manager_id:
-                return Users, _(
-                    'Phòng ban “%(dept)s” chưa cấu hình Trưởng phòng trong danh mục Nhân sự.',
-                    dept=dept.name,
-                )
-            mgr_user = active_internal_users(dept.manager_id.user_id, company=company)
-            if not mgr_user:
-                return Users, _(
-                    'Trưởng phòng “%(dept)s” (%(name)s) chưa có tài khoản đăng nhập đang hoạt động.',
-                    dept=dept.name, name=dept.manager_id.name,
-                )
-            return mgr_user, ''
+            head = resolve_department_head(
+                self.env, employee.department_id if employee else self.env['hr.department'], company,
+            )
+            if head['state'] != 'ok':
+                return Users, head['message']
+            return head['user'], ''
 
         if rule == 'project_lead':
             if not project:

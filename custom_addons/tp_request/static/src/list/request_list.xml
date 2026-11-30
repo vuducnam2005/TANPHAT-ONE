@@ -19,6 +19,17 @@
                 </div>
             </header>
 
+            <!-- REQ-ROUTE-001 scopes of this screen -->
+            <div class="tp_req_scope_bar" t-if="this.scopes.length > 1" role="tablist" aria-label="Phạm vi danh sách">
+                <button t-foreach="this.scopes" t-as="sc" t-key="sc.mode"
+                        type="button" role="tab" class="tp_req_scope_btn"
+                        t-att-class="{'is-active': this.state.mode === sc.mode}"
+                        t-att-aria-selected="this.state.mode === sc.mode ? 'true' : 'false'"
+                        t-on-click="() => this.selectScope(sc.mode)">
+                    <span t-out="sc.label"/>
+                </button>
+            </div>
+
             <!-- Status Tabs -->
             <div class="tp_req_tabs" role="tablist">
                 <button t-foreach="this.meta.tabs" t-as="tb" t-key="tb.key"
@@ -63,6 +74,21 @@
                         <option value="">Tất cả người gửi</option>
                         <option t-foreach="this.state.data?.options?.requesters || []" t-as="u" t-key="u.id"
                                 t-att-value="u.id" t-out="u.name"/>
+                    </select>
+                    <select t-if="this.state.mode !== 'mine' and this.state.mode !== 'to_approve'" class="tp_req_input" aria-label="Lọc người xử lý"
+                            t-att-value="this.state.draft.approver_user_id"
+                            t-on-change="(ev) => this.onDraftInput('approver_user_id', ev)">
+                        <option value="">Mọi người xử lý</option>
+                        <option t-foreach="this.state.data?.options?.approvers || []" t-as="u" t-key="u.id"
+                                t-att-value="u.id" t-out="u.name"/>
+                    </select>
+                    <select class="tp_req_input" aria-label="Lọc giai đoạn chờ"
+                            t-if="this.state.mode !== 'to_approve' and this.state.mode !== 'to_execute'"
+                            t-att-value="this.state.draft.route_stage"
+                            t-on-change="(ev) => this.onDraftInput('route_stage', ev)">
+                        <option value="">Mọi giai đoạn</option>
+                        <option t-foreach="this.state.data?.options?.route_stages || []" t-as="rs" t-key="rs.key"
+                                t-att-value="rs.key" t-out="rs.label"/>
                     </select>
                     <select class="tp_req_input" aria-label="Lọc ưu tiên"
                             t-att-value="this.state.draft.priority"
@@ -144,7 +170,7 @@
                                 <th>Loại đề nghị</th>
                                 <th>Người gửi / Phòng ban</th>
                                 <th>Ngày gửi</th>
-                                <th>Bước duyệt</th>
+                                <th>Người xử lý</th>
                                 <th>Hạn xử lý</th>
                                 <th>Ưu tiên</th>
                                 <th>Trạng thái</th>
@@ -182,7 +208,9 @@
                                 <td>
                                     <div class="tp_req_status_stack">
                                         <span class="tp_req_badge" t-att-class="this.APPROVAL_BADGE[row.approval_state]?.cls"
-                                              t-out="row.approval_state_label"/>
+                                              t-out="row.status_label || row.approval_state_label"/>
+                                        <span t-if="(row.intervention_reasons || []).length" class="tp_req_cell_sub is-warn"
+                                              t-out="row.intervention_reasons.join(' · ')"/>
                                         <span t-if="row.approval_state === 'approved' and row.requires_execution"
                                               class="tp_req_badge" t-att-class="this.EXEC_BADGE[row.execution_state]?.cls"
                                               t-out="row.execution_state_label"/>

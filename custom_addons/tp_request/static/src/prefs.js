@@ -97,16 +97,19 @@ export const MODE_TO_ACTION = {
     to_approve: "tp_request.action_to_approve",
     to_execute: "tp_request.action_to_execute",
     watching: "tp_request.action_watching",
+    handled: "tp_request.action_to_approve",
+    monitor: "tp_request.action_watching",
+    intervene: "tp_request.action_watching",
     admin: "tp_request.action_admin",
 };
 
 export const APPROVAL_BADGE = {
     draft: { cls: "is-draft", icon: "edit_note", label: "Nháp" },
     pending: { cls: "is-pending", icon: "schedule", label: "Chờ duyệt" },
-    returned: { cls: "is-returned", icon: "undo", label: "Trả lại bổ sung" },
+    returned: { cls: "is-returned", icon: "undo", label: "Cần bổ sung" },
     approved: { cls: "is-approved", icon: "check_circle", label: "Đã duyệt" },
     rejected: { cls: "is-rejected", icon: "cancel", label: "Từ chối" },
-    withdrawn: { cls: "is-withdrawn", icon: "remove_circle_outline", label: "Đã rút / hủy" },
+    withdrawn: { cls: "is-withdrawn", icon: "remove_circle_outline", label: "Đã thu hồi" },
 };
 
 export const EXEC_BADGE = {

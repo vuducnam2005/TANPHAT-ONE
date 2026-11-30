@@ -9,6 +9,7 @@ from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.fields import Domain
 
 from .request_common import (
+    ADMIN_LEVEL_RULES,
     APPROVAL_POLICIES,
     APPROVAL_STATES,
     APPROVER_RULES,
@@ -22,11 +23,15 @@ from .request_common import (
     IT_IMPACTS,
     LEAVE_KINDS,
     OLD_EQUIP_CONDITIONS,
+    ONE_OF_SELECTED_LABEL,
     PRIORITIES,
+    STEP_DECISION_MODES,
     STEP_STATES,
     SUBMITTER_SCOPES,
+    TYPE_APPROVER_RULE_KEYS,
     active_internal_users,
     add_working_hours,
+    delegated_admin_users,
     fold_text,
     format_date_vn,
     format_dt_local,
@@ -34,10 +39,15 @@ from .request_common import (
     is_bridge,
     is_internal,
     is_live_admin_user,
+    is_original_admin_user,
     is_request_manager,
     lock_rows,
+    original_admin_users,
     require_request_manager,
+    resolve_department_head,
+    user_identity_rows,
 )
+from .request_type import SYSTEM_ADMIN_NOTICE, instance_rule_label, route_status_label
 
 OWNER_EDITABLE_FIELDS = frozenset({
     'title',
@@ -115,7 +125,20 @@ SYSTEM_GUARDED_FIELDS = frozenset({
     'step_ids',
     'history_ids',
     'overdue_notified_at',
+    'selected_admin_ids',
+    'escalated_by_id',
+    'route_needs_review',
+    'routing_alert_at',
 })
+
+APPROVAL_DISPLAY = {
+    'draft': 'Nháp',
+    'returned': 'Cần bổ sung',
+    'approved': 'Đã duyệt',
+    'rejected': 'Từ chối',
+    'withdrawn': 'Đã thu hồi',
+}
+DECISION_HISTORY_ACTIONS = ('approve_step', 'approve_final', 'return', 'reject', 'escalate', 'admin_intervene', 'transfer_approver')
 
 STATE_LABELS = dict(APPROVAL_STATES)
 EXEC_LABELS = dict(EXECUTION_STATES)
@@ -223,6 +246,16 @@ class TpRequest(models.Model):
         'res.users', 'tp_request_all_approver_rel', 'request_id', 'user_id',
         string='Tất cả người trong tuyến duyệt', readonly=True, copy=False,
     )
+    # REQ-ROUTE-001: admin level of the management route = only the admins chosen for this request.
+    selected_admin_ids = fields.Many2many(
+        'res.users', 'tp_request_selected_admin_rel', 'request_id', 'user_id',
+        string='Admin được chọn xử lý', readonly=True, copy=False,
+    )
+    escalated_by_id = fields.Many2one('res.users', string='Người chuyển lên admin', readonly=True, copy=False,
+                                      ondelete='restrict')
+    route_needs_review = fields.Boolean(string='Cần Admin hệ thống xác nhận tuyến', readonly=True, copy=False,
+                                        index=True)
+    routing_alert_at = fields.Datetime(string='Đã cảnh báo mất người xử lý lúc', readonly=True, copy=False)
     executor_user_ids = fields.Many2many(
         'res.users', 'tp_request_executor_rel', 'request_id', 'user_id',
         string='Người được phép thực hiện', readonly=True, copy=False,
@@ -416,6 +449,44 @@ class TpRequest(models.Model):
                 'approval_state': self.approval_state,
                 'execution_state': self.execution_state,
             })
+
+    def _tp_system_monitors(self, exclude=None):
+        """Admin hệ thống (live Original Admin) of the request company: always receives, not removable."""
+        self.ensure_one()
+        users = original_admin_users(self.env, company=self.company_id)
+        return users - exclude if exclude else users
+
+    def _tp_notify_monitors(self, subject, body_text, event_type, exclude=None):
+        """Monitoring copy for the Admin hệ thống, deduplicated against the assignees and the actor."""
+        self.ensure_one()
+        skip = (exclude or self.env['res.users']) | self.env.user
+        monitors = self._tp_system_monitors(exclude=skip)
+        if monitors:
+            self._tp_notify_internal(monitors, subject, body_text, event_type=event_type)
+
+    def _tp_close_stale_notifications(self, users):
+        """Mark this request's system notifications read for users whose pending work just ended."""
+        self.ensure_one()
+        users = users.sudo().filtered(lambda u: u.partner_id)
+        if not users:
+            return
+        notifs = self.env['mail.notification'].sudo().search([
+            ('mail_message_id.model', '=', self._name),
+            ('mail_message_id.res_id', '=', self.id),
+            ('mail_message_id.message_type', '=', 'notification'),
+            ('res_partner_id', 'in', users.partner_id.ids),
+            ('is_read', '=', False),
+        ])
+        if not notifs:
+            return
+        notifs.write({'is_read': True})
+        for user in users:
+            mine = notifs.filtered(lambda n, partner=user.partner_id: n.res_partner_id == partner)
+            if mine and hasattr(user, '_bus_send'):
+                user._bus_send('mail.message/mark_as_read', {
+                    'message_ids': mine.mail_message_id.ids,
+                    'needaction_inbox_counter': user.partner_id._get_needaction_count(),
+                })
 
     def _tp_validate_linked_objects(self, vals, rtype=None):
         """Ensure non-admin users cannot link projects/equipment outside their real scope."""
@@ -614,8 +685,12 @@ class TpRequest(models.Model):
         lock_rows(self.mapped('attendance_correction_id'))
         lock_rows(self)
 
-    def action_submit(self, expected_version=None):
-        """Submit draft or resubmit returned request. Blocks if required fields or approvers missing."""
+    def action_submit(self, expected_version=None, route_choice=None):
+        """Submit draft or resubmit returned request. Blocks if required fields or approvers missing.
+
+        ``route_choice`` = {'admin_user_ids': [...], 'system_admin': bool} is only a wish: the backend
+        recomputes requester, department, head and admin validity itself (REQ-ROUTE-001).
+        """
         self.ensure_one()
         self.check_access('read')
         self._tp_lock_with_corrections()
@@ -638,16 +713,25 @@ class TpRequest(models.Model):
         if errors:
             raise ValidationError('\n'.join(f'• {e["label"]}: {e["message"]}' for e in errors))
 
+        # Refresh the real employee/department of the requester (never trust stale or client data).
+        live_emp = self._tp_own_employee(self.requester_user_id, self.company_id) or self.requester_employee_id
+        if live_emp and (live_emp != self.requester_employee_id or live_emp.department_id != self.department_id):
+            internal(self).write({
+                'requester_employee_id': live_emp.id,
+                'department_id': live_emp.department_id.id or False,
+            })
         preview = self.type_id._tp_resolve_route_preview(
             requester_user=self.requester_user_id,
             company=self.company_id,
             employee=self.requester_employee_id,
             project=self.project_id,
+            route_choice=route_choice,
+            strict=True,
         )
         if not preview['can_submit']:
             raise UserError(_(
-                'Chưa thể gửi đề nghị do tuyến duyệt chưa đủ cấu hình:\n%s\n'
-                'Hồ sơ vẫn được lưu nháp. Vui lòng liên hệ Quản trị hoàn thiện cấu hình.',
+                'Chưa thể gửi đề nghị do tuyến duyệt chưa đủ thông tin:\n%s\n'
+                'Hồ sơ vẫn được giữ nguyên. Vui lòng chọn người nhận hợp lệ hoặc liên hệ Admin hệ thống.',
                 '\n'.join(f'• {m}' for m in preview['missing_reasons']),
             ))
 
@@ -686,7 +770,12 @@ class TpRequest(models.Model):
 
         first_step = created_steps[:1]
         emp = self.requester_employee_id.sudo()
+        selected = first_step.eligible_user_ids if first_step.approver_rule == 'selected_admin' else self.env['res.users']
         internal(self).write({
+            'selected_admin_ids': [Command.set(selected.ids)],
+            'escalated_by_id': False,
+            'route_needs_review': False,
+            'routing_alert_at': False,
             'approval_state': 'pending',
             'execution_state': 'waiting_approval' if self.type_id.requires_execution else 'not_applicable',
             'version': new_version,
@@ -705,25 +794,140 @@ class TpRequest(models.Model):
             'return_reason': False,
         })
 
+        assignees = first_step.eligible_user_ids
+        route = preview.get('route') or {}
+        assignee_names = ', '.join(assignees.sudo().mapped('name')) or '—'
+        route_note = _('Hệ thống giao: %(names)s (%(label)s).', names=assignee_names,
+                       label=route.get('status_label') or first_step.name)
+        if route.get('exception_used'):
+            route_note += ' ' + _('Ngoại lệ do người gửi chủ động chọn: %s', route.get('head_message') or '')
         self._tp_record_history(
             'resubmit' if is_resubmit else 'submit',
             state_before=old_state,
             state_after='pending',
             step_name=first_step.name,
-            note=_('Gửi lại đề nghị phiên bản %s', new_version) if is_resubmit else _('Gửi đề nghị chờ duyệt'),
+            note=(_('Gửi lại đề nghị phiên bản %s.', new_version) if is_resubmit else _('Gửi đề nghị chờ duyệt.')) + ' ' + route_note,
         )
+        requester_name = self.requester_name_snap or self.requester_user_id.sudo().name
         self._tp_notify_internal(
-            first_step.eligible_user_ids,
+            assignees,
             _('Đề nghị cần bạn duyệt'),
-            _('%(user)s vừa gửi đề nghị "%(title)s" — bước hiện tại: %(step)s.',
-              user=self.requester_name_snap or self.requester_user_id.sudo().name,
-              title=self.title, step=first_step.name),
+            _('%(user)s vừa gửi đề nghị "%(title)s" — bước hiện tại: %(step)s.%(extra)s',
+              user=requester_name, title=self.title, step=first_step.name,
+              extra=(' ' + ONE_OF_SELECTED_LABEL + '.') if len(assignees) > 1 else ''),
             event_type='pending_approval',
+        )
+        self._tp_notify_monitors(
+            _('Có đề nghị mới cần theo dõi'),
+            _('%(user)s (%(dept)s) đã gửi đề nghị "%(title)s" — %(status)s: %(names)s.',
+              user=requester_name, dept=self.department_name_snap or '—', title=self.title,
+              status=route.get('status_label') or first_step.name, names=assignee_names),
+            event_type='monitor_submitted',
+            exclude=assignees | self.requester_user_id,
         )
         return True
 
-    def _tp_check_current_approver(self):
-        """Re-check live approval right on current step (never sudo, never self-approve)."""
+    # ------------------------------------------------------------------ Live assignee checks (REQ-ROUTE-001)
+    def _tp_user_valid_for_step(self, step, user, lock=False):
+        """Re-check, right now, that ``user`` may still act as assignee of ``step``.
+
+        Eligibility lists are snapshots; HR moves, head changes, lock or grant revocation take effect
+        immediately because every action re-validates here.
+        """
+        self.ensure_one()
+        user = user.sudo().with_context(active_test=False)
+        if not user.active or user.share or self.company_id not in user.company_ids:
+            return False
+        if user not in step.eligible_user_ids or user == self.requester_user_id:
+            return False
+        rule = step.approver_rule
+        if rule == 'department_manager' and not step.transferred:
+            head = resolve_department_head(self.env, self.department_id, self.company_id)
+            return head['state'] == 'ok' and head['user'] == user
+        if rule == 'system_admin':
+            return is_original_admin_user(user, company=self.company_id, lock=lock)
+        if rule in ('selected_admin', 'admin_group'):
+            return is_live_admin_user(user, company=self.company_id, lock=lock)
+        return True
+
+    def _tp_valid_current_assignees(self):
+        self.ensure_one()
+        step = self.current_step_id
+        if self.approval_state != 'pending' or not step or step.state != 'pending':
+            return self.env['res.users']
+        return step.eligible_user_ids.filtered(lambda u: self._tp_user_valid_for_step(step, u))
+
+    def _tp_intervention_reasons(self):
+        """Why the Admin hệ thống should step in (empty list = route healthy)."""
+        self.ensure_one()
+        if self.approval_state != 'pending' or self.handler_kind == 'attendance_correction':
+            return []
+        reasons = []
+        step = self.current_step_id
+        if not step or step.state != 'pending':
+            reasons.append(_('Hồ sơ đang chờ nhưng không có bước xử lý hiện tại.'))
+            return reasons
+        if self.route_needs_review:
+            reasons.append(_('Phiếu theo tuyến cũ (gửi toàn bộ Admin) — cần Admin hệ thống xác nhận người xử lý.'))
+        if not self._tp_valid_current_assignees():
+            if step.approver_rule == 'department_manager':
+                head = resolve_department_head(self.env, self.department_id, self.company_id)
+                reasons.append(head['message'] or _('Trưởng phòng được giao không còn phụ trách phòng ban của người gửi.'))
+            else:
+                reasons.append(_('Người được giao không còn quyền xử lý (tài khoản bị khóa hoặc quyền admin đã hết / thu hồi).'))
+        if self.is_overdue:
+            reasons.append(_('Đã quá hạn xử lý bước hiện tại.'))
+        return reasons
+
+    def _tp_admin_choice_receivers(self, admin_user_ids=None, system_admin=False, actor=None):
+        """Validate the admin chosen for the next admin-level step (never from the client blindly)."""
+        self.ensure_one()
+        actor = actor or self.env.user
+        wanted = []
+        for raw in admin_user_ids or []:
+            try:
+                wanted.append(int(raw))
+            except (TypeError, ValueError):
+                continue
+        if wanted and system_admin:
+            raise UserError(_('Chọn Admin ủy quyền nhận xử lý hoặc “Gửi admin hệ thống xử lý”, không chọn cả hai.'))
+        exclude = self.requester_user_id | actor
+        if system_admin:
+            receivers = self._tp_system_monitors(exclude=exclude)
+            if not receivers:
+                raise UserError(_('Không có Admin hệ thống hợp lệ khác người gửi và người thao tác để nhận yêu cầu.'))
+            return receivers, 'system_admin'
+        if not wanted:
+            raise UserError(_('Chọn ít nhất một Admin nhận xử lý, hoặc chọn “Gửi admin hệ thống xử lý”.'))
+        candidates = delegated_admin_users(self.env, self.company_id) - exclude
+        chosen = candidates.filtered(lambda u: u.id in wanted)
+        if set(wanted) - set(chosen.ids):
+            raise UserError(_(
+                'Admin được chọn không hợp lệ (tài khoản bị khóa, quyền admin đã hết hoặc bị thu hồi, '
+                'hoặc là người gửi / người đang thao tác). Vui lòng tải lại và chọn lại.',
+            ))
+        return chosen, 'selected_admin'
+
+    def _tp_admin_choice_options(self, actor=None):
+        self.ensure_one()
+        actor = actor or self.env.user
+        exclude = self.requester_user_id | actor
+        candidates = delegated_admin_users(self.env, self.company_id) - exclude
+        receivers = self._tp_system_monitors(exclude=exclude)
+        return {
+            'admin_candidates': user_identity_rows(candidates, company=self.company_id),
+            'system_receivers': [{'id': u.id, 'name': u.name} for u in receivers.sudo()],
+            'no_candidates': not bool(candidates),
+            'policy_label': ONE_OF_SELECTED_LABEL,
+        }
+
+    def _tp_check_current_approver(self, allow_intervention=False):
+        """Re-check live approval right on current step (never sudo, never self-approve).
+
+        Returns (step, intervention). ``intervention`` is True only for a live Original Admin acting
+        outside the assignees when explicitly requested; a delegated admin who was not selected never
+        gets a processing right from the general admin right (REQ-ROUTE-001).
+        """
         self.ensure_one()
         if self.approval_state != 'pending' or not self.current_step_id or self.current_step_id.state != 'pending':
             raise UserError(_('Hồ sơ không còn ở bước chờ duyệt hoặc đã được xử lý trước đó.'))
@@ -731,23 +935,37 @@ class TpRequest(models.Model):
             raise AccessError(_('Không được tự phê duyệt đề nghị của chính mình.'))
         step = self.current_step_id
         user = self.env.user
-        if user not in step.eligible_user_ids:
-            raise AccessError(_('Chưa đến lượt bạn duyệt hoặc bạn không nằm trong danh sách người duyệt bước hiện tại.'))
         if not user.active or user.share or self.company_id not in user.company_ids:
             raise AccessError(_('Tài khoản của bạn không còn đủ điều kiện phê duyệt trong công ty này.'))
-        if step.approver_rule == 'admin_group':
-            if not is_live_admin_user(user, company=self.company_id, lock=True):
-                raise AccessError(_('Quyền Quản trị của bạn không còn hiệu lực nên không thể phê duyệt bước này.'))
-        elif step.approver_rule == 'department_manager':
-            dept = self.department_id.sudo()
-            if not (dept and dept.manager_id and dept.manager_id.user_id == user):
-                # Allow if explicitly transferred via admin transfer (eligible_user_ids updated)
-                if not step.transferred:
+        if user in step.eligible_user_ids:
+            if self._tp_user_valid_for_step(step, user, lock=True):
+                return step, False
+            if not allow_intervention:
+                if step.approver_rule == 'department_manager':
                     raise AccessError(_('Bạn không còn là Trưởng phòng phụ trách bước duyệt này.'))
-        return step
+                raise AccessError(_('Quyền Quản trị của bạn không còn hiệu lực nên không thể phê duyệt bước này.'))
+        if allow_intervention and is_original_admin_user(user, company=self.company_id, lock=True):
+            return step, True
+        raise AccessError(_('Chưa đến lượt bạn duyệt hoặc bạn không nằm trong danh sách người duyệt bước hiện tại.'))
 
-    def action_approve_step(self, note='', expected_version=None):
-        """Approve current pending step atomically; advances to next step or finalizes approval."""
+    def _tp_require_intervention_reason(self, text, intervention):
+        clean = (text or '').strip()
+        if intervention and not clean:
+            raise UserError(_('Admin hệ thống can thiệp ngoài tuyến phải nhập lý do rõ ràng.'))
+        return clean
+
+    def _tp_finish_step_for_others(self, step, actor):
+        """Any-one policy: once a step is decided, nobody else keeps a fake pending item."""
+        self._tp_close_stale_notifications(step.eligible_user_ids | actor)
+
+    def action_approve_step(self, note='', expected_version=None, admin_user_ids=None, system_admin=False,
+                            intervene=False):
+        """Approve current pending step atomically; advances to next step or finalizes approval.
+
+        When the next step is the admin level of the management route, the approver chooses who
+        receives it (``admin_user_ids`` or ``system_admin``). ``intervene`` = Admin hệ thống deciding
+        outside the assignees, with a mandatory reason and its own history line.
+        """
         self.ensure_one()
         self.check_access('read')
         self._tp_lock_with_corrections()
@@ -759,49 +977,85 @@ class TpRequest(models.Model):
             self.invalidate_recordset()
             return {'status': 'approved', 'next_label': _('Đã duyệt và cập nhật bảng công')}
 
-        step = self._tp_check_current_approver()
+        step, intervention = self._tp_check_current_approver(allow_intervention=bool(intervene))
+        clean_note = self._tp_require_intervention_reason(note, intervention)
         now = fields.Datetime.now()
-        clean_note = (note or '').strip()
         new_version = self.version + 1
+        actor = self.env.user
+
+        next_step = self.step_ids.filtered(
+            lambda s: s.request_version == step.request_version and s.state == 'waiting',
+        ).sorted(lambda s: (s.sequence, s.id))[:1]
+        next_receivers = next_step.eligible_user_ids if next_step else self.env['res.users']
+        next_rule = next_step.approver_rule if next_step else ''
+        if next_step and next_rule in ADMIN_LEVEL_RULES and not next_step.eligible_user_ids:
+            next_receivers, next_rule = self._tp_admin_choice_receivers(admin_user_ids, system_admin, actor=actor)
+        elif admin_user_ids or system_admin:
+            raise UserError(_('Bước tiếp theo không cần chọn Admin nhận xử lý; vui lòng tải lại hồ sơ.'))
 
         internal(step).write({
             'state': 'approved',
             'decided_by_id': self.env.uid,
             'decided_at': now,
             'decision_note': clean_note or False,
+            'decision_mode': 'intervention' if intervention else 'assignee',
         })
-
-        next_step = self.step_ids.filtered(
-            lambda s: s.request_version == step.request_version and s.state == 'waiting',
-        ).sorted(lambda s: (s.sequence, s.id))[:1]
+        self._tp_finish_step_for_others(step, actor)
+        history_action = 'admin_intervene' if intervention else None
 
         if next_step:
             next_due = add_working_hours(now, next_step.sla_hours or self.type_id.sla_hours or 24.0)
-            internal(next_step).write({'state': 'pending', 'due_at': next_due})
-            internal(self).write({
+            step_vals = {'state': 'pending', 'due_at': next_due}
+            if next_rule != next_step.approver_rule or next_receivers != next_step.eligible_user_ids:
+                step_vals.update({
+                    'approver_rule': next_rule,
+                    'eligible_user_ids': [Command.set(next_receivers.ids)],
+                })
+                if next_rule == 'system_admin':
+                    step_vals['name'] = _('Admin hệ thống xử lý')
+            internal(next_step).write(step_vals)
+            req_vals = {
                 'version': new_version,
                 'current_step_id': next_step.id,
-                'current_approver_ids': [Command.set(next_step.eligible_user_ids.ids)],
+                'current_approver_ids': [Command.set(next_receivers.ids)],
+                'all_approver_ids': [Command.set(sorted(set(self.all_approver_ids.ids) | set(next_receivers.ids)))],
                 'due_at': next_due,
                 'overdue_notified_at': False,
-            })
+                'routing_alert_at': False,
+            }
+            if next_rule == 'selected_admin':
+                req_vals['selected_admin_ids'] = [Command.set(next_receivers.ids)]
+            internal(self).write(req_vals)
+            names = ', '.join(next_receivers.sudo().mapped('name'))
             self._tp_record_history(
-                'approve_step',
+                history_action or 'approve_step',
                 state_before='pending',
                 state_after='pending',
                 step_name=step.name,
-                note=clean_note or _('Đã chấp thuận, chuyển sang bước: %s', next_step.name),
+                note=((_('Phê duyệt can thiệp. Lý do: %s', clean_note) + ' ') if intervention else (clean_note + ' ' if clean_note else ''))
+                + _('Chuyển sang bước: %(nxt)s — %(names)s.', nxt=next_step.name, names=names or '—'),
             )
             self._tp_notify_internal(
-                next_step.eligible_user_ids,
+                next_receivers,
                 _('Đề nghị đến lượt bạn duyệt'),
-                _('Bước "%(prev)s" đã được duyệt. Đề nghị "%(title)s" chuyển sang bước "%(nxt)s".',
-                  prev=step.name, title=self.title, nxt=next_step.name),
+                _('Bước "%(prev)s" đã được duyệt. Đề nghị "%(title)s" của %(req)s chuyển sang bước "%(nxt)s".%(extra)s',
+                  prev=step.name, title=self.title, nxt=next_step.name,
+                  req=self.requester_name_snap or self.requester_user_id.sudo().name,
+                  extra=(' ' + ONE_OF_SELECTED_LABEL + '.') if len(next_receivers) > 1 else ''),
                 event_type='pending_approval',
             )
+            if next_rule in ADMIN_LEVEL_RULES:
+                self._tp_notify_monitors(
+                    _('Đề nghị chuyển lên cấp admin'),
+                    _('%(actor)s đã duyệt bước "%(prev)s" của đề nghị "%(title)s"; người nhận xử lý: %(names)s.',
+                      actor=actor.name, prev=step.name, title=self.title, names=names or '—'),
+                    event_type='monitor_escalated',
+                    exclude=next_receivers,
+                )
             return {
                 'status': 'next_step',
-                'next_label': _('Đã chấp thuận. Hồ sơ đã chuyển sang bước: %s', next_step.name),
+                'next_label': _('Đã chấp thuận. Hồ sơ đã chuyển sang bước: %(nxt)s (%(names)s).',
+                                nxt=next_step.name, names=names or '—'),
             }
 
         # Final approval reached!
@@ -827,21 +1081,33 @@ class TpRequest(models.Model):
             'current_approver_ids': [Command.clear()],
             'executor_user_ids': [Command.set(executors.ids)] if exec_required else [Command.clear()],
             'execution_due_at': exec_due,
+            'route_needs_review': False,
+            'routing_alert_at': False,
         })
         self._tp_record_history(
-            'approve_final',
+            history_action or 'approve_final',
             state_before='pending',
             state_after='approved',
             step_name=step.name,
-            note=clean_note or _('Hoàn tất phê duyệt đề nghị'),
+            note=(_('Phê duyệt can thiệp (hoàn tất). Lý do: %s', clean_note) if intervention
+                  else clean_note or _('Hoàn tất phê duyệt đề nghị')),
         )
+        requester_side = self.requester_user_id | self.follower_user_ids
         self._tp_notify_internal(
-            self.requester_user_id | self.follower_user_ids,
+            requester_side,
             _('Đề nghị đã được phê duyệt'),
             _('Đề nghị "%(title)s" đã được %(actor)s chấp thuận%(extra)s.',
               title=self.title, actor=self.env.user.name,
               extra=' và chuyển sang bộ phận thực hiện' if exec_required else ''),
             event_type='approved',
+        )
+        self._tp_notify_monitors(
+            _('Kết quả đề nghị: Đã duyệt'),
+            _('%(actor)s đã phê duyệt%(how)s đề nghị "%(title)s" của %(req)s.',
+              actor=self.env.user.name, how=' (can thiệp)' if intervention else '', title=self.title,
+              req=self.requester_name_snap or self.requester_user_id.sudo().name),
+            event_type='monitor_result',
+            exclude=requester_side,
         )
         if exec_required and executors:
             self._tp_notify_internal(
@@ -860,7 +1126,7 @@ class TpRequest(models.Model):
             ),
         }
 
-    def action_return(self, reason, expected_version=None):
+    def action_return(self, reason, expected_version=None, intervene=False):
         """Return request to requester for revision; mandatory reason."""
         self.ensure_one()
         self.check_access('read')
@@ -876,7 +1142,7 @@ class TpRequest(models.Model):
             self.invalidate_recordset()
             return True
 
-        step = self._tp_check_current_approver()
+        step, intervention = self._tp_check_current_approver(allow_intervention=bool(intervene))
         if not step.can_return:
             raise UserError(_('Bước duyệt này không hỗ trợ thao tác trả lại bổ sung.'))
         now = fields.Datetime.now()
@@ -885,7 +1151,9 @@ class TpRequest(models.Model):
             'decided_by_id': self.env.uid,
             'decided_at': now,
             'decision_note': clean_reason,
+            'decision_mode': 'intervention' if intervention else 'assignee',
         })
+        self._tp_finish_step_for_others(step, self.env.user)
         waiting = self.step_ids.filtered(lambda s: s.state == 'waiting')
         if waiting:
             internal(waiting).write({'state': 'skipped'})
@@ -897,10 +1165,13 @@ class TpRequest(models.Model):
             'current_step_id': False,
             'current_approver_ids': [Command.clear()],
             'return_reason': clean_reason,
+            'route_needs_review': False,
+            'routing_alert_at': False,
         })
         self._tp_record_history(
-            'return', state_before='pending', state_after='returned',
-            step_name=step.name, note=clean_reason,
+            'admin_intervene' if intervention else 'return', state_before='pending', state_after='returned',
+            step_name=step.name,
+            note=_('Trả lại bổ sung (can thiệp). Lý do: %s', clean_reason) if intervention else clean_reason,
         )
         self._tp_notify_internal(
             self.requester_user_id,
@@ -909,9 +1180,16 @@ class TpRequest(models.Model):
               actor=self.env.user.name, title=self.title, reason=clean_reason),
             event_type='returned',
         )
+        self._tp_notify_monitors(
+            _('Kết quả đề nghị: Trả lại bổ sung'),
+            _('%(actor)s đã trả lại%(how)s đề nghị "%(title)s". Lý do: %(reason)s',
+              actor=self.env.user.name, how=' (can thiệp)' if intervention else '', title=self.title, reason=clean_reason),
+            event_type='monitor_result',
+            exclude=self.requester_user_id,
+        )
         return True
 
-    def action_reject(self, reason, expected_version=None):
+    def action_reject(self, reason, expected_version=None, intervene=False):
         """Reject request definitively; mandatory reason."""
         self.ensure_one()
         self.check_access('read')
@@ -924,7 +1202,7 @@ class TpRequest(models.Model):
         if self.handler_kind == 'attendance_correction':
             raise UserError(_('Đề nghị điều chỉnh công sử dụng thao tác "Trả lại bổ sung" thay vì từ chối.'))
 
-        step = self._tp_check_current_approver()
+        step, intervention = self._tp_check_current_approver(allow_intervention=bool(intervene))
         if not step.can_reject or not self.type_id.allow_reject:
             raise UserError(_('Loại đề nghị này không hỗ trợ thao tác từ chối ở bước hiện tại.'))
         now = fields.Datetime.now()
@@ -933,7 +1211,9 @@ class TpRequest(models.Model):
             'decided_by_id': self.env.uid,
             'decided_at': now,
             'decision_note': clean_reason,
+            'decision_mode': 'intervention' if intervention else 'assignee',
         })
+        self._tp_finish_step_for_others(step, self.env.user)
         waiting = self.step_ids.filtered(lambda s: s.state == 'waiting')
         if waiting:
             internal(waiting).write({'state': 'skipped'})
@@ -946,19 +1226,125 @@ class TpRequest(models.Model):
             'current_step_id': False,
             'current_approver_ids': [Command.clear()],
             'reject_reason': clean_reason,
+            'route_needs_review': False,
+            'routing_alert_at': False,
         })
         self._tp_record_history(
-            'reject', state_before='pending', state_after='rejected',
-            step_name=step.name, note=clean_reason,
+            'admin_intervene' if intervention else 'reject', state_before='pending', state_after='rejected',
+            step_name=step.name,
+            note=_('Từ chối (can thiệp). Lý do: %s', clean_reason) if intervention else clean_reason,
         )
+        requester_side = self.requester_user_id | self.follower_user_ids
         self._tp_notify_internal(
-            self.requester_user_id | self.follower_user_ids,
+            requester_side,
             _('Đề nghị đã bị từ chối'),
             _('%(actor)s đã từ chối đề nghị "%(title)s". Lý do: %(reason)s',
               actor=self.env.user.name, title=self.title, reason=clean_reason),
             event_type='rejected',
         )
+        self._tp_notify_monitors(
+            _('Kết quả đề nghị: Từ chối'),
+            _('%(actor)s đã từ chối%(how)s đề nghị "%(title)s". Lý do: %(reason)s',
+              actor=self.env.user.name, how=' (can thiệp)' if intervention else '', title=self.title, reason=clean_reason),
+            event_type='monitor_result',
+            exclude=requester_side,
+        )
         return True
+
+    def action_escalate_to_admin(self, admin_user_ids=None, system_admin=False, note='', expected_version=None):
+        """Head forwards the pending request to the chosen admin(s) (REQ-ROUTE-001).
+
+        The head's step ends as "Đã chuyển lên admin" (never "approved"), the requester stays the
+        original requester, the head is recorded as the forwarder and only the chosen admins (plus
+        the Admin hệ thống monitoring copy) are notified.
+        """
+        self.ensure_one()
+        self.check_access('read')
+        self._tp_lock_with_corrections()
+        if expected_version is not None and self.version != int(expected_version):
+            raise UserError(_('Hồ sơ đã thay đổi trước thao tác này. Vui lòng tải lại để xem trạng thái mới nhất.'))
+        if self.handler_kind == 'attendance_correction':
+            raise UserError(_('Điều chỉnh công tuân theo quy định chuyên biệt (DEC-061), không chuyển tuyến thủ công.'))
+        step, _intervention = self._tp_check_current_approver()
+        if step.approver_rule != 'department_manager':
+            raise UserError(_('Chỉ bước Trưởng phòng duyệt mới có thao tác “Chuyển lên admin”.'))
+        actor = self.env.user
+        receivers, rule = self._tp_admin_choice_receivers(admin_user_ids, system_admin, actor=actor)
+        clean_note = (note or '').strip()
+        now = fields.Datetime.now()
+        names = ', '.join(receivers.sudo().mapped('name'))
+
+        internal(step).write({
+            'state': 'forwarded',
+            'decided_by_id': actor.id,
+            'decided_at': now,
+            'decision_note': (clean_note + ' — ' if clean_note else '') + _('Chuyển tới: %s', names),
+            'decision_mode': 'forward',
+        })
+        self._tp_finish_step_for_others(step, actor)
+        target = self.step_ids.filtered(
+            lambda s: s.request_version == step.request_version and s.state == 'waiting',
+        ).sorted(lambda s: (s.sequence, s.id))[:1]
+        due = add_working_hours(now, (target.sla_hours if target else step.sla_hours) or self.type_id.sla_hours or 24.0)
+        step_vals = {
+            'approver_rule': rule,
+            'eligible_user_ids': [Command.set(receivers.ids)],
+            'state': 'pending',
+            'due_at': due,
+        }
+        if target and target.approver_rule in ADMIN_LEVEL_RULES and not target.eligible_user_ids:
+            internal(target).write(step_vals)
+            new_step = target
+        else:
+            new_step = internal(self.env['tp.request.step']).create(dict(
+                step_vals,
+                request_id=self.id,
+                sequence=step.sequence + 1,
+                name=_('Admin hệ thống xử lý') if rule == 'system_admin' else _('Admin được chọn xử lý'),
+                approval_policy='any_one',
+                sla_hours=step.sla_hours or self.type_id.sla_hours or 24.0,
+                request_version=step.request_version,
+                can_return=step.can_return,
+                can_reject=step.can_reject,
+            ))
+        internal(self).write({
+            'version': self.version + 1,
+            'current_step_id': new_step.id,
+            'current_approver_ids': [Command.set(receivers.ids)],
+            'all_approver_ids': [Command.set(sorted(set(self.all_approver_ids.ids) | set(receivers.ids)))],
+            'selected_admin_ids': [Command.set(receivers.ids if rule == 'selected_admin' else [])],
+            'escalated_by_id': actor.id,
+            'due_at': due,
+            'overdue_notified_at': False,
+            'routing_alert_at': False,
+        })
+        self._tp_record_history(
+            'escalate', state_before='pending', state_after='pending',
+            step_name=step.name,
+            note=_('%(actor)s chuyển tới %(names)s.%(note)s', actor=actor.name, names=names,
+                   note=(' ' + _('Ghi chú: %s', clean_note)) if clean_note else ''),
+        )
+        requester_name = self.requester_name_snap or self.requester_user_id.sudo().name
+        self._tp_notify_internal(
+            receivers,
+            _('Bạn được giao xử lý yêu cầu'),
+            _('%(actor)s chuyển yêu cầu "%(title)s" của %(req)s lên bạn xử lý.%(extra)s%(note)s',
+              actor=actor.name, title=self.title, req=requester_name,
+              extra=(' ' + ONE_OF_SELECTED_LABEL + '.') if len(receivers) > 1 else '',
+              note=(' ' + _('Ghi chú: %s', clean_note)) if clean_note else ''),
+            event_type='pending_approval',
+        )
+        self._tp_notify_monitors(
+            _('Đề nghị được chuyển lên admin'),
+            _('%(actor)s chuyển yêu cầu "%(title)s" của %(req)s tới: %(names)s.',
+              actor=actor.name, title=self.title, req=requester_name, names=names),
+            event_type='monitor_escalated',
+            exclude=receivers | self.requester_user_id,
+        )
+        return {
+            'status': 'escalated',
+            'next_label': _('Đã chuyển yêu cầu tới: %s. Bạn vẫn theo dõi được kết quả.', names),
+        }
 
     def action_withdraw(self, reason='', expected_version=None):
         """Withdraw request when permitted; never revokes already-executed business results."""
@@ -997,12 +1383,15 @@ class TpRequest(models.Model):
             'current_step_id': False,
             'current_approver_ids': [Command.clear()],
             'withdraw_reason': clean_reason or False,
+            'route_needs_review': False,
+            'routing_alert_at': False,
         })
         self._tp_record_history(
             'withdraw', state_before=old_state, state_after='withdrawn',
             note=clean_reason or _('Người gửi tự rút đề nghị'),
         )
         if prev_approvers:
+            self._tp_close_stale_notifications(prev_approvers)
             self._tp_notify_internal(
                 prev_approvers,
                 _('Đề nghị đã được người gửi rút lại'),
@@ -1012,10 +1401,31 @@ class TpRequest(models.Model):
             )
         return True
 
-    def action_transfer_approver(self, new_user_ids, reason, expected_version=None):
-        """Authorized manager transfers current pending approval step with full audit log."""
+    def _tp_transfer_candidate_users(self):
+        """Valid new assignees for the current step (admin level: live admins only)."""
         self.ensure_one()
-        require_request_manager(self.env, company=self.company_id)
+        step = self.current_step_id
+        exclude = self.requester_user_id
+        if step and step.approver_rule in ADMIN_LEVEL_RULES:
+            users = delegated_admin_users(self.env, self.company_id) | original_admin_users(self.env, company=self.company_id)
+            return users - exclude
+        users = self.env['res.users'].sudo().search([
+            ('active', '=', True), ('share', '=', False), ('company_ids', 'in', self.company_id.id),
+        ], order='name')
+        return active_internal_users(users, company=self.company_id) - exclude
+
+    def action_transfer_approver(self, new_user_ids, reason, expected_version=None):
+        """Admin hệ thống re-assigns the current pending step to valid users with full audit log.
+
+        REQ-ROUTE-001: a delegated admin or request-config manager cannot redistribute requests from
+        the general admin right; dispatching belongs to the Original Admin.
+        """
+        self.ensure_one()
+        self.check_access('read')
+        if not is_original_admin_user(self.env.user, company=self.company_id, lock=True):
+            raise AccessError(_('Chỉ Admin hệ thống mới được chuyển giao người xử lý của hồ sơ đang chờ.'))
+        if self.requester_user_id == self.env.user:
+            raise AccessError(_('Không tự chuyển giao người duyệt cho đề nghị của chính mình.'))
         lock_rows(self)
         if expected_version is not None and self.version != int(expected_version):
             raise UserError(_('Hồ sơ đã thay đổi. Vui lòng tải lại.'))
@@ -1026,24 +1436,42 @@ class TpRequest(models.Model):
         clean_reason = (reason or '').strip()
         if not clean_reason:
             raise UserError(_('Nhập lý do chuyển giao người duyệt.'))
-        candidates = active_internal_users(self.env['res.users'].browse(new_user_ids or []), company=self.company_id)
-        candidates = candidates - self.requester_user_id
+        wanted = []
+        for raw in new_user_ids or []:
+            try:
+                wanted.append(int(raw))
+            except (TypeError, ValueError):
+                continue
+        allowed = self._tp_transfer_candidate_users()
+        candidates = allowed.filtered(lambda u: u.id in wanted)
         if not candidates:
             raise UserError(_('Chọn ít nhất một người duyệt hợp lệ khác người gửi.'))
+        if set(wanted) - set(candidates.ids):
+            raise UserError(_('Có người nhận không hợp lệ cho bước hiện tại (bước cấp admin chỉ nhận Admin còn hiệu lực).'))
 
         step = self.current_step_id
-        old_names = ', '.join(step.eligible_user_ids.sudo().mapped('name'))
+        old_users = step.eligible_user_ids
+        old_names = ', '.join(old_users.sudo().mapped('name'))
         new_names = ', '.join(candidates.sudo().mapped('name'))
-        internal(step).write({
+        step_vals = {
             'eligible_user_ids': [Command.set(candidates.ids)],
             'transferred': True,
-        })
+        }
+        req_extra = {}
+        if step.approver_rule in ADMIN_LEVEL_RULES:
+            step_vals['approver_rule'] = 'selected_admin'
+            req_extra['selected_admin_ids'] = [Command.set(candidates.ids)]
+        internal(step).write(step_vals)
         all_ids = set(self.all_approver_ids.ids) | set(candidates.ids)
-        internal(self).write({
-            'version': self.version + 1,
-            'current_approver_ids': [Command.set(candidates.ids)],
-            'all_approver_ids': [Command.set(sorted(all_ids))],
-        })
+        internal(self).write(dict(
+            req_extra,
+            version=self.version + 1,
+            current_approver_ids=[Command.set(candidates.ids)],
+            all_approver_ids=[Command.set(sorted(all_ids))],
+            route_needs_review=False,
+            routing_alert_at=False,
+        ))
+        self._tp_close_stale_notifications(old_users - candidates)
         self._tp_record_history(
             'transfer_approver', state_before='pending', state_after='pending',
             step_name=step.name,
@@ -1407,7 +1835,44 @@ class TpRequest(models.Model):
                     event_type='overdue',
                 )
             internal(req).write({'overdue_notified_at': now})
+        self._tp_alert_lost_assignees(now=now, cutoff=cutoff)
         return True
+
+    @api.model
+    def _tp_alert_lost_assignees(self, now=None, cutoff=None):
+        """Warn the Admin hệ thống (once per 12h) about pending requests nobody can process any more.
+
+        Never auto-approves and never spreads the request to every admin: it only flags the request
+        in "Cần can thiệp" so the Admin hệ thống can transfer it with history.
+        """
+        now = now or fields.Datetime.now()
+        cutoff = cutoff or (now - timedelta(hours=12))
+        pending = self.sudo().search([
+            ('approval_state', '=', 'pending'),
+            ('handler_kind', '!=', 'attendance_correction'),
+            '|', ('routing_alert_at', '=', False), ('routing_alert_at', '<', cutoff),
+        ], limit=200)
+        for req in pending:
+            if req._tp_valid_current_assignees() and not req.route_needs_review:
+                continue
+            reasons = req._tp_intervention_reasons()
+            monitors = req._tp_system_monitors(exclude=req.requester_user_id)
+            if monitors:
+                req._tp_notify_internal(
+                    monitors,
+                    _('Đề nghị cần chuyển giao người xử lý'),
+                    _('Đề nghị "%(title)s" đang chờ nhưng chưa có người xử lý hợp lệ: %(why)s',
+                      title=req.title, why='; '.join(reasons) or '—'),
+                    event_type='needs_intervention',
+                )
+            internal(req).write({'routing_alert_at': now})
+        return True
+
+    @api.model
+    def _tp_intervention_ids(self):
+        """Pending requests of the accessible scope that need the Admin hệ thống."""
+        pending = self.search([('approval_state', '=', 'pending'), ('handler_kind', '!=', 'attendance_correction')])
+        return [r.id for r in pending if r._tp_intervention_reasons()]
 
     # ------------------------------------------------------------------ Scope & Filtering helpers
     @api.model
@@ -1434,6 +1899,17 @@ class TpRequest(models.Model):
                 '|', ('all_approver_ids', 'in', [uid]),
                 '|', ('executor_user_ids', 'in', [uid]), ('assigned_executor_id', '=', uid),
             ]
+        if mode == 'handled':
+            return [
+                ('approval_state', '!=', 'draft'),
+                ('step_ids.decided_by_id', '=', uid),
+            ]
+        if mode in ('monitor', 'intervene'):
+            if not is_original_admin_user(self.env.user, company=self.env.company):
+                raise AccessError(_('Chỉ Admin hệ thống mới xem được Giám sát toàn hệ thống / Cần can thiệp.'))
+            if mode == 'monitor':
+                return [('approval_state', '!=', 'draft')]
+            return [('id', 'in', self._tp_intervention_ids())]
         if mode == 'admin_all':
             require_request_manager(self.env)
             return ['|', ('requester_user_id', '=', uid), ('approval_state', '!=', 'draft')]
@@ -1458,6 +1934,25 @@ class TpRequest(models.Model):
                 dom.extend([('approval_state', '=', 'approved'), ('execution_state', '=', 'done')])
             elif tab == 'overdue':
                 dom.append(('is_overdue', '=', True))
+            elif tab == 'wait_manager':
+                dom.extend([('approval_state', '=', 'pending'), ('current_step_id.approver_rule', '=', 'department_manager')])
+            elif tab == 'wait_admin':
+                dom.extend([('approval_state', '=', 'pending'), ('current_step_id.approver_rule', 'in', list(ADMIN_LEVEL_RULES))])
+
+        # Current processor ("Người xử lý") filter
+        approver_uid = params.get('approver_user_id')
+        if approver_uid:
+            try:
+                dom.append(('current_approver_ids', 'in', [int(approver_uid)]))
+            except (TypeError, ValueError):
+                pass
+
+        # Route stage filter (Chờ trưởng phòng / Chờ admin)
+        stage = (params.get('route_stage') or '').strip()
+        if stage == 'manager':
+            dom.extend([('approval_state', '=', 'pending'), ('current_step_id.approver_rule', '=', 'department_manager')])
+        elif stage == 'admin':
+            dom.extend([('approval_state', '=', 'pending'), ('current_step_id.approver_rule', 'in', list(ADMIN_LEVEL_RULES))])
 
         # Type filter
         type_id = params.get('type_id')
@@ -1525,6 +2020,28 @@ class TpRequest(models.Model):
 
         return dom
 
+    def _tp_route_stage(self):
+        """manager | admin | configured | '' — which level currently holds a pending request."""
+        self.ensure_one()
+        if self.approval_state != 'pending' or not self.current_step_id:
+            return ''
+        rule = self.current_step_id.approver_rule
+        if rule == 'department_manager':
+            return 'manager'
+        if rule in ADMIN_LEVEL_RULES:
+            return 'admin'
+        return 'configured'
+
+    def _tp_status_label(self):
+        """Status wording of REQ-ROUTE-001 (Chờ trưởng phòng duyệt / Chờ admin được chọn duyệt ...)."""
+        self.ensure_one()
+        if self.approval_state == 'pending':
+            step = self.current_step_id
+            if self.handler_kind == 'attendance_correction':
+                return 'Chờ admin duyệt'
+            return route_status_label(step.approver_rule if step else '', step.name if step else '')
+        return APPROVAL_DISPLAY.get(self.approval_state, STATE_LABELS.get(self.approval_state, self.approval_state))
+
     def _tp_serialize_row(self):
         self.ensure_one()
         now = fields.Datetime.now()
@@ -1556,6 +2073,8 @@ class TpRequest(models.Model):
             'execution_state': self.execution_state,
             'execution_state_label': EXEC_LABELS.get(self.execution_state, self.execution_state),
             'requires_execution': bool(self.type_id.requires_execution),
+            'status_label': self._tp_status_label(),
+            'route_stage': self._tp_route_stage(),
             'current_step_name': self.current_step_name or '',
             'current_approvers': [u.name for u in self.current_approver_ids.sudo()],
             'submitted_at': format_dt_local(self.submitted_at),
@@ -1572,6 +2091,7 @@ class TpRequest(models.Model):
     def tp_sidebar_counts(self):
         """Role-scoped live counts for sidebar badges and dashboard."""
         uid = self.env.uid
+        is_system_admin = is_original_admin_user(self.env.user, company=self.env.company)
         return {
             'to_approve': self.search_count(self._tp_mode_domain('to_approve')),
             'to_execute': self.search_count(self._tp_mode_domain('to_execute')),
@@ -1584,6 +2104,8 @@ class TpRequest(models.Model):
                 '|', ('executor_user_ids', 'in', [uid]), ('assigned_executor_id', '=', uid),
             ]),
             'is_manager': is_request_manager(self.env),
+            'is_system_admin': is_system_admin,
+            'intervene': len(self._tp_intervention_ids()) if is_system_admin else 0,
         }
 
     @api.model
@@ -1703,17 +2225,30 @@ class TpRequest(models.Model):
             for st in ('pending', 'returned', 'approved', 'rejected'):
                 tab_counts[st] = self.search_count(base_dom + [('approval_state', '=', st)])
             tab_counts['overdue'] = self.search_count(base_dom + [('is_overdue', '=', True)])
+            if mode in ('monitor', 'intervene', 'handled', 'watching'):
+                tab_counts['wait_manager'] = self.search_count(base_dom + [
+                    ('approval_state', '=', 'pending'), ('current_step_id.approver_rule', '=', 'department_manager')])
+                tab_counts['wait_admin'] = self.search_count(base_dom + [
+                    ('approval_state', '=', 'pending'), ('current_step_id.approver_rule', 'in', list(ADMIN_LEVEL_RULES))])
 
         # Scope-safe filter options derived ONLY from accessible rows in this mode (no sudo data leak!)
-        scope_recs = self.search_fetch(base_dom, ['type_id', 'department_id', 'requester_user_id'])
+        scope_recs = self.search_fetch(base_dom, ['type_id', 'department_id', 'requester_user_id', 'current_approver_ids'])
         type_ids = sorted(set(scope_recs.mapped('type_id').ids))
         dept_ids = sorted(set(scope_recs.mapped('department_id').ids))
         req_uids = sorted(set(scope_recs.mapped('requester_user_id').ids))
+        appr_uids = sorted(set(scope_recs.mapped('current_approver_ids').ids))
 
         all_types = self.env['tp.request.type'].search([], order='sequence, id')
         type_opts = [{'id': t.id, 'name': t.name} for t in all_types if (t.active or t.id in type_ids)]
         dept_opts = [{'id': d.id, 'name': d.name} for d in self.env['hr.department'].sudo().browse(dept_ids).sorted('name')]
         req_opts = [{'id': u.id, 'name': u.name} for u in self.env['res.users'].sudo().browse(req_uids).sorted('name')]
+        appr_opts = [{'id': u.id, 'name': u.name} for u in self.env['res.users'].sudo().browse(appr_uids).sorted('name')]
+        is_system_admin = is_original_admin_user(self.env.user, company=self.env.company)
+        if mode in ('monitor', 'intervene') and rows:
+            by_id = {r['id']: r for r in rows}
+            for rec in self.browse(list(by_id)):
+                reasons = rec._tp_intervention_reasons()
+                by_id[rec.id]['intervention_reasons'] = reasons
 
         return {
             'mode': mode,
@@ -1727,11 +2262,17 @@ class TpRequest(models.Model):
                 'types': type_opts,
                 'departments': dept_opts,
                 'requesters': req_opts,
+                'approvers': appr_opts,
+                'route_stages': [
+                    {'key': 'manager', 'label': 'Chờ trưởng phòng duyệt'},
+                    {'key': 'admin', 'label': 'Chờ admin duyệt'},
+                ],
                 'priorities': [{'key': k, 'label': v} for k, v in PRIORITIES],
                 'approval_states': [{'key': k, 'label': v} for k, v in APPROVAL_STATES],
                 'execution_states': [{'key': k, 'label': v} for k, v in EXECUTION_STATES],
             },
             'is_manager': is_request_manager(self.env),
+            'is_system_admin': is_system_admin,
         }
 
     @api.model
@@ -1764,8 +2305,8 @@ class TpRequest(models.Model):
                 'show_project_field': t.show_project_field,
                 'default_priority': t.default_priority,
                 'requires_execution': t.requires_execution,
-                'can_submit_now': preview['can_submit'],
-                'missing_reasons': preview['missing_reasons'],
+                'can_submit_now': preview.get('can_submit_now', preview['can_submit']),
+                'missing_reasons': [] if preview.get('can_submit_now') else preview['missing_reasons'],
             })
 
         # Accessible projects ONLY (respecting tp_project / kd record rules, NO sudo!)
@@ -1813,7 +2354,7 @@ class TpRequest(models.Model):
         }
 
     @api.model
-    def tp_preview_route(self, type_id, project_id=False):
+    def tp_preview_route(self, type_id, project_id=False, route_choice=None):
         rtype = self.env['tp.request.type'].browse(int(type_id or 0)).exists()
         if not rtype:
             raise UserError(_('Loại đề nghị không tồn tại.'))
@@ -1827,6 +2368,7 @@ class TpRequest(models.Model):
             company=self.env.company,
             employee=self._tp_own_employee(self.env.user, self.env.company),
             project=proj,
+            route_choice=route_choice,
         )
 
     @api.model
@@ -2014,7 +2556,7 @@ class TpRequest(models.Model):
             internal(rec).write({'attachment_ids': [Command.link(a.id) for a in atts if a.res_model == 'tp.request' and a.res_id == rec.id]})
 
         if submit:
-            rec.action_submit(expected_version=rec.version)
+            rec.action_submit(expected_version=rec.version, route_choice=payload.get('route_choice'))
         return {'ok': True, 'id': rec.id, 'code': rec.code, 'approval_state': rec.approval_state}
 
     @api.model
@@ -2034,13 +2576,25 @@ class TpRequest(models.Model):
         can_approve = False
         can_return = False
         can_reject = False
-        if rec.approval_state == 'pending' and not is_owner and rec.current_step_id and rec.current_step_id.state == 'pending':
-            step = rec.current_step_id
-            if uid in step.eligible_user_ids.ids:
-                if step.approver_rule != 'admin_group' or is_live_admin_user(user, company=rec.company_id):
-                    can_approve = True
-                    can_return = bool(step.can_return)
-                    can_reject = bool(step.can_reject and rec.type_id.allow_reject and rec.handler_kind != 'attendance_correction')
+        can_escalate = False
+        can_intervene = False
+        approve_needs_admin_choice = False
+        is_system_admin = is_original_admin_user(user, company=rec.company_id)
+        cur_step = rec.current_step_id
+        if rec.approval_state == 'pending' and not is_owner and cur_step and cur_step.state == 'pending' \
+                and rec.handler_kind != 'attendance_correction':
+            if rec._tp_user_valid_for_step(cur_step, user):
+                can_approve = True
+                can_return = bool(cur_step.can_return)
+                can_reject = bool(cur_step.can_reject and rec.type_id.allow_reject)
+                can_escalate = cur_step.approver_rule == 'department_manager'
+            elif is_system_admin:
+                can_intervene = True
+            if can_approve or can_intervene:
+                nxt = rec.step_ids.filtered(
+                    lambda s: s.request_version == cur_step.request_version and s.state == 'waiting',
+                ).sorted(lambda s: (s.sequence, s.id))[:1]
+                approve_needs_admin_choice = bool(nxt and nxt.approver_rule in ADMIN_LEVEL_RULES and not nxt.eligible_user_ids)
 
         # Attendance correction period lock check for approver UI
         att_period_locked = False
@@ -2057,7 +2611,8 @@ class TpRequest(models.Model):
         can_submit = can_edit
         can_withdraw = bool(is_owner and rec.type_id.allow_withdraw and rec.approval_state in ('draft', 'pending', 'returned'))
         can_clone = bool(is_owner and rec.approval_state in ('rejected', 'withdrawn') and rec.type_id.active)
-        can_transfer = bool(is_mgr and rec.approval_state == 'pending' and rec.handler_kind != 'attendance_correction')
+        can_transfer = bool(is_system_admin and not is_owner and rec.approval_state == 'pending'
+                            and rec.handler_kind != 'attendance_correction')
 
         can_execute = False
         if rec.approval_state == 'approved' and rec.execution_state in ('pending', 'in_progress'):
@@ -2085,8 +2640,13 @@ class TpRequest(models.Model):
                 'state': s.state,
                 'state_label': dict(STEP_STATES).get(s.state, s.state),
                 'approver_rule': s.approver_rule,
-                'approver_rule_label': dict(APPROVER_RULES).get(s.approver_rule, s.approver_rule),
-                'approval_policy_label': dict(APPROVAL_POLICIES).get(s.approval_policy, ''),
+                'approver_rule_label': instance_rule_label(s.approver_rule),
+                'approval_policy_label': (ONE_OF_SELECTED_LABEL if len(s.eligible_user_ids) > 1
+                                          else dict(APPROVAL_POLICIES).get(s.approval_policy, '')),
+                'selection_pending': bool(s.state == 'waiting' and s.approver_rule in ADMIN_LEVEL_RULES
+                                          and not s.eligible_user_ids),
+                'decision_mode': s.decision_mode or '',
+                'decision_mode_label': dict(STEP_DECISION_MODES).get(s.decision_mode, '') if s.decision_mode else '',
                 'eligible_users': [{'id': u.id, 'name': u.name} for u in s.eligible_user_ids.sudo()],
                 'decided_by': s.decided_by_id.sudo().name if s.decided_by_id else '',
                 'decided_at': format_dt_local(s.decided_at),
@@ -2193,15 +2753,33 @@ class TpRequest(models.Model):
         if can_execute and is_eq_admin and rec.handler_kind in ('equipment_assign', 'equipment_swap'):
             eligible_stock = rec.tp_eligible_stock_equipment()
 
-        # Transfer candidates for manager
+        # Transfer candidates for the Admin hệ thống (admin level: live admins only)
         transfer_candidates = []
         if can_transfer:
-            cands = self.env['res.users'].sudo().search([
-                ('active', '=', True), ('share', '=', False),
-                ('company_ids', 'in', rec.company_id.id),
-                ('id', '!=', rec.requester_user_id.id),
-            ], order='name')
-            transfer_candidates = [{'id': u.id, 'name': u.name} for u in cands if u.has_group('base.group_user')]
+            transfer_candidates = user_identity_rows(rec._tp_transfer_candidate_users(), company=rec.company_id)
+
+        # Management-route summary (REQ-ROUTE-001): original requester, handler, chosen admins, monitors
+        valid_now = rec._tp_valid_current_assignees()
+        route_info = {
+            'status_label': rec._tp_status_label(),
+            'stage': rec._tp_route_stage(),
+            'is_special': rec.handler_kind == 'attendance_correction',
+            'current_handlers': [
+                {'id': u.id, 'name': u.name, 'valid': u in valid_now}
+                for u in rec.current_approver_ids.sudo()
+            ],
+            'selected_admins': [{'id': u.id, 'name': u.name} for u in rec.selected_admin_ids.sudo()],
+            'system_admins': [{'id': u.id, 'name': u.name}
+                              for u in rec._tp_system_monitors(exclude=rec.requester_user_id).sudo()],
+            'escalated_by': rec.escalated_by_id.sudo().name if rec.escalated_by_id else '',
+            'policy_label': ONE_OF_SELECTED_LABEL if len(rec.current_approver_ids) > 1 else '',
+            'notice': SYSTEM_ADMIN_NOTICE,
+            'needs_review': bool(rec.route_needs_review),
+            'intervention_reasons': rec._tp_intervention_reasons() if (is_system_admin or is_mgr) else [],
+        }
+        choice_options = None
+        if can_escalate or approve_needs_admin_choice:
+            choice_options = rec._tp_admin_choice_options(actor=user)
 
         emp_sudo = rec.requester_employee_id.sudo()
         # Project name only if caller has project read access (no leakage to unauthorized followers!)
@@ -2346,15 +2924,23 @@ class TpRequest(models.Model):
             'history': history,
             'linked_records': linked_records,
             'transfer_candidates': transfer_candidates,
+            'route': route_info,
+            'choice_options': choice_options,
             'permissions': {
                 'is_owner': is_owner,
                 'is_manager': is_mgr,
+                'is_system_admin': is_system_admin,
                 'can_edit': can_edit,
                 'can_submit': can_submit,
                 'can_withdraw': can_withdraw,
                 'can_approve': can_approve,
                 'can_return': can_return,
                 'can_reject': can_reject,
+                'can_escalate': can_escalate,
+                'can_intervene': can_intervene,
+                'can_intervene_reject': bool(can_intervene and cur_step and cur_step.can_reject and rec.type_id.allow_reject),
+                'can_intervene_return': bool(can_intervene and cur_step and cur_step.can_return),
+                'approve_needs_admin_choice': approve_needs_admin_choice,
                 'can_execute': can_execute,
                 'can_clone': can_clone,
                 'can_transfer': can_transfer,
@@ -2454,7 +3040,7 @@ class TpRequest(models.Model):
             'departments': dept_opts,
             'handler_kinds': [{'key': k, 'label': v} for k, v in HANDLER_KINDS],
             'submitter_scopes': [{'key': k, 'label': v} for k, v in SUBMITTER_SCOPES],
-            'approver_rules': [{'key': k, 'label': v} for k, v in APPROVER_RULES],
+            'approver_rules': [{'key': k, 'label': v} for k, v in APPROVER_RULES if k in TYPE_APPROVER_RULE_KEYS],
             'executor_modes': [{'key': k, 'label': v} for k, v in EXECUTOR_MODES],
             'priorities': [{'key': k, 'label': v} for k, v in PRIORITIES],
         }
@@ -2561,6 +3147,7 @@ class TpRequestStep(models.Model):
     can_return = fields.Boolean(default=True, readonly=True)
     can_reject = fields.Boolean(default=True, readonly=True)
     transferred = fields.Boolean(string='Đã chuyển giao', default=False, readonly=True)
+    decision_mode = fields.Selection(STEP_DECISION_MODES, string='Cách quyết định', readonly=True)
 
     @api.model_create_multi
     def create(self, vals_list):
