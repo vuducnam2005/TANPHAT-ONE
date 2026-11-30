@@ -1,12 +1,16 @@
 # TANPHAT ONE — Nhật ký thay đổi
 
-## CHG-20261130-003 — 2026-11-30 — Triển khai Trợ lý AI TANPHAT ONE (Nhân sự & Chấm công)
+## CHG-20261130-004 — 2026-11-30 — Hoàn tất phát hành Trợ lý AI TANPHAT ONE lên PC server (`5306e4d0`)
+- Đồng bộ biên bản triển khai PC server (`tp_tanphat_dev`, backup `C:\TANPHAT-backups\ai-hr-att\20261130T120351\tp_tanphat_dev.dump` `10.327.733` B SHA256 `9a9ff201...`, `PRE_SNAP == POST_SNAP`, `/web/health` `200`, bundle công khai `0c999e3`/`35fdb54` `200`, live gateway `821 ms`, ORM RBAC đạt) tiếp nối `CHG-20261130-003`.
+
+## CHG-20261130-003 — 2026-11-30 — Triển khai & phát hành Trợ lý AI TANPHAT ONE (Nhân sự & Chấm công, commit `5306e4d0`)
 - Phạm vi:
   - `custom_addons/tp_enterprise_ops` (`20.0.1.0.5`): tách mô-đun backend (`ai_config.py`, `ai_gateway.py`, `ai_tools.py`, `ai_assistant.py`), bảo vệ khóa API ngoài Git (`ENV > .local/ai_secrets.json`), `tp.ai.audit.log` & cấu hình kỹ thuật chỉ Admin gốc (`_tp_is_original_admin`), rate limit `tp.ai.usage.counter`, tool schema thực + ẩn danh alias `AliasRegistry`, fallback cục bộ an toàn, giao diện OWL/SCSS ngăn kéo nổi (`TpAiAssistantDrawer`, `TpAiChatPanel`, `TpAiAdminConfigDialog`) và sửa `enterprise_ops_workspace.js` không gọi query rỗng khi mở `/odoo/tro-ly-ai`.
   - `custom_addons/tp_admin_delegation/models/guards.py`: bảo vệ tiền tố cấu hình `tp_ai` cho `ir.config_parameter`.
   - `custom_addons/tp_hr_workspace` (`20.0.1.24.7`) và `custom_addons/tp_hr_attendance` (`20.0.4.0.5`): gắn nút "Trợ lý AI" dùng inline SVG qua kiểm tra `env.services?.tp_ai_assistant` (không phụ thuộc vòng).
   - Tài liệu/kiểm chuẩn: cập nhật [TP_TABLE_FILTER_INVENTORY.md](ui/TP_TABLE_FILTER_INVENTORY.md), [TP_FORM_VALIDATION_STANDARD.md](ui/TP_FORM_VALIDATION_STANDARD.md), [AI_ASSISTANT_HR_ATT_001_DEPLOY_AND_ROLLBACK.md](../ops/runbooks/AI_ASSISTANT_HR_ATT_001_DEPLOY_AND_ROLLBACK.md).
-- Kiểm thử local (`tp_tanphat_test`): `ruff` + `py_compile` + `git diff --check` đạt; `TestAiAssistantHrAttendance` + `TestEnterprise18MandatoryCases` (8/8 cases [12 tests stats], `0 failed`), `TestDirectoryReadonly` (9/9, `0 failed`), `TestDec062SatellitesAndSecrets` + `TestAdminAccountPolicy` + `TestAttendanceAccess` (22/22, `0 failed`); Playwright desktop (`1440x900`, `1280x800`, `1024x768`) & mobile (`390x844`, `360x800`) đạt (0 lỗi console/page/500, live gateway test 905 ms, live directory citation, dialog stacking, inline retry).
+- Kiểm thử local (`tp_tanphat_test`): `ruff` + `py_compile` + `git diff --check` đạt; `TestAiAssistantHrAttendance` + `TestEnterprise18MandatoryCases` (8/8 cases [12 tests stats], chạy lại `TestAiAssistantHrAttendance` 4/4 sau chỉnh fixture cuối), `TestDirectoryReadonly` (9/9, `0 failed`), `TestDec062SatellitesAndSecrets` + `TestAdminAccountPolicy` + `TestAttendanceAccess` (22/22, `0 failed`); Playwright desktop (`1440x900`, `1280x800`, `1024x768`) & mobile (`390x844`, `360x800`) đạt (0 lỗi console/page/500, live gateway test 905 ms, live directory citation, dialog stacking, inline retry).
+- Triển khai & xác thực PC server (`5306e4d0` → `tp_tanphat_dev` / `https://tpone.tadic.vn`): backup `C:\TANPHAT-backups\ai-hr-att\20261130T120351\tp_tanphat_dev.dump` (`10.327.733` B, SHA256 `9a9ff201...`, `17.702` dòng TOC), 29/29 file khớp SHA256, `UPGRADE_RC|0` (`REAL_ODOO_ERRORS|0`), restart `tp-odoo`, `PRE_SNAP == POST_SNAP` (0 trôi lệch), public `/web/health` `200`, asset live `0c999e3`/`35fdb54` `200`, kiểm ORM container (`cr.rollback()`) `tp_test_ai_gateway()` `821 ms` & RBAC Admin ủy quyền/Nhân viên thường chặn truy cập cấu hình/audit log đạt.
 
 ## CHG-20261130-002 — 2026-11-30 — Hoàn tất phát hành REQ-ROUTE-001 + BRAND-HOME-001 lên PC server (`dcfffb03`)
 
