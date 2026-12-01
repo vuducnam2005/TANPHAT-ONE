@@ -1,13 +1,13 @@
 {
   "schema_version": 1,
   "scope_version": 1,
-  "updated_at": "2026-12-01T09:30:19.330636+00:00",
-  "last_change_id": "CHG-20261201-011",
+  "updated_at": "2026-12-01T12:08:09.962690+00:00",
+  "last_change_id": "CHG-20261201-012",
   "code_digest": "3de346e6d194a49f92d35f1e2b127841dda7af72414b27151d9b69c65665c16d",
   "code_file_count": 966,
   "documentation": {
-    "docs/PROJECT_STATUS.md": "e8142db78c1ff9b4b377c38673474699c533572706732c52052ff693d7b7d62f",
-    "docs/CHANGELOG.md": "e779c7e3f3d091578a59587ab59099ed2d992e338220ca83930ae023708e87d7",
+    "docs/PROJECT_STATUS.md": "78af5af29a83ca03d924c75586bb5eda0587fba60c53c7888abdbb2d199fe068",
+    "docs/CHANGELOG.md": "41cd3be875416d5d1886bb8c521920f6fe01edc27be2de675ac0e0ac65971ea3",
     "AGENTS.md": "72c31b7b0d24828d2313203ad211348f916aec386e61ad31b478fb3f80ad4448",
     "README_TANPHAT.md": "405fa341eb32b5cfa3d590f5ba8c68dc181026c7cfc2a851dbfd37fb27bc9bf2",
     "docs/AI_CHANGE_WORKFLOW.md": "e5d8b8b7b0cd5f3f652c9214f3cdbc8d05232aac9c714fef544e09ff9785d5e1",
@@ -20,6 +20,6 @@
     "docs/architecture/TP_PRODUCT_NAMING.md": "008b98f50c87a5a441f7da5c6c2c30072a99ac4d103cfeecadcd3a310d43d105"
   },
   "reported_checks": [
-    "PC server deploy 60b51265 (-u tp_request 20.0.2.3.0 rc=0/0 err) + ORM rollback check + https://tpone.tadic.vn /web/health 200 & live assets PASS"
+    "SOURCE-CLEANUP-002: filelist before/after (0 access errors); protected areas 0 missing/0 changed; git ls-files -d = 0; archive verify 8630 contents/91884 paths 0 bad; restore trials 1111 files + 6 zips identical; odoo --stop-after-init test 112/dev 101 modules 0 ERROR; 18079 /web/health, /dang-nhap, 4 bundles 200; web.assets_backend compiled (rollback); dev attachments 0 missing blobs; public /web/health 200; docs links 0 broken; git diff --check clean"
   ]
 }

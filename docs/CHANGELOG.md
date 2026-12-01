@@ -1,5 +1,14 @@
 # TANPHAT ONE — Nhật ký thay đổi
 
+## CHG-20261201-012 — 2026-12-01 — SOURCE-CLEANUP-002: dọn workspace 98,99 → 21,14 GiB có archive kiểm chứng
+
+- **Phạm vi:** chỉ máy phát triển `C:\TANPHAT ONE`; không SQL/DB/quyền/cấu hình runtime, không đụng PC server và 9router. `.gitignore`, `.dockerignore` và tài liệu retention được viết trước khi chạy `ai_workflow.py start` (ghi nhận theo quy trình).
+- **Nhóm A xóa thật (548.788 tệp, 11,27 GiB):** 539.718 tệp upstream trong 11 snapshot task (SHA-256 = tệp tracked, commit `82e9ea27`), `__pycache__`, `.ruff_cache`, 6 profile Chromium của audit đã đóng.
+- **Nhóm B chuyển archive (57.714 tệp, 66,59 GiB, 281 đơn vị):** backup DB/filestore lịch sử, snapshot/data của DB diễn tập đã drop, tệp lịch sử > 5 MB → `D:\TANPHAT_ARCHIVE\SOURCE_CLEANUP\20261201T161514` (hardlink khử trùng lặp còn 14,86 GiB, zip filestore lưu giải nén + meta). `verify` 8.630 nội dung/91.884 đường dẫn 0 lỗi; khôi phục thử 1.111 tệp + 6 zip trùng 100%; chỉ xóa nguồn khi mapping xác minh và size/mtime không đổi.
+- **Giữ:** runtime 18069/18079, PostgreSQL, secret, git-baselines, 4 điểm khôi phục mới nhất, mọi mục thay đổi từ 24/11 hoặc được code tham chiếu. Không xóa code: đồ thị import AST không thấy module chết.
+- **Kiểm:** vùng bảo vệ 0 tệp mất/đổi, `git ls-files -d` 0; registry test 112/dev 101 module 0 ERROR; 18079 health/login/bundle 200, `web.assets_backend` biên dịch (rollback); attachment dev 0 blob thiếu; public health 200. Ổ C trống 16,06 → 111,57 GiB, D 40,87 → 25,83 GiB.
+- **Phát hiện:** kho SOURCE-CLEANUP-001 trên C đã mất (25 prompt không còn bản); DB test thiếu blob có sẵn từ trước (12/65). [Biên bản](demo/SOURCE_CLEANUP_002_ACCEPTANCE.md), [quy tắc lưu trữ](operations/TP_LOCAL_STORAGE_RETENTION.md).
+
 ## CHG-20261201-011 — 2026-12-01 — Phát hành `tp_request 20.0.2.3.0` (`REQ-BASE-PARITY-001` Wave 1) lên PC server (`60b51265`)
 
 - **Deploy (`server-pc`, `tp_tanphat_dev`):** gói từ commit `60b512650acf96d8544a7dccabd186eff2e0e2f1` (`33/33` SHA256); sao lưu `C:\TANPHAT-backups\req-base-parity\20261201T162112` (`tp_tanphat_dev.dump` `10.515.808` B SHA256 `64601329...`, `17.915` dòng TOC + `source-pre.tar.gz`); `-u tp_request` `rc=0` / `0 ERROR` (`20.0.2.1.0 → 20.0.2.3.0`, migration `20.0.2.2.0` & `20.0.2.3.0`), chỉ restart `tp-odoo` (`tp-postgres`/`tp-tunnel` `Up 3 days` giữ nguyên), `SERVER_PREWARM_OK`; bảo toàn 100% số liệu (`employees=39`, `users_active=12`, `requests=8`, `request_steps=6`, `request_history=23`, `grants_active=5`, `att_days=1209`, `equipment=55`, `types_total=10→19`, `types_active=10`).

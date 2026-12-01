@@ -4,6 +4,7 @@ _build/
 # dotfiles
 .*
 !.gitignore
+!.dockerignore
 !.gitkeep
 !.github
 !.mailmap
@@ -55,6 +56,13 @@ package.json
 # Tan Phat development runtime and private source extracts
 /.venv/
 /.local/
+# Server runtime data, dumps and test output never belong in Git
+# (docker-compose mounts ./docker_data/filestore and ./latest_deploy_full.dump).
+/docker_data/
+/latest_deploy_full*
+*.dump
+test-results/
+playwright-report/
 /excel_summary.json
 /hdsd_and_tudien.txt
 /summary_readable.txt

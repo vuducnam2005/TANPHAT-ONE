@@ -1,0 +1,5 @@
+# The image only installs Python dependencies; source, filestore and data are
+# bind-mounted at runtime (docker-compose.yml). Keep the build context minimal
+# so .local/, .venv/, docker_data/ and dumps are never sent to the daemon.
+*
+!requirements.txt
