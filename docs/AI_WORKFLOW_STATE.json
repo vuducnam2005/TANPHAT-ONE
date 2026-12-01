@@ -1,18 +1,18 @@
 {
   "schema_version": 1,
   "scope_version": 1,
-  "updated_at": "2026-12-01T03:50:01.512077+00:00",
-  "last_change_id": "CHG-20261201-007",
-  "code_digest": "59e1c699f8999a7a3ba7851609d2f6fcbfcb49257f8c965d45d3e698e670b130",
-  "code_file_count": 954,
+  "updated_at": "2026-12-01T05:12:30.796319+00:00",
+  "last_change_id": "CHG-20261201-008",
+  "code_digest": "53b6b467e8574eb5a6a25488133c172a41d97a2e431510597e18c9553396e5e8",
+  "code_file_count": 959,
   "documentation": {
-    "docs/PROJECT_STATUS.md": "70e7bd9386db6c461056ce2afacfd663518639472a33ff96d0bf1b82a5ba329d",
-    "docs/CHANGELOG.md": "fa26791d22bdcc18c35aa7f9fe047667b3ecb6b2d0fbd10eac835ed37a9df179",
+    "docs/PROJECT_STATUS.md": "2899c350187f3b264097b6ba6c282c83f029f2028d59e4ff2180bd8d4b8bffac",
+    "docs/CHANGELOG.md": "4dee3a9f929604c8cf85b4470e1f0f67a75cf795119fa3449be25eecffdf9df2",
     "AGENTS.md": "72c31b7b0d24828d2313203ad211348f916aec386e61ad31b478fb3f80ad4448",
     "README_TANPHAT.md": "405fa341eb32b5cfa3d590f5ba8c68dc181026c7cfc2a851dbfd37fb27bc9bf2",
     "docs/AI_CHANGE_WORKFLOW.md": "e5d8b8b7b0cd5f3f652c9214f3cdbc8d05232aac9c714fef544e09ff9785d5e1",
     "docs/ROADMAP.md": "eb762826b3aa52ff6c476bcf4a61100e2b1a1ff2c685680a9f0b5771b4b8aeca",
-    "docs/DECISIONS.md": "4641d4194b5f2cea0ba7a3a1897dc0df9229e369b4a58ba1aa5a740bbc475a23",
+    "docs/DECISIONS.md": "42d822bee2af2787678ac0d0b32df24465773494c73982a85f0dc67787833f52",
     "docs/HANDOFF_TEMPLATE.md": "c7f2182efec0f0f66ac133dc7926f619b5935db5ba65d477b88830a3b2346471",
     "docs/architecture/TP_BUSINESS_WORKFLOW.md": "f8c4a09638a69615171befe9a6ac43fb953ee851995e178bf929cdda6e945ffa",
     "docs/architecture/TP_DATABASE_DESIGN.md": "a5f098aa502f1cac3e0e9465c692c6cfed643dce869753eecea3b4d0ed99526a",
@@ -20,6 +20,6 @@
     "docs/architecture/TP_PRODUCT_NAMING.md": "008b98f50c87a5a441f7da5c6c2c30072a99ac4d103cfeecadcd3a310d43d105"
   },
   "reported_checks": [
-    "Deploy c887ca80 server-pc: tp_hr_attendance only, baseline 13/13, 13/13 SHA256, -u rc=0, restart tp-odoo only, snapshots equal; server menus inactive; prewarm af6f721; public JS has no SourceStrip/ENTI notes; ENTI sync resumed 10:46"
+    "ruff/node --check/XML/-u tp_enterprise_ops pass; /tp_enterprise_ops,/tp_branding 56/56 pass + 7/7 post-XML pass; 12/12 real PDF Q&A pass; Playwright 1440x900/390x844 PDF 200/303 pass"
   ]
 }

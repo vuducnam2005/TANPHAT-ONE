@@ -1,5 +1,13 @@
 # TANPHAT ONE — Sổ quyết định
 
+## DEC-071 — Nạp Nội quy làm việc vào nguồn kiến thức Trợ lý AI TANPHAT ONE theo phân quyền nội bộ (01/12/2026)
+
+**Người dùng (Admin gốc) yêu cầu trực tiếp** (`AI-POLICY-001`) tích hợp tài liệu **Nội quy làm việc** thật (`1pq8sIqeFkbhZiiyARla5Zp17Z5IDrsKF`) làm nguồn kiến thức có cấu trúc, trích dẫn điều/mục/trang và tải tệp gốc trong **Trợ lý AI TANPHAT ONE** cho mọi tài khoản nội bộ công ty.
+
+- **Lưu trữ có kiểm soát & phiên bản (`tp.ai.knowledge.doc`, `tp.ai.knowledge.chunk`, `tp_enterprise_ops` `20.0.1.1.0`):** lưu tệp PDF gốc vào `ir.attachment` (filestore bảo mật `public=False`, `raw` nhị phân chuẩn Odoo 20) kèm metadata nguồn (`SHA256`, kích thước, số trang, tình trạng trích xuất `verified` / `partial_warning`), chặn tuyệt đối HTML đăng nhập/xem trước/trống và chống chèn chỉ thị/script (`sanitize_reference_text`). Nạp lại cùng mã/SHA256 bảo toàn tính idempotent; xuất bản phiên bản mới tự động chuyển bản cũ sang `superseded` (`is_current=False`) và giữ nguyên lịch sử.
+- **Phân quyền đọc/tải tệp & quản trị tách bạch:** mọi tài khoản nội bộ đang hoạt động (`base.group_user`, kể cả **tài khoản không gắn `hr.employee`**) được hỏi đáp và mở trích dẫn/tệp PDF cho tài liệu trạng thái `published` và phạm vi `company_ai` thuộc đúng công ty hiện hành; tài liệu `draft`, `superseded`, `archived`, `admin_only` và truy cập ẩn danh bị chặn ở cả ORM rule, RPC `tp_open_citation` và HTTP controller `/tp_enterprise_ops/knowledge/doc/<id>/file` (`303` khi chưa đăng nhập, `nosniff`, `private, no-store`). Chỉ Admin gốc, Admin ủy quyền còn hiệu lực và Quản lý HR (`hr.group_hr_manager`) được tạo/sửa/xuất bản/nạp nguồn qua menu **Nguồn kiến thức (Nội quy)** hoặc nút **Nguồn kiến thức (Nội quy)** trong hộp thoại cấu hình AI.
+- **Trung thực nguồn & không suy diễn:** trả lời theo cấu trúc gồm nội dung/bảng định mức, **điều kiện & ngoại lệ đi kèm**, nguồn tham chiếu chính xác (`Tên tài liệu, Phiên bản, Mục, Trang`) và nút mở `"Xem điều khoản"` / `"Mở nội quy"`. Khi câu hỏi đụng nội dung ngoài văn bản (như mức phạt tiền đi muộn, số phút cho phép đi muộn, số ngày phép năm hay ngày/số quyết định ban hành khi bìa chỉ ghi năm 2026), hệ thống nói rõ tài liệu chưa quy định, đồng thời đối chiếu rạch ròi với `tp.hr.attendance.rule` đang kích hoạt trên Odoo khi hỏi về giờ làm việc mà không tự ghi đè cấu hình chấm công.
+
 ## DEC-070 — Ẩn ghi chú và menu ENTI khỏi giao diện chấm công; đồng bộ vẫn chạy (01/12/2026)
 
 **Người dùng (Admin gốc) yêu cầu trực tiếp:** “xóa những dòng chữ này đi cho tôi và clear toàn bộ những ghi chú có liên quan đến enti”, chọn “Chỉ ẩn 4 mục ENTI”.

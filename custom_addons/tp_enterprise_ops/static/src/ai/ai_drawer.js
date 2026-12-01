@@ -32,6 +32,7 @@ class TpAiAdminConfigDialog extends Component {
 
     setup() {
         this.orm = useService("orm");
+        this.action = useService("action");
         this.notification = useService("notification");
         this.state = proxy({
             loading: true,
@@ -172,6 +173,19 @@ class TpAiAdminConfigDialog extends Component {
 
     pickFallbackModel(id) {
         this.state.form.model_fallback = id;
+    }
+
+    async openKnowledgeAdmin() {
+        this.state.serverError = null;
+        try {
+            const act = await this.orm.call("tp.ai.assistant", "tp_open_citation", ["tp_enterprise_ops.action_knowledge_docs"]);
+            this.props.close();
+            if (act) {
+                await this.action.doAction(act);
+            }
+        } catch (err) {
+            this.state.serverError = saveError(err, { verb: "mở kho nguồn kiến thức (Nội quy)" });
+        }
     }
 }
 

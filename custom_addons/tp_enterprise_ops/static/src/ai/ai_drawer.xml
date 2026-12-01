@@ -466,6 +466,9 @@
                         <button type="button" class="btn btn-outline-secondary btn-sm" t-att-disabled="this.state.loadingModels" t-on-click="this.fetchModels">
                             <t t-out="this.state.loadingModels ? 'Đang tải model...' : 'Lấy danh sách model từ cổng'"/>
                         </button>
+                        <button type="button" class="btn btn-outline-secondary btn-sm" t-on-click="this.openKnowledgeAdmin">
+                            Nguồn kiến thức (Nội quy)
+                        </button>
                     </div>
 
                     <div t-if="this.state.testResult" t-attf-class="alert #{this.state.testResult.ok ? 'alert-success' : 'alert-warning'} mt-2 mb-2 py-2 px-3">

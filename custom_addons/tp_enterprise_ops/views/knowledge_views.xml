@@ -1,0 +1,262 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_tp_ai_knowledge_doc_search" model="ir.ui.view">
+        <field name="name">tp.ai.knowledge.doc.search</field>
+        <field name="model">tp.ai.knowledge.doc</field>
+        <field name="arch" type="xml">
+            <search string="Tìm nguồn kiến thức nội bộ">
+                <field name="name"/>
+                <field name="code"/>
+                <field name="version"/>
+                <field name="source_filename"/>
+                <filter string="Đang xuất bản" name="published" domain="[('state', '=', 'published')]"/>
+                <filter string="Bản hiện hành" name="current" domain="[('is_current', '=', True)]"/>
+                <filter string="Có cảnh báo OCR" name="ocr_warn" domain="[('extraction_status', 'in', ('partial_warning', 'error'))]"/>
+                <separator/>
+                <group>
+                    <filter string="Trạng thái" name="group_state" context="{'group_by': 'state'}"/>
+                    <filter string="Đối tượng đọc" name="group_vis" context="{'group_by': 'visibility_scope'}"/>
+                    <filter string="Loại tài liệu" name="group_type" context="{'group_by': 'doc_type'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="view_tp_ai_knowledge_doc_list" model="ir.ui.view">
+        <field name="name">tp.ai.knowledge.doc.list</field>
+        <field name="model">tp.ai.knowledge.doc</field>
+        <field name="arch" type="xml">
+            <list string="Nguồn kiến thức nội bộ cho Trợ lý AI">
+                <field name="name"/>
+                <field name="version"/>
+                <field name="source_filename" string="Tệp / Nguồn"/>
+                <field name="source_kind" optional="show"/>
+                <field name="state" widget="badge"
+                       decoration-success="state == 'published'"
+                       decoration-info="state == 'draft'"
+                       decoration-warning="state == 'superseded'"
+                       decoration-muted="state == 'archived'"/>
+                <field name="visibility_scope"/>
+                <field name="ingested_at"/>
+                <field name="extraction_status" widget="badge"
+                       decoration-success="extraction_status == 'verified'"
+                       decoration-warning="extraction_status == 'partial_warning'"
+                       decoration-danger="extraction_status == 'error'"/>
+                <field name="chunk_count"/>
+                <field name="extraction_notes" optional="show"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_tp_ai_knowledge_doc_form" model="ir.ui.view">
+        <field name="name">tp.ai.knowledge.doc.form</field>
+        <field name="model">tp.ai.knowledge.doc</field>
+        <field name="arch" type="xml">
+            <form string="Tài liệu nguồn kiến thức">
+                <header>
+                    <button name="action_open_file" type="object" string="Mở tệp gốc" class="btn-secondary" invisible="not source_attachment_id"/>
+                    <button name="action_reparse_upload" type="object" string="Nạp tệp tải lên" class="btn-secondary" invisible="not upload_file"/>
+                    <button name="action_publish" type="object" string="Xuất bản cho AI" class="btn-primary" invisible="state == 'published'"/>
+                    <button name="action_archive_doc" type="object" string="Ngừng sử dụng" invisible="state == 'archived'"/>
+                    <field name="state" widget="statusbar" statusbar_visible="draft,published,superseded,archived"/>
+                </header>
+                <sheet>
+                    <div class="oe_title">
+                        <h1><field name="name" placeholder="VD: Nội quy làm việc"/></h1>
+                    </div>
+                    <group>
+                        <group string="Thông tin tài liệu">
+                            <field name="code"/>
+                            <field name="doc_type"/>
+                            <field name="version"/>
+                            <field name="is_current" readonly="1"/>
+                            <field name="visibility_scope"/>
+                            <field name="company_id" readonly="1"/>
+                        </group>
+                        <group string="Nguồn &amp; Trích xuất">
+                            <field name="source_kind"/>
+                            <field name="source_file_id"/>
+                            <field name="source_url" widget="url"/>
+                            <field name="source_filename" readonly="1"/>
+                            <field name="page_count" readonly="1"/>
+                            <field name="checksum_sha256" readonly="1"/>
+                            <field name="ingested_at" readonly="1"/>
+                            <field name="extraction_status"/>
+                            <field name="chunk_count" readonly="1"/>
+                        </group>
+                    </group>
+                    <group string="Hiệu lực &amp; Lưu ý áp dụng">
+                        <field name="approval_basis_state"/>
+                        <field name="issued_year"/>
+                        <field name="effective_date"/>
+                        <field name="approval_decision_ref"/>
+                        <field name="extraction_notes"/>
+                        <field name="disclaimer_note"/>
+                    </group>
+                    <notebook>
+                        <page string="Các điều khoản / mục đã trích xuất" name="chunks">
+                            <field name="chunk_ids" readonly="1">
+                                <list>
+                                    <field name="sequence" width="60px"/>
+                                    <field name="part_title"/>
+                                    <field name="section_code"/>
+                                    <field name="title"/>
+                                    <field name="page_label"/>
+                                    <field name="ocr_uncertain"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Cập nhật tệp nguồn" name="upload">
+                            <group>
+                                <field name="upload_file" filename="upload_filename"/>
+                                <field name="upload_filename" invisible="1"/>
+                                <field name="source_file_size" readonly="1"/>
+                                <field name="published_at" readonly="1"/>
+                            </group>
+                        </page>
+                    </notebook>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_tp_ai_knowledge_doc_reader_form" model="ir.ui.view">
+        <field name="name">tp.ai.knowledge.doc.reader.form</field>
+        <field name="model">tp.ai.knowledge.doc</field>
+        <field name="priority">20</field>
+        <field name="arch" type="xml">
+            <form string="Nội quy làm việc" create="0" edit="0" delete="0">
+                <header>
+                    <button name="action_open_file" type="object" string="Mở tệp gốc (PDF)" class="btn-primary" invisible="not source_attachment_id"/>
+                </header>
+                <sheet>
+                    <div class="oe_title">
+                        <h1><field name="name" readonly="1"/></h1>
+                    </div>
+                    <group>
+                        <group>
+                            <field name="version" readonly="1"/>
+                            <field name="issued_year" readonly="1"/>
+                            <field name="effective_date" readonly="1"/>
+                            <field name="approval_basis_state" readonly="1"/>
+                        </group>
+                        <group>
+                            <field name="source_filename" readonly="1"/>
+                            <field name="page_count" readonly="1"/>
+                            <field name="published_at" readonly="1"/>
+                            <field name="chunk_count" readonly="1"/>
+                        </group>
+                    </group>
+                    <field name="disclaimer_note" readonly="1" nolabel="1"/>
+                    <field name="chunk_ids" readonly="1">
+                        <list create="0" edit="0" delete="0">
+                            <field name="part_title"/>
+                            <field name="section_code"/>
+                            <field name="title"/>
+                            <field name="page_label"/>
+                        </list>
+                    </field>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_tp_ai_knowledge_chunk_search" model="ir.ui.view">
+        <field name="name">tp.ai.knowledge.chunk.search</field>
+        <field name="model">tp.ai.knowledge.chunk</field>
+        <field name="arch" type="xml">
+            <search string="Tìm điều khoản nội quy">
+                <field name="section_code"/>
+                <field name="title"/>
+                <field name="content"/>
+                <field name="part_title"/>
+                <filter string="Có ngoại lệ" name="has_exceptions" domain="[('exceptions_text', '!=', False)]"/>
+                <group>
+                    <filter string="Phần" name="group_part" context="{'group_by': 'part_title'}"/>
+                    <filter string="Tài liệu" name="group_doc" context="{'group_by': 'doc_id'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="view_tp_ai_knowledge_chunk_list" model="ir.ui.view">
+        <field name="name">tp.ai.knowledge.chunk.list</field>
+        <field name="model">tp.ai.knowledge.chunk</field>
+        <field name="arch" type="xml">
+            <list string="Danh mục điều khoản Nội quy" create="0" edit="0" delete="0">
+                <field name="doc_name"/>
+                <field name="part_title"/>
+                <field name="section_code"/>
+                <field name="title"/>
+                <field name="page_label"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_tp_ai_knowledge_chunk_reader_form" model="ir.ui.view">
+        <field name="name">tp.ai.knowledge.chunk.reader.form</field>
+        <field name="model">tp.ai.knowledge.chunk</field>
+        <field name="arch" type="xml">
+            <form string="Chi tiết điều khoản" create="0" edit="0" delete="0">
+                <header>
+                    <button name="action_open_source_pdf" type="object" string="Mở file gốc (PDF)" class="btn-primary"/>
+                </header>
+                <sheet>
+                    <div class="oe_title">
+                        <h2><field name="section_code" readonly="1" class="me-2"/> <field name="title" readonly="1"/></h2>
+                    </div>
+                    <group>
+                        <group>
+                            <field name="doc_name" readonly="1"/>
+                            <field name="doc_version" readonly="1"/>
+                            <field name="part_title" readonly="1"/>
+                        </group>
+                        <group>
+                            <field name="page_label" readonly="1"/>
+                            <field name="effective_summary" readonly="1"/>
+                            <field name="cross_refs" readonly="1" invisible="not cross_refs"/>
+                        </group>
+                    </group>
+                    <group string="Nội dung quy định" col="1">
+                        <field name="content" readonly="1" nolabel="1" colspan="2"/>
+                    </group>
+                    <group string="Điều kiện &amp; Ngoại lệ liên quan" invisible="not exceptions_text" col="1">
+                        <field name="exceptions_text" readonly="1" nolabel="1" colspan="2"/>
+                    </group>
+                    <group string="Cảnh báo trích xuất" invisible="not ocr_uncertain" col="1">
+                        <field name="ocr_note" readonly="1" nolabel="1" colspan="2"/>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_knowledge_docs" model="ir.actions.act_window">
+        <field name="name">Nguồn kiến thức nội bộ</field>
+        <field name="res_model">tp.ai.knowledge.doc</field>
+        <field name="view_mode">list,form</field>
+        <field name="search_view_id" ref="view_tp_ai_knowledge_doc_search"/>
+        <field name="group_ids" eval="[(4, ref('tp_admin_delegation.group_original_admin')), (4, ref('tp_admin_delegation.group_full_admin')), (4, ref('hr.group_hr_manager')), (4, ref('base.group_system'))]"/>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Chưa có tài liệu kiến thức nội bộ nào được nhập.</p>
+        </field>
+    </record>
+
+    <record id="action_knowledge_reader" model="ir.actions.act_window">
+        <field name="name">Nội quy làm việc</field>
+        <field name="res_model">tp.ai.knowledge.doc</field>
+        <field name="view_mode">form</field>
+        <field name="view_id" ref="view_tp_ai_knowledge_doc_reader_form"/>
+        <field name="domain">[('state', '=', 'published'), ('visibility_scope', '=', 'company_ai')]</field>
+        <field name="target">new</field>
+    </record>
+
+    <record id="action_knowledge_section" model="ir.actions.act_window">
+        <field name="name">Xem điều khoản nội quy</field>
+        <field name="res_model">tp.ai.knowledge.chunk</field>
+        <field name="view_mode">form,list</field>
+        <field name="view_id" ref="view_tp_ai_knowledge_chunk_reader_form"/>
+        <field name="search_view_id" ref="view_tp_ai_knowledge_chunk_search"/>
+        <field name="target">new</field>
+    </record>
+</odoo>

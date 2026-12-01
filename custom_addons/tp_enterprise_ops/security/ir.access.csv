@@ -38,3 +38,15 @@ access_tp_ai_audit_orig_admin,AI technical audit log Original Admin only,tp.ai.a
 rule_tp_ai_audit_company,AI technical audit log company scope,tp.ai.audit.log,,r,"['|', ('company_id', '=', False), ('company_id', 'in', company_ids)]"
 access_tp_ai_usage_orig_admin,AI usage counter Original Admin read,tp.ai.usage.counter,tp_admin_delegation.group_original_admin,r,
 rule_tp_ai_usage_company,AI usage counter company scope,tp.ai.usage.counter,,r,"[('company_id', 'in', company_ids)]"
+access_tp_ai_knowledge_doc_user,AI knowledge published user read,tp.ai.knowledge.doc,base.group_user,r,"[('company_id', 'in', company_ids), ('state', '=', 'published'), ('visibility_scope', '=', 'company_ai')]"
+access_tp_ai_knowledge_doc_hr_mgr,AI knowledge HR manager,tp.ai.knowledge.doc,hr.group_hr_manager,crud,
+access_tp_ai_knowledge_doc_orig_admin,AI knowledge Original Admin,tp.ai.knowledge.doc,tp_admin_delegation.group_original_admin,crud,
+access_tp_ai_knowledge_doc_full_admin,AI knowledge Delegated Admin,tp.ai.knowledge.doc,tp_admin_delegation.group_full_admin,crud,
+access_tp_ai_knowledge_doc_system,AI knowledge System Admin,tp.ai.knowledge.doc,base.group_system,crud,
+rule_tp_ai_knowledge_doc_company,AI knowledge doc company scope,tp.ai.knowledge.doc,,crud,"[('company_id', 'in', company_ids)]"
+access_tp_ai_knowledge_chunk_user,AI knowledge chunk published user read,tp.ai.knowledge.chunk,base.group_user,r,"[('company_id', 'in', company_ids), ('doc_id.state', '=', 'published'), ('doc_id.visibility_scope', '=', 'company_ai')]"
+access_tp_ai_knowledge_chunk_hr_mgr,AI knowledge chunk HR manager,tp.ai.knowledge.chunk,hr.group_hr_manager,crud,
+access_tp_ai_knowledge_chunk_orig_admin,AI knowledge chunk Original Admin,tp.ai.knowledge.chunk,tp_admin_delegation.group_original_admin,crud,
+access_tp_ai_knowledge_chunk_full_admin,AI knowledge chunk Delegated Admin,tp.ai.knowledge.chunk,tp_admin_delegation.group_full_admin,crud,
+access_tp_ai_knowledge_chunk_system,AI knowledge chunk System Admin,tp.ai.knowledge.chunk,base.group_system,crud,
+rule_tp_ai_knowledge_chunk_company,AI knowledge chunk company scope,tp.ai.knowledge.chunk,,crud,"[('company_id', 'in', company_ids)]"

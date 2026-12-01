@@ -55,5 +55,12 @@
                   parent="tp_enterprise_governance.menu_governance_root"
                   action="action_ai_assistant_workspace"
                   sequence="50"/>
+
+        <menuitem id="menu_ai_knowledge_docs"
+                  name="Nguồn kiến thức (Nội quy)"
+                  parent="tp_enterprise_governance.menu_governance_root"
+                  action="action_knowledge_docs"
+                  groups="hr.group_hr_manager,tp_admin_delegation.group_original_admin,tp_admin_delegation.group_full_admin,base.group_system"
+                  sequence="55"/>
     </data>
 </odoo>
