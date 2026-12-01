@@ -207,3 +207,33 @@ Mọi module Python không phải test đều được import; chỉ 3 tệp sta
 Kiểm: manifest `tp_equipment` hợp lệ; registry test 112/dev 101 module 0 ERROR;
 `web.assets_backend` 3.297 tệp, JS 9.872.142 B, CSS 1.929.068 B — trùng từng byte
 trước khi gỡ (giao diện không đổi). Không cần restart server.
+
+## 11. Giai đoạn 4 — Tài liệu (CHG-20261201-017, CHG-20261201-018)
+
+| Hạng mục | Kết quả |
+| --- | --- |
+| `docs/PROJECT_STATUS.md` | 752 → 57 KB (kích thước trong Git); mục trước 28/11/2026 và các bảng tổng quan/Next action/Blocker cũ chuyển nguyên văn sang [`docs/history/`](../history/README.md) |
+| `docs/CHANGELOG.md` | 716 → 60 KB (kích thước trong Git); mục 28/10–27/11/2026 chuyển nguyên văn sang `docs/history/CHANGELOG_TO_20261127.md` |
+| `ops/runbooks/` | 39 tệp → 9 runbook, [README](../../ops/runbooks/README.md) và `history/` (24 runbook của hạng mục đã đóng) |
+| 6 `ops/runbooks/deploy-*.ps1` | Gỡ; lưu ở tag `archive/runbook-scripts-20261201` (`c1f620e9`, đã push) |
+| Liên kết | 618 liên kết trong phần chuyển đi trỏ đúng tệp như trước; sửa 8 liên kết viết sai gốc; 27 tệp tham chiếu runbook đã cập nhật. Quét Markdown toàn repo: 430 → 422 link hỏng, không phát sinh mới |
+
+Link hỏng còn lại là liên kết lịch sử tới prompt đã xóa/mất và tới bằng chứng
+`.local` đã chuyển ra archive; cách tra trong [docs/history/README.md](../history/README.md).
+
+Chưa làm:
+
+- Gom `docs/prompts/` và sửa link trong `docs/prompts/README.md`, `docs/ROADMAP.md`:
+  hai tệp đang có thay đổi chưa commit của phiên khác.
+- Rút gọn `AGENTS.md`: cần người dùng duyệt, và tệp cũng đang có thay đổi chưa commit.
+
+Checker: phiên SOURCE-CLEANUP-003 đang giữ `.local/ai-workflow/active.json`. Giai
+đoạn này dùng checkpoint riêng `source-cleanup002-p4a/p4b.json` qua cùng logic
+`scripts/ai_workflow.py`, nên không chạm checkpoint kia (SHA256 trước và sau như nhau).
+`check` đạt khi bỏ qua checkpoint đang mở đó.
+
+PC server: `git merge --ff-only 20907c7c` từ `8df4e380`, rc=0; 64 tệp, 0 tệp runtime.
+`git status` sau deploy chỉ còn `custom_addons/tp_reporting/static/src/shell.js`
+(bản chưa commit của phiên Báo cáo). Container không restart, `tp-odoo` 0 ERROR
+trong 10 phút. Public: `/web/health` 200, `/dang-nhap` 200, `/web/login` 302 sang
+`/dang-nhap`.
