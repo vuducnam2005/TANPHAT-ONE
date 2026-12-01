@@ -5,12 +5,15 @@
 .o_web_client .o_form_view {
     &.o_xxl_form_view {
         flex-flow: column nowrap !important;
-        overflow-y: auto;
 
+        // HR-SCROLL-001: keep the core height (100%, flex 1 1 auto) so `.o_content` stays the scroll container.
+        // The action root is `overflow: hidden` (core layout), so an auto-height container here made every
+        // non-dialog form on wide screens (>= XXL) impossible to scroll. The chatter is always rendered inside
+        // `.o_form_renderer` (after `.o_form_sheet_bg`), so it scrolls together with the sheet below it, while the
+        // control panel (Lưu / Hủy) stays visible on top.
         .o_form_view_container {
             width: 100%;
-            height: auto;
-            flex: 0 0 auto;
+            min-height: 0;
         }
 
         .o_form_sheet_bg {

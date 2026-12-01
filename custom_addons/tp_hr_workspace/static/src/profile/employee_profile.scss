@@ -52,7 +52,9 @@
         .o_form_readonly .o_form_label { opacity: 1; color: #172b4d; }
         .o_form_readonly .o_form_label { color: #475569; }
     }
-    .o_notebook .nav-tabs { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden !important; scrollbar-width: none; gap: 4px; border-bottom: 1px solid #dce4ef; &::-webkit-scrollbar { display: none; } }
+    // HR-SCROLL-001: thin visible scrollbar so the tabs past the edge (Hợp đồng, Lịch sử…) can be reached and dragged;
+    // a plain mouse wheel also scrolls the strip sideways (tp_web_home hscroll_wheel).
+    .o_notebook .nav-tabs { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden !important; scrollbar-width: thin; scrollbar-color: #b8c6d8 transparent; gap: 4px; border-bottom: 1px solid #dce4ef; &::-webkit-scrollbar { height: 6px; } &::-webkit-scrollbar-thumb { background: #b8c6d8; border-radius: 3px; } }
     .o_notebook .nav-link { display: inline-flex; align-items: center; gap: 6px; color: #607087; font-size: 15px; font-weight: 600; white-space: nowrap; padding: 12px 14px; border: 0; border-radius: 0; border-bottom: 3px solid transparent; background: transparent; transition: color 200ms, background-color 200ms; .oi { font-size: 20px; } }
     .o_notebook .nav-link.active { color: #2563eb; border-bottom-color: #2563eb; background: #f0f5ff; }
     .o_notebook .nav-link:hover { background-color: #f4f7fb; }
