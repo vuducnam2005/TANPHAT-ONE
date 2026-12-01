@@ -1,0 +1,4 @@
+# Shell scripts run inside Linux containers (ops/docker/init-db.sh is executed by
+# the PostgreSQL entrypoint when a volume is initialised): always check out with LF,
+# even on Windows hosts where core.autocrlf=true.
+*.sh text eol=lf

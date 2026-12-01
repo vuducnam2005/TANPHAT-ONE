@@ -131,3 +131,32 @@ clone đã drop, tệp lịch sử > 5 MB đã đóng (dump, `preserve-*.json`, 
   này; source/filestore mount lúc chạy). Áp dụng ở lần `docker compose build` tới.
 - Công cụ một lần: `D:\TANPHAT_ARCHIVE\SOURCE_CLEANUP\20261201T161514\_work\cleanup002.py`
   (bản sao `.local/source-cleanup002/tools/`), mặc định dry-run; không tạo tác vụ xóa định kỳ.
+
+## 8. Giai đoạn 1 — Đồng bộ Git ↔ PC server (CHG-20261201-014)
+
+Không restart, không upgrade, không đổi DB. Backup và nhật ký:
+`C:\TANPHAT-backups\source-cleanup002-phase1\20261201T193610` (thư mục `.git`
+trước thay đổi `git-dir.tar` 244.770.304 B SHA256 `f5db3388…`, trạng thái
+trước/sau, bản cũ của tệp được đồng bộ, `init-db.sh` CRLF cũ).
+
+| Hạng mục | Trước | Sau |
+| --- | --- | --- |
+| HEAD Git server | `fbcdbb39` (16/11), 325 M + 174 ?? | `f9a66d34` = `origin/main`, chỉ còn 1 tệp lệch |
+| Lệch nội dung thật | 22 tệp + 54 tệp thiếu | 21 tệp + 54 tệp không chạy ở production (test, docs, script, runbook) đồng bộ theo `main` |
+| Code đang chạy | — | Trùng `main`, trừ `tp_reporting/static/src/shell.js` = bản chưa commit của phiên Báo cáo, giữ nguyên |
+| 5 tệp chỉ khác CRLF/LF | — | chuẩn hóa theo `main` (đã chứng minh `--ignore-cr-at-eol` rỗng) |
+| Tệp lạ gốc repo | 10 tệp 310,8 MB | chuyển `C:\TANPHAT-backups\quarantine\20261201T193610-repo-root\` (10/10 SHA256, `manifest.json`), gồm `reset_db.sql` (DROP DATABASE production) và `custom_addons/update.tar.gz` |
+| Tệp vận hành server | hiện là untracked | giữ tại chỗ (Task Scheduler `RunDocker`, `RunCloudflared`), ẩn bằng `.git/info/exclude` |
+| `ops/docker/init-db.sh` | CRLF (lỗi bash khi khởi tạo lại volume) | LF trùng `main`; `.gitattributes` `*.sh text eol=lf` |
+| Docker build cache | 6,28 GB | 1,59 GB (thu hồi 4,69 GB trong ổ ảo Docker; dung lượng Windows không đổi khi chưa nén VHDX) |
+| `C:\TANPHAT-backups` | 2,94 GB, 79 thư mục | giữ nguyên, chưa có quy tắc retention được duyệt |
+
+Kiểm sau thay đổi: container `tp-odoo`/`tp-postgres`/`tp-tunnel` giữ trạng thái;
+`tp-odoo` 0 ERROR/CRITICAL 30 phút; `docker compose config` hợp lệ; 2 tác vụ
+Task Scheduler và tunnel cloudflared còn nguyên; `https://tpone.tadic.vn`
+health 200, `/dang-nhap` 200, 3 bundle frontend 200.
+
+Ghi chú: trong lượt làm đã thử `core.autocrlf=false` cục bộ trên server rồi trả
+về mặc định vì bản checkout gốc có 49.045 tệp CRLF (Odoo chạy bình thường với
+CRLF); không ghi lại hàng loạt tệp đang chạy. Quy trình deploy bằng Git từ nay:
+[chính sách giao bản](../operations/TP_CONTINUOUS_DELIVERY_POLICY.md).

@@ -63,3 +63,24 @@ Nếu một batch khác đang triển khai: không chiếm checkpoint hoặc dep
 dở của họ. Có thể commit riêng policy/docs không chạm application; không
 `ai_workflow finish` thay batch đó. Chủ batch phải tích hợp tài liệu mới khi
 chốt bàn giao, ghi rõ mốc source/runtime thực tế.
+
+## Đồng bộ Git trên PC server (từ 01/12/2026, SOURCE-CLEANUP-002 giai đoạn 1)
+
+Repo `C:\Projects\TANPHAT-ONE` có HEAD trùng commit đã deploy, nên
+`git status` trên server cho biết đúng phần lệch so với Git.
+
+1. Trước deploy: `git fetch origin`; `git status --porcelain` phải rỗng. Nếu
+   có lệch, tệp đó là bản chưa commit (của phiên nào) → báo, không ghi đè.
+2. Deploy commit đã push: `git merge --ff-only <sha>` (chỉ ghi tệp đổi giữa
+   HEAD và `<sha>`), hoặc gói tar như cũ rồi `git reset --mixed <sha>` và
+   `git add -- <tệp đã chép>`. Sau deploy `git status` phải rỗng; ghi SHA vào
+   biên nhận. Không chép working tree laptop, không sửa tay trên server.
+3. Server giữ `core.autocrlf=true` (mặc định Git for Windows). `.gitattributes`
+   buộc `*.sh` luôn LF vì script chạy trong container Linux.
+4. Tệp chỉ dành cho server, giữ tại chỗ và ẩn khỏi Git qua `.git/info/exclude`:
+   `start_docker.bat` (tác vụ `RunDocker`), `run_cloudflared.bat`
+   (`RunCloudflared`), `firewall.ps1`, `docker_up.log`; `latest_deploy_full.dump`
+   được compose mount, đã nằm trong `.gitignore`.
+5. Tệp lạ ở gốc repo chuyển vào `C:\TANPHAT-backups\quarantine\<mốc>\` kèm
+   `manifest.json` (SHA256, vị trí gốc), không xóa. Backup trong
+   `C:\TANPHAT-backups` giữ nguyên cho tới khi có quy tắc retention được duyệt.

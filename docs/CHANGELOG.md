@@ -1,5 +1,13 @@
 # TANPHAT ONE — Nhật ký thay đổi
 
+## CHG-20261201-014 — 2026-12-01 — SOURCE-CLEANUP-002 giai đoạn 1: đồng bộ Git ↔ PC server
+
+- **Git server:** backup `.git` (`C:\TANPHAT-backups\source-cleanup002-phase1\20261201T193610`), HEAD `fbcdbb39` → `f9a66d34` bằng `reset --mixed` (không ghi đè tệp đang chạy; không có commit riêng trên server). Lệch thật chỉ 22 tệp + 54 tệp thiếu; đồng bộ 75 tệp không chạy ở production (test/docs/script/runbook) theo `main` sau backup. Code production trùng `main`, trừ `tp_reporting/static/src/shell.js` (bản chưa commit của phiên Báo cáo, giữ nguyên, cần phiên đó commit).
+- **Cách ly:** 10 tệp (310,8 MB) ở gốc repo server, gồm `reset_db.sql` (lệnh DROP DATABASE production), dump/sql/tar cũ, log và `custom_addons/update.tar.gz` → `C:\TANPHAT-backups\quarantine\20261201T193610-repo-root` (10/10 SHA256, manifest). Tệp Task Scheduler/compose giữ tại chỗ, ẩn bằng `.git/info/exclude`.
+- **EOL:** `init-db.sh` trên server đang CRLF (bash trong container sẽ lỗi khi khởi tạo lại volume) → LF; thêm `.gitattributes` `*.sh text eol=lf`, `.gitignore` cho phép theo dõi `.gitattributes`. Đã thử rồi trả lại `core.autocrlf` mặc định (bản checkout server có 49.045 tệp CRLF, không ghi lại hàng loạt).
+- **Docker:** `docker builder prune` thu hồi 4,69 GB build cache (6,28 → 1,59 GB); container/image/volume không đổi. Backup `C:\TANPHAT-backups` (2,94 GB) giữ nguyên.
+- **Kiểm:** không restart; `tp-odoo` 0 ERROR 30 phút; `docker compose config` hợp lệ; tác vụ `RunDocker`/`RunCloudflared` và tunnel còn nguyên; public health/`/dang-nhap`/bundle 200. Quy trình deploy bằng Git ghi tại [chính sách giao bản](operations/TP_CONTINUOUS_DELIVERY_POLICY.md); [biên bản](demo/SOURCE_CLEANUP_002_ACCEPTANCE.md) §8.
+
 ## CHG-20261201-013 — 2026-12-01 — SOURCE-CLEANUP-002: đồng bộ `131f4d33` lên PC server
 
 - **Push/deploy:** `131f4d33` đã push lên `origin/main`; đồng bộ đúng 7 tệp của commit lên `C:\Projects\TANPHAT-ONE` (baseline `60b51265`/`64437c79`, backup `C:\TANPHAT-backups\source-cleanup002\20261201T192100\source-pre.tar.gz` 4 tệp SHA256 `5e7f3dae...`, 7/7 SHA256 khớp).
