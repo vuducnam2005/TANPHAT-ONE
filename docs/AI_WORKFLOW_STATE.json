@@ -1,13 +1,13 @@
 {
   "schema_version": 1,
   "scope_version": 1,
-  "updated_at": "2026-12-01T05:12:30.796319+00:00",
-  "last_change_id": "CHG-20261201-008",
+  "updated_at": "2026-12-01T05:29:32.962862+00:00",
+  "last_change_id": "CHG-20261201-009",
   "code_digest": "53b6b467e8574eb5a6a25488133c172a41d97a2e431510597e18c9553396e5e8",
   "code_file_count": 959,
   "documentation": {
-    "docs/PROJECT_STATUS.md": "2899c350187f3b264097b6ba6c282c83f029f2028d59e4ff2180bd8d4b8bffac",
-    "docs/CHANGELOG.md": "4dee3a9f929604c8cf85b4470e1f0f67a75cf795119fa3449be25eecffdf9df2",
+    "docs/PROJECT_STATUS.md": "976d280fe10298d79917174fdc2dc2549a4f74975f152e2e4ddc14465f188ac4",
+    "docs/CHANGELOG.md": "0c0e06ed28be8cfc8cf9aee7fcd35bf864a1b6b88596d8a0ef8894713163be01",
     "AGENTS.md": "72c31b7b0d24828d2313203ad211348f916aec386e61ad31b478fb3f80ad4448",
     "README_TANPHAT.md": "405fa341eb32b5cfa3d590f5ba8c68dc181026c7cfc2a851dbfd37fb27bc9bf2",
     "docs/AI_CHANGE_WORKFLOW.md": "e5d8b8b7b0cd5f3f652c9214f3cdbc8d05232aac9c714fef544e09ff9785d5e1",
@@ -20,6 +20,6 @@
     "docs/architecture/TP_PRODUCT_NAMING.md": "008b98f50c87a5a441f7da5c6c2c30072a99ac4d103cfeecadcd3a310d43d105"
   },
   "reported_checks": [
-    "ruff/node --check/XML/-u tp_enterprise_ops pass; /tp_enterprise_ops,/tp_branding 56/56 pass + 7/7 post-XML pass; 12/12 real PDF Q&A pass; Playwright 1440x900/390x844 PDF 200/303 pass"
+    "Deploy 2b0ae1d4 to server-pc (tp_tanphat_dev): -u tp_enterprise_ops rc=0, ingest doc_id=1 (8p/22chunks/idempotent), live LLM 4 roles + 10/10 QA + RBAC deny + public https://tpone.tadic.vn 200/303 pass"
   ]
 }
