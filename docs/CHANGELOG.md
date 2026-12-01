@@ -1,5 +1,11 @@
 # TANPHAT ONE — Nhật ký thay đổi
 
+## CHG-20261201-007 — 2026-12-01 — Phát hành ATT-ENTI-NOTES-001 lên PC server (`c887ca80`)
+
+- **Deploy:** chỉ `custom_addons/tp_hr_attendance` (13 file, baseline 13/13 khớp `cac80c01`, 13/13 SHA256), `-u tp_hr_attendance` rc=0 / 0 ERROR (20.0.4.0.6 → 20.0.4.0.7), chỉ restart `tp-odoo`. Backup `C:\TANPHAT-backups\att-enti-notes001\20261201T103945`: dump 10.422.723 B SHA256 `0483c28368f1243262e1d60f41b1649ef460299303a62b367a868ffc311d9165`, 17.818 dòng TOC; `source-pre.tar.gz` SHA256 `343406e6…`. Snapshot trước/sau khớp (chỉ đổi phiên bản module).
+- **Kiểm server:** 4 menu ENTI `active=False`, Xử lý điều chỉnh/Chốt kỳ vẫn bật; nhãn nguồn không còn ENTI, ghi chú nguồn rỗng. Bundle `0497538` đã được tạo lúc 10:39:09 trước khi giải nén nên còn template cũ; prewarm sau deploy tạo `af6f721` (JS) / `a0222b6` (CSS) từ file mới.
+- **Public:** `/web/health` 200; JS `/web/assets/af6f721/web.assets_web.min.js` (9.773.239 B) không còn `SourceStrip`, “Giờ làm tham chiếu”, “Theo ENTI”, “Đồng bộ ENTI”, “lấy tự động từ ENTI”; vẫn có các bản sửa trước. Log: cron ENTI/websocket bị ngắt lúc restart (10:37 do lần restart khác, 10:41 của lượt này), ENTI chạy lại lúc 10:46. Còn chữ ENTI ở trang lịch sử nhập Excel (help trống của danh sách, menu đã ẩn từ trước) và các trang quản trị ENTI đã ẩn khỏi menu. Hồ sơ: `.local/att-enti-notes001/deployment-receipt.json`.
+
 ## CHG-20261201-006 — 2026-12-01 — Phát hành AI-ANSWER-SCOPE-001 lên PC server (`cac80c01`)
 
 - **Deploy:** baseline 9/9 khớp `2f8c71f6`, 9/9 tệp release khớp SHA256, không `-u` (làm mới mtime `static`), chỉ restart `tp-odoo` (`tp-postgres`/`tp-tunnel` 2 ngày và `9router` `localhost:20128` giữ nguyên). Backup `C:\TANPHAT-backups\ai-scope001\20261201T103723`: dump `tp_tanphat_dev.dump` `10.422.580` B SHA256 `aa992728cabea6cd37058b2b73f614c156331ed96b7b743c484be24141c64971`, `17.818` dòng TOC; `source-pre.tar.gz` `710.187` B SHA256 `49f1036584ee51c9a4976e11739baabcc667e006a9de17cdaa94bc1d443af3a2`. `PRE_SNAP == POST_SNAP` (`employees=39`, `users_active=12`, `ai_conversations=0`, `ai_messages=0`, `ai_audit=14`, `requests=7`, `att_days=1209`, `equipment=55`, `projects=1`).

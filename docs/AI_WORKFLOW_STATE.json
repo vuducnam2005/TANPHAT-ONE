@@ -1,13 +1,13 @@
 {
   "schema_version": 1,
   "scope_version": 1,
-  "updated_at": "2026-12-01T03:49:21.973283+00:00",
-  "last_change_id": "CHG-20261201-006",
+  "updated_at": "2026-12-01T03:50:01.512077+00:00",
+  "last_change_id": "CHG-20261201-007",
   "code_digest": "59e1c699f8999a7a3ba7851609d2f6fcbfcb49257f8c965d45d3e698e670b130",
   "code_file_count": 954,
   "documentation": {
-    "docs/PROJECT_STATUS.md": "e465a5f4d166149a8012098f38172ebd7d6d5f2feeec5f6587bf6a380d9bff20",
-    "docs/CHANGELOG.md": "7a914bbebc39443237781655d5b2ca0734afc1718fa38d3ba57cda53a03998cf",
+    "docs/PROJECT_STATUS.md": "70e7bd9386db6c461056ce2afacfd663518639472a33ff96d0bf1b82a5ba329d",
+    "docs/CHANGELOG.md": "fa26791d22bdcc18c35aa7f9fe047667b3ecb6b2d0fbd10eac835ed37a9df179",
     "AGENTS.md": "72c31b7b0d24828d2313203ad211348f916aec386e61ad31b478fb3f80ad4448",
     "README_TANPHAT.md": "405fa341eb32b5cfa3d590f5ba8c68dc181026c7cfc2a851dbfd37fb27bc9bf2",
     "docs/AI_CHANGE_WORKFLOW.md": "e5d8b8b7b0cd5f3f652c9214f3cdbc8d05232aac9c714fef544e09ff9785d5e1",
@@ -20,6 +20,6 @@
     "docs/architecture/TP_PRODUCT_NAMING.md": "008b98f50c87a5a441f7da5c6c2c30072a99ac4d103cfeecadcd3a310d43d105"
   },
   "reported_checks": [
-    "deploy cac80c01 to server-pc (tp_tanphat_dev), PRE_SNAP==POST_SNAP, container cr.rollback() live LLM + public https://tpone.tadic.vn verified"
+    "Deploy c887ca80 server-pc: tp_hr_attendance only, baseline 13/13, 13/13 SHA256, -u rc=0, restart tp-odoo only, snapshots equal; server menus inactive; prewarm af6f721; public JS has no SourceStrip/ENTI notes; ENTI sync resumed 10:46"
   ]
 }
