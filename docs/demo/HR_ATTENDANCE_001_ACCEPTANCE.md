@@ -161,7 +161,7 @@ Chưa authenticatedemployee browser/owndownload,filledreview-lock/certificate,
 ORMfixturesS3/S4,multiworker/restore/nativebrowserzoom/thiếtbịthật; không vì vậy
 grantngười thật hoặc seedmain. Businessacceptance/pilot vẫn riêng. Hướng dẫn
 [người dùng](HR_ATTENDANCE_001_USER_GUIDE.md), [policy](../security/HR_ATTENDANCE_001_POLICY.md),
-[deploy/rollback](../../ops/runbooks/HR_ATTENDANCE_001_DEPLOY_AND_ROLLBACK.md).
+[deploy/rollback](../../ops/runbooks/history/HR_ATTENDANCE_001_DEPLOY_AND_ROLLBACK.md).
 
 Service worker kiểm riêng **NOT_RUN** vì không quan sát được URL đăng ký hiện hành;
 không suy tải assets thành đã kiểm SW/offline hoặc cache sau đổi tài khoản.

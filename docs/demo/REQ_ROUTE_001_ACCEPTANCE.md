@@ -1,6 +1,6 @@
 # Nghiệm thu REQ-ROUTE-001 — Tuyến yêu cầu theo cấp quản lý, chọn Admin nhận xử lý, logo về Trang chủ
 
-Quyết định: [DEC-066](../DECISIONS.md). Runbook: [triển khai & rollback](../../ops/runbooks/REQ_ROUTE_001_DEPLOY_AND_ROLLBACK.md).
+Quyết định: [DEC-066](../DECISIONS.md). Runbook: [triển khai & rollback](../../ops/runbooks/history/REQ_ROUTE_001_DEPLOY_AND_ROLLBACK.md).
 Module: `tp_request` 20.0.2.1.0 (backend + OWL), `tp_web_home` (asset tĩnh, không đổi version).
 
 ## 1. Luồng trước / sau

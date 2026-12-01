@@ -3,7 +3,7 @@
 Quyết định: [DEC-065](../DECISIONS.md). Mã thay đổi: `CHG-20261120-017` (commit
 `538924a8` ghi nhầm `CHG-20261120-016` trong tiêu đề; mã đó thuộc
 HR-ATTENDANCE-ORDER-001).
-Áp và hoàn nguyên: [runbook](../../ops/runbooks/HR_BANK_002_DEPLOY_AND_ROLLBACK.md).
+Áp và hoàn nguyên: [runbook](../../ops/runbooks/history/HR_BANK_002_DEPLOY_AND_ROLLBACK.md).
 
 ## 1. Vấn đề người dùng báo
 

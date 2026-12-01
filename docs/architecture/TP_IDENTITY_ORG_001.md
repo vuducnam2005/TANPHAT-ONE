@@ -71,7 +71,7 @@ tự reconciliation. Không đồng bộ private_email vào work contact.
 
 [Acceptance/evidence](../demo/IDENTITY_ORG_001_ACCEPTANCE.md),
 [guide admin](../demo/IDENTITY_ORG_001_USER_GUIDE.md),
-[deploy/rollback](../../ops/runbooks/IDENTITY_ORG_001_DEPLOY_AND_ROLLBACK.md).
+[deploy/rollback](../../ops/runbooks/history/IDENTITY_ORG_001_DEPLOY_AND_ROLLBACK.md).
 Evidence private `.local/identity-org001/`; status/changelog là trạng thái bàn giao.
 Tự review do subagent model không khả dụng; visual/business/pilot do người dùng,
 mobile giả lập. Không commit/push hoặc restoretest→main.

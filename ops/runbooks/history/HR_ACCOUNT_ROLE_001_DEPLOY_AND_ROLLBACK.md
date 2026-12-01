@@ -1,7 +1,7 @@
 # HR-ACCOUNT-ROLE-001 — Áp dụng và rollback
 
 12/11/2026. Chỉ `tp_tanphat_test:18079` và `tp_tanphat_dev:18069`, cluster55432.
-Theo [runbook hai database](SAMPLE_DATA_CLEANUP_AND_TEST.md); không restore test
+Theo [runbook hai database](../SAMPLE_DATA_CLEANUP_AND_TEST.md); không restore test
 sang main. Không seed, reset mật khẩu, cấp/hạ HEAD hoặc đổi mapping người thật.
 
 ## Gate và lệnh đã dùng
@@ -15,7 +15,7 @@ main18069/assets/smoke đạt. Main79bảng/617nonassetblob khớp snapshot đ�
 ACL0delta. Reuse restore rehearsal005 cùng schema; không restoreDB/fixture.
 Rollback007 chỉ trả hai file trong `rollback-source.zip/json` rồi restart đúng
 runtime và kiểm assets; không đổi dữ liệu/quyền/index HEAD. Xem
-[acceptance007](../../docs/demo/HR_COMPACT_007_ACCEPTANCE.md).
+[acceptance007](../../../docs/demo/HR_COMPACT_007_ACCEPTANCE.md).
 
 **Follow-up HR-POSITION-004 / CHG-20261112-007:** evidence/helper riêng tại
 `.local/hr-position004/`;53file rollback gốc SHA256,0filemới,seal53file.
@@ -55,7 +55,7 @@ trước follow-up, không theo số lịch sử26/6. Không sửa job/quyền/a
 Rollback riêng003 dùng `ops.py rollback` trong thư mục003 rồi upgrade chỉHR
 để trả views/assets; không dùng rollback001/002 để lùi riêng003. Khi đã có
 giao dịch mới, đánh giá dữ liệu trước khi cân nhắc full restore từ backup main.
-Xem [acceptance003](../../docs/demo/HR_POSITION_003_ACCEPTANCE.md).
+Xem [acceptance003](../../../docs/demo/HR_POSITION_003_ACCEPTANCE.md).
 
 **Follow-up HR-ACCOUNT-002 / CHG-20261112-005:** helper/evidence riêng tại
 `.local/hr-account002/`. Source rollback46file gốc +7file mới, seal53file;
@@ -69,7 +69,7 @@ reset/race đã bị loại bằng restore, không đưa sang main. Password m�
 OWL/RPC submit, xác thực admin trước và không nằm trong yêu cầu identity chờ.
 Main backup cuối `backup-tp_tanphat_dev-20261112T042518138326Z`; upgrade và smoke cả2cổng đạt. Bảo toàn79bảng/617nonassetblob,39nhân viên/27users/7mapping theo baseline trước sửa;2ACLwrite metadata đổi do upgrade, policy giữ nguyên.
 Không restore database chỉ để rollback UI sau khi đã có giao dịch mới; xem
-phần rollback bên dưới và [acceptance follow-up](../../docs/demo/HR_ACCOUNT_002_ACCEPTANCE.md).
+phần rollback bên dưới và [acceptance follow-up](../../../docs/demo/HR_ACCOUNT_002_ACCEPTANCE.md).
 
 1. Đọc status/source/current HEAD policy, inventory main, giữ dirty worktree;
    `ai_workflow.py start` tiếp tục checkpoint. Backup source trước task riêng.
@@ -137,7 +137,7 @@ Không tự gỡ index HEAD hoặc đảo tài khoản/role; full restore chỉ 
 nguyên nhân chưa quy thuộc; không ghi raw equality. Archive052315995362Z khớp
 fingerprint đầu xác nhận chỉ timestamps đổi. Sau apply79bảng khớp tuyệt đối
 backupcuối061141441037Z,617nonassetblob/source53 giữ; ACL2write metadata đổi.
-Xem [acceptance005](../../docs/demo/HR_PROFILE_005_ACCEPTANCE.md) cho test và giới hạn.
+Xem [acceptance005](../../../docs/demo/HR_PROFILE_005_ACCEPTANCE.md) cho test và giới hạn.
 
 
 ## HR-SIDEBAR-006 — 12/11/2026, CHG-20261112-009
@@ -149,4 +149,4 @@ restart để sinh asset mới và kiểm browser. Không restore database cho s
 restore rehearsal005 cùng schema đã kiểm chứng. Source53seal/main79bảng617blob/
 ACL0delta giữ. Evidence private `.local/hr-sidebar006/`, rollback6filegốc SHA256
 và restart/assets; không đảo dữ liệu, quyền hoặc indexHEAD. Xem
-[acceptance006](../../docs/demo/HR_SIDEBAR_006_ACCEPTANCE.md).
+[acceptance006](../../../docs/demo/HR_SIDEBAR_006_ACCEPTANCE.md).

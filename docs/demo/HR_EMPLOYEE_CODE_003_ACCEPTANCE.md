@@ -1,7 +1,7 @@
 # HR-EMPLOYEE-CODE-003 — Nghiệm thu mã nhân viên TP + 3 chữ số
 
 Phạm vi: `tp_organization` 20.0.2.3.0, `tp_hr_attendance` 20.0.3.5.5.
-[Runbook áp và hoàn nguyên](../../ops/runbooks/HR_EMPLOYEE_CODE_003_DEPLOY_AND_ROLLBACK.md).
+[Runbook áp và hoàn nguyên](../../ops/runbooks/history/HR_EMPLOYEE_CODE_003_DEPLOY_AND_ROLLBACK.md).
 Bảng mapping có dữ liệu nhân viên thật chỉ nằm trong thư mục backup trên PC, không
 có trong Git.
 

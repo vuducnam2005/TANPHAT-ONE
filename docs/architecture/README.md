@@ -6,7 +6,7 @@
 
 Từ quyết định ngày 28/10/2026, frontend chính là web riêng gọi API Odoo. Backend sử dụng addon chuẩn Odoo và addon Tấn Phát theo nghiệp vụ.
 
-Ngày 30/10/2026, người dùng chọn bản **demo native Odoo khung toàn hệ thống** cho lãnh đạo xem (DEC-024), độc lập với frontend chính. [Prompt UI-DEMO-001](../prompts/CLAUDE_UI001_NATIVE_ODOO_DEMO.md) đã triển khai ở CHG-20261030-002, trạng thái `IMPLEMENTED_PENDING_AUDIT`: [đặc tả demo](TP_UI_DEMO_001_SPEC.md), addon `custom_addons/tp_demo_workspace/`, [runbook](../../ops/runbooks/UI_DEMO_001.md). Demo dùng môi trường riêng, dữ liệu giả và nhãn phân biệt phần hoạt động với phần minh họa; không mở nghiệp vụ thật hoặc thay kiến trúc sản phẩm.
+Ngày 30/10/2026, người dùng chọn bản **demo native Odoo khung toàn hệ thống** cho lãnh đạo xem (DEC-024), độc lập với frontend chính. [Prompt UI-DEMO-001](../prompts/CLAUDE_UI001_NATIVE_ODOO_DEMO.md) đã triển khai ở CHG-20261030-002, trạng thái `IMPLEMENTED_PENDING_AUDIT`: [đặc tả demo](TP_UI_DEMO_001_SPEC.md), addon `custom_addons/tp_demo_workspace/`, [runbook](../../ops/runbooks/history/UI_DEMO_001.md). Demo dùng môi trường riêng, dữ liệu giả và nhãn phân biệt phần hoạt động với phần minh họa; không mở nghiệp vụ thật hoặc thay kiến trúc sản phẩm.
 
 Lộ trình code và cách kiểm kết quả Claude nằm ở [kế hoạch điều phối giai đoạn lập trình](TP_CODE_EXECUTION_MASTER_PLAN.md). Đây là nguồn điều phối sau CHG-020; `PROJECT_STATUS.md` vẫn là trạng thái hiện hành.
 

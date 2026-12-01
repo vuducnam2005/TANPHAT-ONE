@@ -1,6 +1,6 @@
 # DEPLOY-MEDIA-001 — Nghiệm thu ảnh và tệp
 
-Ngày 17/11/2026. **MEDIA_RESTORED_SERVER_VERIFIED; DOCUMENT_FORMATS_TEST_VERIFIED_SERVER_NO_SAMPLES.** Người dùng đã cho phép sửa main18069 và deploy server-pc. Phần này là vận hành filestore, không sửa application code hay cấp quyền người thật. [Runbook](../../ops/runbooks/DEPLOY_MEDIA_001_DEPLOY_AND_ROLLBACK.md).
+Ngày 17/11/2026. **MEDIA_RESTORED_SERVER_VERIFIED; DOCUMENT_FORMATS_TEST_VERIFIED_SERVER_NO_SAMPLES.** Người dùng đã cho phép sửa main18069 và deploy server-pc. Phần này là vận hành filestore, không sửa application code hay cấp quyền người thật. [Runbook](../../ops/runbooks/history/DEPLOY_MEDIA_001_DEPLOY_AND_ROLLBACK.md).
 
 Nguyên nhân đã chứng minh: database server có metadata nhưng thiếu blob tại đúng filestore đang mount. `tp-odoo` dùng `/workspace/docker.odoo.conf`, `data_dir=/var/lib/odoo`; bind `C:\Projects\TANPHAT-ONE\docker_data\filestore` → `/var/lib/odoo/filestore`. Trước sửa: 660 attachment rows/168 blob duy nhất; 641 rows trỏ 149 blob thiếu, không có blob hiện hữu sai checksum. Log origin có `_file_read`/`FileNotFoundError` đúng đường dẫn. Cùng ID attachment729 ở origin và public đều HTTP200/0byte; vì vậy tunnel không phải nơi làm mất byte. Chưa xác định được thao tác deploy lịch sử nào bỏ sót blob.
 

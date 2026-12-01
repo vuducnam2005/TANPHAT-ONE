@@ -143,6 +143,6 @@ signing/payment hoặc chuẩn hóa hợp đồng thật. Không tự phân lo�
 người thật. Main còn1hồ sơ thiếu nền; HR rà soát theo quyền sau khi người dùng
 duyệt. Đọc [guide](HR_EMP_014_USER_GUIDE.md),
 [schema/quyền](../security/HR_EMP_014_SCHEMA_AND_ACCESS.md) và
-[rollback](../../ops/runbooks/HR_EMP_014_DEPLOY_AND_ROLLBACK.md).
+[rollback](../../ops/runbooks/history/HR_EMP_014_DEPLOY_AND_ROLLBACK.md).
 Next: người dùng tải lại18069, kiểm Danh sách → Hợp đồng/Lịch sử và Tổng quan;
 ghi phản hồi giao diện/nghiệp vụ riêng. Ngoài task trở lại vai điều phối.

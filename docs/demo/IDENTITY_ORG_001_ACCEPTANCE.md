@@ -101,7 +101,7 @@ Không chạy React/API tests vì không sửa legacyReact/API. Nội dung đã 
 thu hồi không thể thu lại. Visual/business/pilot vẫn do người dùng.
 
 Next: mở18069, admin review chuyển phòng và đối chiếu theo
-[guide](IDENTITY_ORG_001_USER_GUIDE.md). [Runbook rollback](../../ops/runbooks/IDENTITY_ORG_001_DEPLOY_AND_ROLLBACK.md).
+[guide](IDENTITY_ORG_001_USER_GUIDE.md). [Runbook rollback](../../ops/runbooks/history/IDENTITY_ORG_001_DEPLOY_AND_ROLLBACK.md).
 
 ## Follow-up cùng task — CHG-20261112-012
 

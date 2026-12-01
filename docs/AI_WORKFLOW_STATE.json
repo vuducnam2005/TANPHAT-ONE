@@ -1,13 +1,13 @@
 {
   "schema_version": 1,
   "scope_version": 1,
-  "updated_at": "2026-12-01T15:30:01.719925+00:00",
-  "last_change_id": "CHG-20261201-017",
+  "updated_at": "2026-12-01T15:35:49.431212+00:00",
+  "last_change_id": "CHG-20261201-018",
   "code_digest": "62f2566038ed80771ccd3cf0a327efd5fe78242152df8fba6119c76c6600fe43",
   "code_file_count": 887,
   "documentation": {
-    "docs/PROJECT_STATUS.md": "c561b6b8bc92bd51f6d45d069304a52621aadc478a0ca217ad92de77bb70f83c",
-    "docs/CHANGELOG.md": "c8c882ee2c5654199e45a21e37fd776ac90888ab8bc8486da4d95407a699fcf1",
+    "docs/PROJECT_STATUS.md": "d6b4f6f0c2783584c3d7c43f38b8f334b37c7d454eee6d0b9287951cc29253a9",
+    "docs/CHANGELOG.md": "25bcefb2b37cb503f5aef53a51ad9e63c986d7a73a560e41f16f2a45ec9e4a43",
     "AGENTS.md": "72c31b7b0d24828d2313203ad211348f916aec386e61ad31b478fb3f80ad4448",
     "README_TANPHAT.md": "405fa341eb32b5cfa3d590f5ba8c68dc181026c7cfc2a851dbfd37fb27bc9bf2",
     "docs/AI_CHANGE_WORKFLOW.md": "e5d8b8b7b0cd5f3f652c9214f3cdbc8d05232aac9c714fef544e09ff9785d5e1",
@@ -20,8 +20,9 @@
     "docs/architecture/TP_PRODUCT_NAMING.md": "008b98f50c87a5a441f7da5c6c2c30072a99ac4d103cfeecadcd3a310d43d105"
   },
   "reported_checks": [
-    "split_history.py: reassembly == original; 618 relative links resolve to the same files after move (4 root-relative links corrected)",
-    "linkcheck all tracked/untracked md: broken 430 -> 422, 0 in PROJECT_STATUS.md/CHANGELOG.md, 0 new",
+    "move_runbooks.py: refused dirty targets/refs; 0 broken links to moved/removed files after apply",
+    "linkcheck all md: broken 422 -> 422, identical set, 0 new",
+    "git diff --check clean",
     "docs-only: no code/runtime change"
   ]
 }

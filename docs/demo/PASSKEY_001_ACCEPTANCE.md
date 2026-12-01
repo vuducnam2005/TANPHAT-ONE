@@ -92,7 +92,7 @@ Khóa tạo trên `localhost` hoặc trên địa chỉ trycloudflare cũ **khô
 
 ## 6. Triển khai
 
-Xem [runbook](../../ops/runbooks/PASSKEY_001_DEPLOY_AND_ROLLBACK.md).
+Xem [runbook](../../ops/runbooks/history/PASSKEY_001_DEPLOY_AND_ROLLBACK.md).
 
 **Kết quả áp PC server** (`192.168.1.73`, DB `tp_tanphat_dev`, commit `4c106904`, 21/11/2026 16:18 Asia/Saigon):
 

@@ -4,7 +4,7 @@ Phạm vi: module mới `tp_hr_bank` 20.0.1.0.0, hook guard trong
 `tp_admin_delegation/models/guards.py` (không nâng phiên bản), và tệp giao diện
 tĩnh `tp_hr_workspace/static/src/my_profile/my_profile.{js,xml,scss}`.
 Mô tả chức năng và quy tắc an toàn: [README tp_hr_bank](../../custom_addons/tp_hr_bank/README.md).
-Áp và hoàn nguyên: [runbook](../../ops/runbooks/HR_BANK_001_DEPLOY_AND_ROLLBACK.md).
+Áp và hoàn nguyên: [runbook](../../ops/runbooks/history/HR_BANK_001_DEPLOY_AND_ROLLBACK.md).
 
 ## 1. Người dùng thấy gì
 
@@ -58,7 +58,7 @@ và thêm `test_web_styles_compile`.
 ## 3. PC server (`tp_tanphat_dev`, https://tpone.tadic.vn)
 
 Áp 20/11/2026 18:25 giờ VN, commit `b594f26f`, script
-[deploy-hr-bank001.ps1](../../ops/runbooks/deploy-hr-bank001.ps1). Trước khi áp đã
+`deploy-hr-bank001.ps1` (đã gỡ; tag `archive/runbook-scripts-20261201`). Trước khi áp đã
 xác minh: PC chỉ có DB `tp_tanphat_dev`, `dbfilter = ^tp_tanphat_dev$`,
 `tp_hr_workspace` 20.0.1.21.0 và `tp_admin_delegation` 20.0.2.1.0 đã cài,
 `tp_hr_bank` chưa có; 25 tệp nguồn khớp baseline (commit cha `2af6d6d7`), tệp phụ

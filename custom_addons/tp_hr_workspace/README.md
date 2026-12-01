@@ -47,7 +47,7 @@ use business text and a private audit. The duplicate reports menu is inactive;
 See [guide](../../docs/demo/HR_EMP_014_USER_GUIDE.md),
 [schema/access](../../docs/security/HR_EMP_014_SCHEMA_AND_ACCESS.md),
 [acceptance](../../docs/demo/HR_EMP_014_ACCEPTANCE.md) and
-[deploy/rollback](../../ops/runbooks/HR_EMP_014_DEPLOY_AND_ROLLBACK.md).
+[deploy/rollback](../../ops/runbooks/history/HR_EMP_014_DEPLOY_AND_ROLLBACK.md).
 The five-tab descriptions below are historical;014 has six tabs.
 
 
@@ -91,7 +91,7 @@ Shared shell widths and password/focus/delete guards remain. No API contract,
 stored business fields, account data or business state machine changes.
 See [design](../../docs/ui/HR_UI_011_DESIGN.md),
 [acceptance/evidence](../../docs/demo/HR_UI_011_ACCEPTANCE.md) and
-[deploy/rollback](../../ops/runbooks/HR_UI_011_DEPLOY_AND_ROLLBACK.md).
+[deploy/rollback](../../ops/runbooks/history/HR_UI_011_DEPLOY_AND_ROLLBACK.md).
 The historical profile sizes below are superseded by HR-UI-011.
 
 HR-COMPACT-007 (CHG-20261112-010) reduces profile spacing and typography:
@@ -159,7 +159,7 @@ deletes owned rows, sweeps chatter/files/xmlids and writes the audit in one
 transaction. Import lines/batches/files stay; independent business links block
 with a hint; deleted TP codes are never reissued. See
 [acceptance](../../docs/demo/HR_DELETE_010_ACCEPTANCE.md) and
-[rollback](../../ops/runbooks/HR_DELETE_010_DEPLOY_AND_ROLLBACK.md).
+[rollback](../../ops/runbooks/history/HR_DELETE_010_DEPLOY_AND_ROLLBACK.md).
 
 # HR-CORRECTION-008 — 12/11/2026
 
@@ -178,7 +178,7 @@ codes included, never reused); migration 20.0.2.1.0 fixed the legacy 20000
 sequence. Migration 20.0.1.8.0 sets vi_VN on wizard-created personal accounts
 that kept en_US. See [guide](../../docs/demo/HR_ACCOUNT_ROLE_001_USER_GUIDE.md),
 [acceptance](../../docs/demo/HR_CORRECTION_008_ACCEPTANCE.md) and
-[rollback](../../ops/runbooks/HR_CORRECTION_008_DEPLOY_AND_ROLLBACK.md).
+[rollback](../../ops/runbooks/history/HR_CORRECTION_008_DEPLOY_AND_ROLLBACK.md).
 
 # HR-POSITION-004 — 12/11/2026
 

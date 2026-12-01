@@ -93,6 +93,6 @@ Demo để chạy tại **http://127.0.0.1:18109/odoo**, database `tp_tanphat_de
 .\.venv\Scripts\python.exe scripts\ui_demo.py start
 ```
 
-Không chạy `prepare`/`seed` để chỉ mở lại demo. Đăng nhập actor trong [runbook](../../ops/runbooks/UI_DEMO_001.md), mật khẩu lấy ở file local theo runbook và không đưa vào chat/ảnh/Git.
+Không chạy `prepare`/`seed` để chỉ mở lại demo. Đăng nhập actor trong [runbook](../../ops/runbooks/history/UI_DEMO_001.md), mật khẩu lấy ở file local theo runbook và không đưa vào chat/ảnh/Git.
 
 Next action: phiên điều phối audit độc lập UI-DEMO-001/002, gồm scope/quyền/route/bằng chứng và phân biệt thật/minh họa. Hồ sơ C1 legacy do fixture gán lifecycle vẫn là điểm audit UI-DEMO-001; AUTH-002 slice 2 và C01 giữ là task riêng. Chưa mở dữ liệu thật, BASE approval, ký/hiệu lực/thanh toán, grant thật hoặc pilot.

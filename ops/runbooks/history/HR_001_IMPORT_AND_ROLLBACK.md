@@ -2,7 +2,7 @@
 
 Ngày 11/11/2026. Runbook cho người vận hành đã được giao phạm vi HR-001; không
 phải lệnh tự động chạy khi mở phiên. Kết quả thực tế và cổng còn mở ghi tại
-[PROJECT_STATUS](../../docs/PROJECT_STATUS.md), cùng acceptance HR-001 được bàn
+[PROJECT_STATUS](../../../docs/PROJECT_STATUS.md), cùng acceptance HR-001 được bàn
 giao. Không suy “PASS” hoặc “đã áp main” từ sự tồn tại của script/runbook.
 
 ## Môi trường và điều kiện
@@ -16,7 +16,7 @@ giao. Không suy “PASS” hoặc “đã áp main” từ sự tồn tại c�
 - Main mở `127.0.0.1`, test mở `localhost` hoặc profile trình duyệt riêng để
   tránh cookie Odoo cùng hostname. Test giữ data dir/filestore/session riêng,
   cron tắt và SMTP loopback cổng9.
-- Đọc [quy tắc dữ liệu sạch](SAMPLE_DATA_CLEANUP_AND_TEST.md), prompt và manifest
+- Đọc [quy tắc dữ liệu sạch](../SAMPLE_DATA_CLEANUP_AND_TEST.md), prompt và manifest
   hiện hành; kiểm status Git/runtime/checkpoint trước thao tác. Không commit/push.
 
 ## Artifact riêng tư

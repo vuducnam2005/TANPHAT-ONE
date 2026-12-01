@@ -97,4 +97,4 @@ Diễn tập restore phải vào **test** (`ops.py restore-test <thư mục>`, r
 `neutralize_test.py` trước khi mở HTTP), không restore test đè main, không DB thứ ba.
 
 Kết quả thực, bằng chứng và giới hạn:
-[acceptance](../../docs/demo/HR_DELETE_010_ACCEPTANCE.md).
+[acceptance](../../../docs/demo/HR_DELETE_010_ACCEPTANCE.md).

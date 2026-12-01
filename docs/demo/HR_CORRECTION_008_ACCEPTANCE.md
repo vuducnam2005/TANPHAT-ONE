@@ -148,7 +148,7 @@ dòng; không ép nhỏ thêm.
   giả; mã kế tiếp TP10071.
 - 18069: backup cuối `.local/hr001/backup-tp_tanphat_dev-20261112T101939483900Z`
   (597 bảng/653 blob) → upgrade 4 addon → chạy lại → smoke đạt.
-- Rollback: [runbook](../../ops/runbooks/HR_CORRECTION_008_DEPLOY_AND_ROLLBACK.md).
+- Rollback: [runbook](../../ops/runbooks/history/HR_CORRECTION_008_DEPLOY_AND_ROLLBACK.md).
 
 ## 7. Chuyển phòng ban (câu hỏi kèm)
 

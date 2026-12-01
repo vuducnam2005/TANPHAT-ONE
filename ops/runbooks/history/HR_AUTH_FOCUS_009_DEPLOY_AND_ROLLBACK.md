@@ -16,7 +16,7 @@ Evidence, backup, session và credential chỉ ở `.local/`, không đưa vào 
 
 ## Triển khai
 
-1. Đọc [acceptance](../../docs/demo/HR_AUTH_FOCUS_009_ACCEPTANCE.md), kiểm source cuối và baseline dirty worktree. HOOT cuối 25 tests/105 assertions; browser 8 nhóm/0 errors. Không tính lượt setup lỗi trước đó là pass.
+1. Đọc [acceptance](../../../docs/demo/HR_AUTH_FOCUS_009_ACCEPTANCE.md), kiểm source cuối và baseline dirty worktree. HOOT cuối 25 tests/105 assertions; browser 8 nhóm/0 errors. Không tính lượt setup lỗi trước đó là pass.
 2. Dùng `.local/identity-org001/runtime.ps1 stop test` trước upgrade/test cần runtime riêng; helper kiểm PID/config. Không dùng `dev.py stop` vì có thể tác động cluster. Chạy tuần tự, không chồng writer hoặc asset generation.
 3. Upgrade chỉ hai addon trên test, rồi start test và chạy browser/HOOT đã chọn:
 

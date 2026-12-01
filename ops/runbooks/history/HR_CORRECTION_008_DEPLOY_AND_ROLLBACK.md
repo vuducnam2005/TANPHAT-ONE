@@ -80,4 +80,4 @@ Bản gốc trước task: `.local/hr-correction008/rollback-source-008.zip` và
    khi đánh giá giao dịch phát sinh sau backup.
 
 Kết quả thực, bằng chứng và giới hạn:
-[acceptance](../../docs/demo/HR_CORRECTION_008_ACCEPTANCE.md).
+[acceptance](../../../docs/demo/HR_CORRECTION_008_ACCEPTANCE.md).

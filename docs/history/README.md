@@ -11,6 +11,8 @@ và `docs/CHANGELOG.md` chỉ còn phần gần đây (SOURCE-CLEANUP-002 giai �
 
 Nội dung không bị sửa. Chỉ đường dẫn liên kết tương đối được đổi cho đúng thư mục
 mới. Bốn liên kết tới mã nguồn `tp_hr_workspace` vốn viết sai gốc cũng được sửa.
+Ở `CHG-20261201-018`, các đường dẫn tới runbook đã chuyển vào
+[`ops/runbooks/history/`](../../ops/runbooks/README.md) cũng được cập nhật.
 Bản trước khi cắt còn nguyên trong Git:
 
 ```powershell

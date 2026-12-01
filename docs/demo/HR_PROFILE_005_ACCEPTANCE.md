@@ -71,7 +71,7 @@ task: 53 file có SHA256 trong `rollback-source.zip/json`, 0 file mới.
 Rollback chỉ UI005: dùng zip nguồn trước task, upgrade HR bằng quy trình exact
 runtime/backup, giữ dữ liệu/quyền/index004 và kiểm lại; không cần gỡ index HEAD.
 Full restore chỉ từ backup main được chọn sau đánh giá dữ liệu mới. Xem
-[runbook](../../ops/runbooks/HR_ACCOUNT_ROLE_001_DEPLOY_AND_ROLLBACK.md).
+[runbook](../../ops/runbooks/history/HR_ACCOUNT_ROLE_001_DEPLOY_AND_ROLLBACK.md).
 
 ## Sự cố và giới hạn
 

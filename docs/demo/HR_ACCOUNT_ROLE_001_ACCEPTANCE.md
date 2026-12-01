@@ -72,7 +72,7 @@ Backup main dùng rehearsal:
 test đã đối chiếu toàn bộ rowsets/blob/sequence rồi neutralize. Backup test
 trước restore tại `backup-tp_tanphat_test-20261112T033340910479Z` giữ fixture cũ.
 Không tạo database thứ ba. Kết quả sau restore và main được bổ sung trong mục
-trạng thái cuối bên dưới. [Runbook](../../ops/runbooks/HR_ACCOUNT_ROLE_001_DEPLOY_AND_ROLLBACK.md).
+trạng thái cuối bên dưới. [Runbook](../../ops/runbooks/history/HR_ACCOUNT_ROLE_001_DEPLOY_AND_ROLLBACK.md).
 
 Rollback source trước task riêng tại `.local/hr-account001/rollback-source.zip`
 +SHA JSON và danh sách5file mới; không dùng source mới trong snapshot cuối để

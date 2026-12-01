@@ -66,7 +66,7 @@ Hướng dẫn thao tác hiện hành: [guide](HR_ACCOUNT_ROLE_001_USER_GUIDE.md
   `after-dialog-{desktop,mobile}-18069.png`, `after-role-{desktop,mobile}-18069.png`.
   Đã mở ảnh thật để tự đánh giá; mobile là giả lập trình duyệt.
 - Rollback riêng follow-up:53file gốc SHA256,0filemới. Dùng helper
-  `.local/hr-position003/ops.py rollback` theo [runbook](../../ops/runbooks/HR_ACCOUNT_ROLE_001_DEPLOY_AND_ROLLBACK.md),
+  `.local/hr-position003/ops.py rollback` theo [runbook](../../ops/runbooks/history/HR_ACCOUNT_ROLE_001_DEPLOY_AND_ROLLBACK.md),
   rồi upgrade HR để trả views; không restore DB cũ khi đã có giao dịch mới.
 
 Technical verification đạt; người dùng xem18069 để duyệt hình thức/nghiệp vụ.

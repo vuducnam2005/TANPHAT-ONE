@@ -112,7 +112,7 @@ log cũ giữ và hạn chế vận hành được ghi rõ.
 
 [Mở TP HR trên main](http://127.0.0.1:18069/odoo/tp-hr),dùng admin hiện có.
 [Hướng dẫn người dùng](HR_001_USER_GUIDE.md) và
-[runbook nhập/rollback](../../ops/runbooks/HR_001_IMPORT_AND_ROLLBACK.md).
+[runbook nhập/rollback](../../ops/runbooks/history/HR_001_IMPORT_AND_ROLLBACK.md).
 
 Chưa có whitelist danh tính5alias hoặc người thật được giao HR officer/manager;
 thiếu hierarchy,ngày vào/nghỉ,hợp đồng/chứng chỉ và thông tin riêng. Không suy

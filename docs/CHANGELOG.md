@@ -1,5 +1,13 @@
 # TANPHAT ONE — Nhật ký thay đổi
 
+## CHG-20261201-018 — 2026-12-01 — SOURCE-CLEANUP-002 giai đoạn 4b: mục lục runbook, chuyển runbook đã đóng vào history
+
+- **Phạm vi:** tài liệu vận hành; không đổi code, model, quyền hay runtime.
+- **Đã thay đổi:** thêm `ops/runbooks/README.md` (runbook đang dùng, bước chung deploy/rollback PC server, mục lục lịch sử). `git mv` 24 runbook đã đóng vào `ops/runbooks/history/`; gỡ 6 `ops/runbooks/deploy-*.ps1` (tag `archive/runbook-scripts-20261201` → `c1f620e9`). Sửa đường dẫn ở 27 tệp tham chiếu; `docs/history/README.md` ghi chú cập nhật đường dẫn.
+- **Kiểm thử:** script chuyển từ chối nếu tệp đích hoặc tệp tham chiếu đang bị phiên khác sửa; sau khi chuyển 0 liên kết tới tệp đã chuyển/gỡ bị hỏng; quét link Markdown toàn repo 422 → 422, tập link hỏng trùng khít; `git diff --check`; `ai_workflow` finish/check.
+- **Giới hạn:** `docs/prompts/`, `docs/ROADMAP.md`, `AGENTS.md` đang được phiên khác sửa nên chưa gom/sửa.
+- **Next:** giai đoạn 5 trùng phạm vi SOURCE-CLEANUP-003; đối chiếu trước khi làm.
+
 ## CHG-20261201-017 — 2026-12-01 — SOURCE-CLEANUP-002 giai đoạn 4a: tách lịch sử PROJECT_STATUS/CHANGELOG
 
 - **Phạm vi:** tài liệu bàn giao; không đổi code, model, quyền hay runtime.
@@ -178,7 +186,7 @@
   - `custom_addons/tp_enterprise_ops` (`20.0.1.0.5`): tách mô-đun backend (`ai_config.py`, `ai_gateway.py`, `ai_tools.py`, `ai_assistant.py`), bảo vệ khóa API ngoài Git (`ENV > .local/ai_secrets.json`), `tp.ai.audit.log` & cấu hình kỹ thuật chỉ Admin gốc (`_tp_is_original_admin`), rate limit `tp.ai.usage.counter`, tool schema thực + ẩn danh alias `AliasRegistry`, fallback cục bộ an toàn, giao diện OWL/SCSS ngăn kéo nổi (`TpAiAssistantDrawer`, `TpAiChatPanel`, `TpAiAdminConfigDialog`) và sửa `enterprise_ops_workspace.js` không gọi query rỗng khi mở `/odoo/tro-ly-ai`.
   - `custom_addons/tp_admin_delegation/models/guards.py`: bảo vệ tiền tố cấu hình `tp_ai` cho `ir.config_parameter`.
   - `custom_addons/tp_hr_workspace` (`20.0.1.24.7`) và `custom_addons/tp_hr_attendance` (`20.0.4.0.5`): gắn nút "Trợ lý AI" dùng inline SVG qua kiểm tra `env.services?.tp_ai_assistant` (không phụ thuộc vòng).
-  - Tài liệu/kiểm chuẩn: cập nhật [TP_TABLE_FILTER_INVENTORY.md](ui/TP_TABLE_FILTER_INVENTORY.md), [TP_FORM_VALIDATION_STANDARD.md](ui/TP_FORM_VALIDATION_STANDARD.md), [AI_ASSISTANT_HR_ATT_001_DEPLOY_AND_ROLLBACK.md](../ops/runbooks/AI_ASSISTANT_HR_ATT_001_DEPLOY_AND_ROLLBACK.md).
+  - Tài liệu/kiểm chuẩn: cập nhật [TP_TABLE_FILTER_INVENTORY.md](ui/TP_TABLE_FILTER_INVENTORY.md), [TP_FORM_VALIDATION_STANDARD.md](ui/TP_FORM_VALIDATION_STANDARD.md), [AI_ASSISTANT_HR_ATT_001_DEPLOY_AND_ROLLBACK.md](../ops/runbooks/history/AI_ASSISTANT_HR_ATT_001_DEPLOY_AND_ROLLBACK.md).
 - Kiểm thử local (`tp_tanphat_test`): `ruff` + `py_compile` + `git diff --check` đạt; `TestAiAssistantHrAttendance` + `TestEnterprise18MandatoryCases` (8/8 cases [12 tests stats], chạy lại `TestAiAssistantHrAttendance` 4/4 sau chỉnh fixture cuối), `TestDirectoryReadonly` (9/9, `0 failed`), `TestDec062SatellitesAndSecrets` + `TestAdminAccountPolicy` + `TestAttendanceAccess` (22/22, `0 failed`); Playwright desktop (`1440x900`, `1280x800`, `1024x768`) & mobile (`390x844`, `360x800`) đạt (0 lỗi console/page/500, live gateway test 905 ms, live directory citation, dialog stacking, inline retry).
 - Triển khai & xác thực PC server (`5306e4d0` → `tp_tanphat_dev` / `https://tpone.tadic.vn`): backup `C:\TANPHAT-backups\ai-hr-att\20261130T120351\tp_tanphat_dev.dump` (`10.327.733` B, SHA256 `9a9ff201...`, `17.702` dòng TOC), 29/29 file khớp SHA256, `UPGRADE_RC|0` (`REAL_ODOO_ERRORS|0`), restart `tp-odoo`, `PRE_SNAP == POST_SNAP` (0 trôi lệch), public `/web/health` `200`, asset live `0c999e3`/`35fdb54` `200`, kiểm ORM container (`cr.rollback()`) `tp_test_ai_gateway()` `821 ms` & RBAC Admin ủy quyền/Nhân viên thường chặn truy cập cấu hình/audit log đạt.
 

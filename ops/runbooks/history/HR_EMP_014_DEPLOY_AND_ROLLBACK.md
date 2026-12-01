@@ -55,7 +55,7 @@ Schema mới có bảng giấy tờ, cột version, ACL/view và audit selection
    riêng, không xóa bằng chứng014.
 
 Kết quả restore/apply thực và backupB chính xác được ghi ở
-[acceptance](../../docs/demo/HR_EMP_014_ACCEPTANCE.md). Chưa diễn tập rollback
+[acceptance](../../../docs/demo/HR_EMP_014_ACCEPTANCE.md). Chưa diễn tập rollback
 main sau khi có giao dịch014; không coi restore mainA→test là nghiệm thu nghiệp vụ.
 
 ## Thực chạy — 13/11/2026
@@ -72,5 +72,5 @@ main sau khi có giao dịch014; không coi restore mainA→test là nghiệm th
 - So originalcolumns từ archiveB600bảng (COPY ONLY cho bảng kế thừa), business,
   password/auth/role/company/mapping và632nonassetblob giữ. Main0paper/newfieldsNULL,
  0EMP014fixture; smoke6/6 chỉđọc/Hủy/export,577rowsetsnguyên/23metadata-operationaldelta.
-  Hai runtime đang chạy; workflowCHG005. [Acceptance](../../docs/demo/HR_EMP_014_ACCEPTANCE.md)
+  Hai runtime đang chạy; workflowCHG005. [Acceptance](../../../docs/demo/HR_EMP_014_ACCEPTANCE.md)
   ghi logfail/rerun/ảnh và các giới hạn. Chưa thực hiện rollback main.

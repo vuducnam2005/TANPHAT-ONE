@@ -1,6 +1,6 @@
 # DEPLOY-MEDIA-001 — Triển khai và rollback filestore
 
-Ngày 17/11/2026. Đã áp server-pc trong quyền người dùng giao trực tiếp. [Acceptance](../../docs/demo/DEPLOY_MEDIA_001_ACCEPTANCE.md). Không sửa application code, database nghiệp vụ, quyền, tunnel hay DNS.
+Ngày 17/11/2026. Đã áp server-pc trong quyền người dùng giao trực tiếp. [Acceptance](../../../docs/demo/DEPLOY_MEDIA_001_ACCEPTANCE.md). Không sửa application code, database nghiệp vụ, quyền, tunnel hay DNS.
 
 Topology đã kiểm qua `docker inspect`: `server-pc`, Docker `tp-odoo`, workdir `/workspace`, command `python3 odoo-bin -c /workspace/docker.odoo.conf`, DB `tp_tanphat_dev`; bind `C:\Projects\TANPHAT-ONE` → `/workspace` và `C:\Projects\TANPHAT-ONE\docker_data\filestore` → `/var/lib/odoo/filestore`. `data_dir=/var/lib/odoo`, đường blob `/var/lib/odoo/filestore/tp_tanphat_dev/<2hex>/<40hex>`. Không dùng config `/etc/odoo/odoo.conf` của runbook cũ.
 

@@ -44,4 +44,4 @@ công thức tổng do server tạo, giữ cột/giá trị theo quyền backend
 
 [Hướng dẫn](../demo/HR_EMP_014_USER_GUIDE.md) ·
 [Kiểm chứng](../demo/HR_EMP_014_ACCEPTANCE.md) ·
-[Triển khai và rollback](../../ops/runbooks/HR_EMP_014_DEPLOY_AND_ROLLBACK.md).
+[Triển khai và rollback](../../ops/runbooks/history/HR_EMP_014_DEPLOY_AND_ROLLBACK.md).

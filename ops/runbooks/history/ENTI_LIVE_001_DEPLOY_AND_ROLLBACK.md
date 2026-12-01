@@ -25,7 +25,7 @@
 git add custom_addons/tp_hr_attendance/
 git add scripts/tests/test_enti_pure.py
 git add docs/demo/ENTI_LIVE_001_ACCEPTANCE.md
-git add ops/runbooks/ENTI_LIVE_001_DEPLOY_AND_ROLLBACK.md
+git add ops/runbooks/history/ENTI_LIVE_001_DEPLOY_AND_ROLLBACK.md
 git add docs/PROJECT_STATUS.md docs/CHANGELOG.md
 
 git commit -m "feat(attendance): ENTI-LIVE-001 live ENTI attendance sync, auto-cron & dynamic UI (20.0.3.4.0)"

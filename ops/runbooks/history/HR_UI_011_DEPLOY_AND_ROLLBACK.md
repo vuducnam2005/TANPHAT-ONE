@@ -52,7 +52,7 @@ Không dùng git reset/checkout cả addon vì worktree ban đầu đã dirty.
 
 Không có thay đổi stored business field hoặc migration dữ liệu. Các count mới
 không lưu; metadata view/action/menu mới vẫn cần phục hồi khi rollback. Kết quả
-backup/diễn tập/áp thực được ghi tại [acceptance](../../docs/demo/HR_UI_011_ACCEPTANCE.md).
+backup/diễn tập/áp thực được ghi tại [acceptance](../../../docs/demo/HR_UI_011_ACCEPTANCE.md).
 
 ## Thực chạy 13/11/2026 — CHG-20261113-002
 

@@ -154,7 +154,7 @@ tạo dữ liệu để lấp khoảng trống. Đây là tự review, chưa là
    chỉ đọc/mở/Hủy. Chưa thử xóa/khóa/đổi quyền/reset password người thật.
 
 Backup riêng ở `.local/hr001/`; đầy đủ dump/filestore/SHA/source/config/sequence.
-[Runbook triển khai/rollback](../../ops/runbooks/HR_UI_011_DEPLOY_AND_ROLLBACK.md)
+[Runbook triển khai/rollback](../../ops/runbooks/history/HR_UI_011_DEPLOY_AND_ROLLBACK.md)
 ghi đúng scope. Source-only rollback rồi upgrade1.9.0 **chưa đủ** vì metadata
 binding mới; rollback an toàn dùng backup main B sau đánh giá giao dịch sau
 triển khai, tuyệt đối không restore test lên main.

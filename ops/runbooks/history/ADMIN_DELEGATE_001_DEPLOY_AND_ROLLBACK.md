@@ -2,7 +2,7 @@
 
 Ngày 17/11/2026, CHG-20261117-004. Người dùng đã giao áp main18069, push Git và
 deploy PCserver; không tự cấp cho người thật. Theo
-[policy giao bản](../../docs/operations/TP_CONTINUOUS_DELIVERY_POLICY.md), chỉ
+[policy giao bản](../../../docs/operations/TP_CONTINUOUS_DELIVERY_POLICY.md), chỉ
 giao phần đã hoàn chỉnh, giữ diff và dữ liệu ngoài scope.
 
 ## Thành phần và điều kiện
@@ -15,7 +15,7 @@ giao phần đã hoàn chỉnh, giữ diff và dữ liệu ngoài scope.
   của người dùng thật. Không seed actor/credential lên main/server.
 - Backup đúng DB + filestore + source/config trước cài. Kiểm `pg_restore -l`
   và checksum. Snapshot user/group/identity/assignment/nghiệp vụ trước/sau.
-- Xem [acceptance](../../docs/demo/ADMIN_DELEGATE_001_ACCEPTANCE.md) để biết
+- Xem [acceptance](../../../docs/demo/ADMIN_DELEGATE_001_ACCEPTANCE.md) để biết
   ca đã chạy và giới hạn; không dùng handoff checker thay test bảo mật.
 
 ## Local main

@@ -43,7 +43,7 @@ không stage hoặc đưa vào Git.
 Đọc tổng tests `0 failed, 0 error(s)`, không chỉ exit code. Khi chỉ upgrade HR,
 test-tags vẫn chạy post-install regression của module đã cài. Không nâng module
 khác trên main chỉ để chạy test. Kết quả thực và backup cuối xem
-[acceptance](../../docs/demo/IDENTITY_ORG_001_ACCEPTANCE.md).
+[acceptance](../../../docs/demo/IDENTITY_ORG_001_ACCEPTANCE.md).
 
 Rollback: backup trạng thái hiện tại, kiểm zip/hash và danh sách file mới
 `rollback-new-files.json`; trả đúng file đã đổi của task và gỡ đúng file mới,

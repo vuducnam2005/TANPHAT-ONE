@@ -130,7 +130,7 @@ Credentials: open `.local/ui-demo-001/credentials.json` on this machine (keys `d
 - Native JS tests: after authentication visit `/web/tests?filter=tp_demo_workspace`.
   Browser evidence and screenshots: `.local/ui-demo-002/review/` (no secrets in reports).
 - CHG-20261030-005 is implemented and remains `IMPLEMENTED_PENDING_AUDIT` after the
-  31 October 2026 final checks. See [UI-DEMO-002 handoff](../../docs/demo/UI_DEMO_002_HANDOFF.md)
+  31 October 2026 final checks. See [UI-DEMO-002 handoff](../../../docs/demo/UI_DEMO_002_HANDOFF.md)
   for all 17/15 leaf mappings, actual test results, viewport/zoom and screenshot evidence.
 
 ## Known native behaviour (not demo data)

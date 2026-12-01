@@ -26,7 +26,7 @@ Các lượt đầu lỗi setup đã được sửa và chạy lại; chỉ lư�
 
 ## Backup, triển khai và giới hạn
 
-Test backup: `.local/hr001/backup-tp_tanphat_test-20261112T114259236813Z`. Main backup trước áp: `.local/hr001/backup-tp_tanphat_dev-20261112T120334281779Z`, 600 bảng và 661 tham chiếu blob. Source trước sửa application được lưu riêng trong `.local/hr-auth-focus009/rollback-source.zip` và manifest SHA256 `rollback-source.json` (66 file). Xem [runbook](../../ops/runbooks/HR_AUTH_FOCUS_009_DEPLOY_AND_ROLLBACK.md).
+Test backup: `.local/hr001/backup-tp_tanphat_test-20261112T114259236813Z`. Main backup trước áp: `.local/hr001/backup-tp_tanphat_dev-20261112T120334281779Z`, 600 bảng và 661 tham chiếu blob. Source trước sửa application được lưu riêng trong `.local/hr-auth-focus009/rollback-source.zip` và manifest SHA256 `rollback-source.json` (66 file). Xem [runbook](../../ops/runbooks/history/HR_AUTH_FOCUS_009_DEPLOY_AND_ROLLBACK.md).
 
 **Main 18069 đã áp:** `upgrade-main.log` nạp hai addon thành công; source đối chiếu `tested-source.json` khớp. HOOT main cũng 25 tests/105 assertions đạt. `main-smoke.json` có 4 nhóm đạt/0 errors: mở/hủy/đóng xác minh ở desktop, rail, mobile; giữ bộ lọc có sẵn và trả focus; reset hủy về nút hồ sơ vì native action thay dialog quản lý. Không nhập mật khẩu xác minh hoặc tạo/reset tài khoản trên main.
 

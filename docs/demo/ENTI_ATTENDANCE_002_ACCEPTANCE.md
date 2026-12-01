@@ -60,7 +60,7 @@ Dữ liệu kiểm thử cục bộ là dữ liệu dạng ENTI do script tạo 
 
 ## 5. Triển khai và hoàn tác (PC server)
 
-Script [`ops/runbooks/deploy-enti-attendance002.ps1`](../../ops/runbooks/deploy-enti-attendance002.ps1) chạy trên PC sau khi
+Script `ops/runbooks/deploy-enti-attendance002.ps1` (đã gỡ; tag `archive/runbook-scripts-20261201`) chạy trên PC sau khi
 chép tarball release + manifest (sinh từ commit, chỉ `custom_addons/tp_hr_attendance/`) vào `.local\enti-attendance002`:
 kiểm runtime `tp-odoo`, dừng nếu nguồn trên PC lệch baseline, chụp snapshot số liệu nghiệp vụ/quyền (không in bí mật), dừng
 Odoo, backup dump (+ `pg_restore -l`), filestore, source module, config, giải nén release, xóa file đã bỏ, kiểm checksum từng

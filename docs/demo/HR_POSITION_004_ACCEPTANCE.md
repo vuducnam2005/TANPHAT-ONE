@@ -58,7 +58,7 @@ upgrade, groups/implied/company giữ. Cả2cổng39employee/27user/8active/13ph
 Ảnh trước–sau cùng route/role/dataset/viewport ở `before-{list,profile}.png` →
 `after-{list,profile}-18069.png`, dialog/role desktop/mobile có hậu kiểm cả2cổng;
 đã mở ảnh thật tự đánh giá. Ảnh named error dùng fixture giả trước restore.
-Rollbacksource không tự gỡ indexSQL; xem [runbook](../../ops/runbooks/HR_ACCOUNT_ROLE_001_DEPLOY_AND_ROLLBACK.md)
+Rollbacksource không tự gỡ indexSQL; xem [runbook](../../ops/runbooks/history/HR_ACCOUNT_ROLE_001_DEPLOY_AND_ROLLBACK.md)
 nếu cần trả policy003, không xóa role/audit hoặc unique user/company/department cũ.
 Technical verification, visual/business acceptance và pilot authorization tách
 riêng. Chưa điện thoại vật lý; subagent không khởi tạo được vì model kế thừa

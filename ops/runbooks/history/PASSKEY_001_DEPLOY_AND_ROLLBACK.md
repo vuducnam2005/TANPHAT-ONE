@@ -29,4 +29,4 @@ Phạm vi: `tp_web_login` 20.0.2.2.0 → **20.0.2.3.0**, thêm phụ thuộc `au
 
 ## Phạm vi chứng minh
 
-Health 200 hay nút hiển thị chưa chứng minh passkey hoạt động. Bằng chứng luồng phần mềm (virtual authenticator, 3 vai trò) và giới hạn phần cứng thật nằm trong [nghiệm thu](../../docs/demo/PASSKEY_001_ACCEPTANCE.md). Người dùng cần tự kiểm trên thiết bị thật theo mục 5 của tài liệu đó.
+Health 200 hay nút hiển thị chưa chứng minh passkey hoạt động. Bằng chứng luồng phần mềm (virtual authenticator, 3 vai trò) và giới hạn phần cứng thật nằm trong [nghiệm thu](../../../docs/demo/PASSKEY_001_ACCEPTANCE.md). Người dùng cần tự kiểm trên thiết bị thật theo mục 5 của tài liệu đó.

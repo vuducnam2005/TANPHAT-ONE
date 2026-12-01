@@ -37,7 +37,7 @@ xóa hay tạo lại nhân viên. Không đổi tài khoản, login hay mật kh
    - hash baseline (nội dung của parent, `MISSING` cho file mới) và hash release;
    - `removed`.
 
-   Hash chuẩn hóa CRLF→LF như [script](deploy-hr-employee-code003.ps1).
+   Hash chuẩn hóa CRLF→LF như script `deploy-hr-employee-code003.ps1` (đã gỡ; tag `archive/runbook-scripts-20261201`).
 2. **Chép lên PC.** Đặt `<label>-release.tar.gz` và `<label>-manifest.json` vào
    `C:\Projects\TANPHAT-ONE\.local\hr-employee-code003\` trên PC. Script phải
    đúng commit. Chạy `powershell -File ops\runbooks\deploy-hr-employee-code003.ps1

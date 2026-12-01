@@ -9,4 +9,4 @@ Ngày 19/11/2026; theo DEC-051/062, user đã cho phép commit/push/deploy đún
 5. Kiểm health/login local/server/public, JS/CSS bundle thực và hash server/public; private session không vào Git. Authenticated public E2E chỉ chạy khi có session hợp lệ và thao tác được phép; thiếu thì ghi NOT_RUN.
 6. Nếu upgrade/health hoặc snapshot sai, dừng ghi; phục hồi đúng source/config trước thay đổi. Nếu đã thay schema/data, phục hồi dump và filestore cùng backup môi trường, không restore test đè main. Khởi động lại, kiểm health/source/snapshot và ghi rollback. Không tự xóa DB hoặc reset password.
 
-Helper và log riêng nằm ignored `.local/admin-account-policy001/`; commit, backup và kết quả thực ở [acceptance](../../docs/demo/ADMIN_ACCOUNT_POLICY_001_ACCEPTANCE.md).
+Helper và log riêng nằm ignored `.local/admin-account-policy001/`; commit, backup và kết quả thực ở [acceptance](../../../docs/demo/ADMIN_ACCOUNT_POLICY_001_ACCEPTANCE.md).

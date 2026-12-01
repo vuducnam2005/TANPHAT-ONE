@@ -109,4 +109,4 @@ không đưa danh sách người hoặc credential vào tài liệu tracked.
    Tổng quan cùng bộ lọc. Báo cáo không xuất lương, CCCD hoặc tài khoản ngân hàng.
 
 Quy trình vận hành, backup và rollback nằm trong
-[runbook HR-001](../../ops/runbooks/HR_001_IMPORT_AND_ROLLBACK.md).
+[runbook HR-001](../../ops/runbooks/history/HR_001_IMPORT_AND_ROLLBACK.md).
