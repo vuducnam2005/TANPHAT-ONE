@@ -1,5 +1,12 @@
 # TANPHAT ONE — Nhật ký thay đổi
 
+## CHG-20261201-002 — 2026-12-01 — Phát hành HR-SCROLL-001 lên PC server (`23c9caea`)
+
+- **Deploy:** baseline 7/7 khớp `370b944f` (CRLF/LF), 8/8 SHA256, `-u tp_hr_workspace` rc=0 / 0 ERROR (20.0.1.24.7 → 20.0.1.24.8), chỉ restart `tp-odoo`. Backup `C:\TANPHAT-backups\hr-scroll001\20261201T095659`: dump 10.444.683 B SHA256 `a8ac15123611e89c70941e58a53056037b2cb6a226fb79cf3bc206bab7e8e112`, 17.818 dòng TOC; `source-pre.tar.gz` SHA256 `46672427…`. Snapshot trước/sau khớp (nhân viên 39, tài khoản 12, ngày công 1209, đề nghị 6), chỉ đổi phiên bản module.
+- **Kiểm public:** `/web/health` 200; JS `/web/assets/e87634a/web.assets_web.min.js` (9.775.813 B) có `tp_hscroll_wheel`; CSS `/web/assets/75d9908/web.assets_web.min.css` (1.918.477 B) có quy tắc container form màn rộng mới (`min-height: 0`, không còn `height: auto`) và thanh cuộn tab mảnh. Bước prewarm phía server báo `SerializationFailure` vì server thật dựng cùng bundle ngay sau restart; bundle công khai vẫn đúng. Log: cron ENTI bị ngắt lúc nâng cấp/restart, chạy lại từ 10:02. Chưa thao tác trên giao diện public (không có phiên đăng nhập sẵn).
+- **Rà form local (cùng commit):** 60 model (mỗi model một trang danh sách) ở 1440×900: 10 form mở được đều đạt — form dài cuộn được, form có chatter dưới (Hồ sơ hợp đồng) cuộn tới chatter và thanh Lưu/Hủy vẫn trên màn, thanh tab hồ sơ cuộn ngang bằng con lăn; **0 form kẹt**, 0 lỗi trang; 30 trang không có bản ghi, 20 trang script không mở được form (danh sách sửa tại dòng hoặc màn tuỳ biến). Form “Thêm nhân viên”: chưa lưu không có nút “Đổi chức vụ” và không có nhãn trống; hồ sơ đã lưu hiện nút và nhãn có dữ liệu.
+- Hồ sơ ngoài Git: `.local/hr-scroll001/deploy/deployment-receipt.json`, `.local/hr-scroll001/forms_1440.json`.
+
 ## CHG-20261201-001 — 2026-12-01 — HR-SCROLL-001: form không cuộn được bằng con lăn trên màn rộng; thanh tab không kéo ngang được (`tp_web_home`, `tp_hr_workspace` 20.0.1.24.8)
 
 - **Lỗi người dùng báo:** vào “Thông tin cá nhân” của người khác và form “Thêm nhân viên” không lăn chuột được; thanh tab bị cắt (“Lịch sử h…”) không kéo sang ngang được.

@@ -1,13 +1,13 @@
 {
   "schema_version": 1,
   "scope_version": 1,
-  "updated_at": "2026-12-01T02:56:24.767320+00:00",
-  "last_change_id": "CHG-20261201-001",
+  "updated_at": "2026-12-01T03:04:18.434419+00:00",
+  "last_change_id": "CHG-20261201-002",
   "code_digest": "812e875ceac050eab8f20f6ed107002601f986845032ffc9e39a4e2678812a6c",
   "code_file_count": 954,
   "documentation": {
-    "docs/PROJECT_STATUS.md": "0d9cddd9749bbed798efcaea088646131052f032b6d706b4e7e8a3922256612f",
-    "docs/CHANGELOG.md": "e9eb1be3b9b0cd65c9ee74333bd6357e85dcb90960972899a194f0d0b2b031bd",
+    "docs/PROJECT_STATUS.md": "9f181f18b71e5799660f54e8aeaaf9e51405ffa4116c250d93b66396fffe008e",
+    "docs/CHANGELOG.md": "31957d13594aa24ba1043952c1e1b8d8a4a3c76852e6ab910844a961f92236a2",
     "AGENTS.md": "72c31b7b0d24828d2313203ad211348f916aec386e61ad31b478fb3f80ad4448",
     "README_TANPHAT.md": "405fa341eb32b5cfa3d590f5ba8c68dc181026c7cfc2a851dbfd37fb27bc9bf2",
     "docs/AI_CHANGE_WORKFLOW.md": "e5d8b8b7b0cd5f3f652c9214f3cdbc8d05232aac9c714fef544e09ff9785d5e1",
@@ -20,6 +20,6 @@
     "docs/architecture/TP_PRODUCT_NAMING.md": "008b98f50c87a5a441f7da5c6c2c30072a99ac4d103cfeecadcd3a310d43d105"
   },
   "reported_checks": [
-    "node --test test_hscroll_wheel 5/5; -u tp_hr_workspace 0 ERROR; /tp_hr_workspace 96: 6 failed + 5 error identical to baseline on original code (pre-existing DB fixture pollution); Playwright probe: employee form + new form scroll at 1280/1440/1920/390, tab strip wheel; route sweep 29/120 no stuck page"
+    "Deploy 23c9caea server-pc: baseline 7/7, 8/8 SHA256, -u tp_hr_workspace rc=0, restart tp-odoo only, snapshots equal; public health 200 + JS/CSS markers; local form review 60 models: 10 forms OK, 0 stuck, 0 page errors; new-employee header OK"
   ]
 }
