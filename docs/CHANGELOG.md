@@ -1,5 +1,11 @@
 # TANPHAT ONE — Nhật ký thay đổi
 
+## CHG-20261201-016 — 2026-12-01 — SOURCE-CLEANUP-002 giai đoạn 3: gỡ addon demo và tệp addon không nạp
+
+- **Gỡ (55 tệp, tag `archive/demo-workspace-20261201`):** `custom_addons/tp_demo_workspace` (chưa từng cài ở dev/test/production: `uninstalled`, 0 XML ID, không module phụ thuộc; demo đã ngừng 02/11), `scripts/ui_demo.py` + test; `tp_equipment/static/src/dashboard/*` (không thuộc bundle nào, 0 `ir_asset`); `tp_web_login/data/ir_config_parameter_data.xml` (không khai báo manifest). Cập nhật comment manifest `tp_equipment` (không đổi version), README `tp_web_login`, ghi chú đầu runbook `UI_DEMO_001`, `scripts/README.md`.
+- **Rà method Python không ai gọi:** 13 ứng viên, không gỡ — `tp_contract` gọi động `_tp_{action}`, chốt chặn bảo mật `tp_admin_delegation`, API tích hợp chấm công/ENTI, code đang làm của phiên Request/Báo cáo.
+- **Kiểm:** registry test 112/dev 101 module 0 ERROR; `web.assets_backend` 3.297 tệp, JS/CSS trùng từng byte trước khi gỡ. Không thay đổi runtime nên không restart server. [Biên bản](demo/SOURCE_CLEANUP_002_ACCEPTANCE.md) §10.
+
 ## CHG-20261201-015 — 2026-12-01 — SOURCE-CLEANUP-002 giai đoạn 2: gỡ 83 script dùng một lần
 
 - **Lưu trữ:** tag `archive/scripts-20261201` (trên `8d830341`, đã push) giữ đủ 125 tệp `scripts/`; lấy lại bằng `git checkout archive/scripts-20261201 -- scripts/<tệp>`.

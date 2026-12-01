@@ -185,3 +185,25 @@ CRLF); không ghi lại hàng loạt tệp đang chạy. Quy trình deploy bằn
   `test_hr_attendance_s3` 1 lỗi `NameError require_correction_admin`; HOOT
   `tp_kd_workspace` trên 18079 chạy qua bộ chạy mới nhưng 2 test không đạt
   (quá thời gian 5 s; kích thước trang 20/100).
+
+## 10. Giai đoạn 3 — Code không dùng trong addon (CHG-20261201-016)
+
+Tag lưu trữ `archive/demo-workspace-20261201` (trên `c741965c`, đã push).
+
+| Gỡ | Bằng chứng |
+| --- | --- |
+| `custom_addons/tp_demo_workspace` (49 tệp), `scripts/ui_demo.py`, `scripts/tests/test_ui_demo.py` | `ir_module_module` = `uninstalled`, không phiên bản, 0 XML ID ở dev, test và production; không module nào phụ thuộc; môi trường demo đã ngừng 02/11 (runbook `UI_DEMO_001` ghi `RUNTIME_RETIRED_ARCHIVED`) |
+| `tp_equipment/static/src/dashboard/{js,xml,scss}` | Không nằm trong bundle nào (giải glob của mọi manifest; 0 bản ghi `ir_asset`); manifest ghi đã thay bằng `redirect.js` |
+| `tp_web_login/data/ir_config_parameter_data.xml` | Không khai báo trong manifest (README ghi “không nạp”) |
+
+Rà method Python không ai gọi (AST, loại decorator/compute/onchange/constraint/
+action/cron/override upstream/tên chuỗi trong XML-JS-Python): 13 ứng viên, **không
+gỡ method nào** — 7 của `tp_contract` được gọi động `getattr(self, f'_tp_{action}')`;
+`_tp_assert_delegated_account_target`, `_tp_checked_account` là chốt chặn/ngữ cảnh
+bảo mật; `_tp_record_error`, `EntiClient.get_departments` là bề mặt API tích hợp;
+`_tp_draft_schema` (Request) và `_has_submission` (Báo cáo) thuộc phiên khác đang làm.
+Mọi module Python không phải test đều được import; chỉ 3 tệp static không nạp.
+
+Kiểm: manifest `tp_equipment` hợp lệ; registry test 112/dev 101 module 0 ERROR;
+`web.assets_backend` 3.297 tệp, JS 9.872.142 B, CSS 1.929.068 B — trùng từng byte
+trước khi gỡ (giao diện không đổi). Không cần restart server.

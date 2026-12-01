@@ -52,8 +52,9 @@
             "tp_equipment/static/src/scan/scan.js",
             "tp_equipment/static/src/scan/scan.xml",
             "tp_equipment/static/src/scan/scan.scss",
-            # EQUIP-SIMPLE-003: the old overview client action now redirects to "Thiết bị" (redirect.js);
-            # the dashboard files are kept on disk but no longer loaded.
+            # EQUIP-SIMPLE-003: the old overview client action now redirects to "Thiết bị" (redirect.js).
+            # The unloaded dashboard assets were removed (SOURCE-CLEANUP-002); see git tag
+            # archive/demo-workspace-20261201 for static/src/dashboard/*.
         ],
     },
     "installable": True,

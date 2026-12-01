@@ -1,13 +1,13 @@
 {
   "schema_version": 1,
   "scope_version": 1,
-  "updated_at": "2026-12-01T13:26:16.134002+00:00",
-  "last_change_id": "CHG-20261201-015",
-  "code_digest": "1bf2ced22e1aaa85e060dde8edb01bd33e7e93bc6c86d24ff5b8b4390bad3c12",
-  "code_file_count": 931,
+  "updated_at": "2026-12-01T13:43:10.306484+00:00",
+  "last_change_id": "CHG-20261201-016",
+  "code_digest": "c96d8b7c553c6195e64d93505a85b63a3cdc6ff5645b46136d32c1da88d45fae",
+  "code_file_count": 887,
   "documentation": {
-    "docs/PROJECT_STATUS.md": "68799f4ec6ed6d3426bd72773a34c964648470c7d1622eb9a97717f481cbdb2d",
-    "docs/CHANGELOG.md": "ec2c87138df7ca67bdfb9bfc4c0d7564a581984f9474a56d77bd01e34509efbd",
+    "docs/PROJECT_STATUS.md": "d9980ea353a7e439cb33aca3b3cf69f86a9199af64a34a16576639d293f950c5",
+    "docs/CHANGELOG.md": "6aef4268cc34d05f2d7d358ed492481e1de4b610c7d4997d0451e08c66600a10",
     "AGENTS.md": "72c31b7b0d24828d2313203ad211348f916aec386e61ad31b478fb3f80ad4448",
     "README_TANPHAT.md": "405fa341eb32b5cfa3d590f5ba8c68dc181026c7cfc2a851dbfd37fb27bc9bf2",
     "docs/AI_CHANGE_WORKFLOW.md": "e5d8b8b7b0cd5f3f652c9214f3cdbc8d05232aac9c714fef544e09ff9785d5e1",
@@ -20,6 +20,6 @@
     "docs/architecture/TP_PRODUCT_NAMING.md": "008b98f50c87a5a441f7da5c6c2c30072a99ac4d103cfeecadcd3a310d43d105"
   },
   "reported_checks": [
-    "Phase 2: tag archive/scripts-20261201 pushed (125 files); git rm 83 one-off scripts; reference graph 0 blockers, 0 broken md links; py_compile 19/19; node --check 22/22; unittest ai_workflow 11, backup_restore 10, enti_pure 6, hr_attendance_metrics 5, auth_session_001 8, hr_employee_export 5 OK; pre-existing: test_hr_attendance_s3 1 error, HOOT tp_kd_workspace 2 failures via HOOT_MODULES runner"
+    "Phase 3: tag archive/demo-workspace-20261201 pushed; git rm 55 files (tp_demo_workspace never installed in dev/test/main, 0 xmlids, no dependents; ui_demo.py+test; 3 unloaded tp_equipment dashboard assets; undeclared tp_web_login data xml); dead-method scan 13 candidates none removed (dynamic dispatch/security/integration/foreign WIP); manifest ok; registry test 112/dev 101 modules 0 ERROR; web.assets_backend 3297 files byte-identical JS/CSS"
   ]
 }

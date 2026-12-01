@@ -13,7 +13,6 @@ Chỉ giữ công cụ đang dùng cho vận hành, kiểm thử và bàn giao.
 | `hr001_hoot.cjs` | Chạy test JS (HOOT) trên 18079; chọn module bằng `HOOT_MODULES=tp_kd_workspace,tp_web_home` |
 | `hr_auth_focus009.cjs`, `hr_dash002_checks.cjs` | Kiểm trình duyệt được runbook HR nhắc tới |
 | `enti_att002_*` | Kiểm tích hợp chấm công ENTI |
-| `ui_demo.py` | Workspace demo (chờ quyết định gỡ `tp_demo_workspace`) |
 | `tests/` | Test của các script trên và test giao diện HR/chấm công |
 
 ## Script đã lưu trữ
@@ -29,5 +28,8 @@ Lấy lại một script:
 ```powershell
 git checkout archive/scripts-20261201 -- scripts/<tên tệp>
 ```
+
+`ui_demo.py` (workspace demo đã ngừng) gỡ ở giai đoạn 3, lấy lại từ tag
+`archive/demo-workspace-20261201`.
 
 Không thêm script dùng một lần vào thư mục này; đặt trong `.local/<task-id>/`.

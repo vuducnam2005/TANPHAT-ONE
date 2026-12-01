@@ -1,5 +1,10 @@
 # Runbook — UI-DEMO-001 (TANPHAT ONE native Odoo demo)
 
+> **01/12/2026 — SOURCE-CLEANUP-002 giai đoạn 3:** addon `tp_demo_workspace` (chưa
+> từng cài ở dev/test/production) cùng `scripts/ui_demo.py` và test đã gỡ khỏi source.
+> Các lệnh bên dưới chỉ còn giá trị lịch sử; lấy lại bằng
+> `git checkout archive/demo-workspace-20261201 -- custom_addons/tp_demo_workspace scripts/ui_demo.py`.
+
 ## Trạng thái hiện hành — CHG-20261102-012
 
 **02/11/2026 (Asia/Saigon): `RUNTIME_RETIRED_ARCHIVED`.** Người dùng yêu cầu ngừng môi trường UI-DEMO-001/002 cũ. Hai DB `tp_tanphat_demo_ui001` và `tp_tanphat_demo_ui001_test` đã drop; cổng 18109/18119 không còn listener. Không tự chạy lại các lệnh prepare/start/seed/test bên dưới. Phần sau mục phục hồi là runbook lịch sử, không mô tả runtime đang chạy.

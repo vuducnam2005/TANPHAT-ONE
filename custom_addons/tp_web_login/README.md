@@ -10,8 +10,9 @@ routes. Public JS preserves native show-password, adds ARIA state and a retry
 timeout for stalled submits. Reduced motion and keyboard focus are supported.
 
 Installation and upgrade do not set auth policy parameters, including absent
-keys. The old `data/ir_config_parameter_data.xml` is retained as AUTH-002 history
-and deliberately not loaded. Enabled signup/reset links retain native handlers.
+keys. The old, never-loaded `data/ir_config_parameter_data.xml` (AUTH-002 history)
+was removed on 01/12/2026; it remains in git tag `archive/demo-workspace-20261201`.
+Enabled signup/reset links retain native handlers.
 The database manager link stays controlled by Odoo `list_db`. TOTP cancel uses
 POST logout + CSRF and returns to `/web/login`; full logout retains Odoo's
 service-worker/PWA callback. No new auth endpoint or credential storage.
