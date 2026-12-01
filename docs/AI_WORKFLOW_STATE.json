@@ -1,13 +1,13 @@
 {
   "schema_version": 1,
   "scope_version": 1,
-  "updated_at": "2026-12-01T09:16:27.058760+00:00",
-  "last_change_id": "CHG-20261201-010",
+  "updated_at": "2026-12-01T09:30:19.330636+00:00",
+  "last_change_id": "CHG-20261201-011",
   "code_digest": "3de346e6d194a49f92d35f1e2b127841dda7af72414b27151d9b69c65665c16d",
   "code_file_count": 966,
   "documentation": {
-    "docs/PROJECT_STATUS.md": "73010599f4e6aba46c4f569a332a1aa2cf496c1cf82172b642f8accea259ceef",
-    "docs/CHANGELOG.md": "59abcf5248a338933e3197666c42c7ebcb4913ea78098a175ca6530e8e9d8fc7",
+    "docs/PROJECT_STATUS.md": "e8142db78c1ff9b4b377c38673474699c533572706732c52052ff693d7b7d62f",
+    "docs/CHANGELOG.md": "e779c7e3f3d091578a59587ab59099ed2d992e338220ca83930ae023708e87d7",
     "AGENTS.md": "72c31b7b0d24828d2313203ad211348f916aec386e61ad31b478fb3f80ad4448",
     "README_TANPHAT.md": "405fa341eb32b5cfa3d590f5ba8c68dc181026c7cfc2a851dbfd37fb27bc9bf2",
     "docs/AI_CHANGE_WORKFLOW.md": "e5d8b8b7b0cd5f3f652c9214f3cdbc8d05232aac9c714fef544e09ff9785d5e1",
@@ -20,6 +20,6 @@
     "docs/architecture/TP_PRODUCT_NAMING.md": "008b98f50c87a5a441f7da5c6c2c30072a99ac4d103cfeecadcd3a310d43d105"
   },
   "reported_checks": [
-    "ruff PASS; -u tp_request & 65/65 Odoo tests (/tp_request 55, /tp_enterprise_ops 34, /tp_admin_delegation, /tp_branding, /tp_web_home) PASS; Playwright Chromium 36/36 + Edge 36/36 PASS"
+    "PC server deploy 60b51265 (-u tp_request 20.0.2.3.0 rc=0/0 err) + ORM rollback check + https://tpone.tadic.vn /web/health 200 & live assets PASS"
   ]
 }

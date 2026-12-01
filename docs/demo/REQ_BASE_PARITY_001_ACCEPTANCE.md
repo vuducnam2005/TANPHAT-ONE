@@ -59,6 +59,18 @@
   - `Q6`: 3 mẫu thanh toán theo đơn vị để `active=False` chờ Admin gán bước duyệt cụ thể.
   - `Q7`: `FIN_EXPENSE_ADVANCE` giữ nguyên 2 cấp (`Trưởng phòng -> Admin`).
 
-## 4. Triển khai PC Server & Kiểm chứng `https://tpone.tadic.vn`
+## 4. Triển khai PC Server & Kiểm chứng `https://tpone.tadic.vn` (`CHG-20261201-011`)
 
-- *(Sẽ cập nhật biên bản triển khai `CHG-20261201-011` ngay sau khi commit/push và chạy deploy `tp_tanphat_dev` + kiểm public `https://tpone.tadic.vn` ở bước kế tiếp.)*
+- **Commit nguồn đã phát hành:** `60b512650acf96d8544a7dccabd186eff2e0e2f1` (`33/33` tệp khớp SHA256 trên `server-pc`).
+- **Sao lưu trước nâng cấp (`server-pc`):** `C:\TANPHAT-backups\req-base-parity\20261201T162112` — `tp_tanphat_dev.dump` (`10.515.808` bytes, SHA256 `646013290624b661a3eae27c71b1b2075501e9ef9444790dd14b7e49882e8de5`, `17.915` dòng TOC qua `pg_restore --list`) + `source-pre.tar.gz`.
+- **Nâng cấp & vận hành container:** `-u tp_request` `rc=0` / `error_lines=0` (`20.0.2.1.0 → 20.0.2.3.0`, chạy cả migration `20.0.2.2.0` cập nhật `10` loại / backfill `completed_at` `3` hồ sơ và `20.0.2.3.0`); chỉ khởi động lại `tp-odoo` (`tp-postgres` & `tp-tunnel` giữ nguyên `Up 3 days`), `/web/health` `200`, `SERVER_PREWARM_OK`, `0` lỗi log sau khởi động (`09:23Z+`).
+- **Bảo toàn dữ liệu `tp_tanphat_dev` (`PRE_SNAP` → `POST_SNAP`):** `employees=39`, `users_active=12`, `requests=8`, `request_steps=6`, `request_history=23`, `grants_active=5`, `att_days=1209`, `equipment=55`, `types_total=10 → 19`, `types_active=10` (toàn bộ 9 mẫu mới giữ `active=False`), `tp_request_mod="20.0.2.3.0:installed"`.
+- **Kiểm ORM chỉ đọc (`cr.rollback()`) trong `tp-odoo`:**
+  - `admin` (`Admin gốc`): `tp_admin_data` trả `19` loại (`ADMIN_*`, `PROJ_TASK_ASSIGN`, `FIN_TADIC_PAYMENT`, `FIN_TANPHAT_PAYMENT`, `FIN_TACICO_PAYMENT` tắt); `approval_policies=['any_one', 'all_required']`; `follower_edit_policies=['requester_and_approvers', 'approvers_only', 'locked']`.
+  - `hungnt` (`Admin ủy quyền`): `monitor` bị chặn (`AccessError`), bảo toàn `DEC-054`/`DEC-066`.
+  - `anhctt` (`Nhân viên`): `tp_create_bootstrap` chỉ có `10` loại `active=True` (không lộ `ADMIN_*`/`FIN_*_PAYMENT`), `tp_admin_data` bị chặn (`AccessError`), `IT_SUPPORT` chặn mật khẩu thô tại `field_errors` (`ok=False`).
+- **Kiểm công khai `https://tpone.tadic.vn`:**
+  - `/web/health` → `200 {"status": "pass"}`
+  - `/app/de-nghi/{tong-quan,cua-toi,can-duyet,theo-doi,quan-tri}` (ẩn danh) → `303 -> /dang-nhap`
+  - `/web/assets/f84dc03/web.assets_web.min.js` (`9.874.388` B) & `/web/assets/d516d53/web.assets_web.min.css` (`1.929.068` B) → `200`, đủ marker Wave 1 (`openForwardDialog`, `showProgressModal`, `approver_progress`, `approver_comments`, `approver_chain`, `TpRequestCustomFields`, `.tp_req_prog_step`, `.tp_req_opinion_item`, `.tp_req_chain_pill`, `.tp_req_fwd_modes`, `.tp_req_auto_followers`, `z-index 1045`).
+  - **Chưa kiểm tự động trên `https://tpone.tadic.vn`:** chưa đăng nhập phiên trình duyệt có ghi dữ liệu thật trên public (theo quy tắc không tạo giao dịch giả trên `main/server`); toàn bộ tương tác UI/responsive đã kiểm đủ qua Playwright Chromium (`36/36`) & Edge (`36/36`) trên bản tương đương trước khi đóng gói.

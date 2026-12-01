@@ -1,5 +1,10 @@
 # TANPHAT ONE — Nhật ký thay đổi
 
+## CHG-20261201-011 — 2026-12-01 — Phát hành `tp_request 20.0.2.3.0` (`REQ-BASE-PARITY-001` Wave 1) lên PC server (`60b51265`)
+
+- **Deploy (`server-pc`, `tp_tanphat_dev`):** gói từ commit `60b512650acf96d8544a7dccabd186eff2e0e2f1` (`33/33` SHA256); sao lưu `C:\TANPHAT-backups\req-base-parity\20261201T162112` (`tp_tanphat_dev.dump` `10.515.808` B SHA256 `64601329...`, `17.915` dòng TOC + `source-pre.tar.gz`); `-u tp_request` `rc=0` / `0 ERROR` (`20.0.2.1.0 → 20.0.2.3.0`, migration `20.0.2.2.0` & `20.0.2.3.0`), chỉ restart `tp-odoo` (`tp-postgres`/`tp-tunnel` `Up 3 days` giữ nguyên), `SERVER_PREWARM_OK`; bảo toàn 100% số liệu (`employees=39`, `users_active=12`, `requests=8`, `request_steps=6`, `request_history=23`, `grants_active=5`, `att_days=1209`, `equipment=55`, `types_total=10→19`, `types_active=10`).
+- **Kiểm thực (`tp-odoo` `cr.rollback()` & `https://tpone.tadic.vn`):** `admin` thấy `19` loại (`9` mẫu mới `active=False`), `anhctt` chỉ thấy `10` loại đang bật + bị `AccessError` `tp_admin_data` + `IT_SUPPORT` chặn mật khẩu thô tại `field_errors`, `hungnt` bị `AccessError` `monitor`; public `/web/health` `200`, 5 route `/app/de-nghi/*` `303 -> /dang-nhap`, bundle `/web/assets/f84dc03/web.assets_web.min.js` (`9.874.388` B) & `/web/assets/d516d53/web.assets_web.min.css` (`1.929.068` B) `200` đủ toàn bộ marker Wave 1 và `0` lỗi log sau khởi động (`09:23Z+`). Hồ sơ triển khai ngoài Git: `.local/base-request-research-20261201/`; [Nghiệm thu](demo/REQ_BASE_PARITY_001_ACCEPTANCE.md).
+
 ## CHG-20261201-010 — 2026-12-01 — Hoàn thiện `tp_request` `20.0.2.2.0` & `REQ-BASE-PARITY-001` Wave 1 (`20.0.2.3.0`, DEC-072)
 
 - **Biểu mẫu động & kho mẫu BASE (`20.0.2.2.0`):** sửa lỗi OWL 3 QWeb (`this.`/`+...`/`!!...`), hạ z-index modal (`1045`) dưới `askUnsavedChoice` (`1050`), hoàn thiện `tp.request.type.field` + `custom_values_json`/`schema_snapshot_json`, `tp.request.type.favorite`, `tp.request.bookmark`, 2 biểu đồ đỉnh Dashboard, 3 bộ lọc ngày theo múi giờ (`submitted`/`due`/`completed`, sửa `list(Domain.OR(...))` chuẩn Odoo 20), nháp vs phát hành cấu hình và kho mẫu 14 nhóm mặc định `active=False` ẩn khỏi nhân viên.
