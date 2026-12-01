@@ -1,2 +1,6 @@
 # Part of TANPHAT ONE. License LGPL-3 (see LICENSE of the Odoo distribution).
-from . import test_ai_assistant_hr_attendance, test_enterprise_18_cases
+from . import (
+    test_ai_answer_scope_001,
+    test_ai_assistant_hr_attendance,
+    test_enterprise_18_cases,
+)

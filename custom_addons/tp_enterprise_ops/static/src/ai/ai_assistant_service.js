@@ -84,42 +84,59 @@ export const tpAiAssistantService = {
 
         let bootstrapPromise = null;
 
-        function loadBootstrap(force = false) {
+        function loadBootstrap(force = false, opts = {}) {
             if (state.bootstrap && !force) {
                 return Promise.resolve();
             }
             if (bootstrapPromise && !force) {
                 return bootstrapPromise; // never fire the same bootstrap twice
             }
-            bootstrapPromise = doLoadBootstrap().finally(() => {
+            bootstrapPromise = doLoadBootstrap(Boolean(opts.silent)).finally(() => {
                 bootstrapPromise = null;
             });
             return bootstrapPromise;
         }
 
-        async function doLoadBootstrap() {
+        function applyBootstrapPatch(patch) {
+            if (!patch || !state.bootstrap) {
+                return;
+            }
+            state.bootstrap = { ...state.bootstrap, ...patch };
+        }
+
+        async function doLoadBootstrap(silent = false) {
             const epoch = ++requestEpoch;
-            state.loading = true;
+            if (!silent) {
+                state.loading = true;
+            }
             state.inlineError = null;
             try {
                 const data = await orm.call("tp.ai.assistant", "tp_bootstrap", [state.surface, state.pageContext]);
                 if (epoch !== requestEpoch) {
                     return;
                 }
-                // Guard session/company mismatch across stale tabs
-                if (state.bootstrap && (state.bootstrap.user_id !== data.user_id || state.bootstrap.company_id !== data.company_id)) {
-                    state.messages = [];
-                }
+                const prev = state.bootstrap;
+                const roleOrContextChanged = Boolean(
+                    prev
+                    && (prev.user_id !== data.user_id || prev.company_id !== data.company_id || prev.perm_signature !== data.perm_signature)
+                );
                 state.bootstrap = data;
-                state.conversationId = data.active_conversation_id || false;
-                state.conversations = data.conversations || [];
-                state.messages = data.messages || [];
+                if (roleOrContextChanged || !silent || !state.messages.length) {
+                    state.conversationId = data.active_conversation_id || false;
+                    state.conversations = data.conversations || [];
+                    state.messages = data.messages || [];
+                    if (roleOrContextChanged) {
+                        state.lastFailedText = "";
+                    }
+                } else {
+                    state.conversations = data.conversations || state.conversations;
+                }
             } catch (err) {
-                if (epoch === requestEpoch) {
+                if (epoch === requestEpoch && !silent) {
                     state.inlineError = saveError(err, { verb: "tải trợ lý AI" });
                 }
             } finally {
-                if (epoch === requestEpoch) {
+                if (epoch === requestEpoch && !silent) {
                     state.loading = false;
                 }
             }
@@ -159,7 +176,7 @@ export const tpAiAssistantService = {
                 state.draftText = opts.prefillPrompt;
             }
             if (state.phase === "open" || state.phase === "returning") {
-                return loadBootstrap(false); // already opening/open: no second popup or request
+                return loadBootstrap(Boolean(state.bootstrap), { silent: Boolean(state.bootstrap) });
             }
             if (state.phase === "dragging") {
                 return; // the pointer still holds the icon; the next click opens it
@@ -173,7 +190,7 @@ export const tpAiAssistantService = {
                 }
                 setPhase("open");
             }
-            return loadBootstrap(false);
+            return loadBootstrap(Boolean(state.bootstrap), { silent: Boolean(state.bootstrap) });
         }
 
         function finishReturn() {
@@ -267,9 +284,29 @@ export const tpAiAssistantService = {
                 if (epoch !== requestEpoch) {
                     return;
                 }
+                const prevSig = state.bootstrap?.perm_signature;
+                const roleChanged = Boolean(prevSig && res.perm_signature && prevSig !== res.perm_signature);
+                if (res.bootstrap_patch) {
+                    applyBootstrapPatch(res.bootstrap_patch);
+                }
                 state.conversationId = res.conversation_id;
-                const filtered = state.messages.filter((m) => m.id !== optimisticUser.id);
+                const filtered = roleChanged
+                    ? []
+                    : state.messages.filter((m) => m.id !== optimisticUser.id);
                 state.messages = [...filtered, res.user_message, res.assistant_message];
+                if (res.assistant_message?.retry_allowed) {
+                    state.lastFailedText = text;
+                }
+                if (roleChanged && res.conversation_id) {
+                    // Replace any client-cached prior turns immediately with backend-redacted history.
+                    orm.call("tp.ai.assistant", "tp_get_conversation", [res.conversation_id])
+                        .then((convData) => {
+                            if (epoch === requestEpoch && state.conversationId === res.conversation_id) {
+                                state.messages = convData.messages || state.messages;
+                            }
+                        })
+                        .catch(() => {});
+                }
                 // Refresh conversation selector title without losing active thread
                 if (!state.conversations.some((c) => c.id === res.conversation_id)) {
                     state.conversations = [
@@ -305,7 +342,7 @@ export const tpAiAssistantService = {
         }
 
         async function startNewConversation() {
-            if (state.sending) {
+            if (state.sending || state.loading) {
                 return;
             }
             const epoch = ++requestEpoch;
@@ -348,6 +385,9 @@ export const tpAiAssistantService = {
                 }
                 state.conversationId = res.id;
                 state.messages = res.messages || [];
+                if (res.perm_signature && state.bootstrap?.perm_signature && res.perm_signature !== state.bootstrap.perm_signature) {
+                    loadBootstrap(true, { silent: true });
+                }
             } catch (err) {
                 if (epoch === requestEpoch) {
                     state.inlineError = saveError(err, { verb: "mở hội thoại" });

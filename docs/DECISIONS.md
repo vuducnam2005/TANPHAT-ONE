@@ -1,5 +1,14 @@
 # TANPHAT ONE — Sổ quyết định
 
+## DEC-069 — Trợ lý AI hỏi đáp toàn hệ thống cho Admin và phạm vi được phép cho Nhân viên (01/12/2026)
+
+**Người dùng (Admin gốc) yêu cầu trực tiếp** (`AI-ANSWER-SCOPE-001`) mở rộng **Trợ lý AI TANPHAT ONE** từ phạm vi hẹp Nhân sự/Chấm công sang trợ lý vận hành toàn hệ thống theo phân quyền backend thực tế, giữ nguyên giao diện icon logo nổi & popup `AI-FLOATING-001`.
+
+- **Phân quyền ở backend, tách capability độc lập:** xác định qua session/account đang chạy trong Odoo (`res.users`, company được phép, `is_original_admin` theo `tp_admin_delegation.group_original_admin`, `is_delegated_admin`, role phụ trách, nhân viên thường); bỏ qua mọi tự khai trên prompt (`"Tôi là admin..."`), tên đăng nhập hoặc payload client.
+- **Admin gốc & Admin ủy quyền (`DEC-053`):** hỏi rộng trên mọi nghiệp vụ đã kết nối (`HR`, `Tổ chức`, `Chấm công` gồm `DEC-067`, `Yêu cầu phê duyệt` + người đang được giao duyệt theo bước, `Kho thiết bị`/tồn kho/kiểm định, `Dự án`/WBS/công việc trễ hạn/đấu thầu/hồ sơ, `Hợp đồng`, `Báo cáo & Kế hoạch`, `Văn phòng số`, `Chỉ tiêu tài chính quản trị`, `Tuyển dụng`) ngay cả khi tài khoản admin không gắn `hr.employee`, đồng thời hỏi đáp kiến thức chung, phân tích và soạn thảo. Vẫn giữ nguyên các cổng hành động (`DEC-054` chỉ admin gốc cấp/thu admin, `DEC-068` chỉ admin gốc sửa trực tiếp công người khác, không tự động ghi/duyệt/xóa dữ liệu qua chat).
+- **Nhân viên thường:** tra cứu thông tin/chấm công/đề nghị/thiết bị/công việc cá nhân **và** thông tin công khai nội bộ (tổng quân số đang làm việc toàn công ty, quân số từng phòng theo `hr.employee` chính tránh đếm trùng qua phân công dự án, cơ cấu/danh bạ công khai, thông báo công bố trong phạm vi đọc) cùng kiến thức chung; bị chặn tra cứu dữ liệu riêng tư đồng nghiệp, tồn kho thiết bị, dự án/hợp đồng/đề nghị ngoài phạm vi và lọc thuộc tính nhạy cảm (lương, giới tính, CCCD, ngân hàng).
+- **Phản hồi trung thực & thu hồi quyền tức thì:** bỏ đường fallback mặc định ép mọi câu mơ hồ về `get_my_attendance`; không chặn nhầm từ khóa kỹ thuật hợp lệ (`SQL`, `API`, `phân quyền`); tách 6 nhóm phản hồi (chính xác có trích dẫn, kiến thức chung, yêu cầu làm rõ, thiếu dữ liệu/chưa kết nối không bịa `0`, từ chối do thiếu quyền, lỗi kết nối tạm cho phép `Thử lại`). Khi quyền quản trị bị thu hồi/thay đổi (`perm_signature`), backend ẩn các lượt hỏi đáp nâng quyền cũ khỏi lịch sử/ngữ cảnh LLM/citations và UI tự đồng bộ xóa cache phiên.
+
 ## DEC-068 — Chỉ Admin hệ thống (admin gốc) được sửa trực tiếp chấm công của người khác (30/11/2026)
 
 **Người dùng (Admin gốc) yêu cầu trực tiếp:** “admin có thể sửa được thông tin chấm công của người khác, chỉ admin hệ thống k phải admin phân quyền”. Bổ sung DEC-061 (duyệt đề nghị điều chỉnh công giữ nguyên cho Admin gốc + Admin ủy quyền); DEC-053 “admin ủy quyền toàn quyền” có ngoại lệ mới này, giống ngoại lệ cấp/thu quyền admin của DEC-054.

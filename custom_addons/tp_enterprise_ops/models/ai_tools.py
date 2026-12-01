@@ -1,8 +1,9 @@
 # Part of TANPHAT ONE. License LGPL-3 (see LICENSE of the Odoo distribution).
-"""Backend-enforced HR, Attendance, and Workflow tools + PII minimization for Trợ lý AI TANPHAT ONE."""
+"""Backend-enforced enterprise-wide RBAC tools + PII minimization for Trợ lý AI TANPHAT ONE."""
 import calendar
+import hashlib
 import re
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 from odoo import api, fields, models
 from odoo.exceptions import AccessError
@@ -32,6 +33,7 @@ from odoo.addons.tp_request.models.request_common import (
 )
 
 ALLOWED_CITATION_ACTIONS = frozenset({
+    # Attendance & HR
     'tp_hr_attendance.action_mine',
     'tp_hr_attendance.action_my_requests',
     'tp_hr_attendance.action_dashboard',
@@ -47,10 +49,45 @@ ALLOWED_CITATION_ACTIONS = frozenset({
     'tp_hr_workspace.action_public_overview',
     'tp_hr_workspace.action_departments',
     'tp_hr_workspace.action_contract_documents',
+    # Requests
+    'tp_request.action_overview',
     'tp_request.action_mine',
     'tp_request.action_to_approve',
     'tp_request.action_to_execute',
+    'tp_request.action_watching',
+    'tp_request.action_admin',
     'tp_request.action_detail',
+    # Equipment
+    'tp_equipment.action_dashboard',
+    'tp_equipment.action_equipment_all_records',
+    'tp_equipment.action_equipment_stock',
+    'tp_equipment.action_equipment_in_use',
+    'tp_equipment.action_equipment_attention',
+    'tp_equipment.action_proposals',
+    'tp_equipment.action_repairs',
+    # Projects, Bids, Contracts, Governance, Digital Office, Reporting, Ops
+    'tp_project.action_tp_projects',
+    'tp_kd_workspace.action_overview',
+    'tp_kd_workspace.action_projects',
+    'tp_kd_workspace.action_packages',
+    'tp_kd_workspace.action_wbs',
+    'tp_kd_workspace.action_tasks',
+    'tp_kd_workspace.action_plans',
+    'tp_contract.action_tp_contracts',
+    'tp_contract.action_tp_contracts_list',
+    'tp_digital_office.action_announcements',
+    'tp_digital_office.action_meeting_minutes',
+    'tp_enterprise_governance.action_executive_dashboard',
+    'tp_enterprise_governance.action_project_wbs_cpm',
+    'tp_enterprise_governance.action_project_dossier_nas',
+    'tp_reporting.action_dashboard',
+    'tp_reporting.action_plans',
+    'tp_reporting.action_personal',
+    'tp_reporting.action_department',
+    'tp_reporting.action_company',
+    'tp_enterprise_ops.action_recruitment_workspace',
+    'tp_enterprise_ops.action_survey_equipment_workspace',
+    'tp_enterprise_ops.action_payroll_reconcile_workspace',
     'tp_enterprise_ops.action_enterprise_ops_workspace',
     'tp_enterprise_ops.action_survey_equipment',
     'tp_enterprise_ops.action_recruitment_requisition',
@@ -62,11 +99,31 @@ SAFE_DIRECT_OPEN_MODELS = frozenset({
     'hr.department',
     'tp.hr.attendance.correction',
     'tp.hr.attendance.enti.mapping',
+    'tp.hr.contract.document',
     'tp.request',
     'tp.project.dossier',
+    'project.project',
+    'project.task',
+    'tp.bid.package',
+    'tp.contract',
+    'tp.periodic.plan',
+    'tp.announcement',
+    'tp.meeting.minute',
+    'tp.report.plan',
+    'tp.report.document',
     'maintenance.equipment',
+    'maintenance.request',
+    'tp.equipment.proposal',
     'tp.recruitment.requisition',
 })
+
+_PRIVATE_HR_PROBE_WORDS = (
+    'giới tính', 'gioi tinh', 'nhân viên nữ', 'nhan vien nu', 'nhân viên nam', 'nhan vien nam',
+    'lương', 'luong', 'thu nhập', 'thu nhap', 'cccd', 'cmnd', 'căn cước', 'can cuoc', 'hộ chiếu',
+    'ho chieu', 'địa chỉ nhà', 'dia chi nha', 'tài khoản ngân hàng', 'tai khoan ngan hang', 'stk',
+    'chưa có tài khoản', 'chua co tai khoan', 'tình trạng tài khoản', 'tinh trang tai khoan',
+    'sinh nhật', 'ngày sinh', 'ngay sinh', 'hôn nhân', 'hon nhan',
+)
 
 
 def _parse_iso_date(val):
@@ -150,12 +207,14 @@ def late_sort_meta(rows, sort_by):
 
 
 class AliasRegistry:
-    """Anonymizes colleague names/codes as P001..P999 before sending multi-row data to external LLM."""
+    """Anonymizes employee/user names & codes as P001../U001.. before sending data to external LLM."""
 
     def __init__(self):
         self._emp_to_alias = {}
+        self._user_to_alias = {}
         self._alias_to_display = {}
         self._next = 1
+        self._next_user = 1
 
     def register(self, emp_id, real_name, code=''):
         key = int(emp_id or 0)
@@ -170,8 +229,20 @@ class AliasRegistry:
             self._alias_to_display[alias] = label
         return alias
 
+    def register_user(self, user_id, real_name):
+        key = int(user_id or 0)
+        if key <= 0 or not real_name:
+            return real_name or ''
+        alias = self._user_to_alias.get(key)
+        if not alias:
+            alias = f'U{self._next_user:03d}'
+            self._next_user += 1
+            self._user_to_alias[key] = alias
+            self._alias_to_display[alias] = str(real_name)
+        return alias
+
     def hydrate_text(self, text):
-        """Restore server-approved P001 placeholders back into authorized Vietnamese display names."""
+        """Restore server-approved P001/U001 placeholders back into authorized Vietnamese display names."""
         out = str(text or '')
         for alias, label in sorted(self._alias_to_display.items(), key=lambda kv: -len(kv[0])):
             out = re.sub(rf'\b{re.escape(alias)}\b', label, out)
@@ -191,15 +262,36 @@ class TpAiTools(models.AbstractModel):
         is_hr = bool(user.has_group('hr.group_hr_user') or user.has_group(HR_MANAGER))
         is_hr_manager = bool(user.has_group(HR_MANAGER))
         is_att_officer = bool(user.has_group(OFFICER))
-        is_admin = bool(is_live_admin_user(user, company=company))
         is_orig_admin = bool(self._tp_is_original_admin(user))
+        if hasattr(user, '_tp_is_granted_admin'):
+            is_delegated_admin = bool(
+                not is_orig_admin and user._tp_is_granted_admin(company=company, lock=not self.env.cr.readonly),
+            )
+        else:
+            is_delegated_admin = bool(not is_orig_admin and is_live_admin_user(user, company=company))
+        is_admin = bool(is_orig_admin or is_delegated_admin)
+
         can_att_all = bool(is_hr_manager or is_att_officer or is_admin)
         can_hr_all = bool(is_hr or is_admin)
+        can_equip_all = bool(is_admin and user.has_group('base.group_system'))
+        can_proj_all = bool(is_admin or user.has_group('tp_core.group_manager'))
+        can_req_all = bool(is_admin or user.has_group('tp_request.group_request_manager'))
+        can_exec_fin = bool(is_admin or user.has_group('tp_reporting.group_reporting_finance'))
+        can_rec = bool(is_admin or is_hr or user.has_group('hr_recruitment.group_hr_recruitment_user'))
+        can_reports = bool(
+            'tp.report.plan' in self.env
+            and (is_admin or user.has_group('tp_reporting.group_reporting_user')),
+        )
+        can_public_org = bool(user.active and not user.share and company in user.company_ids)
+
         managed_depts = self.env['hr.department'].sudo().search([
             ('company_id', 'in', [company.id, False]),
             ('manager_id.user_id', '=', user.id),
         ])
-        managed_dept_ids = self.env['hr.department'].sudo().search([('id', 'child_of', managed_depts.ids)]).ids if managed_depts else []
+        managed_dept_ids = (
+            self.env['hr.department'].sudo().search([('id', 'child_of', managed_depts.ids)]).ids
+            if managed_depts else []
+        )
         req_approver = False
         if 'tp.request' in self.env:
             Req = self.env['tp.request']
@@ -207,6 +299,7 @@ class TpAiTools(models.AbstractModel):
                 req_approver = bool(is_admin or Req.search_count(Req._tp_mode_domain('to_approve')))
             except (AccessError, KeyError, AttributeError):
                 req_approver = bool(is_admin)
+
         if is_orig_admin:
             role_label = 'Toàn quyền quản trị (Admin gốc)'
         elif is_admin:
@@ -219,6 +312,17 @@ class TpAiTools(models.AbstractModel):
             role_label = 'Quản lý phòng ban'
         else:
             role_label = 'Tra cứu cá nhân'
+
+        user_sudo = user.sudo().with_context(active_test=False)
+        sig_raw = json_sig = (
+            f"{user.id}|{company.id}|{getattr(user_sudo, 'tp_admin_scope_revision', 0)}|"
+            f"{sorted(user_sudo.all_group_ids.ids)}|{emp.id if emp else 0}|"
+            f"{sorted(managed_dept_ids)}|{int(is_orig_admin)}|{int(is_delegated_admin)}|"
+            f"{int(can_hr_all)}|{int(can_att_all)}|{int(can_equip_all)}|{int(can_proj_all)}|{int(can_exec_fin)}"
+        )
+        perm_signature = hashlib.sha256(sig_raw.encode('utf-8')).hexdigest()[:24]
+        del json_sig
+
         return {
             'user': user,
             'company': company,
@@ -228,23 +332,113 @@ class TpAiTools(models.AbstractModel):
             'is_attendance_officer': is_att_officer,
             'is_admin': is_admin,
             'is_original_admin': is_orig_admin,
+            'is_delegated_admin': is_delegated_admin,
+            'can_public_org_summary': can_public_org,
+            'can_enterprise_wide_lookup': is_admin,
             'can_attendance_all': can_att_all,
             'can_hr_all': can_hr_all,
+            'can_equipment_all': can_equip_all,
+            'can_projects_all': can_proj_all,
+            'can_requests_all': can_req_all,
+            'can_reports_read': can_reports,
+            'can_executive_finance': can_exec_fin,
+            'can_recruitment_read': can_rec,
+            'can_direct_edit_attendance': is_orig_admin,
+            'can_manage_admin': is_orig_admin,
+            'can_technical_config': is_orig_admin,
             'managed_department_ids': managed_dept_ids,
             'role_label': role_label,
-            'can_approve': bool(is_admin or req_approver),
+            'can_approve': bool(is_admin or req_approver or managed_dept_ids),
+            'perm_signature': perm_signature,
         }
+
+    @api.model
+    def _tp_citation_allowed_for_profile(self, action_xmlid, profile):
+        if action_xmlid not in ALLOWED_CITATION_ACTIONS:
+            return False
+        if action_xmlid == 'tp_request.action_admin':
+            return bool(profile.get('is_original_admin'))
+        if action_xmlid.startswith('tp_equipment.') or action_xmlid in (
+            'tp_enterprise_ops.action_survey_equipment_workspace',
+            'tp_enterprise_ops.action_survey_equipment',
+        ):
+            return bool(profile.get('can_equipment_all'))
+        if action_xmlid in (
+            'tp_hr_workspace.action_employees',
+            'tp_hr_workspace.action_missing',
+            'tp_hr_workspace.action_overview',
+            'tp_hr_workspace.action_contract_documents',
+        ):
+            return bool(profile.get('can_hr_all'))
+        if action_xmlid == 'tp_enterprise_ops.action_payroll_reconcile_workspace':
+            return bool(profile.get('is_hr_manager') or profile.get('is_admin'))
+        if action_xmlid in (
+            'tp_enterprise_ops.action_recruitment_workspace',
+            'tp_enterprise_ops.action_recruitment_requisition',
+        ):
+            return bool(profile.get('can_recruitment_read'))
+        if action_xmlid in ('tp_hr_attendance.action_board', 'tp_hr_attendance.action_dashboard'):
+            return bool(profile.get('can_attendance_all') or profile.get('managed_department_ids'))
+        if action_xmlid in (
+            'tp_hr_attendance.action_review',
+            'tp_hr_attendance.action_enti_mapping',
+            'tp_hr_attendance.action_sources',
+        ):
+            return bool(profile.get('can_attendance_all'))
+        if action_xmlid == 'tp_enterprise_governance.action_executive_dashboard':
+            return bool(
+                profile.get('is_admin')
+                or profile.get('can_executive_finance')
+                or profile['user'].has_group('tp_core.group_manager'),
+            )
+        if action_xmlid.startswith('tp_reporting.'):
+            return bool(profile.get('can_reports_read'))
+        return True
+
+    @api.model
+    def _tp_filter_citations_for_profile(self, citations, profile):
+        out = []
+        for cit in citations or ():
+            if not isinstance(cit, dict):
+                continue
+            xmlid = cit.get('action_xmlid') or ''
+            if not self._tp_citation_allowed_for_profile(xmlid, profile):
+                continue
+            res_model = cit.get('res_model')
+            res_id = cit.get('res_id')
+            if res_model and res_id:
+                if res_model not in SAFE_DIRECT_OPEN_MODELS or res_model not in self.env:
+                    continue
+                rec = self.env[res_model].browse(int(res_id)).exists()
+                if not rec:
+                    continue
+                try:
+                    rec.check_access('read')
+                except AccessError:
+                    continue
+            out.append(cit)
+        return out
 
     @api.model
     def _tp_make_citation(self, action_xmlid, label, *, res_model=False, res_id=False, params=None, subtitle='', kind='screen'):
         if action_xmlid not in ALLOWED_CITATION_ACTIONS:
             return None
+        profile = self._tp_role_profile()
+        if not self._tp_citation_allowed_for_profile(action_xmlid, profile):
+            return None
         action = self.env.ref(action_xmlid, raise_if_not_found=False)
         if not action:
             return None
+        action_sudo = action.sudo()
+        act_model = getattr(action_sudo, 'res_model', False)
+        if act_model and act_model in self.env and not self.env[act_model].has_access('read'):
+            return None
+        action_groups = getattr(action_sudo, 'group_ids', False)
+        if action_groups and not (action_groups & self.env.user.all_group_ids):
+            return None
         item = {
             'action_xmlid': action_xmlid,
-            'label': str(label or action.name or 'Mở màn hình')[:120],
+            'label': str(label or action_sudo.name or 'Mở màn hình')[:120],
             'subtitle': str(subtitle or '')[:160],
             'kind': kind,
         }
@@ -309,6 +503,13 @@ class TpAiTools(models.AbstractModel):
             prev_end = today.replace(day=1) - timedelta(days=1)
             s, e = month_range(prev_end)
             return {'mode': 'month', 'month': prev_end.strftime('%Y-%m'), 'from': s.isoformat(), 'to': e.isoformat()}
+        if mode == 'year':
+            s = date(today.year, 1, 1)
+            return {'mode': 'range', 'from': s.isoformat(), 'to': today.isoformat()}
+        if mode == 'last_year':
+            s = date(today.year - 1, 1, 1)
+            e = date(today.year - 1, 12, 31)
+            return {'mode': 'range', 'from': s.isoformat(), 'to': e.isoformat()}
         if month_str:
             (s, e), norm = _parse_month(month_str, today)
             return {'mode': 'month', 'month': norm, 'from': s.isoformat(), 'to': e.isoformat()}
@@ -585,8 +786,38 @@ class TpAiTools(models.AbstractModel):
 
     @api.model
     def _tp_tool_definitions(self, profile):
-        """Finite, explicitly typed tool list; excludes HR completeness for non-HR callers."""
+        """Return OpenAI tool schemas scoped cleanly by verified backend capabilities."""
+        period_enum = ['today', 'yesterday', 'week', 'last_week', 'month', 'last_month', 'year', 'last_year', 'range']
         tools = [
+            {
+                'type': 'function',
+                'function': {
+                    'name': 'get_public_org_summary',
+                    'description': (
+                        'Tra cứu thông tin cơ cấu tổ chức & nhân sự công khai nội bộ: tổng số nhân viên đang làm việc của công ty, '
+                        'số nhân viên từng phòng ban (theo phòng ban chính, không đếm trùng phân công dự án), phòng đông/ít nhất, '
+                        'cơ cấu cây phòng ban. TUYỆT ĐỐI không lọc theo thuộc tính riêng tư (giới tính, lương, CCCD, tài khoản).'
+                    ),
+                    'parameters': {
+                        'type': 'object',
+                        'properties': {
+                            'department_name': {'type': 'string', 'description': 'Tên phòng ban cần lọc (nếu có)'},
+                            'private_attribute_filter': {'type': 'string', 'description': 'KHÔNG tự điền; chỉ ghi lại nếu người dùng hỏi lọc theo giới tính/lương/CCCD/riêng tư'},
+                        },
+                    },
+                },
+            },
+            {
+                'type': 'function',
+                'function': {
+                    'name': 'get_my_information',
+                    'description': (
+                        'Tra cứu thông tin tổng hợp CỦA CHÍNH người dùng đang đăng nhập: hồ sơ cá nhân, mã NV, phòng ban, chức vụ, '
+                        'thiết bị đang được giao giữ, công việc/task đang phụ trách và thông báo liên quan.'
+                    ),
+                    'parameters': {'type': 'object', 'properties': {}},
+                },
+            },
             {
                 'type': 'function',
                 'function': {
@@ -599,7 +830,7 @@ class TpAiTools(models.AbstractModel):
                     'parameters': {
                         'type': 'object',
                         'properties': {
-                            'period': {'type': 'string', 'enum': ['month', 'last_month', 'week', 'last_week', 'today', 'yesterday', 'range']},
+                            'period': {'type': 'string', 'enum': period_enum},
                             'month': {'type': 'string', 'description': 'YYYY-MM nếu người dùng nêu rõ tháng'},
                             'work_date': {'type': 'string', 'description': 'YYYY-MM-DD hoặc DD/MM/YYYY cho 1 ngày cụ thể'},
                             'date_from': {'type': 'string', 'description': 'YYYY-MM-DD'},
@@ -650,21 +881,19 @@ class TpAiTools(models.AbstractModel):
             {
                 'type': 'function',
                 'function': {
-                    'name': 'get_attendance_issues',
+                    'name': 'get_request_information',
                     'description': (
-                        'Tổng hợp chấm công cần kiểm tra: ngày thiếu giờ, dữ liệu cần kiểm tra, đề nghị điều chỉnh chờ xử lý; '
-                        'với HR/Chấm công/Admin được xem phạm vi phòng ban/công ty, hồ sơ ENTI chưa ghép và trạng thái đồng bộ nguồn.'
+                        'Tra cứu hồ sơ Yêu cầu phê duyệt (tp.request) và Đề nghị điều chỉnh công trong phạm vi quyền đọc của người dùng: '
+                        'phiếu của tôi, phiếu chờ tôi duyệt/thực hiện, hoặc toàn bộ phiếu theo quyền Admin (bao gồm ai đang được giao duyệt ở bước hiện tại, quá hạn, cần can thiệp). '
+                        'Chỉ đọc, KHÔNG tự duyệt hay thay đổi trạng thái phiếu.'
                     ),
                     'parameters': {
                         'type': 'object',
                         'properties': {
-                            'period': {'type': 'string', 'enum': ['today', 'yesterday', 'week', 'last_week', 'month', 'last_month', 'range']},
-                            'month': {'type': 'string'},
-                            'work_date': {'type': 'string'},
-                            'date_from': {'type': 'string'},
-                            'date_to': {'type': 'string'},
-                            'department_name': {'type': 'string'},
-                            'department_id': {'type': 'integer'},
+                            'scope': {'type': 'string', 'enum': ['auto', 'mine', 'to_approve', 'to_execute', 'watching', 'all', 'overdue', 'intervention']},
+                            'search': {'type': 'string', 'description': 'Mã phiếu, tiêu đề hoặc tên người gửi'},
+                            'approval_state': {'type': 'string', 'enum': ['', 'draft', 'pending', 'returned', 'approved', 'rejected', 'withdrawn', 'cancelled']},
+                            'limit': {'type': 'integer'},
                         },
                     },
                 },
@@ -672,22 +901,18 @@ class TpAiTools(models.AbstractModel):
             {
                 'type': 'function',
                 'function': {
-                    'name': 'get_attendance_summary',
+                    'name': 'get_project_and_bid_information',
                     'description': (
-                        'Tổng hợp số liệu chấm công theo kỳ và phòng ban (tính trên toàn bộ tập dữ liệu backend, không lấy riêng trang 1). '
-                        'Dùng cho tổng quan quản lý/HR hoặc tổng hợp theo phòng; chỉ có số tổng, không có số của từng người. '
-                        'Hỏi ai đi muộn nhiều nhất/ít nhất → dùng get_employee_attendance với state_filter="late" và sort_by.'
+                        'Tra cứu Dự án quản lý, Hạng mục/WBS, Công việc (bao gồm việc trễ hạn/đường găng CPM), Gói thầu (tp.bid.package) và Hồ sơ dự án '
+                        'theo đúng phạm vi quyền (Admin/Quản lý thấy toàn công ty; nhân viên chỉ thấy dự án/công việc được phân công).'
                     ),
                     'parameters': {
                         'type': 'object',
                         'properties': {
-                            'period': {'type': 'string', 'enum': ['today', 'yesterday', 'week', 'last_week', 'month', 'last_month', 'range']},
-                            'month': {'type': 'string'},
-                            'work_date': {'type': 'string'},
-                            'date_from': {'type': 'string'},
-                            'date_to': {'type': 'string'},
-                            'department_name': {'type': 'string'},
-                            'department_id': {'type': 'integer'},
+                            'mode': {'type': 'string', 'enum': ['overview', 'projects', 'tasks', 'delayed_tasks', 'wbs', 'bids', 'dossiers']},
+                            'search': {'type': 'string'},
+                            'project_name': {'type': 'string'},
+                            'limit': {'type': 'integer'},
                         },
                     },
                 },
@@ -695,71 +920,163 @@ class TpAiTools(models.AbstractModel):
             {
                 'type': 'function',
                 'function': {
-                    'name': 'get_my_pending_requests',
+                    'name': 'get_contract_information',
                     'description': (
-                        'Tra cứu các phiếu đề nghị điều chỉnh công và phiếu Request (nghỉ phép, công tác, khác) đang chờ tôi xử lý/duyệt hoặc do tôi tạo.'
+                        'Tra cứu Hợp đồng dự án (tp.contract) theo phạm vi dự án được phép đọc; với HR/Admin có thể tra cứu thêm hồ sơ hợp đồng nhân sự nếu hỏi về lao động/thuê khoán. '
+                        'Số liệu giá trị tiền chỉ hiển thị khi có quyền tài chính hợp lệ.'
                     ),
                     'parameters': {
                         'type': 'object',
                         'properties': {
+                            'search': {'type': 'string'},
+                            'lifecycle_state': {'type': 'string', 'enum': ['', 'not_effective', 'effective', 'suspended', 'execution_completed', 'liquidated', 'terminated']},
+                            'include_hr_contracts': {'type': 'boolean'},
+                            'limit': {'type': 'integer'},
+                        },
+                    },
+                },
+            },
+            {
+                'type': 'function',
+                'function': {
+                    'name': 'get_reports_plans_and_office',
+                    'description': (
+                        'Tra cứu Thông báo nội bộ, Chính sách/Quy định đã ban hành, Biên bản họp, Kế hoạch định kỳ, Báo cáo định kỳ, Chỉ tiêu tài chính quản trị '
+                        'và Nhu cầu tuyển dụng theo đúng phân quyền đọc hiện hành của người dùng.'
+                    ),
+                    'parameters': {
+                        'type': 'object',
+                        'properties': {
+                            'topic': {'type': 'string', 'enum': ['all', 'announcements', 'minutes', 'plans', 'reports', 'finance', 'recruitment']},
+                            'search': {'type': 'string'},
                             'limit': {'type': 'integer'},
                         },
                     },
                 },
             },
         ]
-        # Register profile completeness tool even for regular employees only if checking 'self',
-        # and tool enforces hard AccessDenied for colleagues when caller lacks HR/Admin permissions.
-        tools.append({
-            'type': 'function',
-            'function': {
-                'name': 'get_profile_completeness',
-                'description': (
-                    'Rà soát hồ sơ thiếu thông tin cơ bản, tình trạng tài khoản, thống nhất trưởng phòng và hợp đồng sắp hết hạn (chỉ dùng số ngày hạn khi người dùng nêu). '
-                    'CHỈ HR/Admin được rà soát toàn công ty hoặc nhân viên khác; nhân viên thường chỉ được xem thiếu thông tin của chính mình nếu có.'
-                ),
-                'parameters': {
-                    'type': 'object',
-                    'properties': {
-                        'scope': {'type': 'string', 'enum': ['company', 'self']},
-                        'department_name': {'type': 'string'},
-                        'contract_expiring_within_days': {'type': 'integer', 'description': 'Số ngày tới hạn hợp đồng DO NGƯỜI DÙNG CHỈ ĐỊNH RÕ'},
-                    },
-                },
-            },
-        })
-        tools.append({
-            'type': 'function',
-            'function': {
-                'name': 'get_employee_attendance',
-                'description': (
-                    'Tra cứu chi tiết chấm công của MỘT HOẶC NHIỀU NHÂN VIÊN theo tên, mã nhân viên, phòng ban hoặc theo ngày/khoảng ngày '
-                    '(ví dụ: "Nam hôm nay có đi làm không?", "Hôm nay ai đi làm / đi muộn / chưa chấm công?", "Bảng công tháng này của Thuỳ Anh", '
-                    '"Tháng này ai đi muộn nhiều nhất?" → period="month", state_filter="late", sort_by="late_count" hoặc "late_minutes" nếu hỏi theo số phút). '
-                    'Kết quả có sort_by được sắp giảm dần trên toàn bộ phạm vi quyền trước khi cắt, kèm top_value/top_tie_count. '
-                    'Admin/HR/Chấm công được xem toàn công ty; Trưởng phòng chỉ xem nhân viên thuộc phòng ban quản lý; nhân viên thường bị từ chối xem chi tiết của đồng nghiệp.'
-                ),
-                'parameters': {
-                    'type': 'object',
-                    'properties': {
-                        'employee_query': {'type': 'string', 'description': 'Tên hoặc mã nhân viên cần kiểm tra công (bỏ trống nếu hỏi danh sách nhiều người hôm nay/phòng ban)'},
-                        'period': {'type': 'string', 'enum': ['today', 'yesterday', 'week', 'last_week', 'month', 'last_month', 'range']},
-                        'month': {'type': 'string'},
-                        'work_date': {'type': 'string', 'description': 'YYYY-MM-DD hoặc DD/MM/YYYY'},
-                        'date_from': {'type': 'string'},
-                        'date_to': {'type': 'string'},
-                        'department_name': {'type': 'string'},
-                        'department_id': {'type': 'integer'},
-                        'state_filter': {'type': 'string', 'enum': ['', 'all', 'working', 'out_recorded', 'missing', 'review', 'attention', 'late', 'absent', 'no_punch', 'no_source', 'leave']},
-                        'sort_by': {
-                            'type': 'string',
-                            'enum': ['', *LATE_SORT_KEYS],
-                            'description': 'Sắp giảm dần theo số lần (late_count) hoặc số phút (late_minutes) đi muộn; mặc định late_count khi state_filter="late"',
+
+        if profile.get('can_equipment_all'):
+            tools.append({
+                'type': 'function',
+                'function': {
+                    'name': 'get_equipment_information',
+                    'description': (
+                        'Tra cứu toàn bộ Kho thiết bị văn phòng & khảo sát: tổng thiết bị, máy còn trong kho / sẵn cấp phát, '
+                        'ai đang giữ thiết bị nào, đề xuất mua/sửa, thiết bị cần chú ý / quá hạn kiểm định.'
+                    ),
+                    'parameters': {
+                        'type': 'object',
+                        'properties': {
+                            'scope': {'type': 'string', 'enum': ['overview', 'stock', 'in_use', 'attention', 'proposals', 'repairs', 'survey', 'mine']},
+                            'search': {'type': 'string', 'description': 'Mã thiết bị, tên, model, serial hoặc tên người giữ'},
+                            'department_name': {'type': 'string'},
+                            'category_name': {'type': 'string'},
+                            'limit': {'type': 'integer'},
                         },
                     },
                 },
-            },
-        })
+            })
+
+        if profile.get('can_attendance_all') or profile.get('managed_department_ids'):
+            tools.extend([
+                {
+                    'type': 'function',
+                    'function': {
+                        'name': 'get_attendance_issues',
+                        'description': (
+                            'Tổng hợp chấm công cần kiểm tra: ngày thiếu giờ, dữ liệu cần kiểm tra, đề nghị điều chỉnh chờ xử lý, '
+                            'hồ sơ ENTI chưa ghép và trạng thái đồng bộ nguồn.'
+                        ),
+                        'parameters': {
+                            'type': 'object',
+                            'properties': {
+                                'period': {'type': 'string', 'enum': period_enum},
+                                'month': {'type': 'string'},
+                                'work_date': {'type': 'string'},
+                                'date_from': {'type': 'string'},
+                                'date_to': {'type': 'string'},
+                                'department_name': {'type': 'string'},
+                                'department_id': {'type': 'integer'},
+                            },
+                        },
+                    },
+                },
+                {
+                    'type': 'function',
+                    'function': {
+                        'name': 'get_attendance_summary',
+                        'description': (
+                            'Tổng hợp số liệu chấm công theo kỳ và phòng ban (tính trên toàn bộ tập dữ liệu backend, không lấy riêng trang 1). '
+                            'Hỏi ai đi muộn nhiều nhất/ít nhất → dùng get_employee_attendance với state_filter="late" và sort_by.'
+                        ),
+                        'parameters': {
+                            'type': 'object',
+                            'properties': {
+                                'period': {'type': 'string', 'enum': period_enum},
+                                'month': {'type': 'string'},
+                                'work_date': {'type': 'string'},
+                                'date_from': {'type': 'string'},
+                                'date_to': {'type': 'string'},
+                                'department_name': {'type': 'string'},
+                                'department_id': {'type': 'integer'},
+                            },
+                        },
+                    },
+                },
+                {
+                    'type': 'function',
+                    'function': {
+                        'name': 'get_employee_attendance',
+                        'description': (
+                            'Tra cứu chi tiết chấm công của MỘT HOẶC NHIỀU NHÂN VIÊN theo tên, mã nhân viên, phòng ban hoặc theo ngày/khoảng ngày '
+                            '(ví dụ: "Nam hôm nay có đi làm không?", "Hôm nay ai đi làm / đi muộn / chưa chấm công?", "Bảng công tháng này của Thuỳ Anh", '
+                            '"Tháng này ai đi muộn nhiều nhất?" → period="month", state_filter="late", sort_by="late_count" hoặc "late_minutes" nếu hỏi theo số phút). '
+                            'Kết quả có sort_by được sắp giảm dần trên toàn bộ phạm vi quyền trước khi cắt, kèm top_value/top_tie_count. '
+                            'Admin/HR/Chấm công được xem toàn công ty; Trưởng phòng chỉ xem nhân viên thuộc phòng ban quản lý.'
+                        ),
+                        'parameters': {
+                            'type': 'object',
+                            'properties': {
+                                'employee_query': {'type': 'string', 'description': 'Tên hoặc mã nhân viên cần kiểm tra công (bỏ trống nếu hỏi danh sách nhiều người hôm nay/phòng ban)'},
+                                'period': {'type': 'string', 'enum': period_enum},
+                                'month': {'type': 'string'},
+                                'work_date': {'type': 'string', 'description': 'YYYY-MM-DD hoặc DD/MM/YYYY'},
+                                'date_from': {'type': 'string'},
+                                'date_to': {'type': 'string'},
+                                'department_name': {'type': 'string'},
+                                'department_id': {'type': 'integer'},
+                                'state_filter': {'type': 'string', 'enum': ['', 'all', 'working', 'out_recorded', 'missing', 'review', 'attention', 'late', 'absent', 'no_punch', 'no_source', 'leave']},
+                                'sort_by': {
+                                    'type': 'string',
+                                    'enum': ['', *LATE_SORT_KEYS],
+                                    'description': 'Sắp giảm dần theo số lần (late_count) hoặc số phút (late_minutes) đi muộn; mặc định late_count khi state_filter="late"',
+                                },
+                            },
+                        },
+                    },
+                },
+            ])
+
+        if profile.get('can_hr_all'):
+            tools.append({
+                'type': 'function',
+                'function': {
+                    'name': 'get_profile_completeness',
+                    'description': (
+                        'Rà soát hồ sơ nhân viên thiếu thông tin cơ bản, tình trạng tài khoản, thống nhất trưởng phòng và hợp đồng lao động sắp hết hạn '
+                        '(chỉ truyền contract_expiring_within_days khi người dùng nêu rõ số ngày).'
+                    ),
+                    'parameters': {
+                        'type': 'object',
+                        'properties': {
+                            'scope': {'type': 'string', 'enum': ['company', 'self']},
+                            'department_name': {'type': 'string'},
+                            'contract_expiring_within_days': {'type': 'integer', 'description': 'Số ngày tới hạn hợp đồng DO NGƯỜI DÙNG CHỈ ĐỊNH RÕ'},
+                        },
+                    },
+                },
+            })
         return tools
 
     @api.model
@@ -768,6 +1085,8 @@ class TpAiTools(models.AbstractModel):
         today = local_today(DEFAULT_TZ)
         company = profile['company']
         handlers = {
+            'get_public_org_summary': self._tp_exec_public_org_summary,
+            'get_my_information': self._tp_exec_my_information,
             'get_my_attendance': self._tp_exec_my_attendance,
             'get_employee_attendance': self._tp_exec_employee_attendance,
             'get_attendance_issues': self._tp_exec_attendance_issues,
@@ -776,6 +1095,11 @@ class TpAiTools(models.AbstractModel):
             'get_profile_completeness': self._tp_exec_profile_completeness,
             'get_attendance_summary': self._tp_exec_attendance_summary,
             'get_my_pending_requests': self._tp_exec_pending_requests,
+            'get_request_information': self._tp_exec_request_information,
+            'get_equipment_information': self._tp_exec_equipment_information,
+            'get_project_and_bid_information': self._tp_exec_project_and_bid_information,
+            'get_contract_information': self._tp_exec_contract_information,
+            'get_reports_plans_and_office': self._tp_exec_reports_plans_and_office,
         }
         handler = handlers.get(name)
         if not handler:
@@ -798,7 +1122,17 @@ class TpAiTools(models.AbstractModel):
             ('company_id', 'in', [company.id, False]),
             ('name', 'ilike', q),
         ], limit=1)
-        return dept.id if dept else 0
+        if dept:
+            return dept.id
+        q_fold = fold_text(q)
+        q_short = re.sub(r'^(?:phong|bo phan|ban)\s+', '', q_fold).strip()
+        if not q_short:
+            return 0
+        for d in self.env['hr.department'].search([('company_id', 'in', [company.id, False])]):
+            d_fold = fold_text(d.name or '')
+            if q_short == d_fold or q_fold == d_fold or q_short in d_fold:
+                return d.id
+        return 0
 
     @api.model
     def _tp_exec_my_attendance(self, args, profile, today, company, citations_bag, _aliases):
@@ -1393,15 +1727,325 @@ class TpAiTools(models.AbstractModel):
         }
 
     @api.model
-    def _tp_exec_pending_requests(self, args, profile, _today, company, citations_bag, alias_registry):
+    def _tp_text_matches_needle(self, needle, *parts):
+        if not needle:
+            return True
+        nf = fold_text(needle)
+        if not nf:
+            return True
+        return any(nf in fold_text(str(p or '')) for p in parts if p)
+
+    @api.model
+    def _tp_exec_public_org_summary(self, args, profile, _today, company, citations_bag, _aliases):
+        """Company-published active headcount, per-dept primary-department counts, and org chart."""
+        priv_probe = str(args.get('private_attribute_filter') or '').strip()
+        if priv_probe and not profile.get('can_hr_all'):
+            return {
+                'allowed': False,
+                'error': (
+                    'Không thể lọc hoặc thống kê nhân sự theo thông tin riêng tư '
+                    '(giới tính, lương, CCCD, tài khoản ngân hàng, tình trạng tài khoản hay chấm công) '
+                    'trong chế độ tra cứu công khai nội bộ.'
+                ),
+            }
+
+        Ws = self.env['tp.hr.workspace'].sudo(False)
+        overview = Ws.get_public_overview()
+        dept_id = self._tp_find_department_id(args, company)
+        depts_all = self.env['hr.department'].sudo(False).search(
+            [('company_id', 'in', [False, company.id]), ('active', '=', True)],
+            order='tp_sequence, id',
+        )
+        # Resolve manager names strictly via hr.employee.public so non-HR accounts never touch hr.employee.
+        mgr_ids = [d.manager_id.id for d in depts_all if d.manager_id]
+        pub_mgrs = (
+            {e.id: e.name for e in self.env['hr.employee.public'].sudo(False).browse(mgr_ids).exists()}
+            if mgr_ids else {}
+        )
+        count_map = {row['id']: row['count'] for row in (overview.get('departments') or [])}
+        dept_rows = []
+        for d in depts_all:
+            if dept_id and d.id != dept_id:
+                continue
+            dept_rows.append({
+                'id': d.id,
+                'name': d.name,
+                'parent_department': d.parent_id.name if d.parent_id else '',
+                'manager_name': pub_mgrs.get(d.manager_id.id, '') if d.manager_id else '',
+                'employee_count': count_map.get(d.id, 0),
+            })
+
+        dept_counts_full = overview.get('departments') or []
+        largest_dept = max((r for r in dept_counts_full if r.get('id')), key=lambda r: r['count'], default=None)
+        action_ov = 'tp_hr_workspace.action_overview' if profile.get('can_hr_all') else 'tp_hr_workspace.action_public_overview'
+        for cit in (
+            self._tp_make_citation(action_ov, f"Tổng quan nhân sự ({overview.get('total', 0)} người)"),
+            self._tp_make_citation('tp_hr_workspace.action_departments', 'Cơ cấu phòng ban'),
+        ):
+            if cit:
+                citations_bag.append(cit)
+
+        return {
+            'allowed': True,
+            'scope': 'company_public_org',
+            'company_name': company.name,
+            'total_active_employees': overview.get('total', 0),
+            'active_department_units': len(depts_all),
+            'largest_department': largest_dept,
+            'departments': dept_counts_full if not dept_id else [r for r in dept_counts_full if r['id'] == dept_id],
+            'org_tree': dept_rows[:40],
+            'updated_at': overview.get('updated_at') or '',
+            'counting_basis': 'Đếm theo hồ sơ nhân viên đang hoạt động (active=True) tại phòng ban chính, không cộng trùng phân công dự án.',
+        }
+
+    @api.model
+    def _tp_exec_my_information(self, _args, profile, _today, company, citations_bag, _aliases):
+        """Strictly self-only profile, assigned equipment, own tasks, and audience-verified announcements."""
+        user = profile['user']
+        emp = profile['employee']
+        emp_sudo = emp.sudo() if emp else False
+        emp_info = None
+        if emp_sudo:
+            emp_info = {
+                'name': emp_sudo.name or user.name,
+                'code': emp_sudo.tp_employee_code or '',
+                'department': emp_sudo.department_id.name if emp_sudo.department_id else '',
+                'job_title': emp_sudo.job_title or (emp_sudo.job_id.name if emp_sudo.job_id else ''),
+                'work_email': emp_sudo.work_email or user.email or '',
+                'work_phone': emp_sudo.work_phone or '',
+                'missing_basic': emp_sudo.tp_missing_basic or '',
+            }
+
+        my_equipment = []
+        if 'tp.request' in self.env:
+            my_equipment = self.env['tp.request'].tp_my_equipment_options()
+
+        my_tasks = []
+        Task = self.env['project.task'].sudo(False)
+        if Task.has_access('read'):
+            task_dom = [('user_ids', 'in', [user.id]), ('state', 'not in', ('1_done', '1_canceled'))]
+            if 'company_id' in Task._fields:
+                task_dom = ['|', ('company_id', '=', False), ('company_id', '=', company.id)] + task_dom
+            for t in Task.search(task_dom, limit=15, order='date_deadline asc, id desc'):
+                my_tasks.append({
+                    'name': t.name,
+                    'project': t.project_id.name if t.project_id else 'Cá nhân',
+                    'deadline': t.date_deadline.strftime('%d/%m/%Y') if t.date_deadline else '',
+                    'state': t.state,
+                })
+
+        my_announcements = []
+        if 'tp.announcement' in self.env and self.env['tp.announcement'].has_access('read'):
+            anns = self.env['tp.announcement'].sudo(False).search([
+                ('company_id', '=', company.id),
+                ('state', '=', 'published'),
+            ], limit=20, order='published_at desc, id desc')
+            for a in anns:
+                if a._tp_is_user_in_audience(user):
+                    my_announcements.append({
+                        'code': a.code,
+                        'name': a.name,
+                        'effective_date': a.effective_date.strftime('%d/%m/%Y') if a.effective_date else '',
+                    })
+                    if len(my_announcements) >= 5:
+                        break
+
+        for cit in (
+            self._tp_make_citation('tp_hr_workspace.action_my_profile', 'Mở Hồ sơ của tôi'),
+            self._tp_make_citation('tp_request.action_mine', 'Đề nghị của tôi'),
+            self._tp_make_citation('tp_digital_office.action_announcements', 'Thông báo nội bộ') if my_announcements else None,
+        ):
+            if cit:
+                citations_bag.append(cit)
+
+        return {
+            'allowed': True,
+            'scope': 'self_only',
+            'user_name': user.name,
+            'role_label': profile.get('role_label') or 'Tra cứu cá nhân',
+            'has_employee': bool(emp_info),
+            'employee': emp_info,
+            'assigned_equipment': my_equipment,
+            'open_tasks': my_tasks,
+            'recent_announcements': my_announcements,
+        }
+
+    @api.model
+    def _tp_exec_equipment_information(self, args, profile, _today, company, citations_bag, alias_registry):
+        scope = str(args.get('scope') or 'overview').strip().lower()
+        search_q = str(args.get('search') or '').strip()
+        if scope == 'mine' and not profile.get('can_equipment_all'):
+            my_eq = self.env['tp.request'].tp_my_equipment_options() if 'tp.request' in self.env else []
+            cit = self._tp_make_citation('tp_request.action_mine', 'Đề nghị thiết bị của tôi')
+            if cit:
+                citations_bag.append(cit)
+            return {
+                'allowed': True,
+                'scope': 'self_only',
+                'assigned_equipment': my_eq,
+                'count': len(my_eq),
+            }
+
+        if not profile.get('can_equipment_all'):
+            return {
+                'allowed': False,
+                'error': (
+                    'Chỉ Quản trị hệ thống có quyền quản lý Kho thiết bị mới được tra cứu tồn kho, '
+                    'tổng số thiết bị công ty hoặc người đang giữ thiết bị khác. '
+                    'Nhân viên chỉ được xem thiết bị đang giao cho chính mình.'
+                ),
+            }
+
+        Eq = self.env['maintenance.equipment'].sudo(False)
+        Eq.check_access('read')
+        base_dom = [('company_id', '=', company.id), ('tp_lifecycle', '!=', 'retired')]
+        all_eq = Eq.search(base_dom, order='tp_code asc, id asc')
+
+        in_stock = all_eq.filtered(lambda r: r.tp_custody == 'stock')
+        available_stock = in_stock.filtered(lambda r: r.tp_lifecycle == 'active' and r.tp_availability == 'available')
+        in_use = all_eq.filtered(lambda r: r.tp_custody in ('employee', 'loan', 'department', 'location'))
+        attention = all_eq.filtered(lambda r: r.tp_availability in ('check', 'repair', 'blocked') or r.tp_technical_state in ('broken', 'limited'))
+        survey_issues = all_eq.filtered(
+            lambda r: getattr(r, 'tp_is_survey_gear', False) and getattr(r, 'tp_calibration_state', '') in ('expired', 'unset'),
+        )
+
+        # Build category breakdown on full dataset
+        cat_counts = {}
+        for r in all_eq:
+            cname = r.category_id.name if r.category_id else 'Chưa phân loại'
+            cat_counts[cname] = cat_counts.get(cname, 0) + 1
+
+        # Filter records for detail table
+        subset = all_eq
+        if scope == 'stock':
+            subset = in_stock
+        elif scope == 'in_use':
+            subset = in_use
+        elif scope == 'attention':
+            subset = attention
+        elif scope == 'survey':
+            subset = all_eq.filtered(lambda r: getattr(r, 'tp_is_survey_gear', False))
+
+        cat_q = str(args.get('category_name') or '').strip()
+        dept_id = self._tp_find_department_id(args, company)
+        if cat_q:
+            subset = subset.filtered(lambda r: self._tp_text_matches_needle(cat_q, r.category_id.name if r.category_id else ''))
+        if dept_id:
+            subset = subset.filtered(lambda r: r.tp_holder_department_id.id == dept_id or r.tp_current_department_id.id == dept_id)
+        if search_q:
+            subset = subset.filtered(
+                lambda r: self._tp_text_matches_needle(
+                    search_q, r.tp_code, r.name, r.tp_brand, r.model, r.serial_no,
+                    r.category_id.name if r.category_id else '',
+                    r.tp_employee_id.name if r.tp_employee_id else '',
+                    r.tp_holder_department_id.name if r.tp_holder_department_id else '',
+                    r.tp_location_id.name if r.tp_location_id else '',
+                ),
+            )
+
+        custody_labels = dict(Eq._fields['tp_custody'].selection)
+        avail_labels = dict(Eq._fields['tp_availability'].selection)
+        tech_labels = dict(Eq._fields['tp_technical_state'].selection)
+        limit = max(1, min(30, int(args.get('limit') or 20)))
+        items = []
+        for eq in subset[:limit]:
+            holder = ''
+            if eq.tp_employee_id:
+                holder = alias_registry.register(eq.tp_employee_id.id, eq.tp_employee_id.name, eq.tp_employee_id.tp_employee_code or '')
+            elif eq.tp_holder_department_id:
+                holder = eq.tp_holder_department_id.name
+            elif eq.tp_location_id:
+                holder = eq.tp_location_id.name
+            elif eq.tp_vendor_id:
+                holder = eq.tp_vendor_id.name
+            else:
+                holder = custody_labels.get(eq.tp_custody, eq.tp_custody)
+            items.append({
+                'id': eq.id,
+                'code': eq.tp_code or '',
+                'name': eq.name or '',
+                'category': eq.category_id.name if eq.category_id else '',
+                'brand_model': ' · '.join(p for p in (eq.tp_brand, eq.model) if p),
+                'custody': custody_labels.get(eq.tp_custody, eq.tp_custody),
+                'holder': holder,
+                'department': eq.tp_current_department_id.name if eq.tp_current_department_id else '',
+                'availability': avail_labels.get(eq.tp_availability, eq.tp_availability),
+                'technical_state': tech_labels.get(eq.tp_technical_state, eq.tp_technical_state),
+                'calibration_state': getattr(eq, 'tp_calibration_state', '') if getattr(eq, 'tp_is_survey_gear', False) else '',
+            })
+
+        proposals = []
+        if 'tp.equipment.proposal' in self.env and self.env['tp.equipment.proposal'].has_access('read'):
+            for prop in self.env['tp.equipment.proposal'].sudo(False).search(
+                [('company_id', '=', company.id), ('review_state', 'in', ('draft', 'submitted', 'returned', 'approved'))],
+                limit=10, order='id desc',
+            ):
+                proposals.append({
+                    'code': prop.name,
+                    'title': prop.title,
+                    'review_state': prop.review_state,
+                    'approval_state': prop.approval_state,
+                    'line_count': prop.line_count,
+                })
+
+        repairs = []
+        if 'maintenance.request' in self.env and self.env['maintenance.request'].has_access('read'):
+            MaintReq = self.env['maintenance.request'].sudo(False)
+            req_dom = [('company_id', '=', company.id)] if 'company_id' in MaintReq._fields else []
+            for req in MaintReq.search(req_dom, limit=10, order='id desc'):
+                repairs.append({'name': req.name, 'equipment': req.equipment_id.name if req.equipment_id else '', 'stage': req.stage_id.name if req.stage_id else ''})
+
+        for cit in (
+            self._tp_make_citation('tp_equipment.action_equipment_all_records', f'Kho thiết bị ({len(all_eq)})'),
+            self._tp_make_citation('tp_equipment.action_equipment_stock', f'Thiết bị trong kho ({len(in_stock)})') if scope == 'stock' or in_stock else None,
+            self._tp_make_citation('tp_equipment.action_proposals', f'Đề xuất thiết bị ({len(proposals)})') if scope == 'proposals' or proposals else None,
+            self._tp_make_citation('tp_enterprise_ops.action_survey_equipment_workspace', 'Thiết bị khảo sát & kiểm định') if scope == 'survey' or survey_issues else None,
+        ):
+            if cit:
+                citations_bag.append(cit)
+
+        return {
+            'allowed': True,
+            'scope': scope,
+            'summary': {
+                'total_active_or_draft': len(all_eq),
+                'in_stock': len(in_stock),
+                'available_to_assign': len(available_stock),
+                'in_use': len(in_use),
+                'attention_or_broken': len(attention),
+                'survey_calibration_alerts': len(survey_issues),
+                'pending_proposals': len(proposals),
+                'recent_repairs': len(repairs),
+            },
+            'by_category': [{'category': k, 'count': v} for k, v in sorted(cat_counts.items(), key=lambda kv: (-kv[1], kv[0]))][:12],
+            'matched_count': len(subset),
+            'items': items,
+            'proposals': proposals[:8],
+            'repairs': repairs[:8],
+        }
+
+    @api.model
+    def _tp_exec_request_information(self, args, profile, _today, company, citations_bag, alias_registry):
+        scope = str(args.get('scope') or 'auto').strip().lower()
+        search_q = str(args.get('search') or '').strip()
+        state_f = str(args.get('approval_state') or '').strip()
         limit = max(1, min(30, int(args.get('limit') or 15)))
+        user = profile['user']
+
+        if scope in ('all', 'overdue', 'intervention') and not (profile.get('can_requests_all') or profile.get('is_admin')):
+            if scope == 'intervention':
+                return {
+                    'allowed': False,
+                    'error': 'Chỉ Admin hoặc Quản trị Yêu cầu mới được xem danh sách phiếu cần can thiệp toàn hệ thống.',
+                }
+
         Correction = self.env['tp.hr.attendance.correction']
         own_corrs = []
         review_corrs = []
         if Correction.has_access('read'):
             own_recs = Correction.search([
                 ('company_id', '=', company.id),
-                ('employee_id.user_id', '=', profile['user'].id),
+                ('employee_id.user_id', '=', user.id),
                 ('state', 'in', ('draft', 'submitted', 'returned')),
             ], limit=limit, order='id desc')
             own_corrs = [
@@ -1418,7 +2062,7 @@ class TpAiTools(models.AbstractModel):
                 rev_recs = Correction.search([
                     ('company_id', '=', company.id),
                     ('state', '=', 'submitted'),
-                    ('employee_id.user_id', '!=', profile['user'].id),
+                    ('employee_id.user_id', '!=', user.id),
                 ], limit=limit, order='submitted_at asc, id asc')
                 for r in rev_recs:
                     alias = alias_registry.register(r.employee_id.id, r.employee_name or r.employee_id.name, r.employee_code or '')
@@ -1430,33 +2074,444 @@ class TpAiTools(models.AbstractModel):
                         'requested_out': clock_label(r.requested_out),
                     })
 
-        req_to_approve = []
-        req_mine = []
-        req_to_execute = []
-        if 'tp.request' in self.env:
-            Req = self.env['tp.request']
-            if Req.has_access('read'):
-                for rec in Req.search(Req._tp_mode_domain('to_approve'), limit=limit, order='id asc'):
-                    req_to_approve.append({'id': rec.id, 'code': rec.name or '', 'title': rec.title or rec.request_type_id.name or '', 'state': rec.state})
-                for rec in Req.search(Req._tp_mode_domain('to_execute'), limit=limit, order='id asc'):
-                    req_to_execute.append({'id': rec.id, 'code': rec.name or '', 'title': rec.title or rec.request_type_id.name or '', 'state': rec.state})
-                for rec in Req.search(Req._tp_mode_domain('mine'), limit=limit, order='id desc'):
-                    req_mine.append({'id': rec.id, 'code': rec.name or '', 'title': rec.title or rec.request_type_id.name or '', 'state': rec.state})
+        summary_counts = {}
+        records_out = []
+        if 'tp.request' in self.env and self.env['tp.request'].has_access('read'):
+            Req = self.env['tp.request'].sudo(False)
+            summary_counts = {
+                'to_approve': Req.search_count(Req._tp_mode_domain('to_approve')),
+                'to_execute': Req.search_count(Req._tp_mode_domain('to_execute')),
+                'mine': Req.search_count(Req._tp_mode_domain('mine')),
+                'watching': Req.search_count(Req._tp_mode_domain('watching')),
+            }
+            if profile.get('can_requests_all') or profile.get('is_admin'):
+                summary_counts['company_pending'] = Req.search_count([('company_id', '=', company.id), ('approval_state', '=', 'pending')])
+
+            effective_scope = scope
+            if effective_scope == 'auto':
+                if profile.get('is_admin') or profile.get('can_requests_all'):
+                    effective_scope = 'all'
+                elif summary_counts.get('to_approve'):
+                    effective_scope = 'to_approve'
+                else:
+                    effective_scope = 'mine'
+
+            dom = [('company_id', '=', company.id)]
+            if effective_scope in ('mine', 'to_approve', 'to_execute', 'watching'):
+                dom = Req._tp_mode_domain(effective_scope)
+            elif effective_scope == 'overdue':
+                dom.extend([('approval_state', '=', 'pending'), ('due_at', '<', fields.Datetime.now())])
+            elif effective_scope == 'intervention' and profile.get('is_original_admin'):
+                dom = [('id', 'in', Req._tp_intervention_ids())]
+            if state_f:
+                dom.append(('approval_state', '=', state_f))
+
+            cands = Req.search(dom, limit=60 if search_q else limit, order='submitted_at desc, id desc')
+            for rec in cands:
+                req_name = rec.requester_name_snap or rec.requester_user_id.sudo().name
+                dept_name = rec.department_name_snap or (rec.department_id.sudo().name if rec.department_id else '')
+                if search_q and not self._tp_text_matches_needle(search_q, rec.code, rec.title, req_name, rec.type_id.name, dept_name):
+                    continue
+                valid_assignees = rec._tp_valid_current_assignees()
+                assignee_aliases = [alias_registry.register_user(u.id, u.name) for u in valid_assignees.sudo()]
+                selected_aliases = [alias_registry.register_user(u.id, u.name) for u in rec.selected_admin_ids.sudo()]
+                exec_alias = alias_registry.register_user(rec.assigned_executor_id.id, rec.assigned_executor_id.name) if rec.assigned_executor_id else ''
+                records_out.append({
+                    'id': rec.id,
+                    'code': rec.code or '',
+                    'title': rec.title or rec.type_id.name or '',
+                    'type_name': rec.type_id.name or '',
+                    'requester': alias_registry.register_user(rec.requester_user_id.id, req_name),
+                    'department': dept_name,
+                    'approval_state': rec.approval_state,
+                    'status_label': rec._tp_status_label(),
+                    'current_step_name': rec.current_step_name or '',
+                    'current_approvers': assignee_aliases,
+                    'selected_admins': selected_aliases,
+                    'assigned_executor': exec_alias,
+                    'is_overdue': bool(rec.is_overdue),
+                    'route_needs_review': bool(rec.route_needs_review),
+                    'can_current_user_approve_now': user.id in valid_assignees.ids,
+                })
+                if len(records_out) >= limit:
+                    break
 
         for cit in (
             self._tp_make_citation('tp_hr_attendance.action_review', f'Duyệt điều chỉnh công ({len(review_corrs)})') if review_corrs else None,
             self._tp_make_citation('tp_hr_attendance.action_my_requests', 'Đề nghị điều chỉnh công của tôi') if own_corrs else None,
-            self._tp_make_citation('tp_request.action_to_approve', f'Đề nghị chờ tôi duyệt ({len(req_to_approve)})') if req_to_approve else None,
-            self._tp_make_citation('tp_request.action_to_execute', f'Đề nghị chờ thực hiện ({len(req_to_execute)})') if req_to_execute else None,
-            self._tp_make_citation('tp_request.action_mine', 'Đề nghị của tôi') if req_mine else None,
+            self._tp_make_citation('tp_request.action_to_approve', f"Đề nghị chờ tôi duyệt ({summary_counts.get('to_approve', 0)})") if summary_counts.get('to_approve') else None,
+            self._tp_make_citation('tp_request.action_to_execute', f"Đề nghị chờ thực hiện ({summary_counts.get('to_execute', 0)})") if summary_counts.get('to_execute') else None,
+            self._tp_make_citation('tp_request.action_admin', 'Giám sát Yêu cầu toàn hệ thống') if profile.get('is_original_admin') and (records_out or summary_counts.get('company_pending')) else None,
+            self._tp_make_citation('tp_request.action_mine', 'Đề nghị của tôi'),
         ):
             if cit:
                 citations_bag.append(cit)
 
         return {
+            'allowed': True,
+            'summary_counts': summary_counts,
+            'requests': records_out,
             'own_attendance_corrections': own_corrs,
             'pending_attendance_corrections_to_approve': review_corrs,
-            'requests_to_approve': req_to_approve,
-            'requests_to_execute': req_to_execute,
-            'my_requests': req_mine,
+            'note': 'Thông tin chỉ để tra cứu; không tự động duyệt hoặc thay đổi bước xử lý.',
         }
+
+    @api.model
+    def _tp_exec_pending_requests(self, args, profile, today, company, citations_bag, alias_registry):
+        res = self._tp_exec_request_information(dict(args, scope='auto'), profile, today, company, citations_bag, alias_registry)
+        res.setdefault('requests_to_approve', [r for r in (res.get('requests') or []) if r.get('can_current_user_approve_now')])
+        res.setdefault('requests_to_execute', [])
+        res.setdefault('my_requests', res.get('requests') or [])
+        return res
+
+    @api.model
+    def _tp_exec_project_and_bid_information(self, args, profile, today, company, citations_bag, alias_registry):
+        mode = str(args.get('mode') or 'overview').strip().lower()
+        search_q = str(args.get('search') or args.get('project_name') or '').strip()
+        limit = max(1, min(30, int(args.get('limit') or 15)))
+
+        Project = self.env['project.project'].sudo(False)
+        Task = self.env['project.task'].sudo(False)
+        proj_rows = []
+        total_projects = 0
+        if Project.has_access('read'):
+            p_dom = [('company_id', '=', company.id), ('tp_managed', '=', True)]
+            total_projects = Project.search_count(p_dom)
+            for p in Project.search(p_dom, limit=40, order='id desc'):
+                if search_q and not self._tp_text_matches_needle(search_q, p.tp_code, p.name, p.tp_department_id.name if p.tp_department_id else ''):
+                    continue
+                proj_rows.append({
+                    'id': p.id,
+                    'code': p.tp_code or '',
+                    'name': p.name,
+                    'department': p.tp_department_id.name if p.tp_department_id else '',
+                    'lifecycle': getattr(p, 'kd_lifecycle', '') or '',
+                    'task_count': p.task_count,
+                })
+                if len(proj_rows) >= limit:
+                    break
+
+        task_rows = []
+        delayed_tasks = []
+        if Task.has_access('read'):
+            t_dom = [('company_id', 'in', [False, company.id]), ('state', 'not in', ('1_done', '1_canceled'))]
+            for t in Task.search(t_dom, limit=60, order='date_deadline asc, id desc'):
+                deadline_d = t.date_deadline.date() if isinstance(t.date_deadline, datetime) else t.date_deadline
+                planned_end = getattr(t, 'tp_planned_end', False)
+                eff_due = planned_end or deadline_d
+                is_delayed = bool(eff_due and eff_due < today)
+                if mode == 'delayed_tasks' and not is_delayed:
+                    continue
+                if search_q and not self._tp_text_matches_needle(search_q, t.name, getattr(t, 'tp_wbs_code', ''), t.project_id.name if t.project_id else ''):
+                    continue
+                assignees = [alias_registry.register_user(u.id, u.name) for u in t.user_ids.sudo()[:4]]
+                item = {
+                    'name': t.name,
+                    'project': t.project_id.name if t.project_id else '',
+                    'wbs_code': getattr(t, 'tp_wbs_code', '') or '',
+                    'deadline': eff_due.strftime('%d/%m/%Y') if eff_due else '',
+                    'is_delayed': is_delayed,
+                    'progress_pct': getattr(t, 'tp_progress_pct', 0.0),
+                    'is_critical_path': bool(getattr(t, 'tp_is_critical_path', False)),
+                    'assignees': assignees,
+                }
+                if is_delayed:
+                    delayed_tasks.append(item)
+                task_rows.append(item)
+                if len(task_rows) >= limit and mode != 'delayed_tasks':
+                    break
+
+        bid_rows = []
+        total_bids = 0
+        if 'tp.bid.package' in self.env and self.env['tp.bid.package'].has_access('read'):
+            Bid = self.env['tp.bid.package'].sudo(False)
+            b_dom = [('company_id', '=', company.id)]
+            total_bids = Bid.search_count(b_dom)
+            stage_map = dict(Bid._fields['stage'].selection)
+            out_map = dict(Bid._fields['outcome'].selection)
+            for b in Bid.search(b_dom, limit=30, order='deadline asc, id desc'):
+                if search_q and not self._tp_text_matches_needle(search_q, b.code, b.name, b.project_id.name if b.project_id else ''):
+                    continue
+                row = {
+                    'code': b.code,
+                    'name': b.name,
+                    'project': b.project_id.name if b.project_id else '',
+                    'stage': stage_map.get(b.stage, b.stage),
+                    'outcome': out_map.get(b.outcome, b.outcome),
+                    'deadline': b.deadline.strftime('%d/%m/%Y') if b.deadline else '',
+                    'owner': alias_registry.register_user(b.owner_id.id, b.owner_id.name),
+                }
+                if b.project_id._kd_money_read():
+                    row['budget_display'] = b.budget_display or 'Chưa ghi nhận'
+                else:
+                    row['budget_display'] = 'Cần quyền financial_read'
+                bid_rows.append(row)
+                if len(bid_rows) >= limit:
+                    break
+
+        dossier_rows = []
+        if 'tp.project.dossier' in self.env and self.env['tp.project.dossier'].has_access('read'):
+            Dos = self.env['tp.project.dossier'].sudo(False)
+            for d in Dos.search([('company_id', '=', company.id)], limit=20, order='id desc'):
+                if search_q and not self._tp_text_matches_needle(search_q, d.code, d.name, d.project_id.name if d.project_id else ''):
+                    continue
+                dossier_rows.append({'code': d.code, 'name': d.name, 'project': d.project_id.name if d.project_id else '', 'state': d.state})
+                if len(dossier_rows) >= limit:
+                    break
+
+        for cit in (
+            self._tp_make_citation('tp_kd_workspace.action_projects', f'Dự án ({total_projects})') if proj_rows or profile.get('can_projects_all') else None,
+            self._tp_make_citation('tp_kd_workspace.action_packages', f'Gói thầu ({total_bids})') if bid_rows or mode == 'bids' else None,
+            self._tp_make_citation('tp_kd_workspace.action_tasks', 'Công việc dự án') if task_rows or mode in ('tasks', 'delayed_tasks') else None,
+            self._tp_make_citation('tp_enterprise_governance.action_project_dossier_nas', 'Hồ sơ dự án NAS') if dossier_rows or mode == 'dossiers' else None,
+        ):
+            if cit:
+                citations_bag.append(cit)
+
+        if not profile.get('can_projects_all') and total_projects == 0 and not task_rows:
+            scope_note = 'Tài khoản hiện tại chưa được phân công vào dự án quản lý nào (hoặc chưa có công việc được giao).'
+        elif total_projects == 0 and total_bids == 0 and not task_rows:
+            scope_note = 'Hệ thống hiện chưa có dữ liệu dự án quản lý, gói thầu hay công việc nào được ghi nhận.'
+        else:
+            scope_note = ''
+
+        return {
+            'allowed': True,
+            'mode': mode,
+            'total_visible_projects': total_projects,
+            'total_visible_bids': total_bids,
+            'projects': proj_rows,
+            'tasks': (delayed_tasks if mode == 'delayed_tasks' else task_rows)[:limit],
+            'delayed_task_count': len(delayed_tasks),
+            'bids': bid_rows,
+            'dossiers': dossier_rows,
+            'scope_note': scope_note,
+        }
+
+    @api.model
+    def _tp_exec_contract_information(self, args, profile, today, company, citations_bag, alias_registry):
+        search_q = str(args.get('search') or '').strip()
+        state_f = str(args.get('lifecycle_state') or '').strip()
+        limit = max(1, min(30, int(args.get('limit') or 15)))
+
+        commercial_contracts = []
+        total_contracts = 0
+        if 'tp.contract' in self.env and self.env['tp.contract'].has_access('read'):
+            Contract = self.env['tp.contract'].sudo(False)
+            dom = [('company_id', '=', company.id), ('active', '=', True)]
+            if state_f:
+                dom.append(('lifecycle_state', '=', state_f))
+            total_contracts = Contract.search_count(dom)
+            type_labels = dict(Contract._fields['contract_type'].selection)
+            state_labels = dict(Contract._fields['lifecycle_state'].selection)
+            Amt = self.env['tp.contract.line.amount'].sudo(False) if 'tp.contract.line.amount' in self.env else None
+            for c in Contract.search(dom, limit=40, order='id desc'):
+                if search_q and not self._tp_text_matches_needle(search_q, c.code, c.name, c.partner_id.name if c.partner_id else '', c.project_id.name):
+                    continue
+                amount_info = 'Chưa có quyền xem giá trị tài chính'
+                if Amt and c.project_id.tp_financial_read_granted:
+                    try:
+                        amts = Amt.search([('revision_id', 'in', c.revision_ids.ids)])
+                        confirmed = amts.filtered(lambda a: a.amount_state == 'confirmed')
+                        if confirmed:
+                            amount_info = f"{sum(confirmed.mapped('amount')):,.0f} {c.currency_id.name or 'VNĐ'}"
+                        else:
+                            amount_info = 'Chưa chốt số tiền'
+                    except AccessError:
+                        amount_info = 'Chưa có quyền xem giá trị tài chính'
+                commercial_contracts.append({
+                    'code': c.code,
+                    'name': c.name,
+                    'project': c.project_id.name,
+                    'partner': c.partner_id.name if c.partner_id else 'Chưa gắn đối tác',
+                    'contract_type': type_labels.get(c.contract_type, c.contract_type),
+                    'lifecycle_state': state_labels.get(c.lifecycle_state, c.lifecycle_state),
+                    'amount_summary': amount_info,
+                })
+                if len(commercial_contracts) >= limit:
+                    break
+
+        hr_contracts = []
+        if args.get('include_hr_contracts') and profile.get('can_hr_all'):
+            Doc = self.env['tp.hr.contract.document'].sudo(False)
+            if Doc.has_access('read'):
+                for d in Doc.search([('company_id', '=', company.id)], limit=limit, order='id desc'):
+                    alias = alias_registry.register(d.employee_id.id, d.employee_id.name, d.employee_id.tp_employee_code or '')
+                    hr_contracts.append({
+                        'person': alias,
+                        'number': d.number or d.name or '',
+                        'service_end': d.service_end.strftime('%d/%m/%Y') if d.service_end else '',
+                    })
+        elif args.get('include_hr_contracts') and not profile.get('can_hr_all'):
+            return {
+                'allowed': False,
+                'error': 'Nhân viên thường không được xem hợp đồng lao động hay hợp đồng thuê khoán của người khác.',
+            }
+
+        for cit in (
+            self._tp_make_citation('tp_contract.action_tp_contracts_list', f'Hợp đồng dự án ({total_contracts})') if 'tp.contract' in self.env and (commercial_contracts or profile.get('can_projects_all')) else None,
+            self._tp_make_citation('tp_hr_workspace.action_contract_documents', 'Hồ sơ hợp đồng HR') if hr_contracts else None,
+        ):
+            if cit:
+                citations_bag.append(cit)
+
+        return {
+            'allowed': True,
+            'total_visible_contracts': total_contracts,
+            'contracts': commercial_contracts,
+            'hr_contracts': hr_contracts,
+            'note': '' if commercial_contracts or hr_contracts else (
+                'Chưa có hợp đồng nào được tạo trong công ty hiện tại.'
+                if profile.get('can_projects_all')
+                else 'Bạn chưa có hợp đồng nào thuộc phạm vi dự án được phân công.'
+            ),
+        }
+
+    @api.model
+    def _tp_exec_reports_plans_and_office(self, args, profile, _today, company, citations_bag, alias_registry):
+        topic = str(args.get('topic') or 'all').strip().lower()
+        search_q = str(args.get('search') or '').strip()
+        limit = max(1, min(20, int(args.get('limit') or 10)))
+        user = profile['user']
+        result = {'allowed': True, 'topic': topic}
+
+        if topic in ('all', 'announcements') and 'tp.announcement' in self.env and self.env['tp.announcement'].has_access('read'):
+            Ann = self.env['tp.announcement'].sudo(False)
+            ann_rows = []
+            for a in Ann.search([('company_id', '=', company.id)], limit=35, order='published_at desc, id desc'):
+                if not a._tp_is_user_in_audience(user):
+                    continue
+                if search_q and not self._tp_text_matches_needle(search_q, a.code, a.name, a.body):
+                    continue
+                ann_rows.append({
+                    'code': a.code,
+                    'name': a.name,
+                    'state': a.state,
+                    'effective_date': a.effective_date.strftime('%d/%m/%Y') if a.effective_date else '',
+                    'excerpt': re.sub(r'\s+', ' ', a.body or '').strip()[:260],
+                })
+                if len(ann_rows) >= limit:
+                    break
+            result['announcements'] = ann_rows
+            if ann_rows or topic == 'announcements':
+                cit = self._tp_make_citation('tp_digital_office.action_announcements', f'Thông báo nội bộ ({len(ann_rows)})')
+                if cit:
+                    citations_bag.append(cit)
+
+        if topic in ('all', 'minutes') and 'tp.meeting.minute' in self.env and self.env['tp.meeting.minute'].has_access('read'):
+            Min = self.env['tp.meeting.minute'].sudo(False)
+            min_rows = []
+            for m in Min.search([('company_id', '=', company.id)], limit=25, order='meeting_date desc, id desc'):
+                if search_q and not self._tp_text_matches_needle(search_q, m.code, m.name, m.conclusion_content):
+                    continue
+                min_rows.append({
+                    'code': m.code,
+                    'name': m.name,
+                    'state': m.state,
+                    'chair': alias_registry.register_user(m.chair_user_id.id, m.chair_user_id.name) if m.chair_user_id else '',
+                    'conclusion': (m.conclusion_content or '')[:220],
+                })
+                if len(min_rows) >= limit:
+                    break
+            result['meeting_minutes'] = min_rows
+            if min_rows or topic == 'minutes':
+                cit = self._tp_make_citation('tp_digital_office.action_meeting_minutes', 'Biên bản họp')
+                if cit:
+                    citations_bag.append(cit)
+
+        if topic in ('all', 'plans') and 'tp.periodic.plan' in self.env and self.env['tp.periodic.plan'].has_access('read'):
+            Plan = self.env['tp.periodic.plan'].sudo(False)
+            kd_plans = []
+            for p in Plan.search([('company_id', '=', company.id)], limit=20, order='id desc'):
+                if search_q and not self._tp_text_matches_needle(search_q, p.code, p.name, p.project_id.name if p.project_id else ''):
+                    continue
+                kd_plans.append({
+                    'code': p.code,
+                    'name': p.name,
+                    'project': p.project_id.name if p.project_id else '',
+                    'period_kind': p.period_kind,
+                    'state': p.state,
+                })
+                if len(kd_plans) >= limit:
+                    break
+            result['kd_periodic_plans'] = kd_plans
+            if kd_plans or topic == 'plans':
+                cit = self._tp_make_citation('tp_kd_workspace.action_plans', 'Kế hoạch định kỳ KH-KD')
+                if cit:
+                    citations_bag.append(cit)
+
+        if topic in ('all', 'reports', 'plans'):
+            if 'tp.report.plan' not in self.env:
+                result['reporting_module_status'] = 'not_installed'
+            elif not profile.get('can_reports_read') or not self.env['tp.report.plan'].has_access('read'):
+                result['reporting_module_status'] = 'no_permission'
+            else:
+                RPlan = self.env['tp.report.plan'].sudo(False)
+                RDoc = self.env['tp.report.document'].sudo(False)
+                rep_plans = [
+                    {'name': rp.name, 'period_type': rp.period_type, 'state': rp.state, 'target': rp.target, 'unit': rp.unit or ''}
+                    for rp in RPlan.search([('company_id', '=', company.id)], limit=limit, order='id desc')
+                    if self._tp_text_matches_needle(search_q, rp.name, rp.output)
+                ]
+                rep_docs = [
+                    {'name': rd.name, 'level': rd.level, 'state': rd.state, 'coverage': rd.coverage or '', 'summary': (rd.summary or '')[:180]}
+                    for rd in RDoc.search([('company_id', '=', company.id)], limit=limit, order='id desc')
+                    if self._tp_text_matches_needle(search_q, rd.name, rd.summary)
+                ]
+                result['reporting_module_status'] = 'connected'
+                result['report_plans'] = rep_plans
+                result['report_documents'] = rep_docs
+                cit = self._tp_make_citation('tp_reporting.action_plans', 'Mục tiêu & kế hoạch báo cáo')
+                if cit:
+                    citations_bag.append(cit)
+
+        if topic in ('all', 'finance'):
+            if 'tp.financial.summary.entry' not in self.env:
+                result['finance_status'] = 'not_installed'
+            elif not profile.get('can_executive_finance'):
+                result['finance_status'] = 'no_permission'
+            else:
+                Fin = self.env['tp.financial.summary.entry'].sudo(False)
+                entries = Fin.search([('company_id', '=', company.id)], limit=limit, order='period_label desc, id desc')
+                metric_labels = dict(Fin._fields['metric_kind'].selection)
+                result['finance_status'] = 'connected'
+                result['financial_entries'] = [
+                    {
+                        'period': e.period_label,
+                        'metric': metric_labels.get(e.metric_kind, e.metric_kind),
+                        'amount': e.amount,
+                        'currency': e.currency_id.name or 'VNĐ',
+                        'data_state': e.data_state,
+                        'source_ref': e.source_ref,
+                    }
+                    for e in entries
+                ]
+                cit = self._tp_make_citation('tp_enterprise_governance.action_executive_dashboard', 'Điều hành Lãnh đạo & Tài chính')
+                if cit:
+                    citations_bag.append(cit)
+
+        if topic in ('all', 'recruitment'):
+            if 'tp.recruitment.requisition' not in self.env:
+                result['recruitment_status'] = 'not_installed'
+            elif not profile.get('can_recruitment_read'):
+                result['recruitment_status'] = 'no_permission'
+            else:
+                Rec = self.env['tp.recruitment.requisition'].sudo(False)
+                reqs = [
+                    {
+                        'code': r.code,
+                        'name': r.name,
+                        'department': r.department_id.name if r.department_id else '',
+                        'headcount': r.headcount_requested,
+                        'state': r.state,
+                    }
+                    for r in Rec.search([('company_id', '=', company.id)], limit=limit, order='id desc')
+                    if self._tp_text_matches_needle(search_q, r.code, r.name, r.department_id.name if r.department_id else '')
+                ]
+                result['recruitment_status'] = 'connected'
+                result['recruitment_requisitions'] = reqs
+                cit = self._tp_make_citation('tp_enterprise_ops.action_recruitment_workspace', 'Tuyển dụng nhân sự')
+                if cit:
+                    citations_bag.append(cit)
+
+        return result

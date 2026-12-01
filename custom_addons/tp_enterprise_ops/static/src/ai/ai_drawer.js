@@ -225,19 +225,52 @@ export class TpAiChatPanel extends Component {
         return !!this.s.bootstrap?.capabilities?.can_technical_config;
     }
 
+    get subtitleText() {
+        return this.s.bootstrap?.product_subtitle || "Thông tin cá nhân & thông tin chung được phép xem";
+    }
+
     get roleBadge() {
         return this.s.bootstrap?.role_label || "";
     }
 
     get greetingSubtitle() {
+        if (this.s.bootstrap?.greeting_subtitle) {
+            return this.s.bootstrap.greeting_subtitle;
+        }
         const caps = this.s.bootstrap?.capabilities || {};
-        if (caps.can_attendance_all || caps.can_hr_all) {
-            return "Tra cứu chấm công toàn công ty, nhân sự, hồ sơ cần bổ sung và hỗ trợ kiểm tra đề nghị trực tiếp trên dữ liệu thật của TANPHAT ONE.";
+        if (caps.is_admin || caps.can_enterprise_wide_lookup) {
+            return "Hỗ trợ tra cứu dữ liệu vận hành trên toàn hệ thống theo phân quyền, phân tích, soạn thảo và hỏi đáp kiến thức chung.";
         }
-        if (caps.can_manage_dept) {
-            return "Tra cứu chấm công, nhân sự trong phòng ban phụ trách và soạn sẵn bản xem trước đề nghị điều chỉnh trên dữ liệu thật của TANPHAT ONE.";
+        if (caps.can_attendance_all || caps.can_hr_all || caps.can_manage_dept) {
+            return "Hỗ trợ tra cứu nhân sự, chấm công trong phạm vi được giao, thông tin công khai của công ty và soạn sẵn bản xem trước điều chỉnh công.";
         }
-        return "Tra cứu chấm công cá nhân, danh bạ nhân sự được phép và soạn sẵn bản xem trước đề nghị điều chỉnh công trên dữ liệu thật của TANPHAT ONE.";
+        return "Hỗ trợ tra cứu thông tin cá nhân, thông tin chung công khai được phép xem và hỏi đáp kiến thức chung trên TANPHAT ONE.";
+    }
+
+    get scopeBadges() {
+        return this.s.bootstrap?.scope_badges || [
+            "Hồ sơ, công & việc của bạn",
+            "Cơ cấu & thông báo chung",
+            "Soạn thảo & hỏi đáp chung",
+        ];
+    }
+
+    get composerPlaceholder() {
+        if (this.props.floating && !this.s.expanded) {
+            return "Nhập câu hỏi…";
+        }
+        return this.s.bootstrap?.composer_placeholder || "Hỏi thông tin của bạn, cơ cấu phòng ban, thông báo hoặc kiến thức chung...";
+    }
+
+    retryForAssistantMsg(msgIndex) {
+        const msgs = this.s.messages || [];
+        for (let i = msgIndex - 1; i >= 0; i--) {
+            if (msgs[i]?.role === "user" && msgs[i].content) {
+                this.ai.sendMessage(msgs[i].content);
+                return;
+            }
+        }
+        this.ai.retryLast();
     }
 
     blocksFor(content) {

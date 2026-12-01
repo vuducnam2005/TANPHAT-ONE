@@ -53,7 +53,7 @@
                             <h2 class="tp-ai-title">Trợ lý AI TANPHAT ONE</h2>
                             <span t-if="this.roleBadge" class="tp-ai-role-pill" t-out="this.roleBadge"/>
                         </div>
-                        <p class="tp-ai-subtitle">Hỗ trợ nhân sự và chấm công</p>
+                        <p class="tp-ai-subtitle" t-out="this.subtitleText"/>
                     </div>
                 </div>
 
@@ -210,31 +210,14 @@
                         </h3>
                         <p class="tp-ai-hero-desc" t-out="this.greetingSubtitle"/>
                         <div class="tp-ai-scope-strip" aria-label="Phạm vi dữ liệu hỗ trợ">
-                            <span class="tp-ai-scope-item">
-                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                    <circle cx="12" cy="12" r="9"/>
-                                    <polyline points="12 7 12 12 15.5 13.5"/>
-                                </svg>
-                                Chấm công &amp; đi muộn
-                            </span>
-                            <span class="tp-ai-scope-item">
-                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                    <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>
-                                    <circle cx="9" cy="7" r="4"/>
-                                    <path d="M23 21v-2a4 4 0 0 0-3-3.87"/>
-                                    <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
-                                </svg>
-                                Danh bạ &amp; hồ sơ nhân sự
-                            </span>
-                            <span class="tp-ai-scope-item">
-                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
-                                    <polyline points="14 2 14 8 20 8"/>
-                                    <line x1="16" y1="13" x2="8" y2="13"/>
-                                    <line x1="16" y1="17" x2="8" y2="17"/>
-                                </svg>
-                                Xem trước điều chỉnh
-                            </span>
+                            <t t-foreach="this.scopeBadges" t-as="badge" t-key="badge_index">
+                                <span class="tp-ai-scope-item">
+                                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                        <polyline points="20 6 9 17 4 12"/>
+                                    </svg>
+                                    <t t-out="badge"/>
+                                </span>
+                            </t>
                         </div>
                     </div>
 
@@ -354,6 +337,18 @@
                                     </button>
                                 </div>
 
+                                <!-- Retry failed / gateway-interrupted turn -->
+                                <div t-if="msg.retry_allowed" class="mt-2">
+                                    <button
+                                        type="button"
+                                        class="btn btn-outline-primary btn-sm"
+                                        t-att-disabled="this.s.sending"
+                                        t-on-click="() => this.retryForAssistantMsg(msg_index)"
+                                    >
+                                        Thử lại
+                                    </button>
+                                </div>
+
                                 <!-- Server-verified clickable citations -->
                                 <div t-if="msg.citations and msg.citations.length" class="tp-ai-citations">
                                     <t t-foreach="msg.citations" t-as="cit" t-key="cit_index">
@@ -392,7 +387,7 @@
                             class="tp-ai-input"
                             rows="1"
                             maxlength="2000"
-                            t-att-placeholder="this.props.floating ? 'Nhập câu hỏi…' : 'Hỏi về nhân sự, chấm công hoặc soạn đề nghị...'"
+                            t-att-placeholder="this.composerPlaceholder"
                             aria-label="Nhập câu hỏi cho Trợ lý AI TANPHAT ONE"
                             t-att-value="this.s.draftText"
                             t-att-disabled="this.s.sending"

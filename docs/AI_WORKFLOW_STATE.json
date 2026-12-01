@@ -1,18 +1,18 @@
 {
   "schema_version": 1,
   "scope_version": 1,
-  "updated_at": "2026-12-01T03:04:18.434419+00:00",
-  "last_change_id": "CHG-20261201-002",
-  "code_digest": "812e875ceac050eab8f20f6ed107002601f986845032ffc9e39a4e2678812a6c",
+  "updated_at": "2026-12-01T03:34:14.662472+00:00",
+  "last_change_id": "CHG-20261201-003",
+  "code_digest": "3cc258fec48b8bcd64e0a713955219b2712a645c0d188a941bac46683f2149d2",
   "code_file_count": 954,
   "documentation": {
-    "docs/PROJECT_STATUS.md": "9f181f18b71e5799660f54e8aeaaf9e51405ffa4116c250d93b66396fffe008e",
-    "docs/CHANGELOG.md": "31957d13594aa24ba1043952c1e1b8d8a4a3c76852e6ab910844a961f92236a2",
+    "docs/PROJECT_STATUS.md": "1bb09afd38ec0e9a1045b61d8ac5ff33298d3c36b2d460858a311f4c2d8a1a9b",
+    "docs/CHANGELOG.md": "3514e0a4fbb00d44d005a20a78b68c8ba0041373837cfaf0ae791bddd7abfc3f",
     "AGENTS.md": "72c31b7b0d24828d2313203ad211348f916aec386e61ad31b478fb3f80ad4448",
     "README_TANPHAT.md": "405fa341eb32b5cfa3d590f5ba8c68dc181026c7cfc2a851dbfd37fb27bc9bf2",
     "docs/AI_CHANGE_WORKFLOW.md": "e5d8b8b7b0cd5f3f652c9214f3cdbc8d05232aac9c714fef544e09ff9785d5e1",
     "docs/ROADMAP.md": "eb762826b3aa52ff6c476bcf4a61100e2b1a1ff2c685680a9f0b5771b4b8aeca",
-    "docs/DECISIONS.md": "8f38dc931b7640314a17f5776233c0ca631b3f213027f414cfba38f69d1f937e",
+    "docs/DECISIONS.md": "907a7c62f10347e21103e10c3f2cb60a9f7a4bcd77f4d659ddf25f92e00bcbf4",
     "docs/HANDOFF_TEMPLATE.md": "c7f2182efec0f0f66ac133dc7926f619b5935db5ba65d477b88830a3b2346471",
     "docs/architecture/TP_BUSINESS_WORKFLOW.md": "f8c4a09638a69615171befe9a6ac43fb953ee851995e178bf929cdda6e945ffa",
     "docs/architecture/TP_DATABASE_DESIGN.md": "a5f098aa502f1cac3e0e9465c692c6cfed643dce869753eecea3b4d0ed99526a",
@@ -20,6 +20,6 @@
     "docs/architecture/TP_PRODUCT_NAMING.md": "008b98f50c87a5a441f7da5c6c2c30072a99ac4d103cfeecadcd3a310d43d105"
   },
   "reported_checks": [
-    "Deploy 23c9caea server-pc: baseline 7/7, 8/8 SHA256, -u tp_hr_workspace rc=0, restart tp-odoo only, snapshots equal; public health 200 + JS/CSS markers; local form review 60 models: 10 forms OK, 0 stuck, 0 page errors; new-employee header OK"
+    "ruff/node --check/launcher 5-5 PASS; odoo /tp_enterprise_ops 19-19 (0 failed 0 error); Playwright 18079 admin smoke PASS"
   ]
 }
