@@ -1,6 +1,6 @@
 # Frontend architecture
 
-Architecture update, 2026-10-28: the selected direction is an independent web frontend calling Odoo APIs. The current design is [TP_PLATFORM_SOURCE_STRUCTURE.md](../docs/architecture/TP_PLATFORM_SOURCE_STRUCTURE.md). This file describes the existing vanilla JS prototype; no runtime files have been moved in this design change.
+Architecture update, 2026-10-28: the selected direction is an independent web frontend calling Odoo APIs. The current design is [TP_PLATFORM_SOURCE_STRUCTURE.md](../../docs/architecture/TP_PLATFORM_SOURCE_STRUCTURE.md). This file describes the existing vanilla JS prototype; no runtime files have been moved in this design change.
 
 `frontend/` is a standalone browser prototype, kept easy to run and review without a Python or PostgreSQL setup. The future production UI is a separate React/TypeScript/Vite app calling an Odoo API.
 
