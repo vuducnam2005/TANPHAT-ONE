@@ -1,18 +1,18 @@
 {
   "schema_version": 1,
   "scope_version": 1,
-  "updated_at": "2026-12-01T03:34:14.662472+00:00",
-  "last_change_id": "CHG-20261201-003",
-  "code_digest": "3cc258fec48b8bcd64e0a713955219b2712a645c0d188a941bac46683f2149d2",
+  "updated_at": "2026-12-01T03:39:15.917271+00:00",
+  "last_change_id": "CHG-20261201-004",
+  "code_digest": "59e1c699f8999a7a3ba7851609d2f6fcbfcb49257f8c965d45d3e698e670b130",
   "code_file_count": 954,
   "documentation": {
-    "docs/PROJECT_STATUS.md": "1bb09afd38ec0e9a1045b61d8ac5ff33298d3c36b2d460858a311f4c2d8a1a9b",
-    "docs/CHANGELOG.md": "3514e0a4fbb00d44d005a20a78b68c8ba0041373837cfaf0ae791bddd7abfc3f",
+    "docs/PROJECT_STATUS.md": "20376a451d8fa99463f82e36c3bb4261da596c2beb86d7f1e896bf468bee35b9",
+    "docs/CHANGELOG.md": "3d9bbbd3d1f49e187cd4589ae559e24e3e510227c75115efacf868be6615cc17",
     "AGENTS.md": "72c31b7b0d24828d2313203ad211348f916aec386e61ad31b478fb3f80ad4448",
     "README_TANPHAT.md": "405fa341eb32b5cfa3d590f5ba8c68dc181026c7cfc2a851dbfd37fb27bc9bf2",
     "docs/AI_CHANGE_WORKFLOW.md": "e5d8b8b7b0cd5f3f652c9214f3cdbc8d05232aac9c714fef544e09ff9785d5e1",
     "docs/ROADMAP.md": "eb762826b3aa52ff6c476bcf4a61100e2b1a1ff2c685680a9f0b5771b4b8aeca",
-    "docs/DECISIONS.md": "907a7c62f10347e21103e10c3f2cb60a9f7a4bcd77f4d659ddf25f92e00bcbf4",
+    "docs/DECISIONS.md": "4641d4194b5f2cea0ba7a3a1897dc0df9229e369b4a58ba1aa5a740bbc475a23",
     "docs/HANDOFF_TEMPLATE.md": "c7f2182efec0f0f66ac133dc7926f619b5935db5ba65d477b88830a3b2346471",
     "docs/architecture/TP_BUSINESS_WORKFLOW.md": "f8c4a09638a69615171befe9a6ac43fb953ee851995e178bf929cdda6e945ffa",
     "docs/architecture/TP_DATABASE_DESIGN.md": "a5f098aa502f1cac3e0e9465c692c6cfed643dce869753eecea3b4d0ed99526a",
@@ -20,6 +20,6 @@
     "docs/architecture/TP_PRODUCT_NAMING.md": "008b98f50c87a5a441f7da5c6c2c30072a99ac4d103cfeecadcd3a310d43d105"
   },
   "reported_checks": [
-    "ruff/node --check/launcher 5-5 PASS; odoo /tp_enterprise_ops 19-19 (0 failed 0 error); Playwright 18079 admin smoke PASS"
+    "ruff/node --check/XML OK; -u tp_hr_attendance + /tp_hr_attendance 122/122; Playwright local 18/18 (no strip/ENTI/reference notes on board, dashboard, mine, day dialog; 4 ENTI menus hidden, review/periods kept), 0 page errors"
   ]
 }

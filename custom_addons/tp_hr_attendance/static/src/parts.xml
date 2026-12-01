@@ -1,19 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <templates xml:space="preserve">
-<t t-name="tp_hr_attendance.SourceStrip">
-    <div class="o_tp_att_source" role="status" t-if="this.props.source" t-att-class="'o_health_' + this.tone">
-        <span class="o_tp_att_source_kind" t-att-class="'o_' + this.props.source.kind" t-att-title="this.title">
-            <i class="oi" t-att-data-icon="this.icon" aria-hidden="true"/>
-            <t t-out="this.label"/>
-        </span>
-        <span t-if="this.props.source.updated_at">Cập nhật <strong t-out="this.props.source.updated_at"/></span>
-        <span t-if="this.props.source.data_to">Dữ liệu đến <t t-out="this.props.source.data_to"/></span>
-        <span t-if="this.props.source.error" class="o_tp_att_source_error"><t t-out="this.props.source.error"/><t t-if="this.props.source.error_at"> (<t t-out="this.props.source.error_at"/>)</t></span>
-        <span t-if="this.props.source.note" class="o_tp_att_muted" t-out="this.props.source.note"/>
-        <button t-if="this.props.onSources" type="button" class="btn btn-link btn-sm" t-on-click="() => this.props.onSources()">Nguồn dữ liệu</button>
-    </div>
-</t>
-
 <t t-name="tp_hr_attendance.Pager">
     <nav class="o_tp_att_pager" aria-label="Phân trang">
         <span class="o_tp_att_muted" t-out="this.text"/>
@@ -62,7 +48,7 @@
         <div class="o_tp_att_late_metrics">
             <div><span>Số lần đi muộn</span><strong t-out="this.late.state === 'exact' ? this.late.count : '—'"/></div>
             <div><span>Tổng phút muộn</span><strong t-out="this.late.state === 'exact' ? this.late.minutes : '—'"/></div>
-            <p t-att-class="this.late.state === 'exact' ? 'o_tp_att_source_note' : 'o_tp_att_muted'" t-out="this.lateNote"/>
+            <p t-if="this.lateNote" t-att-class="this.late.state === 'exact' ? 'o_tp_att_source_note' : 'o_tp_att_muted'" t-out="this.lateNote"/>
         </div>
         <div class="o_tp_att_table_wrap">
             <table class="o_tp_att_table o_tp_att_days">

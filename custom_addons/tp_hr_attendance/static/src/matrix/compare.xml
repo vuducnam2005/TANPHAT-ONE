@@ -32,7 +32,7 @@
     <t t-elif="this.data and !this.data.has_batches">
         <section class="o_tp_att_panel text-center py-5">
             <h2>Chưa có tệp Excel nào để đối chiếu</h2>
-            <p class="o_tp_att_muted mt-2 mb-0">Đã ngừng nhập tệp Excel chấm công; dữ liệu công lấy tự động từ ENTI.</p>
+            <p class="o_tp_att_muted mt-2 mb-0">Đã ngừng nhập tệp Excel chấm công.</p>
         </section>
     </t>
 

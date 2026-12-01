@@ -1,5 +1,13 @@
 # TANPHAT ONE — Nhật ký thay đổi
 
+## CHG-20261201-004 — 2026-12-01 — ATT-ENTI-NOTES-001: ẩn dải đồng bộ, ghi chú và menu ENTI trên giao diện chấm công (DEC-070, `tp_hr_attendance` 20.0.4.0.7)
+
+- **Bỏ:** component `SourceStrip` (“Đồng bộ tự động… / Cập nhật… / Dữ liệu đến… / ENTI chỉ trả… / Nguồn dữ liệu”) khỏi Bảng chấm công, Tổng quan chấm công, Công của tôi; dòng “Giờ làm tham chiếu… Ô trống là… Rê chuột…” và ghi chú “Theo ENTI, cộng từng ngày” trên Bảng chấm công (nút xem kỳ Excel lịch sử chỉ hiện khi có); nhãn “Theo ENTI” ở Công của tôi, “Đồng bộ ENTI” → “Máy chấm công”; hộp Giờ theo ngày không còn ghi chú nguồn cho số đi muộn từ máy; trang lịch sử Excel bỏ vế “lấy tự động từ ENTI”; nhãn nguồn phía server (`SOURCE_LABELS`, ghi chú nguồn, `ENTI_LATE_NOTE`) không còn chữ ENTI.
+- **Menu:** `menu_sources`, `menu_enti_mapping`, `menu_enti_config`, `menu_enti_logs` đặt `active=False` (cần `-u tp_hr_attendance`); “Xử lý điều chỉnh”, “Chốt kỳ” giữ nguyên. Đồng bộ ENTI, dữ liệu, quyền không đổi.
+- **Không đụng:** mã `tp_enterprise_ops` của phiên CHG-20261201-003 (mô tả công cụ AI vẫn nhắc “ENTI” cho mô hình, không hiển thị như ghi chú).
+- **Phát hành:** chỉ gồm `custom_addons/tp_hr_attendance` (không kèm mã `tp_enterprise_ops` của CHG-20261201-003).
+- **Kiểm (local):** ruff/`node --check`/XML đạt; `-u tp_hr_attendance` + `/tp_hr_attendance` **122/122 đạt** (test menu cập nhật theo DEC-070); Playwright `.local/att-enti-notes001/ui_check.cjs` **18/18**: Bảng chấm công, Tổng quan, Công của tôi và hộp Giờ theo ngày không còn dải đồng bộ, chữ ENTI hay dòng tham chiếu; menu chỉ còn Xử lý điều chỉnh, Chốt kỳ; 0 lỗi trang.
+
 ## CHG-20261201-003 — 2026-12-01 — AI-ANSWER-SCOPE-001: Trợ lý AI hỏi toàn hệ thống cho Admin & theo quyền cho Nhân viên (DEC-069, `tp_enterprise_ops`)
 
 - **Backend & Quyền (`ai_tools.py`, `ai_assistant.py`):** tách rõ capability `can_public_org_summary`, `can_enterprise_wide_lookup`, `can_equipment_all`, `can_projects_all`, `can_requests_all`, `can_reports_read`, `can_executive_finance`, `can_recruitment_read` (vẫn khóa `can_direct_edit_attendance` / `can_manage_admin` / `can_technical_config` chỉ cho Admin gốc theo `DEC-054`/`DEC-068`); bổ sung bộ công cụ `get_public_org_summary` (đếm `hr.employee` chính, không đếm trùng phân công dự án), `get_my_information`, `get_equipment_information`, `get_request_information` (sửa lỗi trường `tp.request` + hiện người đang giao duyệt bước hiện tại), `get_project_and_bid_information`, `get_contract_information`, `get_reports_plans_and_office`; mở rộng `AliasRegistry` (`U001..`) cho người dùng và `ALLOWED_CITATION_ACTIONS` (33 action đã xác minh).

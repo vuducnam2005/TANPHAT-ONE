@@ -171,15 +171,22 @@ class TestAttendanceAccess(AttendanceCase):
 
         board = self.env.ref('tp_hr_attendance.menu_board').id
         menu_import = self.env.ref('tp_hr_attendance.menu_import').id
-        enti_config = self.env.ref('tp_hr_attendance.menu_enti_config').id
+        review = self.env.ref('tp_hr_attendance.menu_review').id
+        periods = self.env.ref('tp_hr_attendance.menu_periods').id
+        # ATT-ENTI-NOTES-001 (DEC-069): the four ENTI admin entries are off the menu for everyone; the pages and
+        # the automatic sync stay. "Xử lý điều chỉnh" and "Chốt kỳ" remain in "Quản trị chấm công".
+        enti_menus = [self.env.ref(f'tp_hr_attendance.{xmlid}') for xmlid in ('menu_sources', 'menu_enti_mapping', 'menu_enti_config', 'menu_enti_logs')]
+        self.assertFalse(any(menu.active for menu in enti_menus))
         viewer_menus = visible(self.viewer)
         self.assertIn(board, viewer_menus)
         self.assertNotIn(menu_import, viewer_menus)
-        self.assertNotIn(enti_config, viewer_menus)
         manager_menus = visible(self.manager)
         self.assertIn(board, manager_menus)
         self.assertNotIn(menu_import, manager_menus)
-        self.assertIn(enti_config, manager_menus)
+        self.assertIn(review, manager_menus)
+        self.assertIn(periods, manager_menus)
+        for menu in enti_menus:
+            self.assertNotIn(menu.id, manager_menus)
         # Import UI is removed; historical data remains in the canonical export.
         self.assertFalse(self.env.ref('tp_hr_attendance.menu_file_matrix', raise_if_not_found=False))
         # Deprecated config submenus are physically unlinked

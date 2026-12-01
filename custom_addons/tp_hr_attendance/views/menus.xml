@@ -17,13 +17,13 @@
               groups="hr.group_hr_manager,tp_hr_attendance.group_attendance_officer,base.group_system"/>
     <menuitem id="menu_import" name="Lịch sử nhập Excel" parent="menu_group_attendance_admin" action="action_import" sequence="90" active="False"
               groups="hr.group_hr_manager,tp_hr_attendance.group_attendance_officer"/>
-    <menuitem id="menu_sources" name="Tổng quan quản trị" parent="menu_group_attendance_admin" action="action_sources" sequence="20"
+    <menuitem id="menu_sources" active="False" name="Tổng quan quản trị" parent="menu_group_attendance_admin" action="action_sources" sequence="20"
               groups="hr.group_hr_manager,tp_hr_attendance.group_attendance_officer,base.group_system"/>
-    <menuitem id="menu_enti_mapping" name="Đối chiếu nhân viên" parent="menu_group_attendance_admin" action="action_enti_mapping" sequence="22"
+    <menuitem id="menu_enti_mapping" active="False" name="Đối chiếu nhân viên" parent="menu_group_attendance_admin" action="action_enti_mapping" sequence="22"
               groups="hr.group_hr_manager,tp_hr_attendance.group_attendance_officer,base.group_system"/>
-    <menuitem id="menu_enti_config" name="Cấu hình kết nối" parent="menu_group_attendance_admin" action="action_enti_config" sequence="23"
+    <menuitem id="menu_enti_config" active="False" name="Cấu hình kết nối" parent="menu_group_attendance_admin" action="action_enti_config" sequence="23"
               groups="hr.group_hr_manager,base.group_system"/>
-    <menuitem id="menu_enti_logs" name="Nhật ký đồng bộ" parent="menu_group_attendance_admin" action="action_enti_logs" sequence="24"
+    <menuitem id="menu_enti_logs" active="False" name="Nhật ký đồng bộ" parent="menu_group_attendance_admin" action="action_enti_logs" sequence="24"
               groups="hr.group_hr_manager,tp_hr_attendance.group_attendance_officer,base.group_system"/>
     <menuitem id="menu_review" name="Xử lý điều chỉnh" parent="menu_group_attendance_admin" action="action_review" sequence="30"
               groups="hr.group_hr_manager,tp_hr_attendance.group_attendance_officer,base.group_system"/>

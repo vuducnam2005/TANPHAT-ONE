@@ -19,7 +19,7 @@
                 <div>
                     <h1>Bảng công Vào/Ra</h1>
                     <p class="o_tp_att_subtitle">
-                        Lịch sử các tệp Excel đã nhập trước đây (đã ngừng nhập: dữ liệu công lấy tự động từ ENTI). Chỉ xem và xuất lại; giờ tham chiếu <strong t-out="(this.data?.reference_hours || '08:30-17:00').replace('-', '–')"/>.
+                        Lịch sử các tệp Excel đã nhập trước đây (đã ngừng nhập). Chỉ xem và xuất lại; giờ tham chiếu <strong t-out="(this.data?.reference_hours || '08:30-17:00').replace('-', '–')"/>.
                     </p>
                 </div>
             </div>
@@ -43,7 +43,7 @@
         <t t-elif="this.data and !this.data.has_batches">
             <section class="o_tp_att_panel text-center py-5">
                 <h2>Chưa có tệp Excel nguồn nào được lưu</h2>
-                <p class="o_tp_att_muted mt-2 mb-0">Đã ngừng nhập tệp Excel chấm công; dữ liệu công lấy tự động từ ENTI.</p>
+                <p class="o_tp_att_muted mt-2 mb-0">Đã ngừng nhập tệp Excel chấm công.</p>
             </section>
         </t>
 

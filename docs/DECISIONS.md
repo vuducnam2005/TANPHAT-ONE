@@ -1,5 +1,13 @@
 # TANPHAT ONE — Sổ quyết định
 
+## DEC-070 — Ẩn ghi chú và menu ENTI khỏi giao diện chấm công; đồng bộ vẫn chạy (01/12/2026)
+
+**Người dùng (Admin gốc) yêu cầu trực tiếp:** “xóa những dòng chữ này đi cho tôi và clear toàn bộ những ghi chú có liên quan đến enti”, chọn “Chỉ ẩn 4 mục ENTI”.
+
+- **Bỏ khỏi màn hình:** dải “Đồng bộ tự động… / Cập nhật… / Dữ liệu đến… / ENTI chỉ trả… / Nguồn dữ liệu” trên Bảng chấm công, Tổng quan chấm công, Công của tôi; dòng “Giờ làm tham chiếu… Ô trống là… Rê chuột…” và “Theo ENTI, cộng từng ngày” trên Bảng chấm công; nhãn “Theo ENTI”/“Đồng bộ ENTI” ở Công của tôi và hộp Giờ theo ngày; vế “lấy tự động từ ENTI” ở trang lịch sử Excel; nhãn nguồn chung đổi thành “máy chấm công”.
+- **Menu:** ẩn “Tổng quan quản trị”, “Đối chiếu nhân viên”, “Cấu hình kết nối”, “Nhật ký đồng bộ”; giữ “Xử lý điều chỉnh”, “Chốt kỳ”. Các trang ẩn vẫn mở được bằng đường dẫn `/app/cham-cong/...` cho Admin/HR khi cần cấu hình.
+- **Không đổi:** đồng bộ ENTI tự động, dữ liệu, quyền, số liệu đi muộn/vắng; các trang quản trị ENTI giữ nguyên nội dung. Mô tả công cụ của Trợ lý AI (thuộc phiên CHG-20261201-003) không sửa trong lượt này.
+
 ## DEC-069 — Trợ lý AI hỏi đáp toàn hệ thống cho Admin và phạm vi được phép cho Nhân viên (01/12/2026)
 
 **Người dùng (Admin gốc) yêu cầu trực tiếp** (`AI-ANSWER-SCOPE-001`) mở rộng **Trợ lý AI TANPHAT ONE** từ phạm vi hẹp Nhân sự/Chấm công sang trợ lý vận hành toàn hệ thống theo phân quyền backend thực tế, giữ nguyên giao diện icon logo nổi & popup `AI-FLOATING-001`.

@@ -22,7 +22,7 @@ import {
     writeStore,
 } from "./common";
 import { useAttendanceLive } from "./live";
-import { AttPager, SourceStrip } from "./parts";
+import { AttPager } from "./parts";
 
 /**
  * "Công của tôi" (HR-ATTENDANCE-MINE-UI-001).
@@ -257,7 +257,7 @@ export class WithdrawDialog extends Component {
 
 export class MyAttendance extends Component {
     static template = "tp_hr_attendance.Mine";
-    static components = { AttPager, InlineErrors, SourceStrip };
+    static components = { AttPager, InlineErrors };
     props = useProps();
 
     setup() {
@@ -673,7 +673,7 @@ export class MyAttendance extends Component {
 
     sourceName(code) {
         if (code === "enti") {
-            return "Đồng bộ ENTI";
+            return "Máy chấm công";
         }
         if (code === "correction") {
             return "Điều chỉnh đã duyệt";

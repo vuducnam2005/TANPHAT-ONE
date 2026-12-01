@@ -6,7 +6,7 @@ import { saveError } from "@tp_web_home/validation/validation";
 import { AdminEditDayDialog } from "../admin_edit";
 import { cellNote, downloadBase64, formatDate, lateText, readStore, stepPeriod, writeStore } from "../common";
 import { useAttendanceLive } from "../live";
-import { AttPager, LateDialog, PersonDialog, SourceStrip } from "../parts";
+import { AttPager, LateDialog, PersonDialog } from "../parts";
 
 const STORE_KEY = "tp_hr_attendance.sheet";
 const MODES = [["day", "Ngày"], ["week", "Tuần"], ["month", "Tháng"]];
@@ -26,7 +26,7 @@ const DAY_STATES = [
 
 export class AttendanceBoard extends Component {
     static template = "tp_hr_attendance.Board";
-    static components = { AttPager, InlineErrors, SourceStrip };
+    static components = { AttPager, InlineErrors };
     props = useProps();
 
     setup() {
@@ -324,9 +324,6 @@ export class AttendanceBoard extends Component {
         this.dialog.add(LateDialog, {
             label: item.label, params: { from: item.from, to: item.to, department_id: Number(this.state.department) || 0, search: this.state.search },
         });
-    }
-    openSources() {
-        return this.action.doAction("tp_hr_attendance.action_sources");
     }
     get hasAiAssistant() {
         return Boolean(this.env.services?.tp_ai_assistant);

@@ -73,17 +73,13 @@
         </span>
     </div>
 
-    <SourceStrip source="this.data?.source" onSources="this.data?.can_import ? (() => this.openSources()) : null"/>
-
     <InlineErrors errors="[]" server="this.state.serverError" attempt="this.state.attempt"/>
     <div t-if="this.state.serverError and !this.data" class="mb-2">
         <button type="button" class="btn btn-outline-secondary btn-sm" t-on-click="() => this.load()">Thử lại</button>
     </div>
     <p t-if="!this.data and !this.state.serverError" role="status" class="o_tp_att_loading">Đang tải bảng chấm công…</p>
     <t t-elif="this.data">
-        <div class="o_tp_att_note_row">
-            <span class="o_tp_att_muted">Giờ làm tham chiếu <t t-out="this.data.reference_hours.replace('-', '–')"/>. Ô trống là chưa có ghi nhận, không phải nghỉ. Rê chuột vào ô để xem tình trạng.</span>
-            <span t-if="this.data.late_source or this.data.late_note" class="o_tp_att_source_note" t-out="this.data.late_source or this.data.late_note"/>
+        <div t-if="this.dayPeriods.length or this.overlapPeriods.length" class="o_tp_att_note_row">
             <button t-foreach="this.dayPeriods" t-as="item" t-key="item.from + item.to" type="button" class="btn btn-link btn-sm" t-on-click="() => this.openLate(item)">Xem tổng kỳ <t t-out="item.label"/></button>
             <button t-foreach="this.overlapPeriods" t-as="item" t-key="item.from + item.to" type="button" class="btn btn-link btn-sm" t-on-click="() => this.openFilePeriod(item)">Kỳ nguồn <t t-out="item.label"/></button>
         </div>

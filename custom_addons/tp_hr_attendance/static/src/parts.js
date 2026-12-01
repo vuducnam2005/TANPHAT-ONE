@@ -6,55 +6,8 @@ import { saveError } from "@tp_web_home/validation/validation";
 import { AdminEditDayDialog } from "./admin_edit";
 import { PAGE_SIZES, cellNote, formatDate, lateText, pagerText } from "./common";
 
-const HEALTH = {
-    ok: ["Đồng bộ tự động: Hoạt động", "autorenew"],
-    stale: ["Đồng bộ tự động: Đang chậm", "schedule"],
-    error: ["Đồng bộ tự động: Mất kết nối", "error"],
-};
-
-/**
- * Small source strip: automatic ENTI sync health, the real time Odoo last received ENTI data, data-to date.
- * The update time is when Odoo received the data from ENTI — not when the person punched on the machine.
- */
-export class SourceStrip extends Component {
-    static template = "tp_hr_attendance.SourceStrip";
-    props = useProps();
-    get tone() {
-        const source = this.props.source;
-        if (source.connected && source.cron_active === false) {
-            return "stale";
-        }
-        return source.auto ? source.health : "off";
-    }
-    get label() {
-        const source = this.props.source;
-        if (source.connected && source.cron_active === false) {
-            return "Đồng bộ tự động: Đang tạm tắt";
-        }
-        if (source.auto && source.health === "stale" && !source.updated_at) {
-            return "Đồng bộ tự động: Chờ đồng bộ lần đầu";
-        }
-        return source.auto && HEALTH[source.health] ? HEALTH[source.health][0] : source.label;
-    }
-    get icon() {
-        const source = this.props.source;
-        if (source.connected && source.cron_active === false) {
-            return "pause_circle";
-        }
-        if (source.auto && HEALTH[source.health]) {
-            return HEALTH[source.health][1];
-        }
-        return source.kind === "none" ? "cloud_off" : "description";
-    }
-    get title() {
-        const source = this.props.source;
-        if (!source.auto) {
-            return "";
-        }
-        const poll = source.poll_seconds ? `Máy chủ đồng bộ dữ liệu khoảng ${source.poll_seconds} giây/lần trong giờ làm việc. ` : "";
-        return `${poll}Thời điểm cập nhật là lúc hệ thống nhận dữ liệu thành công.`;
-    }
-}
+// ATT-ENTI-NOTES-001: the sync source strip ("Đồng bộ tự động… / Cập nhật… / Dữ liệu đến… / ENTI…") was removed
+// from every attendance screen at the user's request; sync health stays on the admin pages.
 
 export class AttPager extends Component {
     static template = "tp_hr_attendance.Pager";
@@ -91,9 +44,16 @@ export class PersonDetail extends Component {
     get late() {
         return this.props.data.late;
     }
+    /** Excel history periods keep their source; day sums from the attendance machine carry no note. */
     get lateNote() {
         const late = this.late;
-        return late.state === "exact" ? late.note || `Theo Excel máy · kỳ ${late.source}` : late.text;
+        if (late.state !== "exact") {
+            return late.text;
+        }
+        if (late.note) {
+            return late.note;
+        }
+        return late.source && late.source !== "ENTI" ? `Theo Excel máy · kỳ ${late.source}` : "";
     }
     /** "Sửa" column: Original Admin only (server flag ``can_admin_edit``) and a handler from the dialog. */
     get canEdit() {

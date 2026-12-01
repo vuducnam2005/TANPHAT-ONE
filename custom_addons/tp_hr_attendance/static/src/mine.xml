@@ -173,14 +173,14 @@
                 <article class="o_tp_mine_stat o_stat_excel">
                     <div class="o_tp_mine_stat_top">
                         <span class="o_tp_mine_stat_label">Số lần đi muộn</span>
-                        <span class="o_tp_mine_source_tag" t-out="this.lateOrigin === 'excel' ? 'Kỳ nguồn Excel' : 'Theo ENTI'"/>
+                        <span t-if="this.lateOrigin === 'excel'" class="o_tp_mine_source_tag">Kỳ nguồn Excel</span>
                     </div>
                     <div class="o_tp_mine_stat_val">
                         <strong t-if="this.late.state === 'exact'" t-out="this.late.count"/>
                         <strong t-else="" class="o_val_na">—</strong>
                         <span t-if="this.late.state === 'exact'" class="o_tp_mine_stat_unit">lần</span>
                     </div>
-                    <p t-if="this.late.state === 'exact'" class="o_tp_mine_stat_note o_note_exact" t-out="this.late.note"/>
+                    <p t-if="this.late.state === 'exact' and this.late.note" class="o_tp_mine_stat_note o_note_exact" t-out="this.late.note"/>
                     <p t-else="" class="o_tp_mine_stat_note">
                         <t t-out="this.late.text"/>
                         <button t-if="this.latePeriodHint" type="button" class="o_tp_mine_inline_link" t-on-click="() => this.openFilePeriod(this.latePeriodHint)">
@@ -192,7 +192,7 @@
                 <article class="o_tp_mine_stat o_stat_excel">
                     <div class="o_tp_mine_stat_top">
                         <span class="o_tp_mine_stat_label">Tổng phút đi muộn</span>
-                        <span class="o_tp_mine_source_tag" t-out="this.lateOrigin === 'excel' ? 'Kỳ nguồn Excel' : 'Theo ENTI'"/>
+                        <span t-if="this.lateOrigin === 'excel'" class="o_tp_mine_source_tag">Kỳ nguồn Excel</span>
                     </div>
                     <div class="o_tp_mine_stat_val">
                         <strong t-if="this.late.state === 'exact'" t-out="this.late.minutes"/>
@@ -444,7 +444,6 @@
             </footer>
         </section>
 
-        <SourceStrip source="this.data.source"/>
     </t>
 </section>
 </t>

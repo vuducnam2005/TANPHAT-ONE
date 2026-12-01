@@ -82,8 +82,8 @@ TABLE_FILTERS = ('attention', 'all', 'late', *STATUS_ORDER)
 SOURCE_LABELS = {
     'excel': 'Excel máy chấm công (lịch sử)',
     'api': 'API máy chấm công',
-    'enti': 'Tự động đồng bộ ENTI',
-    'mixed': 'Tự động đồng bộ ENTI + lịch sử Excel',
+    'enti': 'Tự động đồng bộ máy chấm công',
+    'mixed': 'Tự động đồng bộ máy chấm công + lịch sử Excel',
     'none': 'Chưa có nguồn dữ liệu',
 }
 MINE_STATE_FILTER_LABELS = {
@@ -107,7 +107,7 @@ MINE_WEEKDAY_FILTER_LABELS = {
 }
 NO_LATE = 'Chưa có số liệu'
 NO_EXACT = 'Chưa có tổng đúng kỳ'
-ENTI_LATE_NOTE = 'Theo ENTI, cộng từng ngày'
+ENTI_LATE_NOTE = ''  # ATT-ENTI-NOTES-001: no source note on screens
 NO_PUNCH_LATE_NOTE = 'Không có ngày có giờ chấm công trong kỳ'
 RULE_NOTE = 'Đếm ngày vắng cả ngày theo quy tắc ca đã xác nhận; chưa tách buổi.'
 DEFAULT_PLAN_NOTE = ('Chưa có quy tắc ca đã xác nhận: tạm coi Thứ 2 – Thứ 7 là ngày làm, giờ {hours}; '
@@ -542,9 +542,8 @@ class AttendanceDayOverview(models.Model):
             'error_at': error_at, 'error': error,
             'data_to': latest_enti.strftime('%d/%m/%Y') if latest_enti else (updated['to'] if updated else ''),
             'latest_date': latest.isoformat() if latest else '',
-            'note': ('ENTI chỉ trả giờ vào đầu tiên và giờ ra cuối cùng mỗi ngày; Odoo không tự thêm lượt chấm.'
-                     if enti_sources else
-                     'Excel là ảnh chụp theo file đã nhập, không phải thời gian thực.' if applied else ''),
+            # ATT-ENTI-NOTES-001: no explanatory source note on screens.
+            'note': '',
         }
 
     @api.model
