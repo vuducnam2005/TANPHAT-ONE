@@ -160,3 +160,28 @@ Ghi chú: trong lượt làm đã thử `core.autocrlf=false` cục bộ trên s
 về mặc định vì bản checkout gốc có 49.045 tệp CRLF (Odoo chạy bình thường với
 CRLF); không ghi lại hàng loạt tệp đang chạy. Quy trình deploy bằng Git từ nay:
 [chính sách giao bản](../operations/TP_CONTINUOUS_DELIVERY_POLICY.md).
+
+## 9. Giai đoạn 2 — Gỡ script dùng một lần (CHG-20261201-015)
+
+- Tag lưu trữ `archive/scripts-20261201` (trên `8d830341`, đã push) chứa đủ 125 tệp
+  `scripts/`. Lấy lại: `git checkout archive/scripts-20261201 -- scripts/<tệp>`.
+- Gỡ 83 tệp: họ `kd_*`, `ui_home00x*`, `dash_ui001*` (+ `dashboard_templates.py`),
+  `native_data003*`, `native_stabilize001*`, `mobile001*`, `ctr_native001*`,
+  `ui_shell_auth001*`, `hr001_ui`, `hr_dash001_*`, `hr_ui_002_job_verify`, script
+  deploy/áp dữ liệu một lần (`deploy_fast_sync_001`, `deploy_system_url_001`,
+  `apply_enti_live`, `migrate_hr_job_dev`) và 3 test của các harness đó.
+- Bằng chứng: đồ thị tham chiếu (tên tệp, `import`, `require`) cho thấy không
+  runbook, `AGENTS/CLAUDE`, code addon, test hay script được giữ nào gọi tới 83 tệp;
+  chúng nhắm vào DB clone đã drop; không tiến trình nào đang dùng. 37 tài liệu chỉ
+  nhắc tên dạng chữ (0 liên kết Markdown hỏng); `scripts/README.md` chỉ cách lấy lại.
+- Giữ 42 tệp: `dev.py/.ps1`, `ai_workflow.py`, `backup_restore.py`, `check_contract.py`,
+  `check_vi_catalog.py`, `verify_public_urls.py`, `hr001_hoot.cjs`, `hr_auth_focus009.cjs`,
+  `hr_dash002_checks.cjs`, `enti_att002_*`, `ui_demo.py` (chờ quyết định giai đoạn 3) và
+  27 test. `hr001_hoot.cjs` nhận `HOOT_MODULES` (mặc định như cũ) thay 3 bản sao
+  `kd_access002_hoot`, `kd_report001_hoot`, `ui_home004_hoot`.
+- Kiểm: `py_compile` 19/19, `node --check` 22/22; unittest `ai_workflow` 11, `backup_restore` 10,
+  `enti_pure` 6, `hr_attendance_metrics` 5, `auth_session_001` 8, `hr_employee_export` 5 đạt.
+  Có sẵn từ trước (không do dọn, tệp test và code liên quan không đổi):
+  `test_hr_attendance_s3` 1 lỗi `NameError require_correction_admin`; HOOT
+  `tp_kd_workspace` trên 18079 chạy qua bộ chạy mới nhưng 2 test không đạt
+  (quá thời gian 5 s; kích thước trang 20/100).

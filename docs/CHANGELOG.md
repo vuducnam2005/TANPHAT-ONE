@@ -1,5 +1,12 @@
 # TANPHAT ONE — Nhật ký thay đổi
 
+## CHG-20261201-015 — 2026-12-01 — SOURCE-CLEANUP-002 giai đoạn 2: gỡ 83 script dùng một lần
+
+- **Lưu trữ:** tag `archive/scripts-20261201` (trên `8d830341`, đã push) giữ đủ 125 tệp `scripts/`; lấy lại bằng `git checkout archive/scripts-20261201 -- scripts/<tệp>`.
+- **Gỡ 83 tệp:** harness của task đã đóng nhắm DB clone đã drop (`kd_*`, `ui_home00x*`, `dash_ui001*`, `dashboard_templates.py`, `native_data003*`, `native_stabilize001*`, `mobile001*`, `ctr_native001*`, `ui_shell_auth001*`, `hr001_ui`, `hr_dash001_*`, `hr_ui_002_job_verify`), script deploy/áp dữ liệu một lần (`deploy_fast_sync_001`, `deploy_system_url_001`, `apply_enti_live`, `migrate_hr_job_dev`) và 3 test của chúng. Đồ thị tham chiếu: 0 tham chiếu từ runbook/AGENTS/code addon/test/script được giữ; 0 liên kết Markdown hỏng. Thêm `scripts/README.md`.
+- **Gộp:** `hr001_hoot.cjs` nhận `HOOT_MODULES` (mặc định giữ `tp_hr_workspace,tp_web_home`) thay 3 bản sao chạy HOOT.
+- **Kiểm:** `py_compile` 19/19, `node --check` 22/22; unittest scripts 45 test đạt ở 6 bộ. Có sẵn, không do dọn: `test_hr_attendance_s3` 1 lỗi `NameError require_correction_admin`; HOOT `tp_kd_workspace` 2 test không đạt (timeout; page size 20/100). [Biên bản](demo/SOURCE_CLEANUP_002_ACCEPTANCE.md) §9.
+
 ## CHG-20261201-014 — 2026-12-01 — SOURCE-CLEANUP-002 giai đoạn 1: đồng bộ Git ↔ PC server
 
 - **Git server:** backup `.git` (`C:\TANPHAT-backups\source-cleanup002-phase1\20261201T193610`), HEAD `fbcdbb39` → `f9a66d34` bằng `reset --mixed` (không ghi đè tệp đang chạy; không có commit riêng trên server). Lệch thật chỉ 22 tệp + 54 tệp thiếu; đồng bộ 75 tệp không chạy ở production (test/docs/script/runbook) theo `main` sau backup. Code production trùng `main`, trừ `tp_reporting/static/src/shell.js` (bản chưa commit của phiên Báo cáo, giữ nguyên, cần phiên đó commit).

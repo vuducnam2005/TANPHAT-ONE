@@ -1,13 +1,13 @@
 {
   "schema_version": 1,
   "scope_version": 1,
-  "updated_at": "2026-12-01T12:47:50.222881+00:00",
-  "last_change_id": "CHG-20261201-014",
-  "code_digest": "3de346e6d194a49f92d35f1e2b127841dda7af72414b27151d9b69c65665c16d",
-  "code_file_count": 966,
+  "updated_at": "2026-12-01T13:26:16.134002+00:00",
+  "last_change_id": "CHG-20261201-015",
+  "code_digest": "1bf2ced22e1aaa85e060dde8edb01bd33e7e93bc6c86d24ff5b8b4390bad3c12",
+  "code_file_count": 931,
   "documentation": {
-    "docs/PROJECT_STATUS.md": "bf2af4a3d793ab8e9a36b1fefac222063d4ec164df0cce3014b4ce3686d0b174",
-    "docs/CHANGELOG.md": "061a8aaeafde49b5f8c4c144caeb1bd29e6e891b73c858e22fc9b1f2aed6e619",
+    "docs/PROJECT_STATUS.md": "68799f4ec6ed6d3426bd72773a34c964648470c7d1622eb9a97717f481cbdb2d",
+    "docs/CHANGELOG.md": "ec2c87138df7ca67bdfb9bfc4c0d7564a581984f9474a56d77bd01e34509efbd",
     "AGENTS.md": "72c31b7b0d24828d2313203ad211348f916aec386e61ad31b478fb3f80ad4448",
     "README_TANPHAT.md": "405fa341eb32b5cfa3d590f5ba8c68dc181026c7cfc2a851dbfd37fb27bc9bf2",
     "docs/AI_CHANGE_WORKFLOW.md": "e5d8b8b7b0cd5f3f652c9214f3cdbc8d05232aac9c714fef544e09ff9785d5e1",
@@ -20,6 +20,6 @@
     "docs/architecture/TP_PRODUCT_NAMING.md": "008b98f50c87a5a441f7da5c6c2c30072a99ac4d103cfeecadcd3a310d43d105"
   },
   "reported_checks": [
-    "Phase 1 server git sync: .git backup tar sha256 f5db3388; HEAD fbcdbb39->f9a66d34 (reset --mixed, ancestor, no server-only commits); drift classified (22 content + 54 missing; 110 stat-only); 75 non-runtime files synced; 5 EOL-only normalized (--ignore-cr-at-eol empty); 10 stray files quarantined 10/10 sha256; init-db.sh LF = main sha256; docker builder prune 4.69GB; no restart; tp-odoo 0 ERROR 30m; compose config rc=0; public health/login/bundles 200"
+    "Phase 2: tag archive/scripts-20261201 pushed (125 files); git rm 83 one-off scripts; reference graph 0 blockers, 0 broken md links; py_compile 19/19; node --check 22/22; unittest ai_workflow 11, backup_restore 10, enti_pure 6, hr_attendance_metrics 5, auth_session_001 8, hr_employee_export 5 OK; pre-existing: test_hr_attendance_s3 1 error, HOOT tp_kd_workspace 2 failures via HOOT_MODULES runner"
   ]
 }
