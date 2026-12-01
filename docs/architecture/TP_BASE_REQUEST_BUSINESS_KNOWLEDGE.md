@@ -7,6 +7,8 @@
 **Mã provenance:** `REF-BASE-REQUEST-20261029` — `observed-static`; không phải kiểm chứng toàn công ty  
 **Nguồn liên quan:** [sổ nghiên cứu và bàn giao](TP_REFERENCE_RESEARCH_AND_HANDOFF.md), [workflow BIZ-002 F–M](TP_PROCESS_WORKFLOWS_F_M.md), [tích hợp và KPI](TP_BIZ002_INTEGRATION_AND_REPORTING.md), [quyết định](../DECISIONS.md)
 
+**Cập nhật 01/12/2026:** khảo sát đọc-only bằng tài khoản System Admin BASE (không phải quản trị app Request) đã ghi cấu hình thật của 15 nhóm, mô hình dữ liệu phiếu, luồng tuần tự/đồng thời, chuyển tiếp, menu theo vai trò và đối chiếu với `tp_request`: [TP_BASE_REQUEST_ADMIN_SURVEY_20261201.md](TP_BASE_REQUEST_ADMIN_SURVEY_20261201.md) (`REF-BASE-REQUEST-20261201`). Nhiều mục `Open` ở §7 dưới đây đã có bằng chứng ở mức cấu hình/client code; tài liệu đó ghi rõ nhãn bằng chứng từng mục. Prompt triển khai: [REQ-BASE-PARITY-001](../prompts/CLAUDE_REQ_BASE_PARITY_001.md).
+
 ## 1. Nhãn bằng chứng
 
 - **Observed-static:** nhãn, nhóm, trường và nút nhìn thấy trên giao diện; chưa thực hiện thao tác gửi/duyệt.
