@@ -1,5 +1,10 @@
 # TANPHAT ONE — Nhật ký thay đổi
 
+## CHG-20261201-013 — 2026-12-01 — SOURCE-CLEANUP-002: đồng bộ `131f4d33` lên PC server
+
+- **Push/deploy:** `131f4d33` đã push lên `origin/main`; đồng bộ đúng 7 tệp của commit lên `C:\Projects\TANPHAT-ONE` (baseline `60b51265`/`64437c79`, backup `C:\TANPHAT-backups\source-cleanup002\20261201T192100\source-pre.tar.gz` 4 tệp SHA256 `5e7f3dae...`, 7/7 SHA256 khớp).
+- **Kiểm:** không restart/upgrade vì không có thay đổi runtime; container giữ trạng thái, `tp-odoo` 0 ERROR/10 phút, `docker compose config` hợp lệ, `https://tpone.tadic.vn` health/đăng nhập 200. Không áp manifest dọn laptop lên server; dọn file server cần kiểm kê riêng. Commit biên nhận này chỉ là tài liệu, đồng bộ cùng lần deploy kế tiếp. [Biên bản](demo/SOURCE_CLEANUP_002_ACCEPTANCE.md).
+
 ## CHG-20261201-012 — 2026-12-01 — SOURCE-CLEANUP-002: dọn workspace 98,99 → 21,14 GiB có archive kiểm chứng
 
 - **Phạm vi:** chỉ máy phát triển `C:\TANPHAT ONE`; không SQL/DB/quyền/cấu hình runtime, không đụng PC server và 9router. `.gitignore`, `.dockerignore` và tài liệu retention được viết trước khi chạy `ai_workflow.py start` (ghi nhận theo quy trình).

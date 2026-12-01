@@ -1,13 +1,13 @@
 {
   "schema_version": 1,
   "scope_version": 1,
-  "updated_at": "2026-12-01T12:08:09.962690+00:00",
-  "last_change_id": "CHG-20261201-012",
+  "updated_at": "2026-12-01T12:22:34.308771+00:00",
+  "last_change_id": "CHG-20261201-013",
   "code_digest": "3de346e6d194a49f92d35f1e2b127841dda7af72414b27151d9b69c65665c16d",
   "code_file_count": 966,
   "documentation": {
-    "docs/PROJECT_STATUS.md": "78af5af29a83ca03d924c75586bb5eda0587fba60c53c7888abdbb2d199fe068",
-    "docs/CHANGELOG.md": "41cd3be875416d5d1886bb8c521920f6fe01edc27be2de675ac0e0ac65971ea3",
+    "docs/PROJECT_STATUS.md": "e61dd1d77a72a4a40f05b33aa5e64dcfb58bbc6b8874ac232af7634849d6ee44",
+    "docs/CHANGELOG.md": "6d579e242be5c88391b043986cd2f71f70dd812bb7fcf5b613fca88efc078a4a",
     "AGENTS.md": "72c31b7b0d24828d2313203ad211348f916aec386e61ad31b478fb3f80ad4448",
     "README_TANPHAT.md": "405fa341eb32b5cfa3d590f5ba8c68dc181026c7cfc2a851dbfd37fb27bc9bf2",
     "docs/AI_CHANGE_WORKFLOW.md": "e5d8b8b7b0cd5f3f652c9214f3cdbc8d05232aac9c714fef544e09ff9785d5e1",
@@ -20,6 +20,6 @@
     "docs/architecture/TP_PRODUCT_NAMING.md": "008b98f50c87a5a441f7da5c6c2c30072a99ac4d103cfeecadcd3a310d43d105"
   },
   "reported_checks": [
-    "SOURCE-CLEANUP-002: filelist before/after (0 access errors); protected areas 0 missing/0 changed; git ls-files -d = 0; archive verify 8630 contents/91884 paths 0 bad; restore trials 1111 files + 6 zips identical; odoo --stop-after-init test 112/dev 101 modules 0 ERROR; 18079 /web/health, /dang-nhap, 4 bundles 200; web.assets_backend compiled (rollback); dev attachments 0 missing blobs; public /web/health 200; docs links 0 broken; git diff --check clean"
+    "SOURCE-CLEANUP-002 server sync of 131f4d33: baseline 60b51265/64437c79; backup C:\\TANPHAT-backups\\source-cleanup002\\20261201T192100 (4 files); 7/7 SHA256 verified; no restart; tp-odoo 0 ERROR/10m; docker compose config rc=0; https://tpone.tadic.vn /web/health 200, /dang-nhap 200"
   ]
 }

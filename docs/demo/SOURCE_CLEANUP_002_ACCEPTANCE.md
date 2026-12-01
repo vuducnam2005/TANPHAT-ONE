@@ -110,7 +110,19 @@ clone đã drop, tệp lịch sử > 5 MB đã đóng (dump, `preserve-*.json`, 
   Trợ lý AI) vì cleanup không đổi source/runtime của các phần này; không đăng nhập
   để tránh đá văng phiên (một phiên/tài khoản).
 
-## 6. Chống phình lại
+## 6. Push và PC server (CHG-20261201-013)
+
+- Commit `131f4d33` đã push lên `origin/main` (chỉ 7 tệp cleanup; diff dở của
+  phiên khác không đưa vào).
+- Đồng bộ 7 tệp đó lên `C:\Projects\TANPHAT-ONE` trên PC server: baseline khớp
+  `60b51265`/`64437c79`; backup bản cũ `C:\TANPHAT-backups\source-cleanup002\20261201T192100\source-pre.tar.gz`
+  (4 tệp, SHA256 `5e7f3dae97cb352b3ee793cd6ebb57c5f00b61ae1aa3c3d964914438a3077929`);
+  7/7 SHA256 khớp sau khi giải nén.
+- Không restart/upgrade: container giữ nguyên trạng thái, `tp-odoo` 0 ERROR trong
+  10 phút, `docker compose config` hợp lệ, `https://tpone.tadic.vn` health/đăng nhập 200.
+- Không áp manifest dọn của laptop lên server; dọn file server cần kiểm kê riêng.
+
+## 7. Chống phình lại
 
 - `.gitignore`: bỏ qua `docker_data/`, `latest_deploy_full*`, `*.dump`,
   `test-results/`, `playwright-report/`; cho phép theo dõi `.dockerignore`
