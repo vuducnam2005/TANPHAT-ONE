@@ -77,12 +77,20 @@
                                        t-att-value="this.state.searchText"
                                        t-on-input="(ev) => { this.state.searchText = ev.target.value; }"/>
                             </div>
+                            <select class="tp_req_select" t-att-value="this.state.categoryFilter"
+                                    aria-label="Lọc theo nhóm danh mục"
+                                    t-on-change="(ev) => { this.state.categoryFilter = ev.target.value; }">
+                                <option value="all">Tất cả nhóm danh mục</option>
+                                <option t-foreach="this.state.data.categories || []" t-as="cat" t-key="cat.key"
+                                        t-att-value="cat.key" t-out="cat.label"/>
+                            </select>
                             <select class="tp_req_select" t-att-value="this.state.statusFilter"
+                                    aria-label="Lọc theo trạng thái cấu hình"
                                     t-on-change="(ev) => { this.state.statusFilter = ev.target.value; }">
-                                <option value="all">Tất cả trạng thái</option>
+                                <option value="all">Tất cả trạng thái (<t t-out="this.state.data.types.length"/>)</option>
                                 <option value="active">Đang hoạt động</option>
-                                <option value="missing">Cần hoàn thiện cấu hình</option>
-                                <option value="inactive">Đã ngừng sử dụng</option>
+                                <option value="missing">Đang bật — thiếu cấu hình</option>
+                                <option value="inactive">Chưa kích hoạt / Ngừng dùng (<t t-out="this.inactiveDraftCount"/>)</option>
                             </select>
                         </div>
                     </div>
@@ -111,7 +119,15 @@
                                                 <div>
                                                     <div class="tp_req_cell_title">
                                                         <t t-out="t.name"/>
-                                                        <span class="tp_req_code_sub">· <t t-out="t.code"/> · v<t t-out="t.config_version"/></span>
+                                                        <span class="tp_req_code_sub">
+                                                            · <t t-out="t.code"/>
+                                                            · v<t t-out="t.published_version || t.config_version"/>
+                                                        </span>
+                                                        <span t-if="t.has_draft_changes" class="tp_req_badge is-returned">Có nháp chưa phát hành</span>
+                                                    </div>
+                                                    <div class="tp_req_cell_sub">
+                                                        <span class="tp_req_cat_mini" t-out="t.category_label"/>
+                                                        <span t-if="(t.fields || []).length"> · <t t-out="(t.fields || []).filter((x) => x.active !== false).length"/> trường động</span>
                                                     </div>
                                                     <div class="tp_req_cell_sub" t-if="t.description"><t t-out="t.description"/></div>
                                                 </div>
@@ -139,7 +155,10 @@
                                             <span t-else="" class="tp_req_warn_txt">Chưa cấu hình</span>
                                         </td>
                                         <td>
-                                            <span class="tp_req_badge is-withdrawn" t-if="!t.active">Ngừng dùng</span>
+                                            <span class="tp_req_badge is-withdrawn" t-if="!t.active"
+                                                  t-att-title="(t.warnings || []).join('; ')">
+                                                Chưa kích hoạt (cần cấu hình)
+                                            </span>
                                             <span class="tp_req_badge is-approved" t-elif="t.is_config_ready">Sẵn sàng</span>
                                             <span class="tp_req_badge is-returned" t-else="" t-att-title="t.warnings.join('; ')">
                                                 Thiếu cấu hình
@@ -148,6 +167,10 @@
                                         <td class="is-num"><t t-out="t.request_count"/></td>
                                         <td class="is-right">
                                             <div class="tp_req_row_actions">
+                                                <button t-if="t.has_draft_changes" type="button" class="tp_req_btn tp_req_btn_primary tp_req_btn_sm"
+                                                        t-on-click="() => this.publishNow(t)">
+                                                    Phát hành
+                                                </button>
                                                 <button type="button" class="tp_req_btn tp_req_btn_secondary tp_req_btn_sm"
                                                         t-on-click="() => this.openEditType(t)">
                                                     Cấu hình
@@ -205,6 +228,15 @@
                                 <input id="adm_type_name" type="text" class="tp_req_input" placeholder="VD: Đề nghị văn phòng phẩm"
                                        t-att-value="this.state.form.name"
                                        t-on-input="(ev) => this.onFormInput('name', ev)"/>
+                            </div>
+                            <div class="tp_req_field">
+                                <label class="tp_req_label">Nhóm danh mục hiển thị</label>
+                                <select class="tp_req_select" t-att-value="this.state.form.category"
+                                        t-on-change="(ev) => this.onFormInput('category', ev)">
+                                    <t t-foreach="this.state.data.categories || []" t-as="cat" t-key="cat.key">
+                                        <option t-att-value="cat.key"><t t-out="cat.label"/></option>
+                                    </t>
+                                </select>
                             </div>
                             <div class="tp_req_field">
                                 <label class="tp_req_label">Nhóm nghiệp vụ tích hợp</label>
@@ -326,6 +358,18 @@
                                     <input type="checkbox" t-att-checked="this.state.form.allow_withdraw" t-on-change="(ev) => this.onFormInput('allow_withdraw', ev)"/>
                                     <span>Cho phép người gửi rút hồ sơ</span>
                                 </label>
+                                <label class="tp_req_check_item" t-if="this.state.form.handler_kind !== 'attendance_correction'">
+                                    <input type="checkbox" t-att-checked="this.state.form.allow_forward" t-on-change="(ev) => this.onFormInput('allow_forward', ev)"/>
+                                    <span>Cho phép chuyển tiếp xử lý</span>
+                                </label>
+                                <label class="tp_req_check_item">
+                                    <input type="checkbox" t-att-checked="this.state.form.require_note_on_approve" t-on-change="(ev) => this.onFormInput('require_note_on_approve', ev)"/>
+                                    <span>Bắt buộc ý kiến khi chấp thuận</span>
+                                </label>
+                                <label class="tp_req_check_item" t-if="this.state.form.handler_kind !== 'attendance_correction'">
+                                    <input type="checkbox" t-att-checked="this.state.form.require_note_on_forward" t-on-change="(ev) => this.onFormInput('require_note_on_forward', ev)"/>
+                                    <span>Bắt buộc ý kiến khi chuyển tiếp</span>
+                                </label>
                             </div>
                         </div>
 
@@ -350,7 +394,9 @@
                             <div t-foreach="this.state.form.steps" t-as="st" t-key="st_index" class="tp_req_step_card">
                                 <div class="tp_req_step_card_head">
                                     <strong>Bước <t t-out="st_index + 1"/></strong>
-                                    <span class="tp_req_muted">Cơ chế: Một người duyệt là đủ</span>
+                                    <span class="tp_req_muted">
+                                        <t t-out="st.approval_policy === 'all_required' ? 'Cơ chế: Tất cả phải chấp thuận' : 'Cơ chế: Một người duyệt là đủ'"/>
+                                    </span>
                                     <div class="tp_req_step_card_tools">
                                         <button type="button" class="tp_req_icon_btn" t-on-click="() => this.moveStep(st_index, -1)" t-att-disabled="st_index === 0" title="Lên">
                                             <i class="oi" data-icon="arrow_upward" aria-hidden="true"/>
@@ -380,6 +426,15 @@
                                         </select>
                                     </div>
                                     <div class="tp_req_field">
+                                        <label class="tp_req_label">Cơ chế duyệt nhiều người</label>
+                                        <select class="tp_req_select" t-att-value="st.approval_policy || 'any_one'"
+                                                t-on-change="(ev) => this.onStepInput(st_index, 'approval_policy', ev)">
+                                            <t t-foreach="this.state.data.approval_policies || []" t-as="ap" t-key="ap.key">
+                                                <option t-att-value="ap.key" t-att-selected="(st.approval_policy || 'any_one') === ap.key"><t t-out="ap.label"/></option>
+                                            </t>
+                                        </select>
+                                    </div>
+                                    <div class="tp_req_field">
                                         <label class="tp_req_label">Hạn bước (giờ làm việc)</label>
                                         <input type="number" min="1" class="tp_req_input"
                                                t-att-value="st.sla_hours"
@@ -405,6 +460,63 @@
                                                 <span><t t-out="u.name"/></span>
                                             </label>
                                         </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="tp_req_section_row" t-if="this.state.form.handler_kind !== 'attendance_correction'">
+                            <div class="tp_req_section_title">3b. Người theo dõi mặc định &amp; theo phòng ban</div>
+                            <button type="button" class="tp_req_btn tp_req_btn_secondary tp_req_btn_sm" t-on-click="this.addFollowerRule">
+                                + Thêm luật theo phòng ban
+                            </button>
+                        </div>
+                        <div class="tp_req_form_grid" t-if="this.state.form.handler_kind !== 'attendance_correction'">
+                            <div class="tp_req_field">
+                                <label class="tp_req_label">Quyền sửa người theo dõi sau gửi</label>
+                                <select class="tp_req_select" t-att-value="this.state.form.follower_edit_policy || 'requester_and_approvers'"
+                                        t-on-change="(ev) => this.onFormInput('follower_edit_policy', ev)">
+                                    <t t-foreach="this.state.data.follower_edit_policies || []" t-as="fp" t-key="fp.key">
+                                        <option t-att-value="fp.key" t-att-selected="this.state.form.follower_edit_policy === fp.key"><t t-out="fp.label"/></option>
+                                    </t>
+                                </select>
+                            </div>
+                            <div class="tp_req_field is-full">
+                                <label class="tp_req_label">Người theo dõi mặc định mọi phòng ban (tùy chọn)</label>
+                                <div class="tp_req_checklist is-cols">
+                                    <label t-foreach="this.state.data.users" t-as="u" t-key="'df-' + u.id" class="tp_req_check_item">
+                                        <input type="checkbox"
+                                               t-att-checked="(this.state.form.default_follower_user_ids || []).includes(u.id)"
+                                               t-on-change="(ev) => this.toggleIdInList('default_follower_user_ids', u.id, ev)"/>
+                                        <span><t t-out="u.name"/></span>
+                                    </label>
+                                </div>
+                            </div>
+                            <div class="tp_req_field is-full" t-if="(this.state.form.follower_rules || []).length">
+                                <div t-foreach="this.state.form.follower_rules" t-as="fr" t-key="'fr-' + fr_index" class="tp_req_subrule_card">
+                                    <div class="tp_req_step_card_head">
+                                        <strong>Luật phòng ban #<t t-out="fr_index + 1"/></strong>
+                                        <button type="button" class="tp_req_icon_btn is-danger" t-on-click="() => this.removeFollowerRule(fr_index)" title="Xóa luật">
+                                            <i class="oi" data-icon="delete" aria-hidden="true"/>
+                                        </button>
+                                    </div>
+                                    <div class="tp_req_field">
+                                        <label class="tp_req_label">Khi người gửi thuộc phòng ban</label>
+                                        <select class="tp_req_select" t-att-value="fr.department_id"
+                                                t-on-change="(ev) => this.onFollowerRuleDept(fr_index, ev)">
+                                            <option value="">-- Chọn phòng ban --</option>
+                                            <t t-foreach="this.state.data.departments" t-as="dep" t-key="'frd-' + dep.id">
+                                                <option t-att-value="dep.id" t-att-selected="'' + fr.department_id === '' + dep.id"><t t-out="dep.name"/></option>
+                                            </t>
+                                        </select>
+                                    </div>
+                                    <div class="tp_req_checklist is-cols">
+                                        <label t-foreach="this.state.data.users" t-as="u" t-key="'fru-' + fr_index + '-' + u.id" class="tp_req_check_item">
+                                            <input type="checkbox"
+                                                   t-att-checked="(fr.user_ids || []).includes(u.id)"
+                                                   t-on-change="(ev) => this.toggleFollowerRuleUser(fr_index, u.id, ev)"/>
+                                            <span><t t-out="u.name"/></span>
+                                        </label>
                                     </div>
                                 </div>
                             </div>
@@ -452,14 +564,133 @@
                                 </div>
                             </t>
                         </div>
+
+                        <div class="tp_req_section_row">
+                            <div class="tp_req_section_title">5. Trường dữ liệu động &amp; điều kiện hiển thị</div>
+                            <button type="button" class="tp_req_btn tp_req_btn_secondary tp_req_btn_sm" t-on-click="this.addCustomField">
+                                + Thêm trường dữ liệu
+                            </button>
+                        </div>
+                        <div class="tp_req_muted tp_req_note_small">
+                            Kéo thả hoặc dùng nút lên/xuống để đổi thứ tự hiển thị. Trường thuộc loại đề nghị đã phát sinh hồ sơ chỉ được ngừng dùng, không xóa lịch sử.
+                        </div>
+                        <div t-if="!(this.state.form.fields || []).length" class="tp_req_muted tp_req_note_small">
+                            Loại đề nghị này hiện chỉ dùng các trường chuẩn mặc định.
+                        </div>
+                        <div class="tp_req_builder_list">
+                            <div t-foreach="this.state.form.fields || []" t-as="cf" t-key="cf_index"
+                                 class="tp_req_step_card tp_req_builder_card"
+                                 t-att-class="{'is-archived': cf.active === false}"
+                                 draggable="true"
+                                 t-on-dragstart="() => this.onFieldDragStart(cf_index)"
+                                 t-on-dragover.prevent=""
+                                 t-on-drop="() => this.onFieldDrop(cf_index)">
+                                <div class="tp_req_step_card_head">
+                                    <strong>
+                                        <span class="tp_req_drag_handle" title="Kéo để sắp xếp">⋮⋮</span>
+                                        Trường <t t-out="cf_index + 1"/>: <t t-out="cf.label || cf.code"/>
+                                        <span t-if="cf.active === false" class="tp_req_badge is-withdrawn">Ngừng dùng</span>
+                                    </strong>
+                                    <div class="tp_req_step_card_tools">
+                                        <button type="button" class="tp_req_icon_btn" t-on-click="() => this.moveCustomField(cf_index, -1)"
+                                                t-att-disabled="cf_index === 0" title="Di chuyển lên" aria-label="Di chuyển lên">
+                                            <i class="oi" data-icon="arrow_upward" aria-hidden="true"/>
+                                        </button>
+                                        <button type="button" class="tp_req_icon_btn" t-on-click="() => this.moveCustomField(cf_index, 1)"
+                                                t-att-disabled="cf_index === (this.state.form.fields || []).length - 1" title="Di chuyển xuống" aria-label="Di chuyển xuống">
+                                            <i class="oi" data-icon="arrow_downward" aria-hidden="true"/>
+                                        </button>
+                                        <button type="button" class="tp_req_icon_btn is-danger" t-on-click="() => this.toggleCustomFieldActive(cf_index)"
+                                                t-att-title="cf.id ? (cf.active === false ? 'Bật lại trường' : 'Ngừng dùng trường') : 'Xóa trường mới'">
+                                            <i class="oi" t-att-data-icon="cf.id ? (cf.active === false ? 'visibility' : 'visibility_off') : 'delete'" aria-hidden="true"/>
+                                        </button>
+                                    </div>
+                                </div>
+                                <div class="tp_req_form_grid">
+                                    <div class="tp_req_field">
+                                        <label class="tp_req_label">Nhóm hiển thị</label>
+                                        <input type="text" class="tp_req_input" placeholder="Thông tin bổ sung"
+                                               t-att-value="cf.section_name"
+                                               t-on-input="(ev) => this.onCustomFieldInput(cf_index, 'section_name', ev)"/>
+                                    </div>
+                                    <div class="tp_req_field">
+                                        <label class="tp_req_label">Mã trường (duy nhất) <span class="tp_req_star">*</span></label>
+                                        <input t-attf-id="adm_cf_code_#{cf_index}" type="text" class="tp_req_input"
+                                               t-att-disabled="!!cf.id"
+                                               t-att-value="cf.code"
+                                               t-on-input="(ev) => this.onCustomFieldInput(cf_index, 'code', ev)"/>
+                                    </div>
+                                    <div class="tp_req_field">
+                                        <label class="tp_req_label">Nhãn hiển thị <span class="tp_req_star">*</span></label>
+                                        <input t-attf-id="adm_cf_label_#{cf_index}" type="text" class="tp_req_input"
+                                               t-att-value="cf.label"
+                                               t-on-input="(ev) => this.onCustomFieldInput(cf_index, 'label', ev)"/>
+                                    </div>
+                                    <div class="tp_req_field">
+                                        <label class="tp_req_label">Kiểu dữ liệu</label>
+                                        <select class="tp_req_select" t-att-value="cf.field_type"
+                                                t-on-change="(ev) => this.onCustomFieldInput(cf_index, 'field_type', ev)">
+                                            <option t-foreach="this.state.data.custom_field_types || []" t-as="cft" t-key="cft.key"
+                                                    t-att-value="cft.key" t-att-selected="cf.field_type === cft.key" t-out="cft.label"/>
+                                        </select>
+                                    </div>
+                                    <div class="tp_req_field" t-if="cf.field_type === 'relation'">
+                                        <label class="tp_req_label">Danh mục liên kết an toàn</label>
+                                        <select class="tp_req_select" t-att-value="cf.relation_model"
+                                                t-on-change="(ev) => this.onCustomFieldInput(cf_index, 'relation_model', ev)">
+                                            <option t-foreach="this.state.data.safe_relation_models || []" t-as="srm" t-key="srm.key"
+                                                    t-att-value="srm.key" t-att-selected="cf.relation_model === srm.key" t-out="srm.label"/>
+                                        </select>
+                                    </div>
+                                    <div class="tp_req_field tp_req_toggles">
+                                        <label class="tp_req_check_item">
+                                            <input type="checkbox" t-att-checked="cf.required"
+                                                   t-on-change="(ev) => this.onCustomFieldInput(cf_index, 'required', ev)"/>
+                                            <span>Bắt buộc nhập</span>
+                                        </label>
+                                    </div>
+                                    <div class="tp_req_field is-full" t-if="cf.field_type === 'selection_one' or cf.field_type === 'selection_many'">
+                                        <label class="tp_req_label">Danh sách lựa chọn (mỗi dòng `ma=Tên hiển thị`)</label>
+                                        <textarea rows="3" class="tp_req_textarea"
+                                                  t-att-value="cf.optionsText"
+                                                  t-on-input="(ev) => this.onCustomFieldInput(cf_index, 'optionsText', ev)"/>
+                                    </div>
+                                    <div class="tp_req_field is-full">
+                                        <label class="tp_req_label">Điều kiện hiển thị (chỉ hiện khi trường khác thỏa mãn)</label>
+                                        <div class="tp_req_cond_row">
+                                            <input type="text" class="tp_req_input tp_req_input_sm" placeholder="Mã trường phụ thuộc (để trống = luôn hiện)"
+                                                   t-att-value="cf.condField"
+                                                   t-on-input="(ev) => this.onCustomFieldInput(cf_index, 'condField', ev)"/>
+                                            <select class="tp_req_select tp_req_input_sm" t-att-value="cf.condOp" t-if="cf.condField"
+                                                    t-on-change="(ev) => this.onCustomFieldInput(cf_index, 'condOp', ev)">
+                                                <option value="eq">Bằng (=)</option>
+                                                <option value="ne">Khác (≠)</option>
+                                                <option value="in">Thuộc danh sách (cách dấu phẩy)</option>
+                                                <option value="truthy">Có giá trị / Bật</option>
+                                                <option value="falsy">Trống / Tắt</option>
+                                            </select>
+                                            <input type="text" class="tp_req_input tp_req_input_sm" placeholder="Giá trị so sánh"
+                                                   t-if="cf.condField and cf.condOp !== 'truthy' and cf.condOp !== 'falsy'"
+                                                   t-att-value="cf.condValue"
+                                                   t-on-input="(ev) => this.onCustomFieldInput(cf_index, 'condValue', ev)"/>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
                     </div>
 
                     <div class="tp_req_modal_foot">
                         <button type="button" class="tp_req_btn tp_req_btn_ghost" t-on-click="this.closeEditor" t-att-disabled="this.state.saving">Hủy</button>
-                        <button type="button" class="tp_req_btn tp_req_btn_primary" t-on-click="this.saveType" t-att-disabled="this.state.saving">
-                            <i class="oi" data-icon="save" aria-hidden="true"/>
-                            <span><t t-out="this.state.saving ? 'Đang lưu...' : 'Lưu cấu hình'"/></span>
-                        </button>
+                        <div class="tp_req_modal_foot_right">
+                            <button type="button" class="tp_req_btn tp_req_btn_outline" t-on-click="() => this.saveType(false)" t-att-disabled="this.state.saving">
+                                <span>Lưu nháp cấu hình</span>
+                            </button>
+                            <button type="button" class="tp_req_btn tp_req_btn_primary" t-on-click="() => this.saveType(true)" t-att-disabled="this.state.saving">
+                                <i class="oi" data-icon="save" aria-hidden="true"/>
+                                <span><t t-out="this.state.saving ? 'Đang phát hành...' : 'Lưu &amp; Phát hành'"/></span>
+                            </button>
+                        </div>
                     </div>
                 </div>
             </div>

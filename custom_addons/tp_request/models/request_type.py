@@ -1,16 +1,25 @@
 # Part of TANPHAT ONE. License LGPL-3 (see LICENSE of the Odoo distribution).
-"""Request types and sequential approval route configuration."""
+"""Request types, configurable dynamic fields, versions and sequential approval route configuration."""
+import json
+import re
+
 from odoo import _, api, fields, models
 from odoo.exceptions import AccessError, UserError, ValidationError
 
 from .request_common import (
+    ALL_REQUIRED_LABEL,
     APPROVAL_POLICIES,
     APPROVER_RULES,
+    CUSTOM_FIELD_TYPES,
+    DEFAULT_CATEGORY_BY_HANDLER,
     EXECUTOR_MODES,
+    FOLLOWER_EDIT_POLICIES,
     HANDLER_KINDS,
     LEGACY_ADMIN_RULE_LABEL,
     ONE_OF_SELECTED_LABEL,
     PRIORITIES,
+    REQUEST_CATEGORIES,
+    SAFE_RELATION_MODELS,
     SUBMITTER_SCOPES,
     TYPE_APPROVER_RULE_KEYS,
     active_internal_users,
@@ -23,6 +32,9 @@ from .request_common import (
     user_identity_rows,
 )
 
+FIELD_CODE_RE = re.compile(r'^[a-z][a-z0-9_]{1,48}$')
+CATEGORY_LABELS = dict(REQUEST_CATEGORIES)
+
 SYSTEM_ADMIN_NOTICE = 'Admin hệ thống tự động nhận để theo dõi và xử lý khi cần.'
 CHOICE_MISSING = 'Chọn Admin nhận xử lý hoặc chọn “Gửi admin hệ thống xử lý”.'
 NO_SYSTEM_ADMIN = (
@@ -34,6 +46,7 @@ ROUTE_STATUS_LABELS = {
     'selected_admin': 'Chờ admin được chọn duyệt',
     'system_admin': 'Chờ admin hệ thống xử lý',
     'admin_group': 'Chờ admin duyệt',
+    'forwarded_user': 'Chờ người được chuyển tiếp xử lý',
 }
 
 
@@ -68,8 +81,16 @@ class TpRequestType(models.Model):
     company_id = fields.Many2one('res.company', string='Công ty áp dụng', ondelete='restrict', index=True,
                                  help='Để trống để áp dụng cho mọi công ty.')
     config_version = fields.Integer(string='Phiên bản cấu hình', default=1, readonly=True, copy=False)
+    published_version = fields.Integer(string='Phiên bản đã phát hành', default=1, readonly=True, copy=False)
+    has_draft_changes = fields.Boolean(string='Có thay đổi nháp chưa phát hành', default=False, readonly=True, copy=False)
+    draft_schema_json = fields.Text(string='Cấu hình trường nháp (JSON)', readonly=True, copy=False)
+    published_schema_json = fields.Text(string='Cấu hình trường đang phát hành (JSON)', readonly=True, copy=False)
 
+    category = fields.Selection(
+        REQUEST_CATEGORIES, string='Nhóm danh mục', required=True, default='admin', index=True,
+    )
     handler_kind = fields.Selection(HANDLER_KINDS, string='Loại nghiệp vụ', required=True, default='general')
+    field_ids = fields.One2many('tp.request.type.field', 'type_id', string='Trường dữ liệu mở rộng', copy=True)
     submitter_scope = fields.Selection(SUBMITTER_SCOPES, string='Đối tượng được gửi', required=True, default='all_internal')
     allowed_department_ids = fields.Many2many(
         'hr.department', 'tp_req_type_dept_rel', 'type_id', 'department_id', string='Phòng ban được phép gửi',
@@ -88,6 +109,20 @@ class TpRequestType(models.Model):
     allow_reject = fields.Boolean(string='Cho phép từ chối', default=True)
     allow_return = fields.Boolean(string='Cho phép trả lại bổ sung', default=True)
     allow_withdraw = fields.Boolean(string='Cho phép người gửi rút đề nghị', default=True)
+    allow_forward = fields.Boolean(string='Cho phép chuyển tiếp xử lý', default=True)
+    require_note_on_approve = fields.Boolean(string='Bắt buộc ý kiến khi chấp thuận', default=False)
+    require_note_on_forward = fields.Boolean(string='Bắt buộc ý kiến khi chuyển tiếp', default=False)
+    default_follower_user_ids = fields.Many2many(
+        'res.users', 'tp_req_type_def_follower_rel', 'type_id', 'user_id',
+        string='Người theo dõi mặc định', domain=[('share', '=', False), ('active', '=', True)],
+    )
+    follower_rule_ids = fields.One2many(
+        'tp.request.type.follower.rule', 'type_id', string='Luật người theo dõi theo phòng ban', copy=True,
+    )
+    follower_edit_policy = fields.Selection(
+        FOLLOWER_EDIT_POLICIES, string='Quyền sửa người theo dõi',
+        default='requester_and_approvers', required=True,
+    )
 
     sla_hours = fields.Float(string='Thời hạn xử lý mặc định (giờ làm việc)', default=24.0)
     default_priority = fields.Selection(PRIORITIES, string='Độ ưu tiên mặc định', default='normal', required=True)
@@ -126,6 +161,12 @@ class TpRequestType(models.Model):
             if rec.requires_execution and rec.executor_mode == 'none':
                 raise ValidationError(_('Loại đề nghị có bước thực hiện sau duyệt phải chọn cách xác định người thực hiện.'))
 
+    @api.constrains('handler_kind', 'allow_forward')
+    def _check_attendance_forward(self):
+        for rec in self:
+            if rec.handler_kind == 'attendance_correction' and rec.allow_forward:
+                raise ValidationError(_('Loại Điều chỉnh công tuân theo quy định DEC-061, không bật chuyển tiếp.'))
+
     def _compute_request_count(self):
         counts = dict(
             self.env['tp.request'].sudo()._read_group(
@@ -155,6 +196,16 @@ class TpRequestType(models.Model):
                 valid = active_internal_users(step.approver_user_ids, company=company)
                 if not valid:
                     warnings.append(_('Bước %(idx)s (%(name)s): chưa chọn người duyệt cụ thể đang hoạt động.', idx=idx, name=step.name))
+                elif step.approval_policy == 'all_required' and len(valid) < 2:
+                    warnings.append(_(
+                        'Bước %(idx)s (%(name)s): đang chọn “Tất cả người duyệt phải chấp thuận” nhưng chỉ có %(cnt)s người duyệt.',
+                        idx=idx, name=step.name, cnt=len(valid),
+                    ))
+            elif step.approval_policy == 'all_required' and step.approver_rule in ('direct_manager', 'department_manager'):
+                warnings.append(_(
+                    'Bước %(idx)s (%(name)s): quy tắc theo quản lý/trưởng phòng thường chỉ xác định 1 người duyệt nên chế độ “Tất cả phải chấp thuận” không có nhiều người duyệt đồng thời.',
+                    idx=idx, name=step.name,
+                ))
             elif step.approver_rule == 'admin_group':
                 if self.handler_kind == 'attendance_correction':
                     admins = live_admin_users(self.env, company=company)
@@ -227,6 +278,27 @@ class TpRequestType(models.Model):
             ])
             return active_internal_users(emps.mapped('user_id'), company=company)
         return self.env['res.users']
+
+    def _tp_resolve_rule_followers(self, requester, employee=None, company=None):
+        """Return (default_users, rule_users) active in company from configured type defaults & dept rules."""
+        self.ensure_one()
+        company = company or self.company_id or self.env.company
+        Users = self.env['res.users']
+        emp = employee
+        if emp is None and requester:
+            emp = self.env['hr.employee'].sudo().search([
+                ('user_id', '=', requester.id), ('company_id', '=', company.id),
+            ], limit=1)
+        default_users = active_internal_users(self.default_follower_user_ids, company=company)
+        rule_users = Users
+        if emp and emp.department_id:
+            matching_rules = self.follower_rule_ids.filtered(lambda r: r.department_id == emp.department_id)
+            for rule in matching_rules:
+                rule_users |= active_internal_users(rule.user_ids, company=company)
+        if requester:
+            default_users -= requester
+            rule_users -= requester
+        return default_users, rule_users
 
     # ------------------------------------------------------------------ Management route (REQ-ROUTE-001)
     def _tp_route_context(self, requester, employee, company):
@@ -405,10 +477,15 @@ class TpRequestType(models.Model):
                 missing_steps.append(line)
                 if not p['resolvable']:
                     hard_missing.append(line)
-            rule_label = (
-                _('Người duyệt bước trước chọn Admin nhận xử lý') if p['selection'] == 'previous'
-                else instance_rule_label(p['instance_rule'])
-            )
+            prev_step_cfg = plan[idx - 2]['config_rule'] if idx >= 2 else ''
+            if p['selection'] == 'previous':
+                rule_label = (
+                    _('Trưởng phòng chọn admin khi chuyển/duyệt')
+                    if prev_step_cfg == 'department_manager'
+                    else _('Người duyệt bước trước chọn admin khi chuyển/duyệt')
+                )
+            else:
+                rule_label = instance_rule_label(p['instance_rule'])
             steps_data.append({
                 'step_template_id': p['step_template_id'],
                 'sequence': p['sequence'],
@@ -419,7 +496,11 @@ class TpRequestType(models.Model):
                 'approver_rule_label': rule_label,
                 'selection': p['selection'],
                 'approval_policy': p['approval_policy'],
-                'approval_policy_label': ONE_OF_SELECTED_LABEL if len(users) > 1 else dict(APPROVAL_POLICIES).get(p['approval_policy'], ''),
+                'approval_policy_label': (
+                    ALL_REQUIRED_LABEL
+                    if p['approval_policy'] == 'all_required'
+                    else (ONE_OF_SELECTED_LABEL if len(users) > 1 else dict(APPROVAL_POLICIES).get(p['approval_policy'], ''))
+                ),
                 'sla_hours': p['sla_hours'],
                 'can_return': p['can_return'],
                 'can_reject': p['can_reject'],
@@ -440,7 +521,11 @@ class TpRequestType(models.Model):
         monitors = ctx['system_admins'] - requester
         return {
             'type_id': self.id,
+            'category': self.category or DEFAULT_CATEGORY_BY_HANDLER.get(self.handler_kind, 'admin'),
+            'category_label': CATEGORY_LABELS.get(self.category, ''),
             'config_version': self.config_version,
+            'published_version': self.published_version or self.config_version or 1,
+            'schema': self._tp_effective_schema(),
             'steps': steps_data,
             'requires_execution': self.requires_execution,
             'executor_mode': self.executor_mode,
@@ -470,7 +555,7 @@ class TpRequestType(models.Model):
                 'choice': {'admin_user_ids': chosen.ids, 'system_admin': bool(want_system)},
                 'first_rule': first['instance_rule'] if first else '',
                 'status_label': route_status_label(first['instance_rule'], first['name']) if first else '',
-                'policy_label': ONE_OF_SELECTED_LABEL,
+                'policy_label': ALL_REQUIRED_LABEL if (first and first['approval_policy'] == 'all_required') else ONE_OF_SELECTED_LABEL,
                 'notice': SYSTEM_ADMIN_NOTICE,
             },
         }
@@ -533,7 +618,11 @@ class TpRequestType(models.Model):
 
         return {
             'type_id': self.id,
+            'category': self.category or DEFAULT_CATEGORY_BY_HANDLER.get(self.handler_kind, 'admin'),
+            'category_label': CATEGORY_LABELS.get(self.category, ''),
             'config_version': self.config_version,
+            'published_version': self.published_version or self.config_version or 1,
+            'schema': self._tp_effective_schema(),
             'steps': steps_data,
             'requires_execution': self.requires_execution,
             'executor_mode': self.executor_mode,
@@ -566,6 +655,144 @@ class TpRequestType(models.Model):
             },
         }
 
+    # ------------------------------------------------------------------ Schema & Draft/Published Versioning
+    def _tp_serialize_fields(self, fields_recset=None):
+        """Serialize ordered custom field definitions into JSON-safe dicts."""
+        self.ensure_one()
+        recs = (fields_recset if fields_recset is not None else self.field_ids.filtered('active')).sorted(
+            lambda f: (f.sequence, f.id),
+        )
+        out = []
+        for f in recs:
+            opts = []
+            if f.selection_options_json:
+                try:
+                    raw_opts = json.loads(f.selection_options_json)
+                    if isinstance(raw_opts, list):
+                        for o in raw_opts:
+                            if isinstance(o, dict) and str(o.get('key', '')).strip():
+                                opts.append({'key': str(o['key']).strip(), 'label': str(o.get('label') or o['key']).strip()})
+                except (json.JSONDecodeError, TypeError):
+                    opts = []
+            cond = None
+            if f.visible_condition_json:
+                try:
+                    parsed = json.loads(f.visible_condition_json)
+                    if isinstance(parsed, dict) and parsed:
+                        cond = parsed
+                except (json.JSONDecodeError, TypeError):
+                    cond = None
+            out.append({
+                'id': f.id,
+                'code': f.code,
+                'label': f.label,
+                'section_name': f.section_name or 'Thông tin bổ sung',
+                'sequence': f.sequence,
+                'field_type': f.field_type,
+                'relation_model': f.relation_model or '',
+                'options': opts,
+                'default_value': f.default_value or '',
+                'placeholder': f.placeholder or '',
+                'help_text': f.help_text or '',
+                'required': bool(f.required),
+                'visible_condition': cond,
+                'active': bool(f.active),
+            })
+        return out
+
+    def _tp_effective_schema(self):
+        """Return currently published custom field schema (backwards-compatible with unseeded JSON)."""
+        self.ensure_one()
+        if self.published_schema_json:
+            try:
+                loaded = json.loads(self.published_schema_json)
+                if isinstance(loaded, list):
+                    return loaded
+            except (json.JSONDecodeError, TypeError):
+                pass
+        return self._tp_serialize_fields()
+
+    def _tp_draft_schema(self):
+        """Return working draft schema visible in Admin Console."""
+        self.ensure_one()
+        if self.has_draft_changes and self.draft_schema_json:
+            try:
+                loaded = json.loads(self.draft_schema_json)
+                if isinstance(loaded, list):
+                    return loaded
+            except (json.JSONDecodeError, TypeError):
+                pass
+        return self._tp_serialize_fields()
+
+    def _tp_mark_draft_changed(self):
+        """Snapshot current field_ids into draft_schema_json and flag has_draft_changes."""
+        for rec in self:
+            draft_json = json.dumps(rec._tp_serialize_fields(), ensure_ascii=False)
+            super(TpRequestType, rec).write({
+                'draft_schema_json': draft_json,
+                'has_draft_changes': True,
+            })
+
+    def action_publish_config(self):
+        """Publish draft custom-field configuration to a new published_version (never mutating past requests)."""
+        if not self.env.su:
+            require_request_manager(self.env)
+        for rec in self:
+            pub_schema = json.dumps(rec._tp_serialize_fields(), ensure_ascii=False)
+            next_pub = (rec.published_version or 1) + 1
+            next_cfg = max((rec.config_version or 1) + 1, next_pub)
+            super(TpRequestType, rec).write({
+                'published_schema_json': pub_schema,
+                'draft_schema_json': pub_schema,
+                'has_draft_changes': False,
+                'published_version': next_pub,
+                'config_version': next_cfg,
+            })
+        return True
+
+    @staticmethod
+    def _tp_compute_schema_diff(old_schema, new_schema):
+        """Summarize schema differences when reopening an older draft/returned request."""
+        old_by_code = {f['code']: f for f in (old_schema or []) if isinstance(f, dict) and f.get('code')}
+        new_by_code = {f['code']: f for f in (new_schema or []) if isinstance(f, dict) and f.get('code')}
+        added = [f['label'] for code, f in new_by_code.items() if code not in old_by_code]
+        removed = [f['label'] for code, f in old_by_code.items() if code not in new_by_code]
+        newly_required = [
+            f['label'] for code, f in new_by_code.items()
+            if code in old_by_code and f.get('required') and not old_by_code[code].get('required')
+        ]
+        return {
+            'has_diff': bool(added or removed or newly_required),
+            'added_labels': added,
+            'removed_labels': removed,
+            'newly_required_labels': newly_required,
+        }
+
+    def _tp_readiness_info(self, company=None):
+        """Distinguish inactive-template vs active-incomplete vs active-ready."""
+        self.ensure_one()
+        warnings = self._tp_static_config_warnings(company=company)
+        if not self.active:
+            return {
+                'state': 'inactive',
+                'label': 'Chưa kích hoạt (cần cấu hình)',
+                'ready': False,
+                'warnings': warnings,
+            }
+        if warnings:
+            return {
+                'state': 'incomplete',
+                'label': 'Đang bật — thiếu cấu hình',
+                'ready': False,
+                'warnings': warnings,
+            }
+        return {
+            'state': 'ready',
+            'label': 'Sẵn sàng',
+            'ready': True,
+            'warnings': [],
+        }
+
     # ------------------------------------------------------------------ ORM guards
     @api.model_create_multi
     def create(self, vals_list):
@@ -574,8 +801,16 @@ class TpRequestType(models.Model):
         for vals in vals_list:
             if vals.get('code'):
                 vals['code'] = vals['code'].strip().upper()
+            if not vals.get('category'):
+                vals['category'] = DEFAULT_CATEGORY_BY_HANDLER.get(vals.get('handler_kind') or 'general', 'admin')
             vals['config_version'] = 1
-        return super().create(vals_list)
+            vals.setdefault('published_version', 1)
+        records = super().create(vals_list)
+        for rec in records:
+            if not rec.published_schema_json:
+                pub = json.dumps(rec._tp_serialize_fields(), ensure_ascii=False)
+                super(TpRequestType, rec).write({'published_schema_json': pub, 'draft_schema_json': pub})
+        return records
 
     def write(self, vals):
         if not self.env.su:
@@ -585,9 +820,12 @@ class TpRequestType(models.Model):
             vals['code'] = vals['code'].strip().upper()
         # Bump config_version on substantive config change (never mutates already-submitted requests)
         versioned_keys = {
-            'name', 'handler_kind', 'submitter_scope', 'allowed_department_ids', 'allowed_user_ids',
+            'name', 'category', 'handler_kind', 'submitter_scope', 'allowed_department_ids', 'allowed_user_ids',
             'require_reason', 'require_attachment', 'require_needed_date', 'show_project_field',
-            'allow_reject', 'allow_return', 'allow_withdraw', 'sla_hours', 'requires_execution',
+            'allow_reject', 'allow_return', 'allow_withdraw', 'allow_forward',
+            'require_note_on_approve', 'require_note_on_forward',
+            'default_follower_user_ids', 'follower_rule_ids', 'follower_edit_policy',
+            'sla_hours', 'requires_execution',
             'executor_mode', 'executor_user_ids', 'executor_department_id', 'step_ids',
         }
         if versioned_keys & set(vals) and 'config_version' not in vals:
@@ -694,6 +932,198 @@ class TpRequestTypeStep(models.Model):
             return valid, ''
 
         return Users, _('Quy tắc người duyệt không hợp lệ.')
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        if not self.env.su:
+            require_request_manager(self.env)
+        records = super().create(vals_list)
+        if not self.env.su:
+            for rtype in records.mapped('type_id'):
+                super(TpRequestType, rtype).write({'config_version': rtype.config_version + 1})
+        return records
+
+    def write(self, vals):
+        if not self.env.su:
+            require_request_manager(self.env)
+        res = super().write(vals)
+        if not self.env.su:
+            for rtype in self.mapped('type_id'):
+                super(TpRequestType, rtype).write({'config_version': rtype.config_version + 1})
+        return res
+
+    def unlink(self):
+        if not self.env.su:
+            require_request_manager(self.env)
+        types = self.mapped('type_id')
+        res = super().unlink()
+        if not self.env.su:
+            for rtype in types.exists():
+                super(TpRequestType, rtype).write({'config_version': rtype.config_version + 1})
+        return res
+
+
+class TpRequestTypeField(models.Model):
+    _name = 'tp.request.type.field'
+    _description = 'Trường dữ liệu động của loại đề nghị'
+    _order = 'type_id, sequence, id'
+
+    type_id = fields.Many2one('tp.request.type', string='Loại đề nghị', required=True, ondelete='cascade', index=True)
+    section_name = fields.Char(string='Nhóm / phần hiển thị', default='Thông tin bổ sung', required=True)
+    sequence = fields.Integer(string='Thứ tự', default=10, required=True)
+    code = fields.Char(string='Mã trường', required=True, index=True, copy=False)
+    label = fields.Char(string='Nhãn hiển thị', required=True)
+    help_text = fields.Char(string='Gợi ý nhập')
+    placeholder = fields.Char(string='Placeholder')
+    field_type = fields.Selection(CUSTOM_FIELD_TYPES, string='Kiểu dữ liệu', required=True, default='char')
+    relation_model = fields.Selection(SAFE_RELATION_MODELS, string='Danh mục liên kết an toàn')
+    selection_options_json = fields.Text(string='Tùy chọn danh sách (JSON)')
+    default_value = fields.Char(string='Giá trị mặc định')
+    required = fields.Boolean(string='Bắt buộc nhập', default=False)
+    visible_condition_json = fields.Text(string='Điều kiện hiển thị (JSON an toàn)')
+    active = fields.Boolean(string='Đang dùng', default=True)
+
+    _type_field_code_unique = models.UniqueIndex(
+        '(type_id, lower(btrim(code)))',
+        'Mã trường dữ liệu đã tồn tại trong cùng loại đề nghị.',
+    )
+
+    @api.constrains('code', 'field_type', 'relation_model', 'selection_options_json', 'visible_condition_json')
+    def _check_field_definition(self):
+        safe_models = {k for k, _lbl in SAFE_RELATION_MODELS}
+        for rec in self:
+            clean_code = (rec.code or '').strip().lower()
+            if not FIELD_CODE_RE.match(clean_code):
+                raise ValidationError(_(
+                    'Mã trường “%s” không hợp lệ. Chỉ dùng chữ thường không dấu, số và dấu gạch dưới, bắt đầu bằng chữ cái (2–49 ký tự).',
+                    rec.code or '',
+                ))
+            if rec.field_type == 'relation' and rec.relation_model not in safe_models:
+                raise ValidationError(_('Trường “%s” phải chọn một danh mục liên kết an toàn được phép.', rec.label))
+            if rec.field_type in ('selection_one', 'selection_many'):
+                try:
+                    opts = json.loads(rec.selection_options_json or '[]')
+                except (json.JSONDecodeError, TypeError) as exc:
+                    raise ValidationError(_('Tùy chọn danh sách của trường “%s” không đúng định dạng JSON.', rec.label)) from exc
+                if not isinstance(opts, list) or not [o for o in opts if isinstance(o, dict) and str(o.get('key', '')).strip()]:
+                    raise ValidationError(_('Trường danh sách “%s” cần ít nhất một tùy chọn hợp lệ.', rec.label))
+            if rec.visible_condition_json:
+                try:
+                    cond = json.loads(rec.visible_condition_json)
+                except (json.JSONDecodeError, TypeError) as exc:
+                    raise ValidationError(_('Điều kiện hiển thị của trường “%s” phải là JSON hợp lệ.', rec.label)) from exc
+                if not isinstance(cond, dict):
+                    raise ValidationError(_('Điều kiện hiển thị của trường “%s” phải là đối tượng JSON.', rec.label))
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        if not self.env.su:
+            require_request_manager(self.env)
+        for vals in vals_list:
+            if vals.get('code'):
+                vals['code'] = vals['code'].strip().lower()
+        recs = super().create(vals_list)
+        if not self.env.su:
+            recs.mapped('type_id')._tp_mark_draft_changed()
+        else:
+            for rtype in recs.mapped('type_id'):
+                pub = json.dumps(rtype._tp_serialize_fields(), ensure_ascii=False)
+                super(TpRequestType, rtype).write({'published_schema_json': pub, 'draft_schema_json': pub})
+        return recs
+
+    def write(self, vals):
+        if not self.env.su:
+            require_request_manager(self.env)
+        vals = dict(vals)
+        if vals.get('code'):
+            vals['code'] = vals['code'].strip().lower()
+        res = super().write(vals)
+        if not self.env.su:
+            self.mapped('type_id')._tp_mark_draft_changed()
+        return res
+
+    def unlink(self):
+        if not self.env.su:
+            require_request_manager(self.env)
+        Req = self.env['tp.request'].sudo()
+        for rec in self:
+            used_count = Req.search_count([('type_id', '=', rec.type_id.id)])
+            if used_count:
+                raise UserError(_(
+                    'Không thể xóa vĩnh viễn trường “%(label)s” vì loại đề nghị đã có %(cnt)s hồ sơ. '
+                    'Hãy chuyển trường này sang "Ngừng dùng" để giữ nguyên dữ liệu lịch sử.',
+                    label=rec.label, cnt=used_count,
+                ))
+        types = self.mapped('type_id')
+        res = super().unlink()
+        if not self.env.su:
+            types.exists()._tp_mark_draft_changed()
+        return res
+
+
+class TpRequestTypeFavorite(models.Model):
+    _name = 'tp.request.type.favorite'
+    _description = 'Mẫu đề nghị ghim cá nhân'
+    _order = 'sequence, id'
+
+    user_id = fields.Many2one('res.users', string='Người dùng', required=True, default=lambda self: self.env.user,
+                              ondelete='cascade', index=True)
+    type_id = fields.Many2one('tp.request.type', string='Loại đề nghị', required=True, ondelete='cascade', index=True)
+    sequence = fields.Integer(string='Thứ tự ghim', default=10)
+
+    _user_type_unique = models.UniqueIndex('(user_id, type_id)', 'Loại đề nghị đã được ghim trong danh sách cá nhân.')
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        if not self.env.su:
+            for vals in vals_list:
+                if vals.get('user_id') and int(vals['user_id']) != self.env.uid:
+                    raise AccessError(_('Không thể thao tác mẫu yêu thích của người dùng khác.'))
+                vals['user_id'] = self.env.uid
+        return super().create(vals_list)
+
+    def write(self, vals):
+        if not self.env.su:
+            if any(rec.user_id.id != self.env.uid for rec in self) or (
+                'user_id' in vals and int(vals['user_id']) != self.env.uid
+            ):
+                raise AccessError(_('Không thể sửa mẫu yêu thích của người dùng khác.'))
+        return super().write(vals)
+
+    def unlink(self):
+        if not self.env.su and any(rec.user_id.id != self.env.uid for rec in self):
+            raise AccessError(_('Không thể xóa mẫu yêu thích của người dùng khác.'))
+        return super().unlink()
+
+    @api.model
+    def tp_toggle_favorite(self, type_id):
+        rtype = self.env['tp.request.type'].browse(int(type_id or 0)).exists()
+        if not rtype or not rtype.active:
+            raise UserError(_('Loại đề nghị không tồn tại hoặc chưa được kích hoạt.'))
+        existing = self.search([('user_id', '=', self.env.uid), ('type_id', '=', rtype.id)], limit=1)
+        if existing:
+            existing.unlink()
+            return {'favorite': False, 'type_id': rtype.id}
+        self.create({'user_id': self.env.uid, 'type_id': rtype.id})
+        return {'favorite': True, 'type_id': rtype.id}
+
+
+class TpRequestTypeFollowerRule(models.Model):
+    _name = 'tp.request.type.follower.rule'
+    _description = 'Luật người theo dõi mặc định theo phòng ban'
+    _order = 'type_id, sequence, id'
+
+    type_id = fields.Many2one('tp.request.type', string='Loại đề nghị', required=True, ondelete='cascade', index=True)
+    sequence = fields.Integer(string='Thứ tự', default=10)
+    department_id = fields.Many2one('hr.department', string='Phòng ban người gửi', required=True, ondelete='cascade')
+    user_ids = fields.Many2many(
+        'res.users', 'tp_req_type_follower_rule_user_rel', 'rule_id', 'user_id',
+        string='Người theo dõi tự động', domain=[('share', '=', False), ('active', '=', True)],
+    )
+
+    _type_dept_unique = models.UniqueIndex(
+        '(type_id, department_id)', 'Mỗi phòng ban chỉ cấu hình một luật người theo dõi trong cùng loại đề nghị.',
+    )
 
     @api.model_create_multi
     def create(self, vals_list):

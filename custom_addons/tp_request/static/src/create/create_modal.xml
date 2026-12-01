@@ -37,26 +37,99 @@
                         </div>
                     </div>
 
-                    <!-- STEP 1: TYPE PICKER CARDS -->
-                    <div t-elif="this.state.step === 'pick'" class="tp_req_type_grid">
-                        <t t-foreach="this.state.bootstrap?.types || []" t-as="tcard" t-key="tcard.id">
-                            <button type="button" class="tp_req_type_card" t-on-click="() => this.selectType(tcard)">
-                                <div class="tp_req_type_card_top">
-                                    <span class="tp_req_type_icon" t-att-style="'background:' + tcard.color + '18; color:' + tcard.color">
-                                        <i class="oi" t-att-data-icon="tcard.icon" aria-hidden="true"/>
-                                    </span>
-                                    <span t-if="!tcard.can_submit_now" class="tp_req_pill is-warn">
-                                        Thiếu người duyệt
-                                    </span>
-                                    <span t-else="" class="tp_req_pill is-ready">Sẵn sàng</span>
+                    <!-- STEP 1: SEARCHABLE, CATEGORIZED TYPE PICKER WITH PERSONAL FAVORITES -->
+                    <div t-elif="this.state.step === 'pick'" class="tp_req_pick_wrap">
+                        <div class="tp_req_pick_toolbar">
+                            <div class="tp_req_search_box tp_req_pick_search">
+                                <i class="oi" data-icon="search" aria-hidden="true"/>
+                                <input type="text" placeholder="Tìm nhanh mẫu đề nghị (vd: nghỉ phép, thiết bị, tạm ứng...)"
+                                       t-att-value="this.state.typeQuery"
+                                       t-on-input="(ev) => { this.state.typeQuery = ev.target.value; }"/>
+                                <button t-if="this.state.typeQuery" type="button" class="tp_req_clear_btn"
+                                        title="Xóa tìm kiếm" t-on-click="() => { this.state.typeQuery = ''; }">
+                                    ×
+                                </button>
+                            </div>
+                            <div class="tp_req_cat_pills" role="tablist" aria-label="Nhóm đề nghị">
+                                <button type="button" class="tp_req_cat_pill"
+                                        t-att-class="{'is-active': this.state.categoryFilter === 'all'}"
+                                        t-on-click="() => { this.state.categoryFilter = 'all'; }">
+                                    Tất cả (<t t-out="(this.state.bootstrap?.types || []).length"/>)
+                                </button>
+                                <button t-foreach="this.state.bootstrap?.categories || []" t-as="cat" t-key="cat.key"
+                                        type="button" class="tp_req_cat_pill"
+                                        t-att-class="{'is-active': this.state.categoryFilter === cat.key}"
+                                        t-on-click="() => { this.state.categoryFilter = cat.key; }">
+                                    <t t-out="cat.label"/>
+                                </button>
+                            </div>
+                        </div>
+
+                        <div t-if="this.favoriteTypes.length" class="tp_req_cat_group">
+                            <h3 class="tp_req_cat_heading">
+                                <span class="tp_req_star_badge">★</span> Mẫu yêu thích của tôi
+                            </h3>
+                            <div class="tp_req_type_grid">
+                                <t t-foreach="this.favoriteTypes" t-as="tcard" t-key="'fav-' + tcard.id">
+                                    <div class="tp_req_type_card_wrap">
+                                        <button type="button" class="tp_req_type_card" t-on-click="() => this.selectType(tcard)">
+                                            <div class="tp_req_type_card_top">
+                                                <span class="tp_req_type_icon" t-att-style="'background:' + tcard.color + '18; color:' + tcard.color">
+                                                    <i class="oi" t-att-data-icon="tcard.icon" aria-hidden="true"/>
+                                                </span>
+                                                <span t-if="!tcard.can_submit_now" class="tp_req_pill is-warn">Thiếu người duyệt</span>
+                                                <span t-else="" class="tp_req_pill is-ready">Sẵn sàng</span>
+                                            </div>
+                                            <h3 class="tp_req_type_card_name" t-out="tcard.name"/>
+                                            <p class="tp_req_type_card_desc" t-out="tcard.description"/>
+                                            <div class="tp_req_type_card_meta">
+                                                <span t-out="tcard.category_label"/>
+                                                <span t-if="tcard.requires_execution">· Có thực hiện sau duyệt</span>
+                                            </div>
+                                        </button>
+                                        <button type="button" class="tp_req_fav_btn is-fav"
+                                                title="Bỏ ghim mẫu yêu thích" aria-label="Bỏ ghim mẫu yêu thích"
+                                                t-on-click="(ev) => this.toggleFavorite(tcard, ev)">★</button>
+                                    </div>
+                                </t>
+                            </div>
+                        </div>
+
+                        <div t-if="!this.filteredTypes.length" class="tp_req_empty_inline">
+                            Không tìm thấy mẫu đề nghị phù hợp với từ khóa/nhóm đã chọn.
+                        </div>
+                        <t t-foreach="this.categorizedTypeGroups" t-as="grp" t-key="grp.key">
+                            <div class="tp_req_cat_group">
+                                <h3 class="tp_req_cat_heading" t-out="grp.label"/>
+                                <div class="tp_req_type_grid">
+                                    <t t-foreach="grp.types" t-as="tcard" t-key="tcard.id">
+                                        <div class="tp_req_type_card_wrap">
+                                            <button type="button" class="tp_req_type_card" t-on-click="() => this.selectType(tcard)">
+                                                <div class="tp_req_type_card_top">
+                                                    <span class="tp_req_type_icon" t-att-style="'background:' + tcard.color + '18; color:' + tcard.color">
+                                                        <i class="oi" t-att-data-icon="tcard.icon" aria-hidden="true"/>
+                                                    </span>
+                                                    <span t-if="!tcard.can_submit_now" class="tp_req_pill is-warn">Thiếu người duyệt</span>
+                                                    <span t-else="" class="tp_req_pill is-ready">Sẵn sàng</span>
+                                                </div>
+                                                <h3 class="tp_req_type_card_name" t-out="tcard.name"/>
+                                                <p class="tp_req_type_card_desc" t-out="tcard.description"/>
+                                                <div class="tp_req_type_card_meta">
+                                                    <span t-out="tcard.code"/>
+                                                    <span t-if="tcard.requires_execution">· Có thực hiện sau duyệt</span>
+                                                </div>
+                                            </button>
+                                            <button type="button" class="tp_req_fav_btn"
+                                                    t-att-class="{'is-fav': tcard.is_favorite}"
+                                                    t-att-title="tcard.is_favorite ? 'Bỏ ghim mẫu yêu thích' : 'Ghim làm mẫu yêu thích cá nhân'"
+                                                    t-att-aria-label="tcard.is_favorite ? 'Bỏ ghim mẫu' : 'Ghim mẫu yêu thích'"
+                                                    t-on-click="(ev) => this.toggleFavorite(tcard, ev)">
+                                                <t t-out="tcard.is_favorite ? '★' : '☆'"/>
+                                            </button>
+                                        </div>
+                                    </t>
                                 </div>
-                                <h3 class="tp_req_type_card_name" t-out="tcard.name"/>
-                                <p class="tp_req_type_card_desc" t-out="tcard.description"/>
-                                <div class="tp_req_type_card_meta">
-                                    <span t-out="tcard.code"/>
-                                    <span t-if="tcard.requires_execution">· Có thực hiện sau duyệt</span>
-                                </div>
-                            </button>
+                            </div>
                         </t>
                     </div>
 
@@ -65,16 +138,25 @@
                         <div class="tp_req_create_form">
                             <!-- Auto-filled requester summary -->
                             <div class="tp_req_requester_strip">
-                                <div>
-                                    <span class="tp_req_meta_label">Người gửi</span>
-                                    <strong t-out="this.state.bootstrap?.requester?.name"/>
-                                    <span t-if="this.state.bootstrap?.requester?.employee_code" class="tp_req_code_tag"
-                                          t-out="this.state.bootstrap.requester.employee_code"/>
+                                <div class="tp_req_requester_id">
+                                    <img t-if="this.state.bootstrap?.requester?.avatar_url"
+                                         t-att-src="this.state.bootstrap.requester.avatar_url"
+                                         alt="" class="tp_req_avatar_sm" loading="lazy"/>
+                                    <div>
+                                        <span class="tp_req_meta_label">Người gửi</span>
+                                        <strong t-out="this.state.bootstrap?.requester?.name"/>
+                                        <span t-if="this.state.bootstrap?.requester?.employee_code" class="tp_req_code_tag"
+                                              t-out="this.state.bootstrap.requester.employee_code"/>
+                                    </div>
                                 </div>
                                 <div>
                                     <span class="tp_req_meta_label">Phòng ban</span>
                                     <strong t-out="this.state.bootstrap?.requester?.department_name"/>
                                 </div>
+                            </div>
+                            <div t-if="this.state.bootstrap?.requester?.missing_hr_guidance" class="tp_req_alert_warn is-compact">
+                                <i class="oi" data-icon="info" aria-hidden="true"/>
+                                <span t-out="this.state.bootstrap.requester.missing_hr_guidance"/>
                             </div>
 
                             <div t-if="this.state.selectedType?.guidance" class="tp_req_guidance_box">
@@ -378,6 +460,15 @@
                                 </select>
                             </div>
 
+                            <!-- Dynamic configured schema fields -->
+                            <TpRequestCustomFields t-if="(this.state.selectedType?.schema || []).length"
+                                                   schema="this.state.selectedType.schema"
+                                                   values="this.state.customValues"
+                                                   relationOptions="this.state.bootstrap"
+                                                   errorIds="this.customErrorIds"
+                                                   disabled="this.state.submitting"
+                                                   onChange="(code, val) => this.onCustomFieldChange(code, val)"/>
+
                             <!-- Reason / Description -->
                             <div class="tp_req_field" t-att-class="{'has-error': this.hasError('req_description')}">
                                 <label for="req_description">
@@ -417,16 +508,29 @@
                                 <p t-if="this.hasError('req_attachments')" class="tp_req_field_err" t-out="this.errorMessage('req_attachments')"/>
                             </div>
 
-                            <!-- Followers (optional, not for private attendance corrections) -->
+                            <!-- Followers (optional, searchable, not for private attendance corrections) -->
                             <div t-if="this.state.selectedType?.handler_kind !== 'attendance_correction' and (this.state.bootstrap?.followers || []).length"
                                  class="tp_req_field">
                                 <label>Người theo dõi (chỉ xem tiến trình, không có quyền duyệt)</label>
-                                <div class="tp_req_chip_picker">
-                                    <button t-foreach="this.state.bootstrap.followers" t-as="fl" t-key="fl.id"
+                                <div t-if="(this.state.selectedType?.default_followers || []).length" class="tp_req_auto_followers">
+                                    <span class="tp_req_meta_label">Tự động nhận thông báo:</span>
+                                    <span t-foreach="this.state.selectedType.default_followers" t-as="df" t-key="df.id" class="tp_req_person_chip">
+                                        <t t-out="df.name"/>
+                                        <small class="tp_req_muted"> (<t t-out="df.source === 'rule' ? 'Theo phòng ban' : 'Mặc định'"/>)</small>
+                                    </span>
+                                </div>
+                                <div class="tp_req_search_box tp_req_mini_search">
+                                    <i class="oi" data-icon="search" aria-hidden="true"/>
+                                    <input type="text" placeholder="Tìm người theo dõi theo tên hoặc phòng ban..."
+                                           t-att-value="this.state.followerQuery"
+                                           t-on-input="(ev) => { this.state.followerQuery = ev.target.value; }"/>
+                                </div>
+                                <div class="tp_req_chip_picker is-scroll-bound">
+                                    <button t-foreach="this.filteredFollowers" t-as="fl" t-key="fl.id"
                                             type="button" class="tp_req_pick_chip"
                                             t-att-class="{'is-selected': this.isFollowerSelected(fl.id)}"
                                             t-on-click="() => this.toggleFollower(fl.id)">
-                                        <span t-out="fl.name"/>
+                                        <span t-out="fl.name"/><small t-if="fl.department"> · <t t-out="fl.department"/></small>
                                     </button>
                                 </div>
                             </div>
@@ -499,10 +603,11 @@
                                         </div>
                                         <div class="tp_req_step_meta">
                                             <span t-out="st.approver_rule_label"/>
-                                            <span t-if="st.approvers.length > 1"> · Một trong những người được chọn có thể xử lý</span>
+                                            <span t-if="st.sla_hours"> · Hạn <t t-out="st.sla_hours"/>h làm việc</span>
+                                            <span t-if="st.approvers.length > 1 or st.approval_policy === 'all_required'"> · <t t-out="st.approval_policy_label"/></span>
                                         </div>
                                         <div t-if="st.ready and st.selection === 'previous'" class="tp_req_step_meta">
-                                            Người nhận được chọn khi bước trước phê duyệt.
+                                            <t t-out="st.approver_rule_label || 'Trưởng phòng chọn admin khi chuyển/duyệt'"/>.
                                         </div>
                                         <div t-elif="st.ready" class="tp_req_step_people">
                                             <span t-foreach="st.approvers" t-as="ap" t-key="ap.id" class="tp_req_person_chip" t-out="ap.name"/>

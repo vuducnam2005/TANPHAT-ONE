@@ -2,6 +2,7 @@
 import { Component, onWillStart, proxy, useProps } from "@odoo/owl";
 import { registry } from "@web/core/registry";
 import { useService } from "@web/core/utils/hooks";
+import { askUnsavedChoice } from "@tp_web_home/back/back_navigation";
 import { InlineErrors } from "@tp_web_home/validation/inline_errors";
 import { saveError } from "@tp_web_home/validation/validation";
 import { TpRequestList } from "../list/request_list";
@@ -18,6 +19,11 @@ const ICON_CHOICES = [
     { key: "description", label: "Văn bản" },
     { key: "work_history", label: "Công tác" },
     { key: "payments", label: "Chi phí" },
+    { key: "inventory", label: "Văn phòng phẩm" },
+    { key: "print", label: "In ấn" },
+    { key: "directions_car", label: "Xe công tác" },
+    { key: "verified", label: "Con dấu" },
+    { key: "task_alt", label: "Giao việc" },
 ];
 
 const COLOR_CHOICES = [
@@ -25,11 +31,52 @@ const COLOR_CHOICES = [
     "#D97706", "#DC2626", "#7C3AED", "#475569",
 ];
 
+function optionsToLines(opts) {
+    return (opts || []).map((o) => (o.label && o.label !== o.key ? `${o.key}=${o.label}` : o.key)).join("\n");
+}
+
+function linesToOptions(text) {
+    return String(text || "")
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter(Boolean)
+        .map((line) => {
+            const idx = line.indexOf("=");
+            if (idx > 0) {
+                return { key: line.slice(0, idx).trim(), label: line.slice(idx + 1).trim() || line.slice(0, idx).trim() };
+            }
+            const slug = line.toLowerCase().replace(/[^a-z0-9_]+/g, "_").replace(/^_+|_+$/g, "") || line;
+            return { key: slug, label: line };
+        });
+}
+
+function mapCustomFieldForForm(f, idx) {
+    const cond = f.visible_condition && typeof f.visible_condition === "object" ? f.visible_condition : {};
+    return {
+        id: f.id || null,
+        section_name: f.section_name || "Thông tin bổ sung",
+        sequence: f.sequence || (idx + 1) * 10,
+        code: f.code || "",
+        label: f.label || "",
+        help_text: f.help_text || "",
+        placeholder: f.placeholder || "",
+        field_type: f.field_type || "char",
+        relation_model: f.relation_model || "hr.department",
+        optionsText: optionsToLines(f.options || []),
+        required: Boolean(f.required),
+        active: f.active !== false,
+        condField: cond.field || "",
+        condOp: cond.op || "eq",
+        condValue: Array.isArray(cond.value) ? cond.value.join(", ") : cond.value ?? "",
+    };
+}
+
 function emptyTypeForm() {
     return {
         id: null,
         code: "",
         name: "",
+        category: "admin",
         description: "",
         guidance: "",
         icon: "assignment",
@@ -46,6 +93,14 @@ function emptyTypeForm() {
         require_needed_date: false,
         show_project_field: false,
         allow_reject: true,
+        allow_return: true,
+        allow_withdraw: true,
+        allow_forward: true,
+        require_note_on_approve: false,
+        require_note_on_forward: false,
+        default_follower_user_ids: [],
+        follower_edit_policy: "requester_and_approvers",
+        follower_rules: [],
         allow_return: true,
         allow_withdraw: true,
         sla_hours: 24,
@@ -65,6 +120,7 @@ function emptyTypeForm() {
                 can_reject: true,
             },
         ],
+        fields: [],
     };
 }
 
@@ -77,6 +133,7 @@ export class TpRequestAdmin extends Component {
         this.orm = useService("orm");
         this.action = useService("action");
         this.notification = useService("notification");
+        this.dialog = useService("dialog");
         this.ICON_CHOICES = ICON_CHOICES;
         this.COLOR_CHOICES = COLOR_CHOICES;
 
@@ -86,6 +143,7 @@ export class TpRequestAdmin extends Component {
             error: "",
             data: null,
             searchText: "",
+            categoryFilter: "all",
             statusFilter: "all", // 'all' | 'active' | 'missing' | 'inactive'
             listServerError: null,
             // Editor modal
@@ -95,6 +153,8 @@ export class TpRequestAdmin extends Component {
             fieldErrors: [],
             serverError: null,
             form: null,
+            initialFormSnapshot: "",
+            dragFieldIdx: -1,
         });
 
         onWillStart(() => this.load());
@@ -117,6 +177,10 @@ export class TpRequestAdmin extends Component {
 
     get missingConfigTypes() {
         return (this.state.data?.types || []).filter((t) => t.active && !t.is_config_ready);
+    }
+
+    get inactiveDraftCount() {
+        return (this.state.data?.types || []).filter((t) => !t.active).length;
     }
 
     get hasMissingDeptManagerWarning() {
@@ -143,11 +207,12 @@ export class TpRequestAdmin extends Component {
         const list = this.state.data?.types || [];
         const needle = foldText(this.state.searchText);
         return list.filter((t) => {
+            if (this.state.categoryFilter !== "all" && t.category !== this.state.categoryFilter) return false;
             if (this.state.statusFilter === "active" && !t.active) return false;
             if (this.state.statusFilter === "inactive" && t.active) return false;
             if (this.state.statusFilter === "missing" && (!t.active || t.is_config_ready)) return false;
             if (needle) {
-                const hay = foldText(`${t.code} ${t.name} ${t.description} ${t.handler_label}`);
+                const hay = foldText(`${t.code} ${t.name} ${t.description} ${t.handler_label} ${t.category_label || ""}`);
                 if (!hay.includes(needle)) return false;
             }
             return true;
@@ -156,6 +221,7 @@ export class TpRequestAdmin extends Component {
 
     openCreateType() {
         this.state.form = emptyTypeForm();
+        this.state.initialFormSnapshot = JSON.stringify(this.state.form);
         this.state.fieldErrors = [];
         this.state.serverError = null;
         this.state.showEditor = true;
@@ -166,6 +232,7 @@ export class TpRequestAdmin extends Component {
             id: t.id,
             code: t.code,
             name: t.name,
+            category: t.category || "admin",
             description: t.description || "",
             guidance: t.guidance || "",
             icon: t.icon || "assignment",
@@ -184,6 +251,15 @@ export class TpRequestAdmin extends Component {
             allow_reject: Boolean(t.allow_reject),
             allow_return: Boolean(t.allow_return),
             allow_withdraw: Boolean(t.allow_withdraw),
+            allow_forward: Boolean(t.allow_forward !== false && t.handler_kind !== "attendance_correction"),
+            require_note_on_approve: Boolean(t.require_note_on_approve),
+            require_note_on_forward: Boolean(t.require_note_on_forward),
+            default_follower_user_ids: [...(t.default_follower_user_ids || [])],
+            follower_edit_policy: t.follower_edit_policy || "requester_and_approvers",
+            follower_rules: (t.follower_rules || []).map((fr) => ({
+                department_id: String(fr.department_id || ""),
+                user_ids: [...(fr.user_ids || [])],
+            })),
             sla_hours: t.sla_hours || 24,
             default_priority: t.default_priority || "normal",
             requires_execution: Boolean(t.requires_execution),
@@ -194,20 +270,44 @@ export class TpRequestAdmin extends Component {
                 sequence: s.sequence || (idx + 1) * 10,
                 name: s.name || `Bước ${idx + 1}`,
                 approver_rule: s.approver_rule || "specific_users",
+                approval_policy: s.approval_policy || "any_one",
                 approver_user_ids: [...(s.approver_user_ids || [])],
                 sla_hours: s.sla_hours || 24,
                 can_return: Boolean(s.can_return),
                 can_reject: Boolean(s.can_reject),
             })),
+            fields: (t.fields || []).map((f, idx) => mapCustomFieldForForm(f, idx)),
         };
+        this.state.initialFormSnapshot = JSON.stringify(this.state.form);
         this.state.fieldErrors = [];
         this.state.serverError = null;
         this.state.showEditor = true;
     }
 
-    closeEditor() {
+    get isEditorDirty() {
+        return Boolean(
+            this.state.showEditor &&
+            this.state.form &&
+            JSON.stringify(this.state.form) !== this.state.initialFormSnapshot
+        );
+    }
+
+    async closeEditor() {
+        if (this.isEditorDirty) {
+            const choice = await askUnsavedChoice(this.dialog, {
+                body: "Cấu hình loại đề nghị đang sửa chưa được lưu. Bạn muốn làm gì?",
+                saveLabel: "Lưu nháp và đóng",
+            });
+            if (choice === "stay") return;
+            if (choice === "save") {
+                const ok = await this.saveType(false);
+                if (!ok) return;
+                return;
+            }
+        }
         this.state.showEditor = false;
         this.state.form = null;
+        this.state.initialFormSnapshot = "";
     }
 
     onFormInput(key, ev) {
@@ -236,11 +336,36 @@ export class TpRequestAdmin extends Component {
             sequence: nextIdx * 10,
             name: `Phê duyệt bước ${nextIdx}`,
             approver_rule: "specific_users",
+            approval_policy: "any_one",
             approver_user_ids: [],
             sla_hours: 24,
             can_return: true,
             can_reject: true,
         });
+    }
+
+    addFollowerRule() {
+        if (!this.state.form) return;
+        this.state.form.follower_rules.push({ department_id: "", user_ids: [] });
+    }
+
+    removeFollowerRule(idx) {
+        if (!this.state.form) return;
+        this.state.form.follower_rules.splice(idx, 1);
+    }
+
+    onFollowerRuleDept(idx, ev) {
+        const rule = this.state.form?.follower_rules?.[idx];
+        if (rule) rule.department_id = ev.target.value;
+    }
+
+    toggleFollowerRuleUser(idx, uid, ev) {
+        const rule = this.state.form?.follower_rules?.[idx];
+        if (!rule) return;
+        const set = new Set(rule.user_ids || []);
+        if (ev.target.checked) set.add(uid);
+        else set.delete(uid);
+        rule.user_ids = [...set];
     }
 
     removeStep(index) {
@@ -275,9 +400,113 @@ export class TpRequestAdmin extends Component {
         st.approver_user_ids = [...set];
     }
 
-    async saveType() {
+    // Custom Form Field Builder handlers (reordering by Drag/Drop + Keyboard Up/Down)
+    addCustomField() {
+        if (!this.state.form) return;
+        const nextIdx = (this.state.form.fields || []).length + 1;
+        this.state.form.fields.push({
+            id: null,
+            section_name: "Thông tin bổ sung",
+            sequence: nextIdx * 10,
+            code: `truong_${nextIdx}`,
+            label: `Trường bổ sung ${nextIdx}`,
+            help_text: "",
+            placeholder: "",
+            field_type: "char",
+            relation_model: "hr.department",
+            optionsText: "opt_1=Lựa chọn 1\nopt_2=Lựa chọn 2",
+            required: false,
+            active: true,
+            condField: "",
+            condOp: "eq",
+            condValue: "",
+        });
+    }
+
+    moveCustomField(index, delta) {
+        const list = this.state.form?.fields;
+        if (!list) return;
+        const target = index + delta;
+        if (target < 0 || target >= list.length) return;
+        const [item] = list.splice(index, 1);
+        list.splice(target, 0, item);
+        list.forEach((f, i) => {
+            f.sequence = (i + 1) * 10;
+        });
+    }
+
+    onFieldDragStart(index) {
+        this.state.dragFieldIdx = index;
+    }
+
+    onFieldDrop(index) {
+        const from = this.state.dragFieldIdx;
+        this.state.dragFieldIdx = -1;
+        if (from < 0 || from === index || !this.state.form?.fields) return;
+        const list = this.state.form.fields;
+        const [item] = list.splice(from, 1);
+        list.splice(index, 0, item);
+        list.forEach((f, i) => {
+            f.sequence = (i + 1) * 10;
+        });
+    }
+
+    toggleCustomFieldActive(index) {
+        const f = this.state.form?.fields?.[index];
+        if (!f) return;
+        if (!f.id) {
+            this.state.form.fields.splice(index, 1);
+        } else {
+            f.active = !f.active;
+        }
+    }
+
+    onCustomFieldInput(index, key, ev) {
+        const cf = this.state.form?.fields?.[index];
+        if (!cf) return;
+        cf[key] = ev.target.type === "checkbox" ? ev.target.checked : ev.target.value;
+    }
+
+    _serializeCustomFieldsForSave() {
+        return (this.state.form?.fields || []).map((cf, idx) => {
+            let visibleCond = false;
+            const cField = (cf.condField || "").trim();
+            if (cField) {
+                if (cf.condOp === "truthy" || cf.condOp === "falsy") {
+                    visibleCond = { field: cField, op: cf.condOp };
+                } else if (cf.condOp === "in") {
+                    visibleCond = {
+                        field: cField,
+                        op: "in",
+                        value: String(cf.condValue || "").split(",").map((x) => x.trim()).filter(Boolean),
+                    };
+                } else {
+                    visibleCond = { field: cField, op: cf.condOp || "eq", value: String(cf.condValue || "").trim() };
+                }
+            }
+            return {
+                id: cf.id || false,
+                section_name: (cf.section_name || "Thông tin bổ sung").trim(),
+                sequence: (idx + 1) * 10,
+                code: (cf.code || "").trim().toLowerCase(),
+                label: (cf.label || "").trim(),
+                help_text: (cf.help_text || "").trim(),
+                placeholder: (cf.placeholder || "").trim(),
+                field_type: cf.field_type || "char",
+                relation_model: cf.field_type === "relation" ? cf.relation_model : false,
+                options: ["selection_one", "selection_many"].includes(cf.field_type)
+                    ? linesToOptions(cf.optionsText)
+                    : [],
+                required: Boolean(cf.required),
+                active: cf.active !== false,
+                visible_condition: visibleCond,
+            };
+        });
+    }
+
+    async saveType(publish = true) {
         const f = this.state.form;
-        if (!f || this.state.saving) return;
+        if (!f || this.state.saving) return false;
         this.state.editAttempt += 1;
         this.state.fieldErrors = [];
         this.state.serverError = null;
@@ -296,36 +525,95 @@ export class TpRequestAdmin extends Component {
                 }
             });
         }
+        const seenCodes = new Set();
+        (f.fields || []).forEach((cf, idx) => {
+            const c = (cf.code || "").trim().toLowerCase();
+            if (!/^[a-z][a-z0-9_]{1,48}$/.test(c)) {
+                errs.push({
+                    id: `adm_cf_code_${idx}`,
+                    label: `Mã trường #${idx + 1}`,
+                    location: "Trường dữ liệu mở rộng",
+                    message: `Mã trường "${cf.code || ""}" phải viết thường không dấu, chỉ gồm a-z, 0-9, _ và bắt đầu bằng chữ cái.`,
+                });
+            } else if (seenCodes.has(c)) {
+                errs.push({
+                    id: `adm_cf_code_${idx}`,
+                    label: `Mã trường #${idx + 1}`,
+                    location: "Trường dữ liệu mở rộng",
+                    message: `Mã trường "${c}" bị trùng trong cùng biểu mẫu.`,
+                });
+            }
+            seenCodes.add(c);
+            if (!(cf.label || "").trim()) {
+                errs.push({
+                    id: `adm_cf_label_${idx}`,
+                    label: `Nhãn trường #${idx + 1}`,
+                    location: "Trường dữ liệu mở rộng",
+                    message: `Trường #${idx + 1} chưa có nhãn hiển thị.`,
+                });
+            }
+        });
         if (errs.length) {
             this.state.fieldErrors = errs;
-            return;
+            return false;
         }
 
         this.state.saving = true;
         try {
             const payload = {
                 ...f,
+                allow_forward: Boolean(f.allow_forward) && f.handler_kind !== "attendance_correction",
                 sequence: Number(f.sequence) || 50,
                 max_attachments: Number(f.max_attachments) || 10,
                 sla_hours: Number(f.sla_hours) || 24,
                 executor_department_id: f.executor_department_id ? Number(f.executor_department_id) : false,
+                follower_rules: (f.follower_rules || [])
+                    .filter((fr) => fr.department_id && (fr.user_ids || []).length)
+                    .map((fr) => ({
+                        department_id: Number(fr.department_id),
+                        user_ids: fr.user_ids,
+                    })),
                 steps: f.steps.map((s, i) => ({
                     ...s,
                     sequence: (i + 1) * 10,
+                    approval_policy: s.approval_policy || "any_one",
                     sla_hours: Number(s.sla_hours) || 24,
                 })),
+                fields: this._serializeCustomFieldsForSave(),
+                publish: Boolean(publish),
             };
             const res = await this.orm.call("tp.request", "tp_admin_save_type", [payload]);
+            this.state.initialFormSnapshot = JSON.stringify(this.state.form);
             this.notification.add(
-                `Đã lưu cấu hình loại đề nghị (phiên bản v${res?.config_version || 1}). Hồ sơ đã gửi trước đó vẫn giữ nguyên tuyến cũ.`,
+                publish
+                    ? `Đã lưu & phát hành phiên bản v${res?.published_version || res?.config_version || 1}. Hồ sơ đã gửi giữ nguyên tuyến cũ.`
+                    : `Đã lưu bản nháp cấu hình. Bấm "Phát hành" khi sẵn sàng áp dụng cho đơn mới.`,
                 { type: "success" }
             );
-            this.closeEditor();
+            this.state.showEditor = false;
+            this.state.form = null;
+            this.state.initialFormSnapshot = "";
             await this.load();
+            return true;
         } catch (err) {
             this.state.serverError = saveError(err, { verb: "lưu cấu hình loại đề nghị" });
+            return false;
         } finally {
             this.state.saving = false;
+        }
+    }
+
+    async publishNow(t) {
+        this.state.listServerError = null;
+        try {
+            const res = await this.orm.call("tp.request", "tp_admin_publish_type", [t.id]);
+            this.notification.add(
+                `Đã phát hành "${t.name}" lên phiên bản v${res?.published_version || 1}.`,
+                { type: "success" }
+            );
+            await this.load();
+        } catch (err) {
+            this.state.listServerError = saveError(err, { verb: "phát hành cấu hình" });
         }
     }
 
@@ -334,7 +622,7 @@ export class TpRequestAdmin extends Component {
         try {
             await this.orm.call("tp.request", "tp_admin_toggle_type", [t.id, !t.active]);
             this.notification.add(
-                !t.active ? `Đã kích hoạt lại loại "${t.name}".` : `Đã ngừng sử dụng loại "${t.name}" (hồ sơ cũ vẫn giữ nguyên).`,
+                !t.active ? `Đã kích hoạt loại "${t.name}".` : `Đã ngừng sử dụng loại "${t.name}" (hồ sơ cũ vẫn giữ nguyên).`,
                 { type: "info" }
             );
             await this.load();

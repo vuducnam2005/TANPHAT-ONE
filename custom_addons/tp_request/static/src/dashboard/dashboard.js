@@ -2,6 +2,8 @@
 import { Component, onWillStart, proxy } from "@odoo/owl";
 import { registry } from "@web/core/registry";
 import { useBus, useService } from "@web/core/utils/hooks";
+import { InlineErrors } from "@tp_web_home/validation/inline_errors";
+import { saveError } from "@tp_web_home/validation/validation";
 import { baseChartOptions, useRequestChart } from "../charts";
 import { TpRequestCreateModal } from "../create/create_modal";
 import {
@@ -9,14 +11,13 @@ import {
     EXEC_BADGE,
     MODE_TO_ACTION,
     PRIORITY_BADGE,
-    extractErrorMessage,
     openRequestDetail,
     writeListState,
 } from "../prefs";
 
 export class TpRequestDashboard extends Component {
     static template = "tp_request.Dashboard";
-    static components = { TpRequestCreateModal };
+    static components = { TpRequestCreateModal, InlineErrors };
 
     setup() {
         this.orm = useService("orm");
@@ -27,43 +28,54 @@ export class TpRequestDashboard extends Component {
 
         this.state = proxy({
             loading: true,
-            error: "",
+            loadError: null,
             data: null,
             showCreate: false,
+            modalDirty: false,
+            filterCategory: "",
             filterTypeId: "",
             dateFrom: "",
             dateTo: "",
+            granularity: "day",
+            breakdownMode: "type", // 'type' | 'category' | 'department'
         });
 
-        this.statusChart = useRequestChart(() => this.buildStatusChartSpec());
-        this.typeChart = useRequestChart(() => this.buildTypeChartSpec());
+        this.timelineChart = useRequestChart(() => this.buildTimelineChartSpec());
+        this.breakdownChart = useRequestChart(() => this.buildBreakdownChartSpec());
 
         useBus(this.env.bus, "TP_REQUEST:LIVE_UPDATED", () => this.load(true));
         onWillStart(() => this.load());
     }
 
     async load(silent = false) {
+        const seq = (this.loadSeq = (this.loadSeq || 0) + 1);
         if (!silent) {
             this.state.loading = true;
-            this.state.error = "";
+            this.state.loadError = null;
         }
         try {
-            const params = {};
+            const params = { granularity: this.state.granularity };
+            if (this.state.filterCategory) params.category = this.state.filterCategory;
             if (this.state.filterTypeId) params.type_id = Number(this.state.filterTypeId);
-            if (this.state.dateFrom) params.date_from = this.state.dateFrom;
-            if (this.state.dateTo) params.date_to = this.state.dateTo;
-            this.state.data = await (silent ? this.orm.silent : this.orm).call(
+            if (this.state.dateFrom) params.submitted_from = this.state.dateFrom;
+            if (this.state.dateTo) params.submitted_to = this.state.dateTo;
+            const res = await (silent ? this.orm.silent : this.orm).call(
                 "tp.request",
                 "tp_dashboard_data",
                 [params]
             );
-            this.state.error = "";
+            if (seq === this.loadSeq) {
+                this.state.data = res;
+                this.state.loadError = null;
+            }
         } catch (err) {
-            if (!silent) {
-                this.state.error = extractErrorMessage(err, "Không tải được tổng quan Yêu cầu phê duyệt.");
+            if (!silent && seq === this.loadSeq) {
+                this.state.loadError = saveError(err, { verb: "tải tổng quan Yêu cầu phê duyệt", write: false });
             }
         } finally {
-            this.state.loading = false;
+            if (seq === this.loadSeq) {
+                this.state.loading = false;
+            }
         }
     }
 
@@ -79,39 +91,77 @@ export class TpRequestDashboard extends Component {
         );
     }
 
-    buildStatusChartSpec() {
-        const items = this.state.data?.status_chart || [];
-        if (!items.length) return null;
+    get filteredTypeOptions() {
+        const all = this.state.data?.type_options || [];
+        if (!this.state.filterCategory) return all;
+        return all.filter((t) => t.category === this.state.filterCategory);
+    }
+
+    buildTimelineChartSpec() {
+        const buckets = this.state.data?.timeline_chart?.buckets || [];
+        if (!buckets.length) return null;
         return {
-            type: "doughnut",
+            type: "bar",
             data: {
-                labels: items.map((i) => i.label),
+                labels: buckets.map((b) => b.label),
                 datasets: [
                     {
-                        data: items.map((i) => i.count),
-                        backgroundColor: items.map((i) => i.color),
-                        borderWidth: 2,
-                        borderColor: "#ffffff",
-                        hoverOffset: 6,
+                        label: "Đã duyệt",
+                        data: buckets.map((b) => b.approved),
+                        backgroundColor: "#059669",
+                        borderRadius: 4,
+                        maxBarThickness: 36,
+                    },
+                    {
+                        label: "Chờ duyệt",
+                        data: buckets.map((b) => b.pending),
+                        backgroundColor: "#2563EB",
+                        borderRadius: 4,
+                        maxBarThickness: 36,
+                    },
+                    {
+                        label: "Trả lại",
+                        data: buckets.map((b) => b.returned),
+                        backgroundColor: "#D97706",
+                        borderRadius: 4,
+                        maxBarThickness: 36,
+                    },
+                    {
+                        label: "Từ chối",
+                        data: buckets.map((b) => b.rejected),
+                        backgroundColor: "#DC2626",
+                        borderRadius: 4,
+                        maxBarThickness: 36,
                     },
                 ],
             },
             options: baseChartOptions({
-                cutout: "64%",
-                onClick: (_ev, elements) => {
-                    if (elements?.length) {
-                        const item = items[elements[0].index];
-                        if (item) {
-                            this.openFilteredList("watching", { tab: item.key, approval_state: item.key });
-                        }
-                    }
+                scales: {
+                    x: {
+                        stacked: true,
+                        ticks: { color: "#334155", font: { size: 12 } },
+                        grid: { display: false },
+                    },
+                    y: {
+                        stacked: true,
+                        beginAtZero: true,
+                        ticks: { precision: 0, color: "#475569", font: { size: 12 } },
+                        grid: { color: "#e2e8f0" },
+                    },
                 },
                 plugins: {
+                    legend: {
+                        display: true,
+                        position: "bottom",
+                        labels: { boxWidth: 12, padding: 14, color: "#1e293b", font: { size: 12, weight: "600" } },
+                    },
                     tooltip: {
+                        mode: "index",
+                        intersect: false,
                         callbacks: {
-                            label: (ctx) => {
-                                const item = items[ctx.dataIndex];
-                                return `${item.label}: ${item.count} hồ sơ (${item.percent}%)`;
+                            footer: (items) => {
+                                const sum = items.reduce((acc, it) => acc + (it.parsed?.y || 0), 0);
+                                return `Tổng đã gửi: ${sum} hồ sơ`;
                             },
                         },
                     },
@@ -120,47 +170,61 @@ export class TpRequestDashboard extends Component {
         };
     }
 
-    buildTypeChartSpec() {
-        const items = this.state.data?.type_chart || [];
+    buildBreakdownChartSpec() {
+        const d = this.state.data;
+        if (!d) return null;
+        let items = [];
+        let clickHandler = null;
+        if (this.state.breakdownMode === "department" && (d.dept_chart || []).length >= 2) {
+            items = d.dept_chart;
+            clickHandler = (item) => this.openFilteredList("watching", { department_id: String(item.department_id) });
+        } else if (this.state.breakdownMode === "category" && (d.category_chart || []).length) {
+            items = d.category_chart;
+            clickHandler = (item) => this.openFilteredList("mine", { category: item.key });
+        } else {
+            items = (d.type_chart || []).slice(0, 8);
+            clickHandler = (item) => this.openFilteredList("mine", { type_id: String(item.type_id) });
+        }
         if (!items.length) return null;
+
         return {
             type: "bar",
             data: {
                 labels: items.map((i) => i.label),
                 datasets: [
                     {
-                        label: "Số đề nghị",
+                        label: "Số hồ sơ",
                         data: items.map((i) => i.count),
-                        backgroundColor: items.map((i) => i.color),
+                        backgroundColor: items.map((i) => i.color || "#0D9488"),
                         borderRadius: 6,
-                        maxBarThickness: 44,
+                        maxBarThickness: 24,
                     },
                 ],
             },
             options: baseChartOptions({
+                indexAxis: "y",
                 onClick: (_ev, elements) => {
-                    if (elements?.length) {
+                    if (elements?.length && clickHandler) {
                         const item = items[elements[0].index];
-                        if (item) {
-                            this.openFilteredList("mine", { type_id: String(item.type_id) });
-                        }
+                        if (item) clickHandler(item);
                     }
                 },
                 scales: {
-                    y: {
+                    x: {
                         beginAtZero: true,
-                        ticks: { precision: 0, color: "#475569" },
+                        ticks: { precision: 0, color: "#475569", font: { size: 12 } },
                         grid: { color: "#e2e8f0" },
                     },
-                    x: {
-                        ticks: { color: "#334155" },
+                    y: {
+                        ticks: { color: "#1e293b", font: { size: 12, weight: "600" } },
                         grid: { display: false },
                     },
                 },
                 plugins: {
+                    legend: { display: false },
                     tooltip: {
                         callbacks: {
-                            label: (ctx) => `${ctx.parsed.y} hồ sơ`,
+                            label: (ctx) => `${ctx.parsed.x} hồ sơ`,
                         },
                     },
                 },
@@ -168,17 +232,29 @@ export class TpRequestDashboard extends Component {
         };
     }
 
+    setGranularity(g) {
+        if (this.state.granularity !== g) {
+            this.state.granularity = g;
+            this.load();
+        }
+    }
+
+    setBreakdownMode(m) {
+        this.state.breakdownMode = m;
+    }
+
     openFilteredList(mode, filters = {}) {
         writeListState(mode, {
             tab: filters.tab || "all",
             search: "",
-            type_id: filters.type_id || "",
-            department_id: "",
+            category: filters.category || this.state.filterCategory || "",
+            type_id: filters.type_id || this.state.filterTypeId || "",
+            department_id: filters.department_id || "",
             requester_user_id: "",
             priority: "",
             approval_state: filters.approval_state || "",
-            date_from: this.state.dateFrom || "",
-            date_to: this.state.dateTo || "",
+            submitted_from: this.state.dateFrom || "",
+            submitted_to: this.state.dateTo || "",
             overdue_only: Boolean(filters.overdue_only),
             page: 1,
             page_size: 100,
@@ -197,6 +273,7 @@ export class TpRequestDashboard extends Component {
 
     onCreated(res) {
         this.state.showCreate = false;
+        this.state.modalDirty = false;
         if (res?.id) {
             openRequestDetail(this.action, res.id, "overview");
         } else {
@@ -206,10 +283,22 @@ export class TpRequestDashboard extends Component {
 
     onFilterChange(field, ev) {
         this.state[field] = ev.target.value;
+        if (field === "filterCategory") {
+            this.state.filterTypeId = "";
+        }
+        if (this.state.dateFrom && this.state.dateTo && this.state.dateFrom > this.state.dateTo) {
+            this.state.loadError = {
+                kind: "validation",
+                title: "Khoảng thời gian chưa hợp lệ",
+                message: "Ngày bắt đầu không được lớn hơn ngày kết thúc.",
+            };
+            return;
+        }
         this.load();
     }
 
     clearDateFilter() {
+        this.state.filterCategory = "";
         this.state.filterTypeId = "";
         this.state.dateFrom = "";
         this.state.dateTo = "";

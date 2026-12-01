@@ -1,12 +1,15 @@
 /** @odoo-module **/
-import { Component, markup, onWillStart, proxy, useProps } from "@odoo/owl";
+import { Component, markup, onMounted, onWillStart, onWillUnmount, proxy, useProps } from "@odoo/owl";
 import { browser } from "@web/core/browser/browser";
 import { router } from "@web/core/browser/router";
 import { registry } from "@web/core/registry";
 import { useBus, useService } from "@web/core/utils/hooks";
+import { useSetupAction } from "@web/search/action_hook";
+import { askUnsavedChoice } from "@tp_web_home/back/back_navigation";
 import { TpTime24Field } from "@tp_web_home/inputs/time24";
 import { InlineErrors } from "@tp_web_home/validation/inline_errors";
 import { saveError } from "@tp_web_home/validation/validation";
+import { TpRequestCustomFields, collectCustomFieldErrors } from "../custom_fields/custom_fields";
 import {
     APPROVAL_BADGE,
     EXEC_BADGE,
@@ -42,13 +45,14 @@ function resolveRequestId(props) {
 
 export class TpRequestDetail extends Component {
     static template = "tp_request.Detail";
-    static components = { InlineErrors, TpTime24Field, TpRequestAdminPicker };
+    static components = { InlineErrors, TpTime24Field, TpRequestAdminPicker, TpRequestCustomFields };
     props = useProps();
 
     setup() {
         this.orm = useService("orm");
         this.action = useService("action");
         this.notification = useService("notification");
+        this.dialog = useService("dialog");
         this.APPROVAL_BADGE = APPROVAL_BADGE;
         this.EXEC_BADGE = EXEC_BADGE;
         this.PRIORITY_BADGE = PRIORITY_BADGE;
@@ -67,12 +71,20 @@ export class TpRequestDetail extends Component {
             editing: false,
             bootstrap: null,
             editForm: null,
+            editCustomValues: {},
+            editInitialSnapshot: "",
             editAttempt: 0,
             editFieldErrors: [],
             editServerError: null,
+            // Attachment inline preview
+            previewAtt: null,
+            // Immutable history filters
+            historyActionFilter: "all",
+            historyQuery: "",
             // Approval panel
             decisionNote: "",
             decisionError: "",
+            decisionServerError: null,
             // Withdraw panel
             showWithdraw: false,
             withdrawReason: "",
@@ -81,6 +93,15 @@ export class TpRequestDetail extends Component {
             draftPreview: null,
             // "Chuyển lên admin" / approve-to-admin / intervention dialog
             routeDialog: null,
+            // Peer Forward dialog (REQ-BASE-PARITY-001)
+            forwardDialog: null,
+            // Approver SLA Progress popup
+            showProgressModal: false,
+            // Inline follower editor (REQ-BASE-PARITY-001)
+            showFollowerEditor: false,
+            followerIds: [],
+            followerQuery: "",
+            followerServerError: null,
             interveneNote: "",
             interveneError: "",
             // Transfer approver panel (Admin hệ thống)
@@ -109,6 +130,31 @@ export class TpRequestDetail extends Component {
             activeBottomTab: "comments", // 'comments' | 'history'
         });
 
+        this._onKeyDown = (ev) => {
+            if (ev.key === "Escape") {
+                if (this.state.previewAtt) {
+                    ev.preventDefault();
+                    this.closeAttachmentPreview();
+                } else if (this.state.showProgressModal) {
+                    ev.preventDefault();
+                    this.state.showProgressModal = false;
+                } else if (this.state.forwardDialog && !this.state.busy) {
+                    ev.preventDefault();
+                    this.closeForwardDialog();
+                }
+            }
+        };
+
+        useSetupAction({
+            beforeUnload: (ev) => {
+                if (this.isEditDirty) {
+                    ev.preventDefault();
+                    ev.returnValue = "";
+                }
+            },
+            beforeLeave: async () => await this.guardUnsavedEdit(),
+        });
+
         useBus(this.env.bus, "TP_REQUEST:LIVE_UPDATED", (ev) => {
             const rid = ev?.detail?.request_id;
             if (!rid || Number(rid) === this.state.requestId) {
@@ -117,6 +163,30 @@ export class TpRequestDetail extends Component {
         });
 
         onWillStart(() => this.load());
+        onMounted(() => window.addEventListener("keydown", this._onKeyDown));
+        onWillUnmount(() => window.removeEventListener("keydown", this._onKeyDown));
+    }
+
+    _editSnapshot() {
+        return JSON.stringify({ form: this.state.editForm, custom: this.state.editCustomValues });
+    }
+
+    get isEditDirty() {
+        if (!this.state.editing || !this.state.editForm) return false;
+        return this._editSnapshot() !== this.state.editInitialSnapshot;
+    }
+
+    async guardUnsavedEdit() {
+        if (!this.isEditDirty) return true;
+        const choice = await askUnsavedChoice(this.dialog, {
+            body: "Hồ sơ đang chỉnh sửa có thay đổi chưa lưu. Bạn muốn làm gì trước khi rời trang?",
+            saveLabel: "Lưu nháp và tiếp tục",
+        });
+        if (choice === "stay") return false;
+        if (choice === "save") return await this.saveEdit(false);
+        this.state.editing = false;
+        this.state.editInitialSnapshot = "";
+        return true;
     }
 
     syncCanonicalUrl() {
@@ -166,7 +236,8 @@ export class TpRequestDetail extends Component {
         }
     }
 
-    goBack() {
+    async goBack() {
+        if (!(await this.guardUnsavedEdit())) return;
         const fromMode = this.props.action?.context?.tp_from_mode || readLastListMode();
         if (browser.history.length > 1 && document.referrer?.includes(browser.location.origin)) {
             browser.history.back();
@@ -174,6 +245,71 @@ export class TpRequestDetail extends Component {
         }
         const targetAction = MODE_TO_ACTION[fromMode] || "tp_request.action_mine";
         this.action.doAction(targetAction);
+    }
+
+    async toggleBookmark() {
+        const d = this.state.data;
+        if (!d) return;
+        const prev = Boolean(d.is_bookmarked);
+        d.is_bookmarked = !prev;
+        try {
+            const res = await this.orm.call("tp.request", "tp_toggle_bookmark", [d.id]);
+            d.is_bookmarked = Boolean(res?.bookmarked);
+            this.env.bus.trigger("TP_REQUEST:REFRESH_COUNTS");
+        } catch (err) {
+            d.is_bookmarked = prev;
+            this.state.bannerMessage = "";
+            this.state.decisionError = extractErrorMessage(err, "Không thể cập nhật đánh dấu.");
+        }
+    }
+
+    openAttachmentPreview(att) {
+        if (att && (att.is_image || att.is_pdf)) {
+            this.state.previewAtt = att;
+        }
+    }
+
+    closeAttachmentPreview() {
+        this.state.previewAtt = null;
+    }
+
+    get editCustomErrorIds() {
+        return new Set((this.state.editFieldErrors || []).map((e) => e.id));
+    }
+
+    get mergedEditRelationOptions() {
+        const d = this.state.data || {};
+        const rel = d.relation_options || {};
+        const boot = this.state.bootstrap || {};
+        return {
+            departments: rel["hr.department"] || boot.departments || [],
+            colleagues: rel.tp_safe_colleagues || boot.colleagues || [],
+            projects: rel["project.project"] || boot.projects || [],
+            my_equipment: rel.own_equipment || boot.my_equipment || [],
+        };
+    }
+
+    get filteredHistory() {
+        const list = this.state.data?.history || [];
+        const af = this.state.historyActionFilter || "all";
+        const q = (this.state.historyQuery || "").trim().toLowerCase();
+        return list.filter((h) => {
+            if (af !== "all" && h.action !== af) return false;
+            if (!q) return true;
+            return `${h.action_label} ${h.actor_name} ${h.step_name || ""} ${h.note || ""} ${h.result_ref || ""}`
+                .toLowerCase()
+                .includes(q);
+        });
+    }
+
+    get historyActionOptions() {
+        const seen = new Map();
+        for (const h of this.state.data?.history || []) {
+            if (h.action && !seen.has(h.action)) {
+                seen.set(h.action, h.action_label || h.action);
+            }
+        }
+        return Array.from(seen.entries()).map(([key, label]) => ({ key, label }));
     }
 
     openRelatedRequest(reqId) {
@@ -232,13 +368,34 @@ export class TpRequestDetail extends Component {
             requested_amount: d.expense?.requested_amount || "",
             beneficiary_note: d.expense?.beneficiary_note || "",
         };
+        this.state.editCustomValues = { ...(d.custom_values || {}) };
+        this.state.editInitialSnapshot = this._editSnapshot();
         this.state.editing = true;
     }
 
-    cancelEdit() {
+    async cancelEdit() {
+        if (this.isEditDirty) {
+            const choice = await askUnsavedChoice(this.dialog, {
+                body: "Nội dung vừa chỉnh sửa chưa được lưu. Bạn muốn làm gì?",
+                saveLabel: "Lưu nháp và đóng sửa",
+            });
+            if (choice === "stay") return;
+            if (choice === "save") {
+                await this.saveEdit(false);
+                return;
+            }
+        }
         this.state.editing = false;
+        this.state.editInitialSnapshot = "";
         this.state.editFieldErrors = [];
         this.state.editServerError = null;
+    }
+
+    onEditCustomFieldChange(code, val) {
+        this.state.editCustomValues = { ...this.state.editCustomValues, [code]: val };
+        if (this.state.editFieldErrors?.length) {
+            this.state.editFieldErrors = this.state.editFieldErrors.filter((e) => e.id !== `cf_${code}`);
+        }
     }
 
     onEditField(field, ev) {
@@ -270,15 +427,22 @@ export class TpRequestDetail extends Component {
     }
 
     async saveEdit(submitAfter = false) {
-        if (!this.state.editForm || this.state.busy) return;
+        if (!this.state.editForm || this.state.busy) return false;
+        const d = this.state.data;
         if (submitAfter) {
             const routeError = this.draftRouteError();
-            if (routeError) {
+            const customErrors = collectCustomFieldErrors(
+                d?.custom_fields_schema || [],
+                this.state.editCustomValues
+            );
+            const preErrs = [
+                ...(routeError ? [{ id: "req_route_admin", label: "Admin nhận xử lý", location: "Tuyến phê duyệt", message: routeError }] : []),
+                ...customErrors,
+            ];
+            if (preErrs.length) {
                 this.state.editAttempt += 1;
-                this.state.editFieldErrors = [{
-                    id: "req_route_admin", label: "Admin nhận xử lý", location: "Tuyến phê duyệt", message: routeError,
-                }];
-                return;
+                this.state.editFieldErrors = preErrs;
+                return false;
             }
         }
         this.state.busy = true;
@@ -289,6 +453,7 @@ export class TpRequestDetail extends Component {
             const res = await this.orm.call("tp.request", "tp_save_request", [
                 {
                     ...this.state.editForm,
+                    custom_values: this.state.editCustomValues,
                     project_id: this.state.editForm.project_id ? Number(this.state.editForm.project_id) : false,
                     equipment_id: this.state.editForm.equipment_id ? Number(this.state.editForm.equipment_id) : false,
                     equipment_category_id: this.state.editForm.equipment_category_id
@@ -304,17 +469,20 @@ export class TpRequestDetail extends Component {
             ]);
             if (res && res.ok === false && res.field_errors) {
                 this.state.editFieldErrors = res.field_errors;
-                return;
+                return false;
             }
             this.state.editing = false;
+            this.state.editInitialSnapshot = "";
             this.state.bannerMessage = submitAfter
                 ? "Đã lưu cập nhật và gửi đề nghị phê duyệt thành công."
                 : "Đã lưu thay đổi bản nháp.";
             this.notification.add(this.state.bannerMessage, { type: "success" });
             await this.load();
             this.env.bus.trigger("TP_REQUEST:LIVE_UPDATED", { request_id: this.state.requestId });
+            return true;
         } catch (err) {
             this.state.editServerError = saveError(err, { verb: submitAfter ? "gửi đề nghị" : "lưu thay đổi" });
+            return false;
         } finally {
             this.state.busy = false;
         }
@@ -390,12 +558,17 @@ export class TpRequestDetail extends Component {
     async doApprove() {
         const d = this.state.data;
         if (!d || this.state.busy) return;
+        if (d.permissions?.require_note_on_approve && !this.state.decisionNote.trim()) {
+            this.state.decisionError = "Loại đề nghị này bắt buộc nhập ý kiến phê duyệt khi chấp thuận.";
+            return;
+        }
         if (d.permissions?.approve_needs_admin_choice) {
             this.openRouteDialog("approve");
             return;
         }
         this.state.busy = true;
         this.state.decisionError = "";
+        this.state.decisionServerError = null;
         try {
             const res = await this.orm.call("tp.request", "action_approve_step", [[d.id]], {
                 note: this.state.decisionNote,
@@ -406,7 +579,9 @@ export class TpRequestDetail extends Component {
             this.notification.add(this.state.bannerMessage, { type: "success" });
             await this.load();
             this.env.bus.trigger("TP_REQUEST:LIVE_UPDATED", { request_id: this.state.requestId });
+            this.env.bus.trigger("TP_REQUEST:REFRESH_COUNTS");
         } catch (err) {
+            this.state.decisionServerError = saveError(err, { verb: "phê duyệt hồ sơ" });
             this.state.decisionError = extractErrorMessage(err, "Không thể phê duyệt hồ sơ.");
             await this.load(true);
         } finally {
@@ -1000,6 +1175,135 @@ export class TpRequestDetail extends Component {
         if (!steps.length) return [];
         const maxVer = Math.max(...steps.map((s) => s.request_version || 1));
         return steps.filter((s) => (s.request_version || 1) < maxVer);
+    }
+
+    // --------------------------------------------------------- Forward & Followers & Progress (REQ-BASE-PARITY-001)
+    openForwardDialog(approveFirst = false) {
+        const d = this.state.data;
+        if (!d || !d.permissions?.can_forward) return;
+        this.state.forwardDialog = {
+            approve: Boolean(approveFirst),
+            user_ids: [],
+            note: this.state.decisionNote || "",
+            query: "",
+            attempt: 0,
+            fieldErrors: [],
+            serverError: null,
+        };
+    }
+
+    closeForwardDialog() {
+        if (!this.state.busy) {
+            this.state.forwardDialog = null;
+        }
+    }
+
+    get filteredForwardCandidates() {
+        const list = this.state.data?.forward_candidates || [];
+        const q = (this.state.forwardDialog?.query || "").trim().toLowerCase();
+        if (!q) return list;
+        return list.filter((u) => `${u.name} ${u.login || ""} ${u.department || ""}`.toLowerCase().includes(q));
+    }
+
+    toggleForwardUser(uid, ev) {
+        const dlg = this.state.forwardDialog;
+        if (!dlg) return;
+        const set = new Set(dlg.user_ids || []);
+        if (ev.target.checked) set.add(uid);
+        else set.delete(uid);
+        dlg.user_ids = [...set];
+        dlg.fieldErrors = [];
+    }
+
+    async confirmForwardDialog() {
+        const d = this.state.data;
+        const dlg = this.state.forwardDialog;
+        if (!d || !dlg || this.state.busy) return;
+        dlg.attempt += 1;
+        dlg.fieldErrors = [];
+        dlg.serverError = null;
+        const errs = [];
+        if (!(dlg.user_ids || []).length) {
+            errs.push({
+                id: "req_forward_users",
+                label: "Người nhận chuyển tiếp",
+                location: "Chuyển tiếp xử lý",
+                message: "Vui lòng chọn ít nhất một người nhận chuyển tiếp.",
+            });
+        }
+        const needNote = d.permissions?.require_note_on_forward || (dlg.approve && d.permissions?.require_note_on_approve);
+        if (needNote && !(dlg.note || "").trim()) {
+            errs.push({
+                id: "req_forward_note",
+                label: "Ý kiến chuyển tiếp",
+                location: "Chuyển tiếp xử lý",
+                message: "Loại đề nghị này bắt buộc nhập ý kiến khi chuyển tiếp.",
+            });
+        }
+        if (errs.length) {
+            dlg.fieldErrors = errs;
+            return;
+        }
+        this.state.busy = true;
+        try {
+            const res = await this.orm.call("tp.request", "action_forward", [[d.id], dlg.user_ids], {
+                note: dlg.note,
+                approve: Boolean(dlg.approve),
+                expected_version: d.version,
+            });
+            this.state.forwardDialog = null;
+            this.state.decisionNote = "";
+            this.state.bannerMessage = res?.next_label || "Đã chuyển tiếp đề nghị thành công.";
+            this.notification.add(this.state.bannerMessage, { type: "success" });
+            await this.load();
+            this.env.bus.trigger("TP_REQUEST:LIVE_UPDATED", { request_id: this.state.requestId });
+            this.env.bus.trigger("TP_REQUEST:REFRESH_COUNTS");
+        } catch (err) {
+            dlg.serverError = saveError(err, { verb: "chuyển tiếp đề nghị" });
+            await this.load(true);
+        } finally {
+            this.state.busy = false;
+        }
+    }
+
+    openFollowerEditor() {
+        const d = this.state.data;
+        if (!d || !d.permissions?.can_edit_followers) return;
+        this.state.followerIds = (d.followers || []).map((f) => f.id);
+        this.state.followerQuery = "";
+        this.state.followerServerError = null;
+        this.state.showFollowerEditor = true;
+    }
+
+    get filteredFollowerCandidates() {
+        const list = this.state.data?.follower_candidates || [];
+        const q = (this.state.followerQuery || "").trim().toLowerCase();
+        if (!q) return list;
+        return list.filter((u) => `${u.name} ${u.login || ""} ${u.department || ""}`.toLowerCase().includes(q));
+    }
+
+    toggleDetailFollower(uid) {
+        const set = new Set(this.state.followerIds || []);
+        if (set.has(uid)) set.delete(uid);
+        else set.add(uid);
+        this.state.followerIds = [...set];
+    }
+
+    async saveFollowers() {
+        const d = this.state.data;
+        if (!d || this.state.busy) return;
+        this.state.busy = true;
+        this.state.followerServerError = null;
+        try {
+            await this.orm.call("tp.request", "action_update_followers", [[d.id], this.state.followerIds]);
+            this.state.showFollowerEditor = false;
+            this.notification.add("Đã cập nhật danh sách người theo dõi.", { type: "success" });
+            await this.load();
+        } catch (err) {
+            this.state.followerServerError = saveError(err, { verb: "cập nhật người theo dõi" });
+        } finally {
+            this.state.busy = false;
+        }
     }
 }
 

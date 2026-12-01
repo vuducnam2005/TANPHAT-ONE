@@ -1,6 +1,8 @@
 # Part of TANPHAT ONE. License LGPL-3 (see LICENSE of the Odoo distribution).
 """Core request record, frozen sequential approval steps, attachment guard and UI RPCs."""
-from datetime import datetime, timedelta
+import json
+from datetime import UTC, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 from markupsafe import Markup, escape
 
@@ -10,13 +12,19 @@ from odoo.fields import Domain
 
 from .request_common import (
     ADMIN_LEVEL_RULES,
+    ALL_REQUIRED_LABEL,
     APPROVAL_POLICIES,
     APPROVAL_STATES,
     APPROVER_RULES,
+    CUSTOM_FIELD_TYPES,
+    DEFAULT_CATEGORY_BY_HANDLER,
+    DEFAULT_TZ,
     EXECUTION_STATES,
     EXECUTOR_MODES,
     EXPENSE_KINDS,
     FINANCIAL_SETTLEMENT_STATES,
+    FOLLOWER_EDIT_POLICIES,
+    FOLLOWER_SOURCE_LABELS,
     HANDLER_KINDS,
     INTERNAL,
     IT_CATEGORIES,
@@ -25,29 +33,41 @@ from .request_common import (
     OLD_EQUIP_CONDITIONS,
     ONE_OF_SELECTED_LABEL,
     PRIORITIES,
+    REQUEST_CATEGORIES,
+    SAFE_RELATION_MODELS,
     STEP_DECISION_MODES,
     STEP_STATES,
     SUBMITTER_SCOPES,
     TYPE_APPROVER_RULE_KEYS,
     active_internal_users,
-    add_working_hours,
+    add_company_working_hours,
     delegated_admin_users,
+    elapsed_company_working_hours,
+    evaluate_visible_condition,
     fold_text,
     format_date_vn,
     format_dt_local,
+    has_sensitive_password_pattern,
     internal,
     is_bridge,
     is_internal,
     is_live_admin_user,
     is_original_admin_user,
     is_request_manager,
+    local_date_range_to_utc_bounds,
     lock_rows,
     original_admin_users,
     require_request_manager,
+    resolve_company_working_schedule,
     resolve_department_head,
     user_identity_rows,
 )
-from .request_type import SYSTEM_ADMIN_NOTICE, instance_rule_label, route_status_label
+from .request_type import (
+    CATEGORY_LABELS,
+    SYSTEM_ADMIN_NOTICE,
+    instance_rule_label,
+    route_status_label,
+)
 
 OWNER_EDITABLE_FIELDS = frozenset({
     'title',
@@ -77,6 +97,7 @@ OWNER_EDITABLE_FIELDS = frozenset({
     'expense_kind',
     'requested_amount',
     'beneficiary_note',
+    'custom_values_json',
     'attachment_ids',
 })
 
@@ -129,6 +150,10 @@ SYSTEM_GUARDED_FIELDS = frozenset({
     'escalated_by_id',
     'route_needs_review',
     'routing_alert_at',
+    'schema_snapshot_json',
+    'route_snapshot_json',
+    'completed_at',
+    'client_submit_key',
 })
 
 APPROVAL_DISPLAY = {
@@ -191,8 +216,13 @@ class TpRequest(models.Model):
     code = fields.Char(string='Mã đề nghị', readonly=True, copy=False, index=True, default='Mới')
     title = fields.Char(string='Tiêu đề', required=True, index=True)
     type_id = fields.Many2one('tp.request.type', string='Loại đề nghị', required=True, ondelete='restrict', index=True)
+    category = fields.Selection(related='type_id.category', store=True, index=True, string='Nhóm danh mục')
     handler_kind = fields.Selection(related='type_id.handler_kind', store=True, index=True, string='Nhóm nghiệp vụ')
     type_config_version = fields.Integer(string='Phiên bản cấu hình áp dụng', default=1, readonly=True, copy=False)
+    custom_values_json = fields.Text(string='Giá trị trường mở rộng (JSON)', copy=True)
+    schema_snapshot_json = fields.Text(string='Ảnh chụp cấu hình trường lúc gửi (JSON)', readonly=True, copy=False)
+    route_snapshot_json = fields.Text(string='Ảnh chụp tuyến duyệt lúc gửi (JSON)', readonly=True, copy=False)
+    client_submit_key = fields.Char(string='Khóa gửi idempotent', readonly=True, copy=False, index=True)
     company_id = fields.Many2one('res.company', string='Công ty', required=True, readonly=True, index=True,
                                  default=lambda self: self.env.company)
 
@@ -216,6 +246,8 @@ class TpRequest(models.Model):
         'res.users', 'tp_request_follower_rel', 'request_id', 'user_id',
         string='Người theo dõi', domain=[('share', '=', False), ('active', '=', True)],
     )
+    follower_meta_json = fields.Text(string='Nguồn người theo dõi (JSON)', readonly=True, copy=False)
+    forward_depth = fields.Integer(string='Số lần chuyển tiếp phiên bản hiện tại', default=0, readonly=True, copy=False)
     attachment_ids = fields.Many2many(
         'ir.attachment', 'tp_request_attachment_rel', 'request_id', 'attachment_id',
         string='Tệp đính kèm', copy=False,
@@ -229,6 +261,7 @@ class TpRequest(models.Model):
     version = fields.Integer(string='Phiên bản hồ sơ', required=True, default=1, readonly=True, copy=False)
     submitted_at = fields.Datetime(string='Thời điểm gửi', readonly=True, index=True, copy=False)
     approved_at = fields.Datetime(string='Thời điểm hoàn tất duyệt', readonly=True, copy=False)
+    completed_at = fields.Datetime(string='Thời điểm hoàn thành xử lý', readonly=True, index=True, copy=False)
     due_at = fields.Datetime(string='Hạn xử lý bước hiện tại', readonly=True, index=True, copy=False)
     is_overdue = fields.Boolean(string='Quá hạn', compute='_compute_is_overdue', search='_search_is_overdue')
     overdue_notified_at = fields.Datetime(string='Đã nhắc quá hạn lúc', readonly=True, copy=False)
@@ -351,6 +384,10 @@ class TpRequest(models.Model):
     _att_correction_unique = models.UniqueIndex(
         '(attendance_correction_id) WHERE attendance_correction_id IS NOT NULL',
         'Mỗi phiếu điều chỉnh công chỉ gắn với một hồ sơ đề nghị.',
+    )
+    _submit_key_unique = models.UniqueIndex(
+        "(requester_user_id, client_submit_key) WHERE client_submit_key IS NOT NULL AND client_submit_key != ''",
+        'Yêu cầu gửi trùng đã được ghi nhận trước đó.',
     )
 
     # ------------------------------------------------------------------ Mail override (internal only, no external email)
@@ -538,7 +575,7 @@ class TpRequest(models.Model):
                     'approval_state': 'draft',
                     'execution_state': 'waiting_approval' if rtype.requires_execution else 'not_applicable',
                     'version': 1,
-                    'type_config_version': rtype.config_version,
+                    'type_config_version': rtype.published_version or rtype.config_version or 1,
                 })
                 if not vals.get('priority'):
                     vals['priority'] = rtype.default_priority or 'normal'
@@ -597,7 +634,226 @@ class TpRequest(models.Model):
     def copy(self, default=None):
         raise UserError(_('Dùng chức năng "Tạo hồ sơ mới từ bản cũ" thay vì nhân bản trực tiếp.'))
 
-    # ------------------------------------------------------------------ Validation helper
+    # ------------------------------------------------------------------ Custom dynamic fields & Validation helper
+    @staticmethod
+    def _tp_load_json_dict(raw):
+        if isinstance(raw, dict):
+            return dict(raw)
+        if not raw:
+            return {}
+        try:
+            loaded = json.loads(raw)
+            return dict(loaded) if isinstance(loaded, dict) else {}
+        except (json.JSONDecodeError, TypeError):
+            return {}
+
+    def _tp_parse_and_validate_custom_values(self, rtype, raw_values, schema=None, is_submit=True,
+                                             existing_values=None, company=None):
+        """Parse, sanitize, and validate dynamic fields; preserves archived/hidden answers safely."""
+        schema_list = schema if schema is not None else rtype._tp_effective_schema()
+        incoming = self._tp_load_json_dict(raw_values)
+        merged = self._tp_load_json_dict(existing_values)
+        company = company or self.env.company
+        errors = []
+
+        # Merge incoming scalar/list values by schema field type
+        by_code = {f.get('code'): f for f in schema_list if isinstance(f, dict) and f.get('code')}
+        for code, val in incoming.items():
+            fdef = by_code.get(code)
+            if not fdef:
+                merged[code] = val
+                continue
+            ftype = fdef.get('field_type')
+            if ftype == 'boolean':
+                merged[code] = bool(val)
+            elif ftype == 'integer':
+                if val in (None, '', False):
+                    merged[code] = ''
+                else:
+                    try:
+                        merged[code] = int(val)
+                    except (TypeError, ValueError):
+                        merged[code] = str(val)
+                        errors.append({
+                            'id': f'cf_{code}', 'label': fdef.get('label', code),
+                            'location': fdef.get('section_name') or 'Thông tin bổ sung',
+                            'message': f'{fdef.get("label", code)} phải là số nguyên hợp lệ.',
+                        })
+            elif ftype == 'float':
+                if val in (None, '', False):
+                    merged[code] = ''
+                else:
+                    try:
+                        merged[code] = float(val)
+                    except (TypeError, ValueError):
+                        merged[code] = str(val)
+                        errors.append({
+                            'id': f'cf_{code}', 'label': fdef.get('label', code),
+                            'location': fdef.get('section_name') or 'Thông tin bổ sung',
+                            'message': f'{fdef.get("label", code)} phải là giá trị số hợp lệ.',
+                        })
+            elif ftype == 'selection_many':
+                if isinstance(val, (list, tuple)):
+                    merged[code] = [str(x).strip() for x in val if str(x).strip()]
+                elif val:
+                    merged[code] = [str(val).strip()]
+                else:
+                    merged[code] = []
+            elif ftype == 'relation':
+                if val in (None, '', False, 0, '0'):
+                    merged[code] = False
+                else:
+                    try:
+                        merged[code] = int(val)
+                    except (TypeError, ValueError):
+                        merged[code] = False
+                        errors.append({
+                            'id': f'cf_{code}', 'label': fdef.get('label', code),
+                            'location': fdef.get('section_name') or 'Thông tin bổ sung',
+                            'message': f'Giá trị liên kết của {fdef.get("label", code)} không hợp lệ.',
+                        })
+            else:
+                merged[code] = str(val).strip() if val not in (None, False) else ''
+
+        # Validate visible fields
+        err_ids = {e['id'] for e in errors}
+        for fdef in schema_list:
+            code = fdef.get('code')
+            if not code or not fdef.get('active', True):
+                continue
+            if not evaluate_visible_condition(fdef.get('visible_condition'), merged):
+                continue
+            val = merged.get(code)
+            ftype = fdef.get('field_type')
+            loc = fdef.get('section_name') or 'Thông tin bổ sung'
+            lbl = fdef.get('label') or code
+            fid = f'cf_{code}'
+
+            # Option / allowlisted relation verification
+            if val not in (None, '', False, []):
+                if ftype == 'selection_one':
+                    valid_keys = {o.get('key') for o in (fdef.get('options') or [])}
+                    if valid_keys and val not in valid_keys and fid not in err_ids:
+                        errors.append({'id': fid, 'label': lbl, 'location': loc,
+                                       'message': f'Lựa chọn không hợp lệ cho trường {lbl}.'})
+                        err_ids.add(fid)
+                elif ftype == 'selection_many':
+                    valid_keys = {o.get('key') for o in (fdef.get('options') or [])}
+                    if valid_keys and isinstance(val, list) and any(item not in valid_keys for item in val) and fid not in err_ids:
+                        errors.append({'id': fid, 'label': lbl, 'location': loc,
+                                       'message': f'Có lựa chọn không hợp lệ trong trường {lbl}.'})
+                        err_ids.add(fid)
+                elif ftype == 'relation' and isinstance(val, int) and fid not in err_ids:
+                    rel_model = fdef.get('relation_model')
+                    ok_rel = False
+                    if rel_model == 'hr.department':
+                        ok_rel = bool(self.env['hr.department'].sudo().search_count([
+                            ('id', '=', val), ('company_id', '=', company.id), ('active', '=', True),
+                        ]))
+                    elif rel_model == 'tp_safe_colleagues':
+                        ok_rel = bool(self.env['hr.employee'].sudo().search_count([
+                            ('user_id', '=', val), ('company_id', '=', company.id), ('active', '=', True),
+                            ('user_id.active', '=', True), ('user_id.share', '=', False),
+                        ]))
+                    elif rel_model == 'project.project':
+                        proj = self.env['project.project'].browse(val).exists()
+                        if proj:
+                            try:
+                                proj.check_access('read')
+                                ok_rel = True
+                            except AccessError:
+                                ok_rel = False
+                    elif rel_model == 'own_equipment':
+                        own_ids = {eq['id'] for eq in self.tp_my_equipment_options()}
+                        ok_rel = val in own_ids
+                    if not ok_rel:
+                        errors.append({'id': fid, 'label': lbl, 'location': loc,
+                                       'message': f'Mục liên kết đã chọn ở trường {lbl} không hợp lệ hoặc không có quyền truy cập.'})
+                        err_ids.add(fid)
+
+            if is_submit and fdef.get('required') and fid not in err_ids:
+                missing = False
+                if ftype == 'boolean':
+                    missing = not bool(val)
+                elif ftype == 'selection_many':
+                    missing = not isinstance(val, list) or len(val) == 0
+                elif ftype in ('integer', 'float'):
+                    missing = val in (None, '', False)
+                else:
+                    missing = val in (None, '', False)
+                if missing:
+                    errors.append({
+                        'id': fid, 'label': lbl, 'location': loc,
+                        'message': f'Vui lòng nhập / chọn {lbl}.',
+                    })
+                    err_ids.add(fid)
+
+        return merged, errors
+
+    def _tp_format_custom_fields_view(self, schema_list, values_dict, company=None):
+        """Format dynamic custom fields with safe display labels for Detail rendering."""
+        company = company or self.company_id or self.env.company
+        out = []
+        for fdef in (schema_list or []):
+            code = fdef.get('code')
+            if not code:
+                continue
+            val = (values_dict or {}).get(code)
+            visible = evaluate_visible_condition(fdef.get('visible_condition'), values_dict)
+            if not visible and val in (None, '', False, []):
+                continue
+            ftype = fdef.get('field_type')
+            display = '—'
+            if ftype == 'boolean':
+                display = 'Có' if val else 'Không'
+            elif ftype == 'selection_one':
+                opt_map = {o['key']: o['label'] for o in (fdef.get('options') or []) if 'key' in o}
+                display = opt_map.get(val, str(val or '—'))
+            elif ftype == 'selection_many':
+                opt_map = {o['key']: o['label'] for o in (fdef.get('options') or []) if 'key' in o}
+                items = val if isinstance(val, list) else ([val] if val else [])
+                display = ', '.join(opt_map.get(k, str(k)) for k in items) or '—'
+            elif ftype == 'relation' and val:
+                rel_model = fdef.get('relation_model')
+                if rel_model == 'hr.department':
+                    d = self.env['hr.department'].sudo().browse(int(val)).exists()
+                    display = d.name if d else f'#{val}'
+                elif rel_model == 'tp_safe_colleagues':
+                    u = self.env['res.users'].sudo().browse(int(val)).exists()
+                    display = u.name if u else f'#{val}'
+                elif rel_model == 'project.project':
+                    p = self.env['project.project'].sudo().browse(int(val)).exists()
+                    if p:
+                        try:
+                            p.sudo(False).check_access('read')
+                            display = f'{p.tp_code} · {p.name}' if p.tp_code else p.name
+                        except AccessError:
+                            display = 'Dự án nội bộ (giới hạn quyền xem)'
+                    else:
+                        display = '—'
+                elif rel_model == 'own_equipment':
+                    eq = self.env['maintenance.equipment'].sudo().browse(int(val)).exists()
+                    display = eq.display_name if eq else f'#{val}'
+            elif val not in (None, '', False):
+                if ftype == 'date':
+                    try:
+                        display = format_date_vn(fields.Date.from_string(str(val)))
+                    except ValueError:
+                        display = str(val)
+                else:
+                    display = str(val)
+            out.append({
+                'code': code,
+                'label': fdef.get('label') or code,
+                'section_name': fdef.get('section_name') or 'Thông tin bổ sung',
+                'field_type': ftype,
+                'value': val if val is not None else '',
+                'display': display,
+                'required': bool(fdef.get('required')),
+                'hidden_now': not visible,
+            })
+        return out
+
     def _tp_collect_validation_errors(self):
         """Return list of {id, label, location, message} for missing/invalid required fields."""
         self.ensure_one()
@@ -656,6 +912,9 @@ class TpRequest(models.Model):
             if not self.it_category:
                 errors.append({'id': 'req_it_category', 'label': 'Nhóm hỗ trợ IT', 'location': 'Chi tiết hỗ trợ IT',
                                'message': 'Vui lòng chọn Nhóm hỗ trợ IT.'})
+            errors.extend(self._tp_check_it_password_guard(
+                rtype, self.title, self.description, self._tp_load_json_dict(self.custom_values_json),
+            ))
         elif kind in ('leave_request', 'business_trip'):
             loc_lbl = 'Chi tiết nghỉ phép' if kind == 'leave_request' else 'Chi tiết công tác'
             if not self.leave_date_from:
@@ -677,7 +936,109 @@ class TpRequest(models.Model):
             if not self.requested_amount or self.requested_amount <= 0:
                 errors.append({'id': 'req_expense_amount', 'label': 'Số tiền đề nghị', 'location': 'Chi tiết chi phí',
                                'message': 'Số tiền đề nghị phải lớn hơn 0.'})
+
+        schema = rtype._tp_effective_schema()
+        if schema:
+            custom_vals = self._tp_load_json_dict(self.custom_values_json)
+            _clean, custom_errs = self._tp_parse_and_validate_custom_values(
+                rtype, custom_vals, schema=schema, is_submit=True, existing_values=custom_vals, company=self.company_id,
+            )
+            errors.extend(custom_errs)
         return errors
+
+    @api.model
+    def _tp_check_it_password_guard(self, rtype, title, description, custom_vals=None, schema=None):
+        """Block inline passwords / PINs in IT Help Desk inputs without logging blocked values."""
+        if not rtype or rtype.handler_kind != 'it_support':
+            return []
+        errs = []
+        msg = _('Tuyệt đối không nhập mật khẩu hoặc mã PIN vào đề nghị Hỗ trợ IT (chỉ nhập ID điều khiển từ xa như UltraViewer / AnyDesk).')
+        if has_sensitive_password_pattern(title):
+            errs.append({'id': 'req_title', 'label': 'Tiêu đề đề nghị', 'location': 'Bảo mật IT Help Desk', 'message': msg})
+        if has_sensitive_password_pattern(description):
+            errs.append({'id': 'req_description', 'label': 'Nội dung / lý do', 'location': 'Bảo mật IT Help Desk', 'message': msg})
+        if isinstance(custom_vals, dict):
+            schema_map = {f.get('code'): f for f in (schema or rtype._tp_effective_schema() or []) if f.get('code')}
+            for code, val in custom_vals.items():
+                if isinstance(val, str) and has_sensitive_password_pattern(val):
+                    flabel = (schema_map.get(code) or {}).get('label') or code
+                    errs.append({'id': f'cf_{code}', 'label': flabel, 'location': 'Bảo mật IT Help Desk', 'message': msg})
+        return errs
+
+    def _tp_init_step_decisions(self, step, users):
+        """Ensure a pending `tp.request.step.decision` row exists for every active assignee on step."""
+        self.ensure_one()
+        if not step:
+            return
+        Dec = internal(self.env['tp.request.step.decision'])
+        by_uid = {d.user_id.id: d for d in step.decision_ids}
+        for u in users:
+            row = by_uid.get(u.id)
+            if not row:
+                Dec.create({
+                    'step_id': step.id,
+                    'user_id': u.id,
+                    'decision': 'pending',
+                    'request_version': step.request_version or self.version,
+                })
+            elif row.decision == 'skipped':
+                internal(row).write({
+                    'decision': 'pending',
+                    'decided_at': False,
+                    'note': False,
+                    'decision_mode': False,
+                })
+
+    def _tp_record_actor_decision(self, step, actor, decision, note, decision_mode, now):
+        """Write actor's own single decision record for ``step`` and return the record."""
+        Dec = internal(self.env['tp.request.step.decision'])
+        row = step.decision_ids.filtered(lambda d: d.user_id == actor)[:1]
+        vals = {
+            'decision': decision,
+            'decision_mode': decision_mode,
+            'decided_at': now,
+            'note': (note or '').strip() or False,
+            'request_version': step.request_version or self.version,
+        }
+        if row:
+            internal(row).write(vals)
+            return row
+        return Dec.create(dict(vals, step_id=step.id, user_id=actor.id))
+
+    def _tp_skip_pending_decisions(self, step, exclude_user=None):
+        """Mark remaining undecided rows of ``step`` as skipped when step closes immediately."""
+        if not step:
+            return
+        stale = step.decision_ids.filtered(
+            lambda d: d.decision == 'pending' and (not exclude_user or d.user_id != exclude_user),
+        )
+        if stale:
+            internal(stale).write({'decision': 'skipped'})
+
+    def _tp_merge_rule_followers(self):
+        """Apply type default & department-rule followers on submit while tagging manual sources."""
+        self.ensure_one()
+        manual_ids = set(self.follower_user_ids.ids)
+        existing_meta = self._tp_load_json_dict(self.follower_meta_json)
+        default_u, rule_u = self.type_id._tp_resolve_rule_followers(
+            self.requester_user_id, employee=self.requester_employee_id, company=self.company_id,
+        )
+        meta = {}
+        final_ids = set()
+        for uid_val in manual_ids:
+            final_ids.add(uid_val)
+            meta[str(uid_val)] = existing_meta.get(str(uid_val)) or 'manual'
+        for u in default_u:
+            final_ids.add(u.id)
+            if str(u.id) not in meta:
+                meta[str(u.id)] = 'default'
+        for u in rule_u:
+            final_ids.add(u.id)
+            if str(u.id) not in meta or meta[str(u.id)] == 'default':
+                meta[str(u.id)] = 'rule'
+        valid = active_internal_users(self.env['res.users'].browse(sorted(final_ids)), company=self.company_id)
+        clean_meta = {str(u.id): meta.get(str(u.id), 'manual') for u in valid}
+        return valid, clean_meta
 
     # ------------------------------------------------------------------ Workflow Actions
     def _tp_lock_with_corrections(self):
@@ -750,7 +1111,12 @@ class TpRequest(models.Model):
         all_approver_ids = set(self.all_approver_ids.ids)
         for idx, sdata in enumerate(preview['steps']):
             step_state = 'pending' if idx == 0 else 'waiting'
-            step_due = add_working_hours(now, sdata['sla_hours']) if idx == 0 else False
+            step_due = (
+                add_company_working_hours(
+                    self.env, now, sdata['sla_hours'], company=self.company_id, department=self.department_id,
+                )
+                if idx == 0 else False
+            )
             step_rec = Step.create({
                 'request_id': self.id,
                 'sequence': sdata['sequence'],
@@ -759,6 +1125,7 @@ class TpRequest(models.Model):
                 'approval_policy': sdata['approval_policy'],
                 'eligible_user_ids': [Command.set(sdata['approver_ids'])],
                 'state': step_state,
+                'activated_at': now if idx == 0 else False,
                 'sla_hours': sdata['sla_hours'],
                 'due_at': step_due,
                 'request_version': new_version,
@@ -769,18 +1136,41 @@ class TpRequest(models.Model):
             all_approver_ids.update(sdata['approver_ids'])
 
         first_step = created_steps[:1]
+        if first_step:
+            self._tp_init_step_decisions(first_step, first_step.eligible_user_ids)
+        merged_followers, follower_meta = self._tp_merge_rule_followers()
         emp = self.requester_employee_id.sudo()
         selected = first_step.eligible_user_ids if first_step.approver_rule == 'selected_admin' else self.env['res.users']
+        route = preview.get('route') or {}
+        schema_snap = json.dumps(preview.get('schema') or self.type_id._tp_effective_schema(), ensure_ascii=False)
+        route_snap = json.dumps({
+            'mode': route.get('mode') or 'management',
+            'department_name': emp.department_id.name if emp and emp.department_id else '',
+            'requester_is_head': bool(route.get('requester_is_head')),
+            'skip_manager': bool(route.get('skip_manager')),
+            'head_state': route.get('head_state') or '',
+            'published_version': preview.get('published_version') or preview['config_version'],
+            'steps': [
+                {'order': s['order'], 'name': s['name'], 'approver_rule': s['approver_rule'], 'sla_hours': s['sla_hours']}
+                for s in preview.get('steps') or []
+            ],
+        }, ensure_ascii=False)
         internal(self).write({
             'selected_admin_ids': [Command.set(selected.ids)],
             'escalated_by_id': False,
             'route_needs_review': False,
             'routing_alert_at': False,
+            'forward_depth': 0,
+            'follower_user_ids': [Command.set(merged_followers.ids)],
+            'follower_meta_json': json.dumps(follower_meta, ensure_ascii=False),
             'approval_state': 'pending',
             'execution_state': 'waiting_approval' if self.type_id.requires_execution else 'not_applicable',
             'version': new_version,
-            'type_config_version': preview['config_version'],
+            'type_config_version': preview.get('published_version') or preview['config_version'],
+            'schema_snapshot_json': schema_snap,
+            'route_snapshot_json': route_snap,
             'submitted_at': now,
+            'completed_at': False,
             'due_at': first_step.due_at,
             'overdue_notified_at': False,
             'current_step_id': first_step.id,
@@ -795,7 +1185,6 @@ class TpRequest(models.Model):
         })
 
         assignees = first_step.eligible_user_ids
-        route = preview.get('route') or {}
         assignee_names = ', '.join(assignees.sudo().mapped('name')) or '—'
         route_note = _('Hệ thống giao: %(names)s (%(label)s).', names=assignee_names,
                        label=route.get('status_label') or first_step.name)
@@ -809,12 +1198,16 @@ class TpRequest(models.Model):
             note=(_('Gửi lại đề nghị phiên bản %s.', new_version) if is_resubmit else _('Gửi đề nghị chờ duyệt.')) + ' ' + route_note,
         )
         requester_name = self.requester_name_snap or self.requester_user_id.sudo().name
+        extra_policy = ''
+        if first_step.approval_policy == 'all_required' and len(assignees) > 1:
+            extra_policy = ' ' + ALL_REQUIRED_LABEL + '.'
+        elif len(assignees) > 1:
+            extra_policy = ' ' + ONE_OF_SELECTED_LABEL + '.'
         self._tp_notify_internal(
             assignees,
             _('Đề nghị cần bạn duyệt'),
             _('%(user)s vừa gửi đề nghị "%(title)s" — bước hiện tại: %(step)s.%(extra)s',
-              user=requester_name, title=self.title, step=first_step.name,
-              extra=(' ' + ONE_OF_SELECTED_LABEL + '.') if len(assignees) > 1 else ''),
+              user=requester_name, title=self.title, step=first_step.name, extra=extra_policy),
             event_type='pending_approval',
         )
         self._tp_notify_monitors(
@@ -840,6 +1233,10 @@ class TpRequest(models.Model):
             return False
         if user not in step.eligible_user_ids or user == self.requester_user_id:
             return False
+        if step.approval_policy == 'all_required' and step.decision_ids:
+            row = step.decision_ids.filtered(lambda d: d.user_id == user)[:1]
+            if row and row.decision != 'pending':
+                return False
         rule = step.approver_rule
         if rule == 'department_manager' and not step.transferred:
             head = resolve_department_head(self.env, self.department_id, self.company_id)
@@ -848,6 +1245,7 @@ class TpRequest(models.Model):
             return is_original_admin_user(user, company=self.company_id, lock=lock)
         if rule in ('selected_admin', 'admin_group'):
             return is_live_admin_user(user, company=self.company_id, lock=lock)
+        # 'forwarded_user', 'specific_users', 'direct_manager', 'project_lead' remain valid while active in company
         return True
 
     def _tp_valid_current_assignees(self):
@@ -938,6 +1336,10 @@ class TpRequest(models.Model):
         if not user.active or user.share or self.company_id not in user.company_ids:
             raise AccessError(_('Tài khoản của bạn không còn đủ điều kiện phê duyệt trong công ty này.'))
         if user in step.eligible_user_ids:
+            if step.approval_policy == 'all_required':
+                done = step.decision_ids.filtered(lambda d: d.user_id == user and d.decision in ('approved', 'returned', 'rejected'))
+                if done:
+                    raise UserError(_('Bạn đã quyết định bước duyệt này ở phiên bản hiện tại.'))
             if self._tp_user_valid_for_step(step, user, lock=True):
                 return step, False
             if not allow_intervention:
@@ -979,9 +1381,46 @@ class TpRequest(models.Model):
 
         step, intervention = self._tp_check_current_approver(allow_intervention=bool(intervene))
         clean_note = self._tp_require_intervention_reason(note, intervention)
+        if not intervention and self.type_id.require_note_on_approve and not clean_note:
+            raise UserError(_('Loại đề nghị này bắt buộc nhập ý kiến phê duyệt khi chấp thuận.'))
         now = fields.Datetime.now()
         new_version = self.version + 1
         actor = self.env.user
+        dmode = 'intervention' if intervention else 'assignee'
+
+        if step.approval_policy == 'all_required' and not intervention:
+            if not step.decision_ids:
+                self._tp_init_step_decisions(step, step.eligible_user_ids)
+            other_pending = step.decision_ids.filtered(
+                lambda d: d.user_id != actor and d.decision == 'pending',
+            )
+            if other_pending:
+                if admin_user_ids or system_admin:
+                    raise UserError(_('Các thành viên khác trong bước này chưa duyệt xong nên chưa chọn bước kế tiếp.'))
+                self._tp_record_actor_decision(step, actor, 'approved', clean_note, dmode, now)
+                rem_users = other_pending.mapped('user_id')
+                internal(self).write({
+                    'version': new_version,
+                    'current_approver_ids': [Command.set(rem_users.ids)],
+                })
+                self._tp_close_stale_notifications(actor)
+                rem_names = ', '.join(rem_users.sudo().mapped('name'))
+                note_txt = (clean_note + ' · ' if clean_note else '') + _(
+                    '%(actor)s đã chấp thuận (còn %(n)s người: %(names)s).',
+                    actor=actor.name, n=len(rem_users), names=rem_names,
+                )
+                self._tp_record_history(
+                    'approve_step', state_before='pending', state_after='pending',
+                    step_name=step.name, note=note_txt,
+                )
+                return {
+                    'status': 'partial_approved',
+                    'remaining_count': len(rem_users),
+                    'next_label': _(
+                        'Đã ghi nhận chấp thuận của bạn (còn %(n)s người duyệt đồng thời: %(names)s).',
+                        n=len(rem_users), names=rem_names,
+                    ),
+                }
 
         next_step = self.step_ids.filtered(
             lambda s: s.request_version == step.request_version and s.state == 'waiting',
@@ -993,19 +1432,24 @@ class TpRequest(models.Model):
         elif admin_user_ids or system_admin:
             raise UserError(_('Bước tiếp theo không cần chọn Admin nhận xử lý; vui lòng tải lại hồ sơ.'))
 
+        self._tp_record_actor_decision(step, actor, 'approved', clean_note, dmode, now)
+        self._tp_skip_pending_decisions(step, exclude_user=actor)
         internal(step).write({
             'state': 'approved',
             'decided_by_id': self.env.uid,
             'decided_at': now,
             'decision_note': clean_note or False,
-            'decision_mode': 'intervention' if intervention else 'assignee',
+            'decision_mode': dmode,
         })
         self._tp_finish_step_for_others(step, actor)
         history_action = 'admin_intervene' if intervention else None
 
         if next_step:
-            next_due = add_working_hours(now, next_step.sla_hours or self.type_id.sla_hours or 24.0)
-            step_vals = {'state': 'pending', 'due_at': next_due}
+            next_due = add_company_working_hours(
+                self.env, now, next_step.sla_hours or self.type_id.sla_hours or 24.0,
+                company=self.company_id, department=self.department_id,
+            )
+            step_vals = {'state': 'pending', 'activated_at': now, 'due_at': next_due}
             if next_rule != next_step.approver_rule or next_receivers != next_step.eligible_user_ids:
                 step_vals.update({
                     'approver_rule': next_rule,
@@ -1014,6 +1458,7 @@ class TpRequest(models.Model):
                 if next_rule == 'system_admin':
                     step_vals['name'] = _('Admin hệ thống xử lý')
             internal(next_step).write(step_vals)
+            self._tp_init_step_decisions(next_step, next_receivers)
             req_vals = {
                 'version': new_version,
                 'current_step_id': next_step.id,
@@ -1035,13 +1480,18 @@ class TpRequest(models.Model):
                 note=((_('Phê duyệt can thiệp. Lý do: %s', clean_note) + ' ') if intervention else (clean_note + ' ' if clean_note else ''))
                 + _('Chuyển sang bước: %(nxt)s — %(names)s.', nxt=next_step.name, names=names or '—'),
             )
+            next_extra = ''
+            if next_step.approval_policy == 'all_required' and len(next_receivers) > 1:
+                next_extra = ' ' + ALL_REQUIRED_LABEL + '.'
+            elif len(next_receivers) > 1:
+                next_extra = ' ' + ONE_OF_SELECTED_LABEL + '.'
             self._tp_notify_internal(
                 next_receivers,
                 _('Đề nghị đến lượt bạn duyệt'),
                 _('Bước "%(prev)s" đã được duyệt. Đề nghị "%(title)s" của %(req)s chuyển sang bước "%(nxt)s".%(extra)s',
                   prev=step.name, title=self.title, nxt=next_step.name,
                   req=self.requester_name_snap or self.requester_user_id.sudo().name,
-                  extra=(' ' + ONE_OF_SELECTED_LABEL + '.') if len(next_receivers) > 1 else ''),
+                  extra=next_extra),
                 event_type='pending_approval',
             )
             if next_rule in ADMIN_LEVEL_RULES:
@@ -1063,7 +1513,13 @@ class TpRequest(models.Model):
         # marks cash disbursed (`settled_confirmed`); it sets `pending_disbursement` awaiting voucher!
         exec_required = self.type_id.requires_execution
         executors = self.executor_user_ids or self.type_id._tp_resolve_executors(company=self.company_id)
-        exec_due = add_working_hours(now, self.type_id.sla_hours or 24.0) if exec_required else False
+        exec_due = (
+            add_company_working_hours(
+                self.env, now, self.type_id.sla_hours or 24.0,
+                company=self.company_id, department=self.department_id,
+            )
+            if exec_required else False
+        )
         fin_state = (
             'pending_disbursement'
             if self.handler_kind in ('expense_advance', 'equipment_purchase')
@@ -1075,6 +1531,7 @@ class TpRequest(models.Model):
             'financial_settlement_state': fin_state,
             'version': new_version,
             'approved_at': now,
+            'completed_at': now if not exec_required else False,
             'due_at': False,
             'overdue_notified_at': False,
             'current_step_id': False,
@@ -1146,12 +1603,15 @@ class TpRequest(models.Model):
         if not step.can_return:
             raise UserError(_('Bước duyệt này không hỗ trợ thao tác trả lại bổ sung.'))
         now = fields.Datetime.now()
+        dmode = 'intervention' if intervention else 'assignee'
+        self._tp_record_actor_decision(step, self.env.user, 'returned', clean_reason, dmode, now)
+        self._tp_skip_pending_decisions(step, exclude_user=self.env.user)
         internal(step).write({
             'state': 'returned',
             'decided_by_id': self.env.uid,
             'decided_at': now,
             'decision_note': clean_reason,
-            'decision_mode': 'intervention' if intervention else 'assignee',
+            'decision_mode': dmode,
         })
         self._tp_finish_step_for_others(step, self.env.user)
         waiting = self.step_ids.filtered(lambda s: s.state == 'waiting')
@@ -1206,12 +1666,15 @@ class TpRequest(models.Model):
         if not step.can_reject or not self.type_id.allow_reject:
             raise UserError(_('Loại đề nghị này không hỗ trợ thao tác từ chối ở bước hiện tại.'))
         now = fields.Datetime.now()
+        dmode = 'intervention' if intervention else 'assignee'
+        self._tp_record_actor_decision(step, self.env.user, 'rejected', clean_reason, dmode, now)
+        self._tp_skip_pending_decisions(step, exclude_user=self.env.user)
         internal(step).write({
             'state': 'rejected',
             'decided_by_id': self.env.uid,
             'decided_at': now,
             'decision_note': clean_reason,
-            'decision_mode': 'intervention' if intervention else 'assignee',
+            'decision_mode': dmode,
         })
         self._tp_finish_step_for_others(step, self.env.user)
         waiting = self.step_ids.filtered(lambda s: s.state == 'waiting')
@@ -1274,6 +1737,8 @@ class TpRequest(models.Model):
         now = fields.Datetime.now()
         names = ', '.join(receivers.sudo().mapped('name'))
 
+        self._tp_record_actor_decision(step, actor, 'skipped', (clean_note + ' — ' if clean_note else '') + _('Chuyển tới: %s', names), 'forward', now)
+        self._tp_skip_pending_decisions(step)
         internal(step).write({
             'state': 'forwarded',
             'decided_by_id': actor.id,
@@ -1285,11 +1750,18 @@ class TpRequest(models.Model):
         target = self.step_ids.filtered(
             lambda s: s.request_version == step.request_version and s.state == 'waiting',
         ).sorted(lambda s: (s.sequence, s.id))[:1]
-        due = add_working_hours(now, (target.sla_hours if target else step.sla_hours) or self.type_id.sla_hours or 24.0)
+        due = add_company_working_hours(
+            self.env,
+            now,
+            (target.sla_hours if target else step.sla_hours) or self.type_id.sla_hours or 24.0,
+            company=self.company_id,
+            department=self.department_id,
+        )
         step_vals = {
             'approver_rule': rule,
             'eligible_user_ids': [Command.set(receivers.ids)],
             'state': 'pending',
+            'activated_at': now,
             'due_at': due,
         }
         if target and target.approver_rule in ADMIN_LEVEL_RULES and not target.eligible_user_ids:
@@ -1307,6 +1779,7 @@ class TpRequest(models.Model):
                 can_return=step.can_return,
                 can_reject=step.can_reject,
             ))
+        self._tp_init_step_decisions(new_step, receivers)
         internal(self).write({
             'version': self.version + 1,
             'current_step_id': new_step.id,
@@ -1344,6 +1817,268 @@ class TpRequest(models.Model):
         return {
             'status': 'escalated',
             'next_label': _('Đã chuyển yêu cầu tới: %s. Bạn vẫn theo dõi được kết quả.', names),
+        }
+
+    def _tp_forward_candidate_users(self, exclude_extra=None):
+        """Eligible recipients for peer forward: active internal company users minus requester/self/pending."""
+        self.ensure_one()
+        users = self.env['res.users'].sudo().search([
+            ('active', '=', True), ('share', '=', False), ('company_ids', 'in', self.company_id.id),
+        ], order='name')
+        valid = active_internal_users(users, company=self.company_id)
+        excluded = self.requester_user_id | self.env.user | self.current_approver_ids
+        if exclude_extra:
+            excluded |= exclude_extra
+        return valid - excluded
+
+    def action_forward(self, user_ids, note='', approve=False, expected_version=None, intervene=False):
+        """Forward pending request to colleague(s), optionally approving actor's own turn first.
+
+        * On ``any_one`` + ``approve=False``: inserts forwarded step ahead AND returns transferrer step right after it.
+        * On ``any_one`` + ``approve=True``: marks current step approved, inserts forwarded step ahead, then resumes old waiting steps.
+        * On ``all_required``: appends recipients into the SAME step as mandatory reviewers; actor stays pending or marked approved.
+        """
+        self.ensure_one()
+        self.check_access('read')
+        self._tp_lock_with_corrections()
+        if expected_version is not None and self.version != int(expected_version):
+            raise UserError(_('Hồ sơ đã thay đổi trước thao tác này. Vui lòng tải lại.'))
+        if self.handler_kind == 'attendance_correction' or not self.type_id.allow_forward:
+            raise UserError(_('Loại đề nghị này không cho phép chuyển tiếp xử lý.'))
+
+        step, intervention = self._tp_check_current_approver(allow_intervention=bool(intervene))
+        clean_note = self._tp_require_intervention_reason(note, intervention)
+        if not intervention and self.type_id.require_note_on_forward and not clean_note:
+            raise UserError(_('Loại đề nghị này bắt buộc nhập ý kiến khi chuyển tiếp.'))
+        if approve and not intervention and self.type_id.require_note_on_approve and not clean_note:
+            raise UserError(_('Loại đề nghị này bắt buộc nhập ý kiến khi chấp thuận và chuyển tiếp.'))
+        if (self.forward_depth or 0) >= 3:
+            raise UserError(_('Hồ sơ đã đạt giới hạn tối đa 3 lần chuyển tiếp trong cùng một phiên bản.'))
+
+        wanted = []
+        for raw in user_ids or []:
+            try:
+                val = int(raw)
+                if val not in wanted:
+                    wanted.append(val)
+            except (TypeError, ValueError):
+                continue
+        if not wanted:
+            raise UserError(_('Vui lòng chọn ít nhất một người nhận chuyển tiếp hợp lệ.'))
+
+        company_users = self.env['res.users'].sudo().browse(wanted).exists()
+        valid_active = active_internal_users(company_users, company=self.company_id)
+        actor = self.env.user
+        if set(wanted) - set(valid_active.ids):
+            raise UserError(_('Có người nhận chuyển tiếp không hợp lệ (tài khoản bị khóa, tài khoản ngoài hoặc khác công ty).'))
+        if self.requester_user_id.id in wanted:
+            raise UserError(_('Không thể chuyển tiếp hồ sơ cho chính người gửi đề nghị.'))
+        if actor.id in wanted:
+            raise UserError(_('Không thể chuyển tiếp đề nghị cho chính bản thân mình.'))
+
+        receivers = valid_active.filtered(lambda u: u.id in wanted)
+        if step.approval_policy == 'all_required':
+            if not step.decision_ids:
+                self._tp_init_step_decisions(step, step.eligible_user_ids)
+            active_or_done = step.decision_ids.filtered(
+                lambda d: d.decision in ('pending', 'approved'),
+            ).mapped('user_id')
+            dup = receivers & active_or_done
+        else:
+            dup = receivers & self.current_approver_ids
+        if dup:
+            raise UserError(_('Người được chọn (%s) hiện đã nằm trong danh sách xử lý bước này.', ', '.join(dup.sudo().mapped('name'))))
+
+        now = fields.Datetime.now()
+        names = ', '.join(receivers.sudo().mapped('name'))
+        new_depth = (self.forward_depth or 0) + 1
+        dmode = 'intervention' if intervention else 'forward_peer'
+        hist_action = 'approve_forward' if approve else 'forward'
+
+        if step.approval_policy == 'all_required':
+            if approve and not intervention:
+                self._tp_record_actor_decision(step, actor, 'approved', clean_note, dmode, now)
+            internal(step).write({'eligible_user_ids': [Command.link(u.id) for u in receivers]})
+            self._tp_init_step_decisions(step, receivers)
+            pending_users = step.decision_ids.filtered(lambda d: d.decision == 'pending').mapped('user_id')
+            internal(self).write({
+                'version': self.version + 1,
+                'forward_depth': new_depth,
+                'current_approver_ids': [Command.set(pending_users.ids)],
+                'all_approver_ids': [Command.set(sorted(set(self.all_approver_ids.ids) | set(receivers.ids)))],
+                'overdue_notified_at': False,
+                'routing_alert_at': False,
+            })
+        else:
+            waiting_after = self.step_ids.filtered(
+                lambda s: s.request_version == step.request_version and s.state == 'waiting' and s.sequence > step.sequence,
+            ).sorted(lambda s: (s.sequence, s.id))
+            for ws in waiting_after:
+                internal(ws).write({'sequence': ws.sequence + 20})
+
+            if approve:
+                self._tp_record_actor_decision(step, actor, 'approved', clean_note, dmode, now)
+                self._tp_skip_pending_decisions(step, exclude_user=actor)
+                internal(step).write({
+                    'state': 'approved',
+                    'decided_by_id': actor.id,
+                    'decided_at': now,
+                    'decision_note': clean_note or False,
+                    'decision_mode': dmode,
+                })
+            else:
+                self._tp_record_actor_decision(
+                    step, actor, 'skipped',
+                    (clean_note + ' — ' if clean_note else '') + _('Chuyển tiếp tới: %s', names),
+                    dmode, now,
+                )
+                self._tp_skip_pending_decisions(step)
+                internal(step).write({
+                    'state': 'forwarded_next',
+                    'decided_by_id': actor.id,
+                    'decided_at': now,
+                    'decision_note': (clean_note + ' — ' if clean_note else '') + _('Chuyển tiếp tới: %s', names),
+                    'decision_mode': dmode,
+                })
+            self._tp_finish_step_for_others(step, actor)
+
+            Step = internal(self.env['tp.request.step'])
+            sla_hrs = step.sla_hours or self.type_id.sla_hours or 24.0
+            fwd_due = add_company_working_hours(
+                self.env, now, sla_hrs, company=self.company_id, department=self.department_id,
+            )
+            fwd_step = Step.create({
+                'request_id': self.id,
+                'sequence': step.sequence + 1,
+                'name': _('Chuyển tiếp xử lý: %s', names),
+                'approver_rule': 'forwarded_user',
+                'approval_policy': 'all_required' if len(receivers) > 1 else 'any_one',
+                'eligible_user_ids': [Command.set(receivers.ids)],
+                'state': 'pending',
+                'activated_at': now,
+                'sla_hours': sla_hrs,
+                'due_at': fwd_due,
+                'request_version': step.request_version,
+                'can_return': step.can_return,
+                'can_reject': step.can_reject,
+            })
+            self._tp_init_step_decisions(fwd_step, receivers)
+            if not approve:
+                Step.create({
+                    'request_id': self.id,
+                    'sequence': step.sequence + 2,
+                    'name': step.name,
+                    'approver_rule': step.approver_rule,
+                    'approval_policy': 'any_one',
+                    'eligible_user_ids': [Command.set([actor.id] if not intervention else step.eligible_user_ids.ids)],
+                    'state': 'waiting',
+                    'sla_hours': sla_hrs,
+                    'request_version': step.request_version,
+                    'can_return': step.can_return,
+                    'can_reject': step.can_reject,
+                })
+            internal(self).write({
+                'version': self.version + 1,
+                'forward_depth': new_depth,
+                'current_step_id': fwd_step.id,
+                'current_approver_ids': [Command.set(receivers.ids)],
+                'all_approver_ids': [Command.set(sorted(set(self.all_approver_ids.ids) | set(receivers.ids)))],
+                'due_at': fwd_due,
+                'overdue_notified_at': False,
+                'routing_alert_at': False,
+            })
+
+        self._tp_record_history(
+            hist_action, state_before='pending', state_after='pending',
+            step_name=step.name,
+            note=(_('%(actor)s đã chấp thuận và chuyển tiếp tới [%(names)s].', actor=actor.name, names=names)
+                  if approve else _('%(actor)s đã chuyển tiếp tới [%(names)s] để xử lý trước.', actor=actor.name, names=names))
+            + ((' ' + _('Ý kiến: %s', clean_note)) if clean_note else ''),
+        )
+        req_name = self.requester_name_snap or self.requester_user_id.sudo().name
+        self._tp_notify_internal(
+            receivers,
+            _('Bạn được chuyển tiếp phê duyệt đề nghị'),
+            _('%(actor)s %(verb)s đề nghị "%(title)s" của %(req)s tới bạn.%(note)s',
+              actor=actor.name,
+              verb='đã chấp thuận và chuyển tiếp' if approve else 'đã chuyển tiếp',
+              title=self.title, req=req_name,
+              note=(' ' + _('Ý kiến: %s', clean_note)) if clean_note else ''),
+            event_type='pending_approval',
+        )
+        self._tp_notify_monitors(
+            _('Đề nghị có chuyển tiếp xử lý'),
+            _('%(actor)s %(verb)s đề nghị "%(title)s" tới: %(names)s.',
+              actor=actor.name, verb='chấp thuận & chuyển tiếp' if approve else 'chuyển tiếp',
+              title=self.title, names=names),
+            event_type='monitor_escalated',
+            exclude=receivers | self.requester_user_id,
+        )
+        return {
+            'status': 'forwarded',
+            'next_label': (
+                _('Đã chấp thuận và chuyển tiếp tới %s.', names)
+                if approve
+                else _('Đã chuyển tiếp tới %s; sau khi người nhận duyệt sẽ quay lại bạn xác nhận.', names)
+            ),
+        }
+
+    def _tp_can_edit_followers(self, user=None):
+        self.ensure_one()
+        user = user or self.env.user
+        if self.approval_state in ('rejected', 'withdrawn'):
+            return False
+        if self.approval_state in ('draft', 'returned') and self.requester_user_id == user:
+            return True
+        policy = self.type_id.follower_edit_policy or 'requester_and_approvers'
+        if policy == 'locked':
+            return False
+        is_approver = user in (self.current_approver_ids | self.all_approver_ids)
+        if policy == 'approvers_only':
+            return bool(is_approver)
+        return bool(self.requester_user_id == user or is_approver)
+
+    def action_update_followers(self, follower_user_ids):
+        """Update followers enforcing the request type's `follower_edit_policy` at backend."""
+        self.ensure_one()
+        self.check_access('read')
+        lock_rows(self)
+        if not self._tp_can_edit_followers(self.env.user):
+            raise AccessError(_('Bạn không có quyền chỉnh sửa người theo dõi theo chính sách của loại đề nghị này.'))
+        wanted = []
+        for raw in follower_user_ids or []:
+            try:
+                val = int(raw)
+                if val not in wanted:
+                    wanted.append(val)
+            except (TypeError, ValueError):
+                continue
+        raw_users = self.env['res.users'].sudo().browse(wanted).exists()
+        valid = active_internal_users(raw_users, company=self.company_id) - self.requester_user_id
+        if set(wanted) - set((valid | self.requester_user_id).ids):
+            raise UserError(_('Có người theo dõi được chọn không còn hoạt động hoặc khác công ty.'))
+
+        old_meta = self._tp_load_json_dict(self.follower_meta_json)
+        new_meta = {str(u.id): old_meta.get(str(u.id)) or 'manual' for u in valid}
+        old_ids = set(self.follower_user_ids.ids)
+        new_ids = set(valid.ids)
+        internal(self).write({
+            'follower_user_ids': [Command.set(valid.ids)],
+            'follower_meta_json': json.dumps(new_meta, ensure_ascii=False),
+        })
+        if self.approval_state != 'draft' and old_ids != new_ids:
+            names = ', '.join(valid.sudo().mapped('name')) or 'Không có'
+            self._tp_record_history(
+                'update', state_before=self.approval_state, state_after=self.approval_state,
+                note=_('Cập nhật danh sách người theo dõi: %s.', names),
+            )
+        return {
+            'ok': True,
+            'followers': [{
+                'id': u.id, 'name': u.name,
+                'source': new_meta.get(str(u.id), 'manual'),
+                'source_label': FOLLOWER_SOURCE_LABELS.get(new_meta.get(str(u.id), 'manual'), 'Chọn thêm'),
+            } for u in valid.sudo()],
         }
 
     def action_withdraw(self, reason='', expected_version=None):
@@ -1462,6 +2197,8 @@ class TpRequest(models.Model):
             step_vals['approver_rule'] = 'selected_admin'
             req_extra['selected_admin_ids'] = [Command.set(candidates.ids)]
         internal(step).write(step_vals)
+        self._tp_skip_pending_decisions(step, exclude_user=None)
+        self._tp_init_step_decisions(step, candidates)
         all_ids = set(self.all_approver_ids.ids) | set(candidates.ids)
         internal(self).write(dict(
             req_extra,
@@ -1522,6 +2259,7 @@ class TpRequest(models.Model):
             'expense_kind': self.expense_kind,
             'requested_amount': self.requested_amount,
             'beneficiary_note': self.beneficiary_note,
+            'custom_values_json': self.custom_values_json,
         }
         new_req = self.create(vals)
         internal(new_req).write({'source_request_id': self.id})
@@ -1627,11 +2365,13 @@ class TpRequest(models.Model):
             result_ref = self._tp_execute_equipment_completion(clean_result, extra)
 
         old_exec = self.execution_state
+        now_exec = fields.Datetime.now()
         internal(self).write({
             'execution_state': 'done',
             'assigned_executor_id': self.assigned_executor_id.id or user.id,
-            'execution_started_at': self.execution_started_at or fields.Datetime.now(),
-            'execution_done_at': fields.Datetime.now(),
+            'execution_started_at': self.execution_started_at or now_exec,
+            'execution_done_at': now_exec,
+            'completed_at': now_exec,
             'execution_result': clean_result,
             'overdue_notified_at': False,
             'version': self.version + 1,
@@ -1701,13 +2441,12 @@ class TpRequest(models.Model):
             raise UserError(_('Loại đề nghị này không áp dụng đối chiếu chứng từ thực chi.'))
         user = self.env.user
         is_admin = is_live_admin_user(user, company=self.company_id)
-        is_mgr = is_request_manager(self.env, company=self.company_id)
         is_exec = (
             user.id in self.executor_user_ids.ids
             or self.assigned_executor_id.id == user.id
             or (self.type_id.executor_mode == 'admin_group' and is_admin)
         )
-        if not (is_exec or is_mgr or is_admin):
+        if not (is_exec or is_admin):
             raise AccessError(_('Bạn không thuộc bộ phận thực hiện/tài chính để đối chiếu chứng từ thực chi.'))
         if self.requester_user_id.id == user.id and not is_admin:
             raise AccessError(_('Người gửi đề nghị không tự xác nhận đối chiếu chứng từ thực chi của chính mình.'))
@@ -1746,6 +2485,7 @@ class TpRequest(models.Model):
         self.ensure_one()
         self.check_access('read')
         lock_rows(self)
+        self.invalidate_recordset(['linked_task_id'])
         if self.approval_state != 'approved':
             raise UserError(_('Chỉ tạo công việc triển khai từ đề nghị đã được phê duyệt.'))
         if self.linked_task_id:
@@ -1765,10 +2505,18 @@ class TpRequest(models.Model):
         )
         if not is_allowed:
             raise AccessError(_('Bạn không có quyền tạo công việc triển khai từ đề nghị này.'))
-        target_uid = int(assignee_id) if assignee_id else (
+        if self.project_id:
+            self.project_id.sudo(False).check_access('read')
+        raw_target_uid = int(assignee_id) if assignee_id else (
             self.assigned_executor_id.id
             or (self.executor_user_ids[:1].id if self.executor_user_ids else uid)
         )
+        valid_target = active_internal_users(
+            self.env['res.users'].browse(raw_target_uid), company=self.company_id,
+        )
+        if not valid_target:
+            raise UserError(_('Người được giao công việc không hợp lệ hoặc không hoạt động trong công ty.'))
+        target_uid = valid_target[:1].id
         Task = self.env['project.task'].sudo()
         task_vals = {
             'name': f'[{self.code}] {self.title}',
@@ -1900,9 +2648,13 @@ class TpRequest(models.Model):
                 '|', ('executor_user_ids', 'in', [uid]), ('assigned_executor_id', '=', uid),
             ]
         if mode == 'handled':
+            dec_req_ids = self.env['tp.request.step.decision'].search([
+                ('user_id', '=', uid),
+                ('decision', 'in', ('approved', 'returned', 'rejected')),
+            ]).mapped('request_id').ids
             return [
                 ('approval_state', '!=', 'draft'),
-                ('step_ids.decided_by_id', '=', uid),
+                '|', ('step_ids.decided_by_id', '=', uid), ('id', 'in', dec_req_ids),
             ]
         if mode in ('monitor', 'intervene'):
             if not is_original_admin_user(self.env.user, company=self.env.company):
@@ -1917,15 +2669,55 @@ class TpRequest(models.Model):
         return []
 
     @api.model
+    def _tp_tz_name(self):
+        company = self.env.company
+        partner = company.sudo().partner_id if company else None
+        tz_name = (partner.tz if partner and partner.tz else None) or self.env.user.tz or DEFAULT_TZ
+        try:
+            ZoneInfo(tz_name)
+            return tz_name
+        except KeyError:
+            return DEFAULT_TZ
+
+    @staticmethod
+    def _tp_append_dt_range(dom, field_name, d_from, d_to, tz_name, fallback_field=None):
+        """Append TZ-aware half-open [utc_from, utc_to_excl) bounds to an Odoo domain."""
+        utc_from, utc_to_excl = local_date_range_to_utc_bounds(d_from, d_to, tz_name=tz_name)
+        if not utc_from and not utc_to_excl:
+            return
+        if not fallback_field:
+            if utc_from:
+                dom.append((field_name, '>=', fields.Datetime.to_string(utc_from)))
+            if utc_to_excl:
+                dom.append((field_name, '<', fields.Datetime.to_string(utc_to_excl)))
+            return
+        # Generic date range falls back to create_date only when primary datetime field is empty (drafts)
+        main_terms = []
+        fb_terms = [(field_name, '=', False)]
+        if utc_from:
+            u_from_s = fields.Datetime.to_string(utc_from)
+            main_terms.append((field_name, '>=', u_from_s))
+            fb_terms.append((fallback_field, '>=', u_from_s))
+        if utc_to_excl:
+            u_to_s = fields.Datetime.to_string(utc_to_excl)
+            main_terms.append((field_name, '<', u_to_s))
+            fb_terms.append((fallback_field, '<', u_to_s))
+        dom.extend(list(Domain.OR([Domain.AND(main_terms), Domain.AND(fb_terms)])))
+
+    @api.model
     def _tp_build_filter_domain(self, mode, params=None):
         params = params or {}
         dom = list(self._tp_mode_domain(mode))
+        uid = self.env.uid
 
         # Tab / state filter
         tab = (params.get('tab') or '').strip()
         if tab and tab != 'all':
             if tab in dict(APPROVAL_STATES):
                 dom.append(('approval_state', '=', tab))
+            elif tab == 'bookmarked':
+                bm_ids = self.env['tp.request.bookmark'].search([('user_id', '=', uid)]).mapped('request_id').ids
+                dom.append(('id', 'in', bm_ids))
             elif tab == 'exec_pending':
                 dom.extend([('approval_state', '=', 'approved'), ('execution_state', '=', 'pending')])
             elif tab == 'exec_in_progress':
@@ -1938,6 +2730,18 @@ class TpRequest(models.Model):
                 dom.extend([('approval_state', '=', 'pending'), ('current_step_id.approver_rule', '=', 'department_manager')])
             elif tab == 'wait_admin':
                 dom.extend([('approval_state', '=', 'pending'), ('current_step_id.approver_rule', 'in', list(ADMIN_LEVEL_RULES))])
+
+        if params.get('bookmarked_only'):
+            bm_ids = self.env['tp.request.bookmark'].search([('user_id', '=', uid)]).mapped('request_id').ids
+            dom.append(('id', 'in', bm_ids))
+
+        # Category filter (scalar or OR-list)
+        cat = (params.get('category') or '').strip()
+        cats = [c for c in (params.get('categories') or []) if c in CATEGORY_LABELS]
+        if cats:
+            dom.append(('category', 'in', cats))
+        elif cat in CATEGORY_LABELS:
+            dom.append(('category', '=', cat))
 
         # Current processor ("Người xử lý") filter
         approver_uid = params.get('approver_user_id')
@@ -1954,34 +2758,41 @@ class TpRequest(models.Model):
         elif stage == 'admin':
             dom.extend([('approval_state', '=', 'pending'), ('current_step_id.approver_rule', 'in', list(ADMIN_LEVEL_RULES))])
 
-        # Type filter
-        type_id = params.get('type_id')
-        if type_id:
+        # Type filter (scalar or OR-list)
+        type_ids = [int(x) for x in (params.get('type_ids') or []) if str(x).isdigit()]
+        if type_ids:
+            dom.append(('type_id', 'in', type_ids))
+        elif params.get('type_id'):
             try:
-                dom.append(('type_id', '=', int(type_id)))
+                dom.append(('type_id', '=', int(params['type_id'])))
             except (TypeError, ValueError):
                 pass
 
-        # Approval state dropdown
+        # Approval state dropdown (scalar or OR-list)
+        approval_states = [s for s in (params.get('approval_states') or []) if s in STATE_LABELS]
         approval_state = (params.get('approval_state') or '').strip()
-        if approval_state in dict(APPROVAL_STATES):
+        if approval_states:
+            dom.append(('approval_state', 'in', approval_states))
+        elif approval_state in STATE_LABELS:
             dom.append(('approval_state', '=', approval_state))
 
         # Execution state dropdown
         exec_state = (params.get('execution_state') or '').strip()
-        if exec_state in dict(EXECUTION_STATES):
+        if exec_state in EXEC_LABELS:
             dom.append(('execution_state', '=', exec_state))
 
         # Priority
         priority = (params.get('priority') or '').strip()
-        if priority in dict(PRIORITIES):
+        if priority in PRIORITY_LABELS:
             dom.append(('priority', '=', priority))
 
-        # Department
-        dept_id = params.get('department_id')
-        if dept_id:
+        # Department (scalar or OR-list)
+        dept_ids = [int(x) for x in (params.get('department_ids') or []) if str(x).isdigit()]
+        if dept_ids:
+            dom.append(('department_id', 'in', dept_ids))
+        elif params.get('department_id'):
             try:
-                dom.append(('department_id', '=', int(dept_id)))
+                dom.append(('department_id', '=', int(params['department_id'])))
             except (TypeError, ValueError):
                 pass
 
@@ -1997,15 +2808,52 @@ class TpRequest(models.Model):
         if params.get('overdue_only'):
             dom.append(('is_overdue', '=', True))
 
-        # Date range (submitted_at or create_date in local timezone half-open interval)
-        date_from = (params.get('date_from') or '').strip()
-        date_to = (params.get('date_to') or '').strip()
-        if date_from and date_to and date_from > date_to:
-            raise UserError(_('Ngày bắt đầu không được lớn hơn ngày kết thúc.'))
-        if date_from:
-            dom.append(('create_date', '>=', f'{date_from} 00:00:00'))
-        if date_to:
-            dom.append(('create_date', '<=', f'{date_to} 23:59:59'))
+        # BASE-style role perspective filter (receiving / sending / following)
+        role_scope = (params.get('role') or '').strip()
+        if role_scope == 'sending':
+            dom.append(('requester_user_id', '=', uid))
+        elif role_scope == 'following':
+            dom.extend([('approval_state', '!=', 'draft'), ('follower_user_ids', 'in', [uid])])
+        elif role_scope == 'receiving':
+            dom.append(('requester_user_id', '!=', uid))
+            dom.extend(list(Domain.OR([
+                [('current_approver_ids', 'in', [uid])],
+                [('all_approver_ids', 'in', [uid])],
+                [('executor_user_ids', 'in', [uid])],
+                [('assigned_executor_id', '=', uid)],
+            ])))
+
+        # 3 separate TZ-aware date filters (submitted/legacy, due deadline, completed)
+        tz_name = self._tp_tz_name()
+        sub_from = (params.get('submitted_from') or '').strip()
+        sub_to = (params.get('submitted_to') or '').strip()
+        gen_from = (params.get('date_from') or '').strip()
+        gen_to = (params.get('date_to') or '').strip()
+        if sub_from or sub_to:
+            self._tp_append_dt_range(dom, 'submitted_at', sub_from, sub_to, tz_name)
+        elif gen_from or gen_to:
+            self._tp_append_dt_range(dom, 'submitted_at', gen_from, gen_to, tz_name, fallback_field='create_date')
+
+        due_from = (params.get('due_from') or '').strip()
+        due_to = (params.get('due_to') or '').strip()
+        if due_from or due_to:
+            u_from, u_to = local_date_range_to_utc_bounds(due_from, due_to, tz_name=tz_name)
+            app_due = [('approval_state', '=', 'pending')]
+            exec_due = [('approval_state', '=', 'approved'), ('execution_state', 'in', ('pending', 'in_progress'))]
+            if u_from:
+                s_from = fields.Datetime.to_string(u_from)
+                app_due.append(('due_at', '>=', s_from))
+                exec_due.append(('execution_due_at', '>=', s_from))
+            if u_to:
+                s_to = fields.Datetime.to_string(u_to)
+                app_due.append(('due_at', '<', s_to))
+                exec_due.append(('execution_due_at', '<', s_to))
+            dom.extend(list(Domain.OR([Domain.AND(app_due), Domain.AND(exec_due)])))
+
+        comp_from = (params.get('completed_from') or '').strip()
+        comp_to = (params.get('completed_to') or '').strip()
+        if comp_from or comp_to:
+            self._tp_append_dt_range(dom, 'completed_at', comp_from, comp_to, tz_name)
 
         # Search text (code, title, requester name/code — Vietnamese tone-insensitive via folded match)
         search_text = (params.get('search') or '').strip()
@@ -2042,7 +2890,96 @@ class TpRequest(models.Model):
             return route_status_label(step.approver_rule if step else '', step.name if step else '')
         return APPROVAL_DISPLAY.get(self.approval_state, STATE_LABELS.get(self.approval_state, self.approval_state))
 
-    def _tp_serialize_row(self):
+    def _tp_can_view_money(self):
+        """Only requester, participants, or live admins may see expense figures in list/export."""
+        self.ensure_one()
+        uid = self.env.uid
+        return bool(
+            self.requester_user_id.id == uid
+            or uid in self.all_approver_ids.ids
+            or uid in self.executor_user_ids.ids
+            or self.assigned_executor_id.id == uid
+            or is_live_admin_user(self.env.user, company=self.company_id),
+        )
+
+    def _tp_summary_preview(self):
+        self.ensure_one()
+        parts = []
+        vals = self._tp_load_json_dict(self.custom_values_json)
+        if vals:
+            schema = []
+            if self.schema_snapshot_json:
+                try:
+                    loaded = json.loads(self.schema_snapshot_json)
+                    if isinstance(loaded, list):
+                        schema = loaded
+                except json.JSONDecodeError:
+                    schema = []
+            if not schema:
+                schema = self.type_id._tp_effective_schema()
+            for item in self._tp_format_custom_fields_view(schema, vals, company=self.company_id):
+                if item.get('display') and item['display'] != '—' and not item.get('hidden_now'):
+                    parts.append(f"{item['label']}: {item['display']}")
+                    if len(parts) >= 2:
+                        break
+        if not parts and self.description:
+            parts.append((self.description or '').strip().replace('\n', ' '))
+        preview = ' · '.join(parts)
+        return preview[:140] + '…' if len(preview) > 140 else preview
+
+    def _tp_active_cycle_version(self):
+        """Return active workflow cycle version (distinct from optimistic lock ``self.version``)."""
+        self.ensure_one()
+        if self.current_step_id:
+            return self.current_step_id.request_version
+        non_skipped = self.step_ids.filtered(lambda s: s.state != 'skipped')
+        if non_skipped:
+            return max(non_skipped.mapped('request_version'))
+        if self.step_ids:
+            return max(self.step_ids.mapped('request_version'))
+        return self.version if self.approval_state != 'draft' else 1
+
+    def _tp_row_approver_chain(self):
+        self.ensure_one()
+        cur_ver = self._tp_active_cycle_version()
+        steps = self.step_ids.filtered(lambda s: s.request_version == cur_ver and s.state != 'skipped')
+        if not steps:
+            steps = self.step_ids.filtered(lambda s: s.state != 'skipped')
+        chain = []
+        seen = set()
+        for step in steps.sorted(lambda s: (s.sequence, s.id)):
+            if step.decision_ids:
+                for dec in step.decision_ids.sorted('id'):
+                    if dec.decision == 'skipped':
+                        continue
+                    key = (step.id, dec.user_id.id)
+                    if key in seen:
+                        continue
+                    seen.add(key)
+                    chain.append({
+                        'user_id': dec.user_id.id,
+                        'name': dec.user_id.sudo().name,
+                        'avatar_url': f'/web/image/res.users/{dec.user_id.id}/avatar_128',
+                        'status': dec.decision if dec.decision in ('approved', 'rejected', 'returned', 'pending') else step.state,
+                    })
+            elif step.decided_by_id:
+                chain.append({
+                    'user_id': step.decided_by_id.id,
+                    'name': step.decided_by_id.sudo().name,
+                    'avatar_url': f'/web/image/res.users/{step.decided_by_id.id}/avatar_128',
+                    'status': step.state,
+                })
+            else:
+                for u in step.eligible_user_ids.sudo()[:4]:
+                    chain.append({
+                        'user_id': u.id,
+                        'name': u.name,
+                        'avatar_url': f'/web/image/res.users/{u.id}/avatar_128',
+                        'status': step.state,
+                    })
+        return chain[:6]
+
+    def _tp_serialize_row(self, bookmarked_ids=None):
         self.ensure_one()
         now = fields.Datetime.now()
         due = self.execution_due_at if (self.approval_state == 'approved' and self.execution_state in ('pending', 'in_progress')) else self.due_at
@@ -2051,6 +2988,9 @@ class TpRequest(models.Model):
             or (self.approval_state == 'approved' and self.execution_state in ('pending', 'in_progress')
                 and self.execution_due_at and self.execution_due_at < now),
         )
+        cat = self.category or DEFAULT_CATEGORY_BY_HANDLER.get(self.handler_kind, 'admin')
+        show_money = self.handler_kind in ('expense_advance', 'equipment_purchase') and self._tp_can_view_money()
+        cur_policy = self.current_step_id.approval_policy if self.current_step_id else 'any_one'
         return {
             'id': self.id,
             'code': self.code,
@@ -2060,6 +3000,8 @@ class TpRequest(models.Model):
             'type_name': self.type_id.name,
             'type_icon': self.type_id.icon,
             'type_color': self.type_id.color,
+            'category': cat,
+            'category_label': CATEGORY_LABELS.get(cat, cat),
             'handler_kind': self.handler_kind,
             'requester_user_id': self.requester_user_id.id,
             'requester_name': self.requester_name_snap or self.requester_user_id.sudo().name,
@@ -2073,15 +3015,24 @@ class TpRequest(models.Model):
             'execution_state': self.execution_state,
             'execution_state_label': EXEC_LABELS.get(self.execution_state, self.execution_state),
             'requires_execution': bool(self.type_id.requires_execution),
+            'financial_settlement_state': self.financial_settlement_state or 'not_applicable',
+            'financial_settlement_label': dict(FINANCIAL_SETTLEMENT_STATES).get(self.financial_settlement_state, ''),
+            'requested_amount': (self.requested_amount or 0.0) if (show_money and self.handler_kind == 'expense_advance') else None,
+            'currency_symbol': (self.currency_id.symbol or '₫') if show_money else '',
             'status_label': self._tp_status_label(),
             'route_stage': self._tp_route_stage(),
             'current_step_name': self.current_step_name or '',
             'current_approvers': [u.name for u in self.current_approver_ids.sudo()],
+            'current_approval_policy': cur_policy,
+            'approver_chain': self._tp_row_approver_chain(),
+            'summary_preview': self._tp_summary_preview(),
             'submitted_at': format_dt_local(self.submitted_at),
+            'completed_at': format_dt_local(self.completed_at),
             'created_at': format_dt_local(self.create_date),
             'due_at': format_dt_local(due),
             'needed_date': format_date_vn(self.needed_date),
             'is_overdue': overdue,
+            'is_bookmarked': self.id in (bookmarked_ids or set()),
             'version': self.version,
             'url': f'/app/de-nghi/ho-so/{self.id}',
         }
@@ -2103,6 +3054,7 @@ class TpRequest(models.Model):
                 '|', ('current_approver_ids', 'in', [uid]),
                 '|', ('executor_user_ids', 'in', [uid]), ('assigned_executor_id', '=', uid),
             ]),
+            'bookmarked': self.env['tp.request.bookmark'].search_count([('user_id', '=', uid)]),
             'is_manager': is_request_manager(self.env),
             'is_system_admin': is_system_admin,
             'intervene': len(self._tp_intervention_ids()) if is_system_admin else 0,
@@ -2110,17 +3062,17 @@ class TpRequest(models.Model):
 
     @api.model
     def tp_dashboard_data(self, params=None):
-        """Overview KPI cards, real Chart.js datasets, and immediate action queue."""
+        """Overview KPI cards, aggregated Chart.js datasets (_read_group), and immediate action queue."""
         params = params or {}
         uid = self.env.uid
+        tz_name = self._tp_tz_name()
+        tz = ZoneInfo(tz_name)
         counts = self.tp_sidebar_counts()
 
-        # Scope for charts: all accessible requests matching optional period/type filter
         chart_dom = self._tp_build_filter_domain('overview', params)
-        records = self.search(chart_dom, order='submitted_at desc, id desc')
-        total = len(records)
+        total = self.search_count(chart_dom)
 
-        # Donut: approval status breakdown (real data only)
+        # Aggregated status breakdown via _read_group (real data only, no full record load)
         state_order = ['pending', 'returned', 'approved', 'rejected', 'draft', 'withdrawn']
         state_colors = {
             'pending': '#2563EB',
@@ -2130,9 +3082,11 @@ class TpRequest(models.Model):
             'draft': '#94A3B8',
             'withdrawn': '#64748B',
         }
+        state_rows = self._read_group(chart_dom, ['approval_state'], ['__count'])
+        state_map = dict(state_rows)
         status_chart = []
         for st in state_order:
-            cnt = sum(1 for r in records if r.approval_state == st)
+            cnt = state_map.get(st, 0)
             if cnt > 0:
                 status_chart.append({
                     'key': st,
@@ -2142,22 +3096,65 @@ class TpRequest(models.Model):
                     'color': state_colors[st],
                 })
 
-        # Bar: count by request type (real data only)
-        type_buckets = {}
-        for r in records:
-            tid = r.type_id.id
-            if tid not in type_buckets:
-                type_buckets[tid] = {
-                    'type_id': tid,
-                    'code': r.type_id.code,
-                    'label': r.type_id.name,
-                    'color': r.type_id.color or '#2563EB',
-                    'count': 0,
-                }
-            type_buckets[tid]['count'] += 1
-        type_chart = sorted(type_buckets.values(), key=lambda x: (-x['count'], x['label']))
+        # Aggregated type breakdown via _read_group
+        type_rows = self._read_group(chart_dom, ['type_id'], ['__count'])
+        type_chart = []
+        for rtype, cnt in type_rows:
+            if not rtype or cnt <= 0:
+                continue
+            type_chart.append({
+                'type_id': rtype.id,
+                'code': rtype.code,
+                'label': rtype.name,
+                'category': rtype.category or DEFAULT_CATEGORY_BY_HANDLER.get(rtype.handler_kind, 'admin'),
+                'color': rtype.color or '#2563EB',
+                'count': cnt,
+            })
+        type_chart.sort(key=lambda x: (-x['count'], x['label']))
 
-        # Immediate action queue: items waiting for me to approve, execute, or revise
+        # Aggregated category breakdown via _read_group
+        cat_rows = self._read_group(chart_dom, ['category'], ['__count'])
+        category_chart = sorted([
+            {'key': cat, 'label': CATEGORY_LABELS.get(cat, cat), 'count': cnt}
+            for cat, cnt in cat_rows if cat and cnt > 0
+        ], key=lambda x: (-x['count'], x['label']))
+
+        # Aggregated department breakdown (shown only when >=2 departments exist in permitted scope)
+        dept_rows = self._read_group(chart_dom, ['department_id'], ['__count'])
+        dept_chart = sorted([
+            {'department_id': d.id, 'label': d.name, 'count': cnt}
+            for d, cnt in dept_rows if d and cnt > 0
+        ], key=lambda x: (-x['count'], x['label']))[:8]
+
+        # Stacked timeline series (Submitted vs Approved / Returned / Rejected) by week or day in local TZ
+        timeline_granularity = 'week' if params.get('granularity') == 'week' else 'day'
+        tl_rows = self.search_read(chart_dom, ['submitted_at', 'create_date', 'approval_state'], limit=5000)
+        bucket_map = {}
+        for item in tl_rows:
+            dt_val = item['submitted_at'] or item['create_date']
+            if not dt_val:
+                continue
+            local_d = dt_val.replace(tzinfo=UTC).astimezone(tz).date()
+            if timeline_granularity == 'week':
+                bucket_day = local_d - timedelta(days=local_d.weekday())
+                b_key = bucket_day.isoformat()
+                b_label = f"Tuần {bucket_day.strftime('%d/%m')}"
+            else:
+                b_key = local_d.isoformat()
+                b_label = local_d.strftime('%d/%m')
+            entry = bucket_map.setdefault(b_key, {
+                'key': b_key, 'label': b_label,
+                'pending': 0, 'approved': 0, 'returned': 0, 'rejected': 0, 'other': 0, 'total': 0,
+            })
+            st = item['approval_state']
+            entry['total'] += 1
+            if st in ('pending', 'approved', 'returned', 'rejected'):
+                entry[st] += 1
+            else:
+                entry['other'] += 1
+        timeline_buckets = [bucket_map[k] for k in sorted(bucket_map.keys())][-12:]
+
+        # Immediate action queue
         queue_dom = [
             '|', '&', ('approval_state', '=', 'pending'), '&', ('current_approver_ids', 'in', [uid]), ('requester_user_id', '!=', uid),
             '|', '&', ('approval_state', '=', 'approved'), '&', ('execution_state', 'in', ('pending', 'in_progress')),
@@ -2166,9 +3163,13 @@ class TpRequest(models.Model):
         ]
         queue_records = self.search(queue_dom, order='due_at asc, id desc', limit=50)
         queue_records = queue_records.sorted(key=lambda r: (not r.is_overdue, r.due_at or datetime.max, -r.id))[:20]
+        bm_ids = set(self.env['tp.request.bookmark'].search([
+            ('user_id', '=', uid), ('request_id', 'in', queue_records.ids),
+        ]).mapped('request_id').ids) if queue_records else set()
+
         queue_rows = []
         for rec in queue_records:
-            row = rec._tp_serialize_row()
+            row = rec._tp_serialize_row(bookmarked_ids=bm_ids)
             if rec.approval_state == 'pending' and uid in rec.current_approver_ids.ids and rec.requester_user_id.id != uid:
                 row['queue_role'] = 'approve'
                 row['queue_role_label'] = 'Cần tôi duyệt'
@@ -2186,14 +3187,24 @@ class TpRequest(models.Model):
             'total_accessible': total,
             'status_chart': status_chart,
             'type_chart': type_chart,
+            'category_chart': category_chart,
+            'dept_chart': dept_chart if len(dept_chart) >= 2 else [],
+            'timeline_chart': {
+                'granularity': timeline_granularity,
+                'buckets': timeline_buckets,
+            },
             'queue': queue_rows,
-            'type_options': [{'id': t.id, 'name': t.name, 'code': t.code} for t in types],
+            'type_options': [{'id': t.id, 'name': t.name, 'code': t.code, 'category': t.category} for t in types],
+            'category_options': [{'key': k, 'label': v} for k, v in REQUEST_CATEGORIES],
+            'approved_count': state_map.get('approved', 0),
+            'completed_count': self.search_count(chart_dom + [('completed_at', '!=', False)]),
         }
 
     @api.model
     def tp_list_data(self, mode='mine', params=None):
         """Server-side filtered, paginated list with consistent total & scope-safe filter options."""
         params = params or {}
+        uid = self.env.uid
         dom = self._tp_build_filter_domain(mode, params)
         total = self.search_count(dom)
 
@@ -2206,12 +3217,25 @@ class TpRequest(models.Model):
             page = max_page
         offset = (page - 1) * page_size
 
-        order = 'due_at asc, submitted_at desc, id desc' if mode in ('to_approve', 'to_execute') else 'submitted_at desc, id desc'
-        rows = [r._tp_serialize_row() for r in self.search(dom, order=order, offset=offset, limit=page_size)]
+        allow_sort = {'submitted_at', 'due_at', 'completed_at', 'priority', 'code'}
+        sort_by = params.get('sort_by') if params.get('sort_by') in allow_sort else ''
+        sort_dir = 'asc' if params.get('sort_dir') == 'asc' else 'desc'
+        if sort_by:
+            order = f'{sort_by} {sort_dir}, id desc'
+        else:
+            order = 'due_at asc, submitted_at desc, id desc' if mode in ('to_approve', 'to_execute') else 'submitted_at desc, id desc'
+
+        page_recs = self.search(dom, order=order, offset=offset, limit=page_size)
+        bm_ids = set(self.env['tp.request.bookmark'].search([
+            ('user_id', '=', uid), ('request_id', 'in', page_recs.ids),
+        ]).mapped('request_id').ids) if page_recs else set()
+        rows = [r._tp_serialize_row(bookmarked_ids=bm_ids) for r in page_recs]
 
         # Tab counters within mode's mandatory scope (ignoring current tab filter)
         base_dom = self._tp_mode_domain(mode)
         tab_counts = {'all': self.search_count(base_dom)}
+        all_bm_ids = self.env['tp.request.bookmark'].search([('user_id', '=', uid)]).mapped('request_id').ids
+        tab_counts['bookmarked'] = self.search_count(base_dom + [('id', 'in', all_bm_ids)]) if all_bm_ids else 0
         if mode == 'mine':
             for st in ('draft', 'pending', 'returned', 'approved', 'rejected', 'withdrawn'):
                 tab_counts[st] = self.search_count(base_dom + [('approval_state', '=', st)])
@@ -2239,7 +3263,7 @@ class TpRequest(models.Model):
         appr_uids = sorted(set(scope_recs.mapped('current_approver_ids').ids))
 
         all_types = self.env['tp.request.type'].search([], order='sequence, id')
-        type_opts = [{'id': t.id, 'name': t.name} for t in all_types if (t.active or t.id in type_ids)]
+        type_opts = [{'id': t.id, 'name': t.name, 'category': t.category} for t in all_types if (t.active or t.id in type_ids)]
         dept_opts = [{'id': d.id, 'name': d.name} for d in self.env['hr.department'].sudo().browse(dept_ids).sorted('name')]
         req_opts = [{'id': u.id, 'name': u.name} for u in self.env['res.users'].sudo().browse(req_uids).sorted('name')]
         appr_opts = [{'id': u.id, 'name': u.name} for u in self.env['res.users'].sudo().browse(appr_uids).sorted('name')]
@@ -2259,6 +3283,7 @@ class TpRequest(models.Model):
             'max_page': max_page,
             'tab_counts': tab_counts,
             'options': {
+                'categories': [{'key': k, 'label': v} for k, v in REQUEST_CATEGORIES],
                 'types': type_opts,
                 'departments': dept_opts,
                 'requesters': req_opts,
@@ -2276,11 +3301,23 @@ class TpRequest(models.Model):
         }
 
     @api.model
+    def tp_toggle_favorite_type(self, type_id):
+        return self.env['tp.request.type.favorite'].tp_toggle_favorite(type_id)
+
+    @api.model
+    def tp_toggle_bookmark(self, request_id):
+        return self.env['tp.request.bookmark'].tp_toggle_bookmark(request_id)
+
+    @api.model
     def tp_create_bootstrap(self):
-        """Bootstrap data for the 'Tạo đề nghị' flow (types, employee info, own devices, projects)."""
+        """Bootstrap data for the 'Tạo đề nghị' flow (categories, favorites, types, custom schemas, relations)."""
         user = self.env.user
         company = self.env.company
         emp = self._tp_own_employee(user, company)
+
+        fav_type_ids = set(self.env['tp.request.type.favorite'].search([
+            ('user_id', '=', user.id),
+        ]).mapped('type_id').ids)
 
         types = self.env['tp.request.type'].search([('active', '=', True)], order='sequence, id')
         type_cards = []
@@ -2288,10 +3325,15 @@ class TpRequest(models.Model):
             if not t._tp_user_can_submit(user, employee=emp):
                 continue
             preview = t._tp_resolve_route_preview(requester_user=user, company=company, employee=emp)
+            def_f, rule_f = t._tp_resolve_rule_followers(user, employee=emp, company=company)
+            auto_f = def_f | rule_f
+            cat = t.category or DEFAULT_CATEGORY_BY_HANDLER.get(t.handler_kind, 'admin')
             type_cards.append({
                 'id': t.id,
                 'code': t.code,
                 'name': t.name,
+                'category': cat,
+                'category_label': CATEGORY_LABELS.get(cat, cat),
                 'description': t.description or '',
                 'guidance': t.guidance or '',
                 'icon': t.icon or 'assignment',
@@ -2305,6 +3347,12 @@ class TpRequest(models.Model):
                 'show_project_field': t.show_project_field,
                 'default_priority': t.default_priority,
                 'requires_execution': t.requires_execution,
+                'allow_forward': bool(t.allow_forward and t.handler_kind != 'attendance_correction'),
+                'follower_edit_policy': t.follower_edit_policy,
+                'default_followers': [{'id': u.id, 'name': u.name, 'source': 'rule' if u in rule_f else 'default'} for u in auto_f.sudo()],
+                'published_version': t.published_version or t.config_version or 1,
+                'schema': preview.get('schema') or t._tp_effective_schema(),
+                'is_favorite': t.id in fav_type_ids,
                 'can_submit_now': preview.get('can_submit_now', preview['can_submit']),
                 'missing_reasons': [] if preview.get('can_submit_now') else preview['missing_reasons'],
             })
@@ -2313,7 +3361,7 @@ class TpRequest(models.Model):
         projects = self.env['project.project'].search([('tp_managed', '=', True)], order='name', limit=200)
         project_opts = [{'id': p.id, 'name': f'{p.tp_code} · {p.name}' if p.tp_code else p.name} for p in projects]
 
-        # Active internal colleagues in same company for followers picker (name + dept only, no private HR fields)
+        # Active internal colleagues in same company for followers & safe colleague relation pickers
         company_emps = self.env['hr.employee'].sudo().search([
             ('company_id', '=', company.id),
             ('active', '=', True),
@@ -2322,15 +3370,23 @@ class TpRequest(models.Model):
             ('user_id.share', '=', False),
         ], order='name')
         follower_opts = []
+        colleague_opts = []
         seen_uids = set()
         for ce in company_emps:
-            if ce.user_id.id != user.id and ce.user_id.id not in seen_uids:
+            if ce.user_id.id not in seen_uids:
                 seen_uids.add(ce.user_id.id)
-                follower_opts.append({
+                row = {
                     'id': ce.user_id.id,
                     'name': ce.name,
                     'department': ce.department_id.name if ce.department_id else '',
-                })
+                }
+                colleague_opts.append(row)
+                if ce.user_id.id != user.id:
+                    follower_opts.append(row)
+
+        depts = self.env['hr.department'].sudo().search([('company_id', '=', company.id), ('active', '=', True)], order='name')
+        dept_opts = [{'id': d.id, 'name': d.name} for d in depts]
+        sched = resolve_company_working_schedule(self.env, company=company, department=emp.department_id if emp else None)
 
         return {
             'requester': {
@@ -2339,13 +3395,23 @@ class TpRequest(models.Model):
                 'employee_id': emp.id if emp else False,
                 'employee_code': emp.tp_employee_code if emp else '',
                 'department_name': emp.department_id.name if emp and emp.department_id else 'Chưa gắn phòng ban',
+                'avatar_url': f'/web/image/hr.employee/{emp.id}/avatar_128' if emp else f'/web/image/res.users/{user.id}/avatar_128',
                 'has_employee': bool(emp),
+                'missing_hr_guidance': (
+                    'Tài khoản chưa liên kết hồ sơ nhân sự hoặc phòng ban. '
+                    'Vui lòng liên hệ HR/Admin nếu cần thiết lập Trưởng phòng duyệt.'
+                ) if not (emp and emp.department_id) else '',
             },
+            'categories': [{'key': k, 'label': v} for k, v in REQUEST_CATEGORIES],
             'types': type_cards,
             'my_equipment': self.tp_my_equipment_options(),
             'equipment_categories': self.tp_equipment_categories(),
             'projects': project_opts,
+            'departments': dept_opts,
+            'colleagues': colleague_opts,
             'followers': follower_opts,
+            'schedule_source': sched.get('source', ''),
+            'tz_name': sched.get('tz_name', DEFAULT_TZ),
             'priorities': [{'key': k, 'label': v} for k, v in PRIORITIES],
             'it_categories': [{'key': k, 'label': v} for k, v in IT_CATEGORIES],
             'it_impacts': [{'key': k, 'label': v} for k, v in IT_IMPACTS],
@@ -2376,6 +3442,7 @@ class TpRequest(models.Model):
         """Create or update a draft/returned request from OWL UI, returning structured field errors if any."""
         payload = payload or {}
         req_id = payload.get('id')
+        submit_key = str(payload.get('client_submit_key') or '').strip()[:64]
         rtype = self.env['tp.request.type'].browse(int(payload.get('type_id') or 0)).exists()
         if req_id:
             rec = self.browse(int(req_id)).exists()
@@ -2385,6 +3452,24 @@ class TpRequest(models.Model):
             rtype = rec.type_id
         else:
             rec = self.browse()
+            if submit_key:
+                # Serialize concurrent double-click / network retry with same idempotency token
+                self.env.cr.execute(
+                    'SELECT pg_advisory_xact_lock(hashtext(%s))',
+                    [f'tp_req_submit_{self.env.uid}_{submit_key}'],
+                )
+                existing = self.search([
+                    ('requester_user_id', '=', self.env.uid),
+                    ('client_submit_key', '=', submit_key),
+                ], limit=1)
+                if existing:
+                    return {
+                        'ok': True,
+                        'id': existing.id,
+                        'code': existing.code,
+                        'approval_state': existing.approval_state,
+                        'idempotent_hit': True,
+                    }
             if not rtype or not rtype.active:
                 return {'ok': False, 'field_errors': [
                     {'id': 'req_type', 'label': 'Loại đề nghị', 'location': 'Chọn loại đề nghị',
@@ -2484,6 +3569,21 @@ class TpRequest(models.Model):
                     field_errors.append({'id': 'req_expense_amount', 'label': 'Số tiền đề nghị', 'location': 'Chi tiết chi phí',
                                          'message': 'Số tiền đề nghị phải lớn hơn 0.'})
 
+        schema = rtype._tp_effective_schema()
+        existing_custom = rec.custom_values_json if rec else None
+        merged_custom, custom_errors = self._tp_parse_and_validate_custom_values(
+            rtype,
+            payload.get('custom_values'),
+            schema=schema,
+            is_submit=bool(submit),
+            existing_values=existing_custom,
+            company=rec.company_id if rec else self.env.company,
+        )
+        field_errors.extend(custom_errors)
+        field_errors.extend(self._tp_check_it_password_guard(
+            rtype, title, description, merged_custom, schema=schema,
+        ))
+
         if field_errors:
             return {'ok': False, 'field_errors': field_errors}
 
@@ -2506,6 +3606,8 @@ class TpRequest(models.Model):
                 return {'ok': False, 'field_errors': att_errors}
             # Binds payload['attachment_ids'] and syncs evidence_file <-> attachment_ids before submit
             rec = self._tp_save_attendance_request(rec, rtype, payload, att_in, att_out, submit=submit)
+            if submit_key and not rec.client_submit_key:
+                internal(rec).write({'client_submit_key': submit_key})
             return {'ok': True, 'id': rec.id, 'code': rec.code, 'approval_state': rec.approval_state}
 
         vals = {
@@ -2532,6 +3634,7 @@ class TpRequest(models.Model):
             'expense_kind': payload.get('expense_kind') or 'advance',
             'requested_amount': float(payload.get('requested_amount') or 0.0),
             'beneficiary_note': (payload.get('beneficiary_note') or '').strip() or False,
+            'custom_values_json': json.dumps(merged_custom, ensure_ascii=False) if merged_custom else False,
         }
         if 'follower_user_ids' in payload:
             fids = [int(x) for x in (payload.get('follower_user_ids') or []) if str(x).isdigit()]
@@ -2540,9 +3643,13 @@ class TpRequest(models.Model):
 
         if rec:
             rec.write(vals)
+            if (rec.type_config_version or 1) < (rtype.published_version or rtype.config_version or 1):
+                internal(rec).write({'type_config_version': rtype.published_version or rtype.config_version or 1})
         else:
             vals['type_id'] = rtype.id
             rec = self.create(vals)
+            if submit_key:
+                internal(rec).write({'client_submit_key': submit_key})
 
         # Attach any uploaded draft attachment IDs owned by caller
         att_ids = [int(x) for x in (payload.get('attachment_ids') or []) if str(x).isdigit()]
@@ -2577,6 +3684,7 @@ class TpRequest(models.Model):
         can_return = False
         can_reject = False
         can_escalate = False
+        can_forward = False
         can_intervene = False
         approve_needs_admin_choice = False
         is_system_admin = is_original_admin_user(user, company=rec.company_id)
@@ -2587,14 +3695,21 @@ class TpRequest(models.Model):
                 can_approve = True
                 can_return = bool(cur_step.can_return)
                 can_reject = bool(cur_step.can_reject and rec.type_id.allow_reject)
-                can_escalate = cur_step.approver_rule == 'department_manager'
+                can_escalate = cur_step.approver_rule == 'department_manager' and cur_step.approval_policy != 'all_required'
+                can_forward = bool(rec.type_id.allow_forward and (rec.forward_depth or 0) < 3)
             elif is_system_admin:
                 can_intervene = True
             if can_approve or can_intervene:
                 nxt = rec.step_ids.filtered(
                     lambda s: s.request_version == cur_step.request_version and s.state == 'waiting',
                 ).sorted(lambda s: (s.sequence, s.id))[:1]
-                approve_needs_admin_choice = bool(nxt and nxt.approver_rule in ADMIN_LEVEL_RULES and not nxt.eligible_user_ids)
+                is_last_vote = True
+                if cur_step.approval_policy == 'all_required' and not can_intervene:
+                    other_pending = cur_step.decision_ids.filtered(
+                        lambda d: d.user_id != user and d.decision == 'pending',
+                    )
+                    is_last_vote = not bool(other_pending)
+                approve_needs_admin_choice = bool(is_last_vote and nxt and nxt.approver_rule in ADMIN_LEVEL_RULES and not nxt.eligible_user_ids)
 
         # Attendance correction period lock check for approver UI
         att_period_locked = False
@@ -2613,6 +3728,7 @@ class TpRequest(models.Model):
         can_clone = bool(is_owner and rec.approval_state in ('rejected', 'withdrawn') and rec.type_id.active)
         can_transfer = bool(is_system_admin and not is_owner and rec.approval_state == 'pending'
                             and rec.handler_kind != 'attendance_correction')
+        can_edit_followers = rec._tp_can_edit_followers(user)
 
         can_execute = False
         if rec.approval_state == 'approved' and rec.execution_state in ('pending', 'in_progress'):
@@ -2630,9 +3746,128 @@ class TpRequest(models.Model):
                 project=rec.project_id,
             )
 
-        # Sequential steps (latest active version first, plus archived versions if resubmitted)
+        # Sequential & concurrent steps + per-person decision & working-hour SLA breakdown
+        now_dt = fields.Datetime.now()
+        dec_labels = {
+            'pending': 'Chờ xử lý',
+            'approved': 'Đã chấp thuận',
+            'returned': 'Đã trả lại',
+            'rejected': 'Đã từ chối',
+            'skipped': 'Đã bỏ qua',
+        }
         steps = []
+        approver_progress_steps = []
+        approver_comments = []
+        total_progress_approvers = 0
+        decided_progress_approvers = 0
+
+        active_cycle_ver = rec._tp_active_cycle_version()
         for s in rec.step_ids.sorted(lambda x: (x.request_version, x.sequence, x.id)):
+            start_ref = s.activated_at or (rec.submitted_at if s.sequence == 10 else False) or s.create_date
+            step_policy_lbl = (
+                ALL_REQUIRED_LABEL
+                if s.approval_policy == 'all_required'
+                else (ONE_OF_SELECTED_LABEL if len(s.eligible_user_ids) > 1
+                      else dict(APPROVAL_POLICIES).get(s.approval_policy, ''))
+            )
+            step_decs = []
+            if s.decision_ids:
+                for dec in s.decision_ids.sorted('id'):
+                    end_ref = dec.decided_at or (now_dt if dec.decision == 'pending' and s.state == 'pending' else False)
+                    actual_h = (
+                        elapsed_company_working_hours(
+                            self.env, start_ref, end_ref, company=rec.company_id, department=rec.department_id,
+                        )
+                        if (start_ref and end_ref) else 0.0
+                    )
+                    if dec.decision in ('approved', 'rejected', 'returned'):
+                        time_status = 'Quá hạn' if (s.due_at and dec.decided_at and dec.decided_at > s.due_at) else 'Trong thời hạn'
+                        t_overdue = bool(s.due_at and dec.decided_at and dec.decided_at > s.due_at)
+                    elif s.state == 'pending' and dec.decision == 'pending':
+                        t_overdue = bool(s.due_at and now_dt > s.due_at)
+                        time_status = 'Quá hạn' if t_overdue else 'Trong thời hạn'
+                    else:
+                        t_overdue = False
+                        time_status = 'Chưa đến lượt' if s.state == 'waiting' else '—'
+                    d_entry = {
+                        'user_id': dec.user_id.id,
+                        'user_name': dec.user_id.sudo().name,
+                        'avatar_url': f'/web/image/res.users/{dec.user_id.id}/avatar_128',
+                        'acting_for': dec.acting_for_user_id.sudo().name if dec.acting_for_user_id else '',
+                        'decision': dec.decision,
+                        'decision_label': dec_labels.get(dec.decision, dec.decision),
+                        'decided_at': format_dt_local(dec.decided_at),
+                        'note': dec.note or '',
+                        'actual_hours': actual_h,
+                        'sla_hours': s.sla_hours or rec.type_id.sla_hours or 0.0,
+                        'time_status': time_status,
+                        'is_overdue': t_overdue,
+                    }
+                    step_decs.append(d_entry)
+                    if dec.note and dec.decision in ('approved', 'rejected', 'returned'):
+                        approver_comments.append({
+                            'id': f'd_{dec.id}',
+                            'step_name': s.name,
+                            'author': dec.user_id.sudo().name,
+                            'decision': dec.decision,
+                            'decision_label': dec_labels.get(dec.decision, dec.decision),
+                            'date': format_dt_local(dec.decided_at),
+                            'note': dec.note,
+                        })
+            else:
+                step_end = s.decided_at or (now_dt if s.state == 'pending' else False)
+                step_actual = (
+                    elapsed_company_working_hours(
+                        self.env, start_ref, step_end, company=rec.company_id, department=rec.department_id,
+                    )
+                    if (start_ref and step_end) else 0.0
+                )
+                for u in s.eligible_user_ids.sudo():
+                    st_val = s.state if (not s.decided_by_id or s.decided_by_id == u) else 'skipped'
+                    t_over = bool(s.due_at and ((s.decided_at > s.due_at) if s.decided_at else (s.state == 'pending' and now_dt > s.due_at)))
+                    step_decs.append({
+                        'user_id': u.id,
+                        'user_name': u.name,
+                        'avatar_url': f'/web/image/res.users/{u.id}/avatar_128',
+                        'acting_for': '',
+                        'decision': st_val if st_val in dec_labels else 'pending',
+                        'decision_label': dec_labels.get(st_val, dict(STEP_STATES).get(s.state, s.state)),
+                        'decided_at': format_dt_local(s.decided_at) if s.decided_by_id == u else '',
+                        'note': s.decision_note if s.decided_by_id == u else '',
+                        'actual_hours': step_actual,
+                        'sla_hours': s.sla_hours or rec.type_id.sla_hours or 0.0,
+                        'time_status': 'Chưa đến lượt' if s.state == 'waiting' else ('Quá hạn' if t_over else 'Trong thời hạn'),
+                        'is_overdue': t_over,
+                    })
+                if s.decision_note and s.decided_by_id and s.state in ('approved', 'rejected', 'returned', 'forwarded', 'forwarded_next'):
+                    approver_comments.append({
+                        'id': f's_{s.id}',
+                        'step_name': s.name,
+                        'author': s.decided_by_id.sudo().name,
+                        'decision': s.state,
+                        'decision_label': dict(STEP_STATES).get(s.state, s.state),
+                        'date': format_dt_local(s.decided_at),
+                        'note': s.decision_note,
+                    })
+
+            if s.request_version == active_cycle_ver and s.state != 'skipped':
+                active_members = [d for d in step_decs if d['decision'] != 'skipped']
+                total_progress_approvers += len(active_members)
+                decided_progress_approvers += sum(1 for d in active_members if d['decision'] in ('approved', 'rejected', 'returned'))
+                approver_progress_steps.append({
+                    'id': s.id,
+                    'sequence': s.sequence,
+                    'name': s.name,
+                    'state': s.state,
+                    'state_label': dict(STEP_STATES).get(s.state, s.state),
+                    'approval_policy': s.approval_policy,
+                    'approval_policy_label': step_policy_lbl,
+                    'sla_hours': s.sla_hours or rec.type_id.sla_hours or 0.0,
+                    'due_at': format_dt_local(s.due_at),
+                    'activated_at': format_dt_local(start_ref),
+                    'members': step_decs,
+                })
+
             steps.append({
                 'id': s.id,
                 'sequence': s.sequence,
@@ -2641,8 +3876,8 @@ class TpRequest(models.Model):
                 'state_label': dict(STEP_STATES).get(s.state, s.state),
                 'approver_rule': s.approver_rule,
                 'approver_rule_label': instance_rule_label(s.approver_rule),
-                'approval_policy_label': (ONE_OF_SELECTED_LABEL if len(s.eligible_user_ids) > 1
-                                          else dict(APPROVAL_POLICIES).get(s.approval_policy, '')),
+                'approval_policy': s.approval_policy,
+                'approval_policy_label': step_policy_lbl,
                 'selection_pending': bool(s.state == 'waiting' and s.approver_rule in ADMIN_LEVEL_RULES
                                           and not s.eligible_user_ids),
                 'decision_mode': s.decision_mode or '',
@@ -2654,16 +3889,20 @@ class TpRequest(models.Model):
                 'due_at': format_dt_local(s.due_at),
                 'request_version': s.request_version,
                 'transferred': s.transferred,
+                'decisions': step_decs,
             })
 
         # Attachments (private, verified against res_model/res_id)
         attachments = []
         for att in rec.attachment_ids.sudo():
             if att.res_model == 'tp.request' and att.res_id == rec.id:
+                mime = (att.mimetype or 'application/octet-stream').lower()
                 attachments.append({
                     'id': att.id,
                     'name': att.name,
-                    'mimetype': att.mimetype or 'application/octet-stream',
+                    'mimetype': mime,
+                    'is_image': mime.startswith('image/'),
+                    'is_pdf': mime == 'application/pdf',
                     'file_size': att.file_size or 0,
                     'created_at': format_dt_local(att.create_date),
                     'uploader': att.create_uid.name if att.create_uid else '',
@@ -2758,8 +3997,25 @@ class TpRequest(models.Model):
         if can_transfer:
             transfer_candidates = user_identity_rows(rec._tp_transfer_candidate_users(), company=rec.company_id)
 
+        forward_candidates = []
+        if can_forward:
+            forward_candidates = user_identity_rows(rec._tp_forward_candidate_users(), company=rec.company_id)
+
+        follower_candidates = []
+        if can_edit_followers:
+            fusers = self.env['res.users'].sudo().search([
+                ('active', '=', True), ('share', '=', False), ('company_ids', 'in', rec.company_id.id),
+            ], order='name')
+            fusers = active_internal_users(fusers, company=rec.company_id) - rec.requester_user_id
+            follower_candidates = user_identity_rows(fusers, company=rec.company_id)
+
         # Management-route summary (REQ-ROUTE-001): original requester, handler, chosen admins, monitors
         valid_now = rec._tp_valid_current_assignees()
+        cur_policy_lbl = ''
+        if cur_step and cur_step.approval_policy == 'all_required':
+            cur_policy_lbl = ALL_REQUIRED_LABEL
+        elif len(rec.current_approver_ids) > 1:
+            cur_policy_lbl = ONE_OF_SELECTED_LABEL
         route_info = {
             'status_label': rec._tp_status_label(),
             'stage': rec._tp_route_stage(),
@@ -2772,7 +4028,8 @@ class TpRequest(models.Model):
             'system_admins': [{'id': u.id, 'name': u.name}
                               for u in rec._tp_system_monitors(exclude=rec.requester_user_id).sudo()],
             'escalated_by': rec.escalated_by_id.sudo().name if rec.escalated_by_id else '',
-            'policy_label': ONE_OF_SELECTED_LABEL if len(rec.current_approver_ids) > 1 else '',
+            'policy_label': cur_policy_lbl,
+            'approval_policy': cur_step.approval_policy if cur_step else 'any_one',
             'notice': SYSTEM_ADMIN_NOTICE,
             'needs_review': bool(rec.route_needs_review),
             'intervention_reasons': rec._tp_intervention_reasons() if (is_system_admin or is_mgr) else [],
@@ -2796,7 +4053,7 @@ class TpRequest(models.Model):
             rec.approval_state == 'approved'
             and rec.handler_kind in ('expense_advance', 'equipment_purchase')
             and rec.financial_settlement_state != 'settled_confirmed'
-            and (can_execute or is_mgr or is_eq_admin)
+            and (can_execute or is_eq_admin)
             and (not is_owner or is_eq_admin),
         )
         can_create_task = bool(
@@ -2804,6 +4061,100 @@ class TpRequest(models.Model):
             and not rec.linked_task_id
             and (is_owner or can_execute or is_mgr or is_eq_admin),
         )
+
+        # Custom schema & version mismatch checks
+        custom_values = rec._tp_load_json_dict(rec.custom_values_json)
+        current_schema = rec.type_id._tp_effective_schema()
+        snap_schema = None
+        if rec.schema_snapshot_json:
+            try:
+                loaded_snap = json.loads(rec.schema_snapshot_json)
+                if isinstance(loaded_snap, list):
+                    snap_schema = loaded_snap
+            except json.JSONDecodeError:
+                snap_schema = None
+        effective_schema = current_schema if can_edit else (snap_schema if snap_schema is not None else current_schema)
+        schema_mismatch = {'has_diff': False}
+        cur_pub_ver = rec.type_id.published_version or rec.type_id.config_version or 1
+        if can_edit and (rec.type_config_version or 1) < cur_pub_ver:
+            diff_info = rec.type_id._tp_compute_schema_diff(snap_schema or [], current_schema)
+            schema_mismatch = {
+                'has_diff': True,
+                'draft_version': rec.type_config_version or 1,
+                'current_version': cur_pub_ver,
+                'added_labels': diff_info.get('added_labels') or [],
+                'removed_labels': diff_info.get('removed_labels') or [],
+                'newly_required_labels': diff_info.get('newly_required_labels') or [],
+            }
+        custom_fields_view = rec._tp_format_custom_fields_view(effective_schema, custom_values, company=rec.company_id)
+
+        relation_options = {}
+        if can_edit and effective_schema:
+            rel_models = {f.get('relation_model') for f in effective_schema if f.get('field_type') == 'relation'}
+            if 'hr.department' in rel_models:
+                depts = self.env['hr.department'].sudo().search([
+                    ('company_id', '=', rec.company_id.id), ('active', '=', True),
+                ], order='name')
+                relation_options['hr.department'] = [{'id': d.id, 'name': d.name} for d in depts]
+            if 'tp_safe_colleagues' in rel_models:
+                emps = self.env['hr.employee'].sudo().search([
+                    ('company_id', '=', rec.company_id.id), ('active', '=', True),
+                    ('user_id', '!=', False), ('user_id.active', '=', True), ('user_id.share', '=', False),
+                ], order='name')
+                seen_u = set()
+                cols = []
+                for ce in emps:
+                    if ce.user_id.id not in seen_u:
+                        seen_u.add(ce.user_id.id)
+                        cols.append({'id': ce.user_id.id, 'name': ce.name, 'department': ce.department_id.name if ce.department_id else ''})
+                relation_options['tp_safe_colleagues'] = cols
+            if 'project.project' in rel_models:
+                projs = self.env['project.project'].search([('tp_managed', '=', True)], order='name', limit=200)
+                relation_options['project.project'] = [
+                    {'id': p.id, 'name': f'{p.tp_code} · {p.name}' if p.tp_code else p.name} for p in projs
+                ]
+            if 'own_equipment' in rel_models:
+                relation_options['own_equipment'] = self.tp_my_equipment_options()
+
+        # Top 4-question summary for immediate executive clarity
+        active_due = rec.execution_due_at if (rec.approval_state == 'approved' and rec.execution_state in ('pending', 'in_progress')) else rec.due_at
+        if rec.approval_state == 'pending':
+            waiting_names = ', '.join(rec.current_approver_ids.sudo().mapped('name')) or 'Chờ phân công / Trưởng phòng'
+            waiting_for = f'{rec.current_step_name}: {waiting_names}' if rec.current_step_name else waiting_names
+            if approve_needs_admin_choice:
+                next_step_text = 'Sau bước này cần chọn Admin xử lý bước tiếp theo'
+            else:
+                nxt_steps = rec.step_ids.filtered(
+                    lambda s: s.request_version == active_cycle_ver and s.state == 'waiting',
+                ).sorted(lambda s: (s.sequence, s.id))
+                if nxt_steps:
+                    ns = nxt_steps[0]
+                    if ns.approver_rule in ADMIN_LEVEL_RULES and not ns.eligible_user_ids:
+                        next_step_text = 'Trưởng phòng chọn admin khi chuyển/duyệt'
+                    else:
+                        next_step_text = ns.name
+                elif rec.type_id.requires_execution:
+                    next_step_text = 'Chuyển thực hiện sau phê duyệt'
+                else:
+                    next_step_text = 'Hoàn tất phê duyệt'
+        elif rec.approval_state == 'approved' and rec.execution_state in ('pending', 'in_progress'):
+            exec_names = rec.assigned_executor_id.sudo().name if rec.assigned_executor_id else (', '.join(rec.executor_user_ids.sudo().mapped('name')) or 'Bộ phận thực hiện')
+            waiting_for = f'Thực hiện: {exec_names}'
+            next_step_text = 'Hoàn thành thực hiện'
+        elif rec.approval_state == 'approved' and rec.financial_settlement_state == 'pending_disbursement':
+            waiting_for = 'Bộ phận tài chính đối chiếu chứng từ thực chi'
+            next_step_text = 'Xác nhận chứng từ thực chi'
+        elif rec.approval_state in ('draft', 'returned'):
+            waiting_for = f'Người gửi ({rec.requester_name_snap or rec.requester_user_id.sudo().name})'
+            next_step_text = 'Gửi phê duyệt'
+        else:
+            waiting_for = 'Đã kết thúc quy trình duyệt'
+            next_step_text = rec._tp_status_label()
+
+        is_bookmarked = bool(self.env['tp.request.bookmark'].search_count([
+            ('user_id', '=', uid), ('request_id', '=', rec.id),
+        ]))
+        cat = rec.category or DEFAULT_CATEGORY_BY_HANDLER.get(rec.handler_kind, 'admin')
 
         return {
             'id': rec.id,
@@ -2815,9 +4166,31 @@ class TpRequest(models.Model):
             'type_icon': rec.type_id.icon,
             'type_color': rec.type_id.color,
             'type_guidance': rec.type_id.guidance or '',
+            'category': cat,
+            'category_label': CATEGORY_LABELS.get(cat, cat),
             'handler_kind': rec.handler_kind,
             'type_config_version': rec.type_config_version,
+            'published_version': cur_pub_ver,
             'version': rec.version,
+            'is_bookmarked': is_bookmarked,
+            'summary_4q': {
+                'who_sent': rec.requester_name_snap or rec.requester_user_id.sudo().name,
+                'who_meta': ' · '.join(x for x in (
+                    rec.requester_code_snap,
+                    rec.department_name_snap or (rec.department_id.sudo().name if rec.department_id else ''),
+                    format_dt_local(rec.submitted_at or rec.create_date),
+                ) if x),
+                'waiting_for': waiting_for,
+                'deadline': format_dt_local(active_due) if active_due else 'Không giới hạn SLA',
+                'is_overdue': bool(rec.is_overdue),
+                'next_step': next_step_text,
+            },
+            'custom_fields_schema': effective_schema,
+            'custom_values': custom_values,
+            'custom_fields_view': custom_fields_view,
+            'schema_mismatch': schema_mismatch,
+            'relation_options': relation_options,
+            'completed_at': format_dt_local(rec.completed_at),
             'description': rec.description or '',
             'priority': rec.priority,
             'priority_label': PRIORITY_LABELS.get(rec.priority, rec.priority),
@@ -2849,7 +4222,16 @@ class TpRequest(models.Model):
             'current_approvers': [{'id': u.id, 'name': u.name} for u in rec.current_approver_ids.sudo()],
             'executors': [{'id': u.id, 'name': u.name} for u in rec.executor_user_ids.sudo()],
             'assigned_executor': rec.assigned_executor_id.sudo().name if rec.assigned_executor_id else '',
-            'followers': [{'id': u.id, 'name': u.name} for u in rec.follower_user_ids.sudo()],
+            'followers': [{
+                'id': u.id,
+                'name': u.name,
+                'avatar_url': f'/web/image/res.users/{u.id}/avatar_128',
+                'source': rec._tp_load_json_dict(rec.follower_meta_json).get(str(u.id), 'manual'),
+                'source_label': FOLLOWER_SOURCE_LABELS.get(
+                    rec._tp_load_json_dict(rec.follower_meta_json).get(str(u.id), 'manual'),
+                    'Chọn thêm',
+                ),
+            } for u in rec.follower_user_ids.sudo()],
             'return_reason': rec.return_reason or '',
             'reject_reason': rec.reject_reason or '',
             'withdraw_reason': rec.withdraw_reason or '',
@@ -2918,12 +4300,20 @@ class TpRequest(models.Model):
                 'settlement_note': rec.settlement_note or '',
             },
             'steps': steps,
+            'approver_progress': {
+                'total': total_progress_approvers,
+                'decided': decided_progress_approvers,
+                'steps': approver_progress_steps,
+            },
+            'approver_comments': approver_comments,
             'route_preview': route_preview,
             'attachments': attachments,
             'comments': comments,
             'history': history,
             'linked_records': linked_records,
             'transfer_candidates': transfer_candidates,
+            'forward_candidates': forward_candidates,
+            'follower_candidates': follower_candidates,
             'route': route_info,
             'choice_options': choice_options,
             'permissions': {
@@ -2937,6 +4327,12 @@ class TpRequest(models.Model):
                 'can_return': can_return,
                 'can_reject': can_reject,
                 'can_escalate': can_escalate,
+                'can_forward': can_forward,
+                'can_edit_followers': can_edit_followers,
+                'follower_edit_policy': rec.type_id.follower_edit_policy or 'requester_and_approvers',
+                'require_note_on_approve': bool(rec.type_id.require_note_on_approve),
+                'require_note_on_forward': bool(rec.type_id.require_note_on_forward),
+                'forward_depth': rec.forward_depth or 0,
                 'can_intervene': can_intervene,
                 'can_intervene_reject': bool(can_intervene and cur_step and cur_step.can_reject and rec.type_id.allow_reject),
                 'can_intervene_return': bool(can_intervene and cur_step and cur_step.can_return),
@@ -2979,11 +4375,15 @@ class TpRequest(models.Model):
         types = self.env['tp.request.type'].with_context(active_test=False).search([], order='sequence, id')
         rows = []
         for t in types:
-            warnings = t._tp_static_config_warnings(company=company)
+            readiness = t._tp_readiness_info(company=company)
+            warnings = readiness['warnings']
+            cat = t.category or DEFAULT_CATEGORY_BY_HANDLER.get(t.handler_kind, 'admin')
             rows.append({
                 'id': t.id,
                 'code': t.code,
                 'name': t.name,
+                'category': cat,
+                'category_label': CATEGORY_LABELS.get(cat, cat),
                 'description': t.description or '',
                 'guidance': t.guidance or '',
                 'icon': t.icon or 'assignment',
@@ -2991,6 +4391,9 @@ class TpRequest(models.Model):
                 'sequence': t.sequence,
                 'active': t.active,
                 'config_version': t.config_version,
+                'published_version': t.published_version or t.config_version or 1,
+                'has_draft_changes': bool(t.has_draft_changes),
+                'readiness': readiness,
                 'handler_kind': t.handler_kind,
                 'handler_label': HANDLER_LABELS.get(t.handler_kind, t.handler_kind),
                 'submitter_scope': t.submitter_scope,
@@ -3005,6 +4408,16 @@ class TpRequest(models.Model):
                 'allow_reject': t.allow_reject,
                 'allow_return': t.allow_return,
                 'allow_withdraw': t.allow_withdraw,
+                'allow_forward': bool(t.allow_forward and t.handler_kind != 'attendance_correction'),
+                'require_note_on_approve': t.require_note_on_approve,
+                'require_note_on_forward': t.require_note_on_forward,
+                'default_follower_user_ids': t.default_follower_user_ids.ids,
+                'follower_edit_policy': t.follower_edit_policy or 'requester_and_approvers',
+                'follower_rules': [{
+                    'id': fr.id,
+                    'department_id': fr.department_id.id,
+                    'user_ids': fr.user_ids.ids,
+                } for fr in t.follower_rule_ids.sorted(lambda r: (r.sequence, r.id))],
                 'sla_hours': t.sla_hours,
                 'default_priority': t.default_priority,
                 'requires_execution': t.requires_execution,
@@ -3012,8 +4425,9 @@ class TpRequest(models.Model):
                 'executor_user_ids': t.executor_user_ids.ids,
                 'executor_department_id': t.executor_department_id.id or False,
                 'request_count': t.request_count,
-                'is_config_ready': not bool(warnings),
+                'is_config_ready': readiness['ready'],
                 'warnings': warnings,
+                'fields': t._tp_serialize_fields(t.field_ids.with_context(active_test=False)),
                 'steps': [{
                     'id': s.id,
                     'sequence': s.sequence,
@@ -3038,9 +4452,14 @@ class TpRequest(models.Model):
             'types': rows,
             'users': user_opts,
             'departments': dept_opts,
+            'categories': [{'key': k, 'label': v} for k, v in REQUEST_CATEGORIES],
+            'custom_field_types': [{'key': k, 'label': v} for k, v in CUSTOM_FIELD_TYPES],
+            'safe_relation_models': [{'key': k, 'label': v} for k, v in SAFE_RELATION_MODELS],
             'handler_kinds': [{'key': k, 'label': v} for k, v in HANDLER_KINDS],
             'submitter_scopes': [{'key': k, 'label': v} for k, v in SUBMITTER_SCOPES],
             'approver_rules': [{'key': k, 'label': v} for k, v in APPROVER_RULES if k in TYPE_APPROVER_RULE_KEYS],
+            'approval_policies': [{'key': k, 'label': v} for k, v in APPROVAL_POLICIES],
+            'follower_edit_policies': [{'key': k, 'label': v} for k, v in FOLLOWER_EDIT_POLICIES],
             'executor_modes': [{'key': k, 'label': v} for k, v in EXECUTOR_MODES],
             'priorities': [{'key': k, 'label': v} for k, v in PRIORITIES],
         }
@@ -3067,21 +4486,30 @@ class TpRequest(models.Model):
                 'name': sname,
                 'approver_rule': s.get('approver_rule') or 'specific_users',
                 'approver_user_ids': [Command.set(uids)],
-                'approval_policy': 'any_one',
+                'approval_policy': s.get('approval_policy') if s.get('approval_policy') in ('any_one', 'all_required') else 'any_one',
                 'sla_hours': float(s.get('sla_hours') or 24.0),
                 'can_return': bool(s.get('can_return', True)),
                 'can_reject': bool(s.get('can_reject', True)),
             }))
 
+        h_kind = payload.get('handler_kind') or 'general'
+        cat = payload.get('category') if payload.get('category') in CATEGORY_LABELS else DEFAULT_CATEGORY_BY_HANDLER.get(h_kind, 'admin')
+        def_fids = [int(x) for x in (payload.get('default_follower_user_ids') or []) if str(x).isdigit()]
+        f_policy = (
+            payload.get('follower_edit_policy')
+            if payload.get('follower_edit_policy') in dict(FOLLOWER_EDIT_POLICIES)
+            else 'requester_and_approvers'
+        )
         vals = {
             'code': code,
             'name': name,
+            'category': cat,
             'description': (payload.get('description') or '').strip() or False,
             'guidance': (payload.get('guidance') or '').strip() or False,
             'icon': (payload.get('icon') or 'assignment').strip(),
             'color': (payload.get('color') or '#2563EB').strip(),
             'sequence': int(payload.get('sequence') or 50),
-            'handler_kind': payload.get('handler_kind') or 'general',
+            'handler_kind': h_kind,
             'submitter_scope': payload.get('submitter_scope') or 'all_internal',
             'allowed_department_ids': [Command.set([int(x) for x in (payload.get('allowed_department_ids') or []) if str(x).isdigit()])],
             'allowed_user_ids': [Command.set([int(x) for x in (payload.get('allowed_user_ids') or []) if str(x).isdigit()])],
@@ -3094,6 +4522,11 @@ class TpRequest(models.Model):
             'allow_reject': bool(payload.get('allow_reject', True)),
             'allow_return': bool(payload.get('allow_return', True)),
             'allow_withdraw': bool(payload.get('allow_withdraw', True)),
+            'allow_forward': bool(payload.get('allow_forward', True)) and h_kind != 'attendance_correction',
+            'require_note_on_approve': bool(payload.get('require_note_on_approve', False)),
+            'require_note_on_forward': bool(payload.get('require_note_on_forward', False)),
+            'default_follower_user_ids': [Command.set(def_fids)],
+            'follower_edit_policy': f_policy,
             'sla_hours': float(payload.get('sla_hours') or 24.0),
             'default_priority': payload.get('default_priority') or 'normal',
             'requires_execution': bool(payload.get('requires_execution', False)),
@@ -3102,6 +4535,27 @@ class TpRequest(models.Model):
             'executor_department_id': int(payload['executor_department_id']) if payload.get('executor_department_id') else False,
             'step_ids': step_cmds,
         }
+        if 'follower_rules' in payload:
+            frule_cmds = [Command.clear()]
+            seen_depts = set()
+            for ridx, fr in enumerate(payload.get('follower_rules') or [], start=1):
+                if not isinstance(fr, dict) or not fr.get('department_id'):
+                    continue
+                try:
+                    did = int(fr['department_id'])
+                except (TypeError, ValueError):
+                    continue
+                if did in seen_depts:
+                    continue
+                seen_depts.add(did)
+                ruids = [int(x) for x in (fr.get('user_ids') or []) if str(x).isdigit()]
+                if ruids:
+                    frule_cmds.append(Command.create({
+                        'sequence': ridx * 10,
+                        'department_id': did,
+                        'user_ids': [Command.set(ruids)],
+                    }))
+            vals['follower_rule_ids'] = frule_cmds
         TypeModel = self.env['tp.request.type'].with_context(active_test=False)
         if type_id:
             rec = TypeModel.browse(int(type_id)).exists()
@@ -3110,7 +4564,78 @@ class TpRequest(models.Model):
             rec.write(vals)
         else:
             rec = TypeModel.create(vals)
-        return {'ok': True, 'id': rec.id, 'config_version': rec.config_version}
+
+        if 'fields' in payload:
+            self._tp_sync_type_fields(rec, payload.get('fields') or [])
+        if payload.get('publish', True):
+            rec.action_publish_config()
+        elif 'fields' in payload:
+            rec._tp_mark_draft_changed()
+        return {
+            'ok': True,
+            'id': rec.id,
+            'config_version': rec.config_version,
+            'published_version': rec.published_version,
+            'has_draft_changes': rec.has_draft_changes,
+        }
+
+    def _tp_sync_type_fields(self, rtype, fields_payload):
+        """Sync ordered custom fields safely (archiving rather than deleting fields of used types)."""
+        FieldModel = self.env['tp.request.type.field'].with_context(active_test=False)
+        existing_map = {f.id: f for f in rtype.field_ids.with_context(active_test=False)}
+        kept_ids = set()
+        for idx, fdata in enumerate(fields_payload, start=1):
+            fid = fdata.get('id')
+            fcode = (fdata.get('code') or '').strip().lower()
+            flabel = (fdata.get('label') or '').strip()
+            if not fcode or not flabel:
+                raise ValidationError(_('Trường dữ liệu thứ %s phải có Mã trường và Nhãn hiển thị.', idx))
+            opts = fdata.get('options')
+            opts_json = json.dumps(opts, ensure_ascii=False) if isinstance(opts, list) else (fdata.get('selection_options_json') or '[]')
+            cond = fdata.get('visible_condition')
+            cond_json = json.dumps(cond, ensure_ascii=False) if isinstance(cond, dict) and cond else (fdata.get('visible_condition_json') or False)
+            fvals = {
+                'type_id': rtype.id,
+                'section_name': (fdata.get('section_name') or 'Thông tin bổ sung').strip(),
+                'sequence': int(fdata.get('sequence') or idx * 10),
+                'code': fcode,
+                'label': flabel,
+                'help_text': (fdata.get('help_text') or '').strip() or False,
+                'placeholder': (fdata.get('placeholder') or '').strip() or False,
+                'field_type': fdata.get('field_type') or 'char',
+                'relation_model': fdata.get('relation_model') or False,
+                'selection_options_json': opts_json,
+                'default_value': (fdata.get('default_value') or '').strip() or False,
+                'required': bool(fdata.get('required', False)),
+                'visible_condition_json': cond_json,
+                'active': bool(fdata.get('active', True)),
+            }
+            if fid and int(fid) in existing_map:
+                existing_map[int(fid)].write(fvals)
+                kept_ids.add(int(fid))
+            else:
+                created = FieldModel.create(fvals)
+                kept_ids.add(created.id)
+        for fid, fobj in existing_map.items():
+            if fid not in kept_ids:
+                if rtype.request_count > 0:
+                    fobj.write({'active': False})
+                else:
+                    fobj.unlink()
+
+    @api.model
+    def tp_admin_publish_type(self, type_id):
+        require_request_manager(self.env)
+        rec = self.env['tp.request.type'].with_context(active_test=False).browse(int(type_id or 0)).exists()
+        if not rec:
+            raise UserError(_('Không tìm thấy loại đề nghị.'))
+        rec.action_publish_config()
+        return {
+            'ok': True,
+            'id': rec.id,
+            'published_version': rec.published_version,
+            'has_draft_changes': False,
+        }
 
     @api.model
     def tp_admin_toggle_type(self, type_id, active):
@@ -3138,6 +4663,7 @@ class TpRequestStep(models.Model):
         string='Người được phép duyệt', readonly=True,
     )
     state = fields.Selection(STEP_STATES, string='Trạng thái bước', default='waiting', required=True, readonly=True, index=True)
+    activated_at = fields.Datetime(string='Thời điểm bắt đầu chờ', readonly=True, copy=False)
     sla_hours = fields.Float(string='Hạn (giờ)', readonly=True)
     due_at = fields.Datetime(string='Hạn xử lý', readonly=True)
     decided_by_id = fields.Many2one('res.users', string='Người đã quyết định', readonly=True, ondelete='restrict')
@@ -3148,6 +4674,7 @@ class TpRequestStep(models.Model):
     can_reject = fields.Boolean(default=True, readonly=True)
     transferred = fields.Boolean(string='Đã chuyển giao', default=False, readonly=True)
     decision_mode = fields.Selection(STEP_DECISION_MODES, string='Cách quyết định', readonly=True)
+    decision_ids = fields.One2many('tp.request.step.decision', 'step_id', string='Quyết định từng người', copy=False)
 
     @api.model_create_multi
     def create(self, vals_list):
@@ -3166,6 +4693,47 @@ class TpRequestStep(models.Model):
         raise AccessError(_('Không được xóa bước duyệt của hồ sơ.'))
 
 
+class TpRequestStepDecision(models.Model):
+    _name = 'tp.request.step.decision'
+    _description = 'Quyết định từng người trên bước duyệt'
+    _order = 'step_id, id'
+
+    step_id = fields.Many2one('tp.request.step', string='Bước duyệt', required=True, ondelete='cascade', index=True, readonly=True)
+    request_id = fields.Many2one(related='step_id.request_id', store=True, index=True, readonly=True)
+    company_id = fields.Many2one(related='step_id.company_id', store=True, index=True, readonly=True)
+    user_id = fields.Many2one('res.users', string='Người duyệt', required=True, ondelete='restrict', index=True, readonly=True)
+    acting_for_user_id = fields.Many2one('res.users', string='Thay mặt cho', ondelete='restrict', readonly=True)
+    decision = fields.Selection([
+        ('pending', 'Chờ xử lý'),
+        ('approved', 'Đã chấp thuận'),
+        ('returned', 'Đã trả lại'),
+        ('rejected', 'Đã từ chối'),
+        ('skipped', 'Đã bỏ qua'),
+    ], string='Quyết định', required=True, default='pending', readonly=True, index=True)
+    decision_mode = fields.Selection(STEP_DECISION_MODES, string='Cách quyết định', readonly=True)
+    decided_at = fields.Datetime(string='Thời điểm quyết định', readonly=True)
+    note = fields.Text(string='Ý kiến / lý do', readonly=True)
+    request_version = fields.Integer(string='Phiên bản hồ sơ', default=1, readonly=True)
+
+    _step_user_unique = models.UniqueIndex('(step_id, user_id)', 'Mỗi người duyệt chỉ có một quyết định trên mỗi bước.')
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        if not is_internal(self) and not is_bridge(self):
+            raise AccessError(_('Quyết định bước duyệt chỉ được ghi qua luồng phê duyệt hợp lệ.'))
+        return super().create(vals_list)
+
+    def write(self, vals):
+        if not is_internal(self) and not is_bridge(self):
+            raise AccessError(_('Không được sửa trực tiếp bản ghi quyết định phê duyệt.'))
+        return super().write(vals)
+
+    def unlink(self):
+        if self.env.su and self.env.context.get('_tp_request_cascade_draft') is INTERNAL:
+            return super().unlink()
+        raise AccessError(_('Không được xóa lịch sử quyết định phê duyệt.'))
+
+
 class TpRequestAttachmentGuard(models.Model):
     _inherit = 'ir.attachment'
 
@@ -3177,7 +4745,13 @@ class TpRequestAttachmentGuard(models.Model):
             is_owner_edit = rec.requester_user_id.id == uid and rec.approval_state in ('draft', 'returned')
             is_exec_edit = (
                 rec.approval_state == 'approved'
-                and rec.execution_state in ('pending', 'in_progress')
+                and (
+                    rec.execution_state in ('pending', 'in_progress')
+                    or (
+                        rec.handler_kind in ('expense_advance', 'equipment_purchase')
+                        and rec.financial_settlement_state == 'pending_disbursement'
+                    )
+                )
                 and (uid in rec.executor_user_ids.ids or rec.assigned_executor_id.id == uid
                      or (rec.type_id.executor_mode == 'admin_group' and is_live_admin_user(self.env.user, company=rec.company_id)))
             )
@@ -3212,3 +4786,51 @@ class TpRequestAttachmentGuard(models.Model):
         if any(a.res_model == 'tp.request' for a in self.sudo()):
             raise AccessError(_('Tệp đính kèm đề nghị không được tạo token chia sẻ công khai.'))
         return super().generate_access_token()
+
+
+class TpRequestBookmark(models.Model):
+    _name = 'tp.request.bookmark'
+    _description = 'Đánh dấu hồ sơ cá nhân'
+    _order = 'id desc'
+
+    user_id = fields.Many2one('res.users', string='Người dùng', required=True, default=lambda self: self.env.user,
+                              ondelete='cascade', index=True)
+    request_id = fields.Many2one('tp.request', string='Hồ sơ', required=True, ondelete='cascade', index=True)
+
+    _user_req_unique = models.UniqueIndex('(user_id, request_id)', 'Hồ sơ đã được đánh dấu trước đó.')
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        if not self.env.su:
+            for vals in vals_list:
+                if vals.get('user_id') and int(vals['user_id']) != self.env.uid:
+                    raise AccessError(_('Không thể đánh dấu thay người dùng khác.'))
+                vals['user_id'] = self.env.uid
+                req = self.env['tp.request'].browse(int(vals.get('request_id') or 0)).exists()
+                if not req:
+                    raise UserError(_('Hồ sơ không tồn tại.'))
+                req.check_access('read')
+        return super().create(vals_list)
+
+    def write(self, vals):
+        if not self.env.su:
+            raise AccessError(_('Không thể sửa trực tiếp bản ghi đánh dấu cá nhân.'))
+        return super().write(vals)
+
+    def unlink(self):
+        if not self.env.su and any(rec.user_id.id != self.env.uid for rec in self):
+            raise AccessError(_('Không thể bỏ đánh dấu hồ sơ của người dùng khác.'))
+        return super().unlink()
+
+    @api.model
+    def tp_toggle_bookmark(self, request_id):
+        req = self.env['tp.request'].browse(int(request_id or 0)).exists()
+        if not req:
+            raise UserError(_('Hồ sơ không tồn tại.'))
+        req.check_access('read')
+        existing = self.search([('user_id', '=', self.env.uid), ('request_id', '=', req.id)], limit=1)
+        if existing:
+            existing.unlink()
+            return {'bookmarked': False, 'request_id': req.id}
+        self.create({'user_id': self.env.uid, 'request_id': req.id})
+        return {'bookmarked': True, 'request_id': req.id}

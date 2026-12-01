@@ -16,7 +16,7 @@ from .request_common import (
     BRIDGE_INTERNAL,
     BRIDGE_KEY,
     INTERNAL,
-    add_working_hours,
+    add_company_working_hours,
     format_date_vn,
     internal,
     is_bridge,
@@ -74,7 +74,13 @@ class AttendanceCorrectionBridge(models.Model):
                 req = req.sudo().with_context(**{BRIDGE_KEY: BRIDGE_INTERNAL})
             default_title = _('Điều chỉnh công ngày %(day)s (%(code)s)',
                               day=format_date_vn(corr.work_date) or '—', code=corr.name or 'Mới')
-            due = add_working_hours(corr.submitted_at or fields.Datetime.now(), rtype.sla_hours or 24.0) if target_state == 'pending' else False
+            due = add_company_working_hours(
+                self.env,
+                corr.submitted_at or fields.Datetime.now(),
+                rtype.sla_hours or 24.0,
+                company=corr.company_id,
+                department=corr.department_id,
+            ) if target_state == 'pending' else False
 
             vals = {
                 'type_id': rtype.id,
@@ -91,6 +97,7 @@ class AttendanceCorrectionBridge(models.Model):
                 'version': corr.version or 1,
                 'submitted_at': corr.submitted_at or False,
                 'approved_at': corr.reviewed_at if target_state == 'approved' else False,
+                'completed_at': corr.reviewed_at if target_state == 'approved' else False,
                 'due_at': due,
                 'return_reason': corr.review_note if target_state == 'returned' else False,
                 'withdraw_reason': corr.withdraw_reason if corr.state == 'withdrawn' else False,

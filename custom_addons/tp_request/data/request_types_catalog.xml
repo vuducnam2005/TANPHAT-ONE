@@ -1,0 +1,481 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <data noupdate="1">
+        <!--
+            Catalog templates aligned with common office/administrative workflows.
+            Kept INACTIVE by default (active=False) until an Admin assigns real
+            approvers/executors in Quản trị đề nghị so employees only see live routes.
+        -->
+
+        <record id="type_admin_stationery" model="tp.request.type">
+            <field name="code">ADMIN_STATIONERY</field>
+            <field name="name">Cấp văn phòng phẩm</field>
+            <field name="category">admin</field>
+            <field name="description">Đề nghị cấp phát văn phòng phẩm, giấy in, vật tư tiêu hao phục vụ công việc.</field>
+            <field name="guidance">Ghi rõ danh mục vật tư, số lượng và thời gian cần nhận để Hành chính chuẩn bị.</field>
+            <field name="icon">inventory</field>
+            <field name="color">#0D9488</field>
+            <field name="sequence">75</field>
+            <field name="active">False</field>
+            <field name="handler_kind">general</field>
+            <field name="submitter_scope">all_internal</field>
+            <field name="require_reason">True</field>
+            <field name="require_needed_date">True</field>
+            <field name="sla_hours">16.0</field>
+            <field name="requires_execution">True</field>
+            <field name="executor_mode">specific_users</field>
+        </record>
+        <record id="field_stationery_items" model="tp.request.type.field">
+            <field name="type_id" ref="type_admin_stationery"/>
+            <field name="section_name">Chi tiết văn phòng phẩm</field>
+            <field name="sequence">10</field>
+            <field name="code">item_list</field>
+            <field name="label">Danh mục vật tư &amp; số lượng</field>
+            <field name="placeholder">VD: Giấy A4 Double A (2 ram), Bút bi xanh (5 cái)</field>
+            <field name="field_type">text</field>
+            <field name="required">True</field>
+        </record>
+        <record id="field_stationery_dept" model="tp.request.type.field">
+            <field name="type_id" ref="type_admin_stationery"/>
+            <field name="section_name">Chi tiết văn phòng phẩm</field>
+            <field name="sequence">20</field>
+            <field name="code">receive_department</field>
+            <field name="label">Phòng ban nhận</field>
+            <field name="field_type">relation</field>
+            <field name="relation_model">hr.department</field>
+            <field name="required">False</field>
+        </record>
+        <record id="step_stationery_1" model="tp.request.type.step">
+            <field name="type_id" ref="type_admin_stationery"/>
+            <field name="sequence">10</field>
+            <field name="name">Trưởng phòng xác nhận</field>
+            <field name="approver_rule">department_manager</field>
+            <field name="approval_policy">any_one</field>
+            <field name="sla_hours">16.0</field>
+        </record>
+        <record id="step_stationery_2" model="tp.request.type.step">
+            <field name="type_id" ref="type_admin_stationery"/>
+            <field name="sequence">20</field>
+            <field name="name">Phó phòng Kế toán / Hành chính duyệt</field>
+            <field name="approver_rule">specific_users</field>
+            <field name="approval_policy">any_one</field>
+            <field name="sla_hours">16.0</field>
+        </record>
+
+        <record id="type_admin_print_delivery" model="tp.request.type">
+            <field name="code">ADMIN_PRINT_DELIVERY</field>
+            <field name="name">Photo / in ấn / chuyển phát</field>
+            <field name="category">admin</field>
+            <field name="description">Đặt in hồ sơ bản vẽ, đóng quyển tài liệu hoặc gửi chuyển phát nhanh công văn.</field>
+            <field name="guidance">Đính kèm file cần in (nếu có), ghi rõ khổ giấy, số bản và địa chỉ nhận chuyển phát.</field>
+            <field name="icon">print</field>
+            <field name="color">#4F46E5</field>
+            <field name="sequence">78</field>
+            <field name="active">False</field>
+            <field name="handler_kind">general</field>
+            <field name="submitter_scope">all_internal</field>
+            <field name="require_reason">True</field>
+            <field name="require_needed_date">True</field>
+            <field name="sla_hours">8.0</field>
+            <field name="requires_execution">True</field>
+            <field name="executor_mode">specific_users</field>
+        </record>
+        <record id="field_print_service" model="tp.request.type.field">
+            <field name="type_id" ref="type_admin_print_delivery"/>
+            <field name="section_name">Yêu cầu in ấn / chuyển phát</field>
+            <field name="sequence">10</field>
+            <field name="code">service_kind</field>
+            <field name="label">Loại dịch vụ</field>
+            <field name="field_type">selection_one</field>
+            <field name="selection_options_json">[{"key":"print_bind","label":"In ấn / Đóng quyển hồ sơ"},{"key":"express_mail","label":"Chuyển phát nhanh tài liệu"},{"key":"both","label":"Cả in ấn và chuyển phát"}]</field>
+            <field name="required">True</field>
+        </record>
+        <record id="field_print_copies" model="tp.request.type.field">
+            <field name="type_id" ref="type_admin_print_delivery"/>
+            <field name="section_name">Yêu cầu in ấn / chuyển phát</field>
+            <field name="sequence">20</field>
+            <field name="code">copy_count</field>
+            <field name="label">Số bộ / Số lượng</field>
+            <field name="field_type">integer</field>
+            <field name="required">False</field>
+        </record>
+        <record id="field_print_receiver" model="tp.request.type.field">
+            <field name="type_id" ref="type_admin_print_delivery"/>
+            <field name="section_name">Yêu cầu in ấn / chuyển phát</field>
+            <field name="sequence">30</field>
+            <field name="code">delivery_address</field>
+            <field name="label">Nơi nhận &amp; số điện thoại liên hệ</field>
+            <field name="field_type">text</field>
+            <field name="required">True</field>
+            <field name="visible_condition_json">{"field":"service_kind","op":"in","value":["express_mail","both"]}</field>
+        </record>
+        <record id="step_print_1" model="tp.request.type.step">
+            <field name="type_id" ref="type_admin_print_delivery"/>
+            <field name="sequence">10</field>
+            <field name="name">Trưởng phòng xác nhận in ấn / chuyển phát</field>
+            <field name="approver_rule">department_manager</field>
+            <field name="approval_policy">any_one</field>
+            <field name="sla_hours">8.0</field>
+        </record>
+        <record id="step_print_2" model="tp.request.type.step">
+            <field name="type_id" ref="type_admin_print_delivery"/>
+            <field name="sequence">20</field>
+            <field name="name">Phó phòng Kế toán phê duyệt</field>
+            <field name="approver_rule">specific_users</field>
+            <field name="approval_policy">any_one</field>
+            <field name="sla_hours">8.0</field>
+        </record>
+
+        <record id="type_admin_vehicle" model="tp.request.type">
+            <field name="code">ADMIN_VEHICLE</field>
+            <field name="name">Đăng ký mượn xe công tác</field>
+            <field name="category">admin</field>
+            <field name="description">Đăng ký sử dụng xe công ty đi hiện trường, gặp khách hàng hoặc công tác.</field>
+            <field name="guidance">Khai báo thời gian đi/về dự kiến, tuyến đường và số người đi cùng.</field>
+            <field name="icon">directions_car</field>
+            <field name="color">#0284C7</field>
+            <field name="sequence">80</field>
+            <field name="active">False</field>
+            <field name="handler_kind">general</field>
+            <field name="submitter_scope">all_internal</field>
+            <field name="show_project_field">True</field>
+            <field name="require_reason">True</field>
+            <field name="sla_hours">8.0</field>
+            <field name="requires_execution">True</field>
+            <field name="executor_mode">specific_users</field>
+        </record>
+        <record id="field_vehicle_departure" model="tp.request.type.field">
+            <field name="type_id" ref="type_admin_vehicle"/>
+            <field name="section_name">Lịch trình sử dụng xe</field>
+            <field name="sequence">10</field>
+            <field name="code">departure_at</field>
+            <field name="label">Thời gian khởi hành dự kiến</field>
+            <field name="field_type">datetime</field>
+            <field name="required">True</field>
+        </record>
+        <record id="field_vehicle_return" model="tp.request.type.field">
+            <field name="type_id" ref="type_admin_vehicle"/>
+            <field name="section_name">Lịch trình sử dụng xe</field>
+            <field name="sequence">20</field>
+            <field name="code">return_at</field>
+            <field name="label">Thời gian trả xe dự kiến</field>
+            <field name="field_type">datetime</field>
+            <field name="required">True</field>
+        </record>
+        <record id="field_vehicle_route" model="tp.request.type.field">
+            <field name="type_id" ref="type_admin_vehicle"/>
+            <field name="section_name">Lịch trình sử dụng xe</field>
+            <field name="sequence">30</field>
+            <field name="code">route_note</field>
+            <field name="label">Điểm đón &amp; Tuyến đường</field>
+            <field name="field_type">char</field>
+            <field name="required">True</field>
+        </record>
+        <record id="step_vehicle_1" model="tp.request.type.step">
+            <field name="type_id" ref="type_admin_vehicle"/>
+            <field name="sequence">10</field>
+            <field name="name">Trưởng phòng xác nhận nhu cầu xe</field>
+            <field name="approver_rule">department_manager</field>
+            <field name="approval_policy">any_one</field>
+            <field name="sla_hours">8.0</field>
+        </record>
+        <record id="step_vehicle_2" model="tp.request.type.step">
+            <field name="type_id" ref="type_admin_vehicle"/>
+            <field name="sequence">20</field>
+            <field name="name">Phó phòng Kế toán / Tài chính phê duyệt</field>
+            <field name="approver_rule">specific_users</field>
+            <field name="approval_policy">any_one</field>
+            <field name="sla_hours">8.0</field>
+        </record>
+
+        <record id="type_admin_dispatch" model="tp.request.type">
+            <field name="code">ADMIN_DISPATCH</field>
+            <field name="name">Trình ký / Phát hành công văn</field>
+            <field name="category">admin</field>
+            <field name="description">Trình Ban giám đốc / Admin ký duyệt văn bản, công văn hoặc thông báo chính thức.</field>
+            <field name="guidance">Bắt buộc đính kèm dự thảo văn bản để người duyệt kiểm tra trước khi phát hành.</field>
+            <field name="icon">description</field>
+            <field name="color">#7C3AED</field>
+            <field name="sequence">82</field>
+            <field name="active">False</field>
+            <field name="handler_kind">general</field>
+            <field name="submitter_scope">all_internal</field>
+            <field name="require_reason">True</field>
+            <field name="require_attachment">True</field>
+            <field name="sla_hours">24.0</field>
+        </record>
+        <record id="field_dispatch_recipient" model="tp.request.type.field">
+            <field name="type_id" ref="type_admin_dispatch"/>
+            <field name="section_name">Thông tin công văn</field>
+            <field name="sequence">10</field>
+            <field name="code">receiver_agency</field>
+            <field name="label">Nơi nhận / Cơ quan tiếp nhận</field>
+            <field name="field_type">char</field>
+            <field name="required">True</field>
+        </record>
+        <record id="field_dispatch_need_stamp" model="tp.request.type.field">
+            <field name="type_id" ref="type_admin_dispatch"/>
+            <field name="section_name">Thông tin công văn</field>
+            <field name="sequence">20</field>
+            <field name="code">require_company_seal</field>
+            <field name="label">Cần đóng dấu pháp nhân công ty</field>
+            <field name="field_type">boolean</field>
+            <field name="required">False</field>
+        </record>
+        <record id="step_dispatch_1" model="tp.request.type.step">
+            <field name="type_id" ref="type_admin_dispatch"/>
+            <field name="sequence">10</field>
+            <field name="name">Khối quản lý (Duyệt đồng thời)</field>
+            <field name="approver_rule">specific_users</field>
+            <field name="approval_policy">all_required</field>
+            <field name="sla_hours">12.0</field>
+        </record>
+
+        <record id="type_admin_seal" model="tp.request.type">
+            <field name="code">ADMIN_SEAL</field>
+            <field name="name">Đề nghị đóng dấu / Mượn con dấu</field>
+            <field name="category">admin</field>
+            <field name="description">Xin đóng dấu pháp nhân lên hợp đồng, hồ sơ nghiệm thu, công văn đã được phê duyệt.</field>
+            <field name="guidance">Ghi rõ loại văn bản, số bản cần đóng dấu và văn bản căn cứ đã duyệt.</field>
+            <field name="icon">verified</field>
+            <field name="color">#B45309</field>
+            <field name="sequence">84</field>
+            <field name="active">False</field>
+            <field name="handler_kind">general</field>
+            <field name="submitter_scope">all_internal</field>
+            <field name="require_reason">True</field>
+            <field name="require_attachment">True</field>
+            <field name="sla_hours">8.0</field>
+            <field name="requires_execution">True</field>
+            <field name="executor_mode">specific_users</field>
+        </record>
+        <record id="field_seal_doc_type" model="tp.request.type.field">
+            <field name="type_id" ref="type_admin_seal"/>
+            <field name="section_name">Hồ sơ cần đóng dấu</field>
+            <field name="sequence">10</field>
+            <field name="code">seal_doc_count</field>
+            <field name="label">Số lượng bản đóng dấu</field>
+            <field name="field_type">integer</field>
+            <field name="required">True</field>
+        </record>
+        <record id="step_seal_1" model="tp.request.type.step">
+            <field name="type_id" ref="type_admin_seal"/>
+            <field name="sequence">10</field>
+            <field name="name">Trưởng phòng xác nhận đóng dấu</field>
+            <field name="approver_rule">department_manager</field>
+            <field name="approval_policy">any_one</field>
+            <field name="sla_hours">8.0</field>
+        </record>
+        <record id="step_seal_2" model="tp.request.type.step">
+            <field name="type_id" ref="type_admin_seal"/>
+            <field name="sequence">20</field>
+            <field name="name">Phó phòng Kế toán phê duyệt</field>
+            <field name="approver_rule">specific_users</field>
+            <field name="approval_policy">any_one</field>
+            <field name="sla_hours">8.0</field>
+        </record>
+
+        <record id="type_proj_task_assign" model="tp.request.type">
+            <field name="code">PROJ_TASK_ASSIGN</field>
+            <field name="name">Đề nghị giao việc / Điều phối dự án</field>
+            <field name="category">project_work</field>
+            <field name="description">Đề xuất phân công đầu việc phối hợp giữa các bộ phận hoặc tạo công việc dự án sau duyệt.</field>
+            <field name="guidance">Chỉ kích hoạt ở màn Quản trị khi đã cấu hình bước duyệt Chủ trì dự án / Trưởng phòng và người tiếp nhận.</field>
+            <field name="icon">task_alt</field>
+            <field name="color">#059669</field>
+            <field name="sequence">86</field>
+            <field name="active">False</field>
+            <field name="handler_kind">general</field>
+            <field name="submitter_scope">all_internal</field>
+            <field name="show_project_field">True</field>
+            <field name="require_reason">True</field>
+            <field name="require_needed_date">True</field>
+            <field name="sla_hours">24.0</field>
+            <field name="requires_execution">True</field>
+            <field name="executor_mode">specific_users</field>
+        </record>
+        <record id="field_task_ticket_no" model="tp.request.type.field">
+            <field name="type_id" ref="type_proj_task_assign"/>
+            <field name="section_name">Thông tin giao việc</field>
+            <field name="sequence">5</field>
+            <field name="code">ticket_number</field>
+            <field name="label">Số phiếu / Giai đoạn</field>
+            <field name="field_type">char</field>
+            <field name="required">False</field>
+        </record>
+        <record id="field_task_assignee" model="tp.request.type.field">
+            <field name="type_id" ref="type_proj_task_assign"/>
+            <field name="section_name">Thông tin phối hợp</field>
+            <field name="sequence">10</field>
+            <field name="code">proposed_assignee_id</field>
+            <field name="label">Nhân sự đề xuất phụ trách</field>
+            <field name="field_type">relation</field>
+            <field name="relation_model">tp_safe_colleagues</field>
+            <field name="required">False</field>
+        </record>
+        <record id="field_task_deliverables" model="tp.request.type.field">
+            <field name="type_id" ref="type_proj_task_assign"/>
+            <field name="section_name">Thông tin phối hợp</field>
+            <field name="sequence">20</field>
+            <field name="code">deliverables</field>
+            <field name="label">Kết quả đầu ra mong muốn</field>
+            <field name="field_type">text</field>
+            <field name="required">True</field>
+        </record>
+        <record id="step_task_assign_1" model="tp.request.type.step">
+            <field name="type_id" ref="type_proj_task_assign"/>
+            <field name="sequence">10</field>
+            <field name="name">Trưởng phòng duyệt giao việc</field>
+            <field name="approver_rule">department_manager</field>
+            <field name="approval_policy">any_one</field>
+            <field name="sla_hours">24.0</field>
+        </record>
+        <record id="step_task_assign_2" model="tp.request.type.step">
+            <field name="type_id" ref="type_proj_task_assign"/>
+            <field name="sequence">20</field>
+            <field name="name">Tổng giám đốc phê duyệt</field>
+            <field name="approver_rule">specific_users</field>
+            <field name="approval_policy">any_one</field>
+            <field name="sla_hours">24.0</field>
+        </record>
+        <record id="step_task_assign_3" model="tp.request.type.step">
+            <field name="type_id" ref="type_proj_task_assign"/>
+            <field name="sequence">30</field>
+            <field name="name">Lãnh đạo phụ trách xác nhận</field>
+            <field name="approver_rule">specific_users</field>
+            <field name="approval_policy">any_one</field>
+            <field name="sla_hours">24.0</field>
+        </record>
+
+        <!-- Unit-scoped Finance templates per Q6 (INACTIVE until Admin assigns unit approvers) -->
+        <record id="type_fin_tadic_payment" model="tp.request.type">
+            <field name="code">FIN_TADIC_PAYMENT</field>
+            <field name="name">[TADIC] Tạm ứng, thanh toán</field>
+            <field name="category">finance</field>
+            <field name="description">Đề xuất tạm ứng hoặc thanh toán chi phí riêng cho đơn vị TADIC (kích hoạt khi đã gán người duyệt).</field>
+            <field name="guidance">Nhập số tiền đề nghị, dự án liên quan và đính kèm chứng từ, bảng kê chi tiết.</field>
+            <field name="icon">payments</field>
+            <field name="color">#B45309</field>
+            <field name="sequence">88</field>
+            <field name="active">False</field>
+            <field name="handler_kind">expense_advance</field>
+            <field name="submitter_scope">all_internal</field>
+            <field name="require_reason">True</field>
+            <field name="require_needed_date">True</field>
+            <field name="show_project_field">True</field>
+            <field name="sla_hours">24.0</field>
+            <field name="requires_execution">True</field>
+            <field name="executor_mode">specific_users</field>
+        </record>
+        <record id="step_tadic_pay_1" model="tp.request.type.step">
+            <field name="type_id" ref="type_fin_tadic_payment"/>
+            <field name="sequence">10</field>
+            <field name="name">Giám đốc TADIC duyệt</field>
+            <field name="approver_rule">specific_users</field>
+            <field name="approval_policy">any_one</field>
+            <field name="sla_hours">24.0</field>
+        </record>
+        <record id="step_tadic_pay_2" model="tp.request.type.step">
+            <field name="type_id" ref="type_fin_tadic_payment"/>
+            <field name="sequence">20</field>
+            <field name="name">Phó Tổng giám đốc phê duyệt</field>
+            <field name="approver_rule">specific_users</field>
+            <field name="approval_policy">any_one</field>
+            <field name="sla_hours">24.0</field>
+        </record>
+
+        <record id="type_fin_tanphat_payment" model="tp.request.type">
+            <field name="code">FIN_TANPHAT_PAYMENT</field>
+            <field name="name">[Tấn Phát] Tạm ứng, thanh toán</field>
+            <field name="category">finance</field>
+            <field name="description">Đề xuất tạm ứng hoặc thanh toán chi phí đơn vị Tấn Phát (kích hoạt khi đã gán người duyệt).</field>
+            <field name="guidance">Nhập số tiền đề nghị, dự án liên quan và đính kèm chứng từ, bảng kê chi tiết.</field>
+            <field name="icon">payments</field>
+            <field name="color">#D97706</field>
+            <field name="sequence">89</field>
+            <field name="active">False</field>
+            <field name="handler_kind">expense_advance</field>
+            <field name="submitter_scope">all_internal</field>
+            <field name="require_reason">True</field>
+            <field name="require_needed_date">True</field>
+            <field name="show_project_field">True</field>
+            <field name="sla_hours">24.0</field>
+            <field name="requires_execution">True</field>
+            <field name="executor_mode">specific_users</field>
+        </record>
+        <record id="step_tanphat_pay_1" model="tp.request.type.step">
+            <field name="type_id" ref="type_fin_tanphat_payment"/>
+            <field name="sequence">10</field>
+            <field name="name">Giám đốc đơn vị duyệt</field>
+            <field name="approver_rule">specific_users</field>
+            <field name="approval_policy">any_one</field>
+            <field name="sla_hours">24.0</field>
+        </record>
+        <record id="step_tanphat_pay_2" model="tp.request.type.step">
+            <field name="type_id" ref="type_fin_tanphat_payment"/>
+            <field name="sequence">20</field>
+            <field name="name">Tổng giám đốc phê duyệt</field>
+            <field name="approver_rule">specific_users</field>
+            <field name="approval_policy">any_one</field>
+            <field name="sla_hours">24.0</field>
+        </record>
+
+        <record id="type_fin_tacico_payment" model="tp.request.type">
+            <field name="code">FIN_TACICO_PAYMENT</field>
+            <field name="name">[TACICO] Đề nghị thanh toán</field>
+            <field name="category">finance</field>
+            <field name="description">Đề xuất thanh toán đơn vị TACICO (kích hoạt khi đã gán người duyệt).</field>
+            <field name="guidance">Nhập số tiền đề nghị, dự án liên quan và đính kèm chứng từ, bảng kê chi tiết.</field>
+            <field name="icon">payments</field>
+            <field name="color">#92400E</field>
+            <field name="sequence">90</field>
+            <field name="active">False</field>
+            <field name="handler_kind">expense_advance</field>
+            <field name="submitter_scope">all_internal</field>
+            <field name="require_reason">True</field>
+            <field name="require_needed_date">True</field>
+            <field name="show_project_field">True</field>
+            <field name="sla_hours">24.0</field>
+            <field name="requires_execution">True</field>
+            <field name="executor_mode">specific_users</field>
+        </record>
+        <record id="step_tacico_pay_1" model="tp.request.type.step">
+            <field name="type_id" ref="type_fin_tacico_payment"/>
+            <field name="sequence">10</field>
+            <field name="name">Người duyệt bước 1 (chờ gán)</field>
+            <field name="approver_rule">specific_users</field>
+            <field name="approval_policy">any_one</field>
+            <field name="sla_hours">24.0</field>
+        </record>
+        <record id="step_tacico_pay_2" model="tp.request.type.step">
+            <field name="type_id" ref="type_fin_tacico_payment"/>
+            <field name="sequence">20</field>
+            <field name="name">Giám đốc TACICO phê duyệt</field>
+            <field name="approver_rule">specific_users</field>
+            <field name="approval_policy">any_one</field>
+            <field name="sla_hours">24.0</field>
+        </record>
+
+        <!-- Helpful safe fields for IT Help Desk (no password field allowed!) -->
+        <record id="field_it_remote_id" model="tp.request.type.field">
+            <field name="type_id" ref="type_it_support"/>
+            <field name="section_name">Thông tin hỗ trợ từ xa (An toàn)</field>
+            <field name="sequence">10</field>
+            <field name="code">remote_support_id</field>
+            <field name="label">ID điều khiển từ xa (KHÔNG nhập mật khẩu)</field>
+            <field name="placeholder">Chỉ nhập ID UltraViewer / AnyDesk — tuyệt đối không ghi mật khẩu tại đây</field>
+            <field name="field_type">char</field>
+            <field name="required">False</field>
+        </record>
+        <record id="field_it_sla_tier" model="tp.request.type.field">
+            <field name="type_id" ref="type_it_support"/>
+            <field name="section_name">Thông tin hỗ trợ từ xa (An toàn)</field>
+            <field name="sequence">20</field>
+            <field name="code">it_sla_tier</field>
+            <field name="label">Mức thời gian xử lý kỳ vọng</field>
+            <field name="field_type">selection_one</field>
+            <field name="selection_options_json">[{"key":"urgent_1_2d","label":"Khẩn cấp (1–2 ngày)"},{"key":"high_3_4d","label":"Cao (3–4 ngày)"},{"key":"normal_week","label":"Thường (trong tuần)"}]</field>
+            <field name="required">False</field>
+        </record>
+    </data>
+</odoo>

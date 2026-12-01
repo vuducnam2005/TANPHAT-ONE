@@ -3,12 +3,13 @@ import { Component, onMounted, onWillStart, proxy, signal, useProps } from "@odo
 import { browser } from "@web/core/browser/browser";
 import { registry } from "@web/core/registry";
 import { useBus, useService } from "@web/core/utils/hooks";
+import { InlineErrors } from "@tp_web_home/validation/inline_errors";
+import { saveError } from "@tp_web_home/validation/validation";
 import { TpRequestCreateModal } from "../create/create_modal";
 import {
     APPROVAL_BADGE,
     EXEC_BADGE,
     PRIORITY_BADGE,
-    extractErrorMessage,
     openRequestDetail,
     readListState,
     writeListState,
@@ -26,6 +27,7 @@ const MODE_META = {
             { key: "approved", label: "Đã duyệt" },
             { key: "rejected", label: "Từ chối" },
             { key: "withdrawn", label: "Đã thu hồi" },
+            { key: "bookmarked", label: "★ Đã đánh dấu" },
         ],
     },
     to_approve: {
@@ -34,6 +36,7 @@ const MODE_META = {
         tabs: [
             { key: "all", label: "Đến lượt tôi duyệt" },
             { key: "overdue", label: "Quá hạn" },
+            { key: "bookmarked", label: "★ Đã đánh dấu" },
         ],
     },
     to_execute: {
@@ -44,6 +47,7 @@ const MODE_META = {
             { key: "exec_pending", label: "Chờ nhận việc" },
             { key: "exec_in_progress", label: "Đang thực hiện" },
             { key: "overdue", label: "Quá hạn" },
+            { key: "bookmarked", label: "★ Đã đánh dấu" },
         ],
     },
     watching: {
@@ -57,6 +61,7 @@ const MODE_META = {
             { key: "approved", label: "Đã duyệt" },
             { key: "rejected", label: "Từ chối" },
             { key: "overdue", label: "Quá hạn" },
+            { key: "bookmarked", label: "★ Đã đánh dấu" },
         ],
     },
     handled: {
@@ -69,6 +74,7 @@ const MODE_META = {
             { key: "returned", label: "Cần bổ sung" },
             { key: "approved", label: "Đã duyệt" },
             { key: "rejected", label: "Từ chối" },
+            { key: "bookmarked", label: "★ Đã đánh dấu" },
         ],
     },
     monitor: {
@@ -82,6 +88,7 @@ const MODE_META = {
             { key: "approved", label: "Đã duyệt" },
             { key: "rejected", label: "Từ chối" },
             { key: "overdue", label: "Quá hạn" },
+            { key: "bookmarked", label: "★ Đã đánh dấu" },
         ],
     },
     intervene: {
@@ -99,11 +106,11 @@ const MODE_META = {
             { key: "approved", label: "Đã duyệt" },
             { key: "rejected", label: "Từ chối" },
             { key: "overdue", label: "Quá hạn" },
+            { key: "bookmarked", label: "★ Đã đánh dấu" },
         ],
     },
 };
 
-// REQ-ROUTE-001: extra lists live as scopes of existing screens (no new /app route needed).
 const SCOPES = {
     to_approve: [
         { mode: "to_approve", label: "Chờ tôi duyệt" },
@@ -138,20 +145,26 @@ function writeScope(baseMode, mode) {
 
 const BLANK_FILTERS = {
     search: "",
+    role: "",
+    category: "",
     type_id: "",
     department_id: "",
     requester_user_id: "",
     approver_user_id: "",
     route_stage: "",
     priority: "",
-    date_from: "",
-    date_to: "",
+    submitted_from: "",
+    submitted_to: "",
+    due_from: "",
+    due_to: "",
+    completed_from: "",
+    completed_to: "",
     overdue_only: false,
 };
 
 export class TpRequestList extends Component {
     static template = "tp_request.List";
-    static components = { TpRequestCreateModal };
+    static components = { TpRequestCreateModal, InlineErrors };
     props = useProps();
 
     setup() {
@@ -167,18 +180,23 @@ export class TpRequestList extends Component {
         const scoped = SCOPES[baseMode] && !this.props.embedded ? readScope(baseMode) : baseMode;
         const mode = (SCOPES[baseMode] || []).some((sc) => sc.mode === scoped) ? scoped : baseMode;
         const saved = readListState(mode) || {};
+        // Backward compatibility for legacy saved date_from/date_to
+        if (!saved.submitted_from && saved.date_from) saved.submitted_from = saved.date_from;
+        if (!saved.submitted_to && saved.date_to) saved.submitted_to = saved.date_to;
 
         this.state = proxy({
             mode,
             isSystemAdmin: false,
             loading: true,
-            error: "",
+            loadError: null,
             data: null,
             showCreate: false,
+            showDateDrawer: Boolean(saved.due_from || saved.due_to || saved.completed_from || saved.completed_to),
             tab: saved.tab || "all",
-            // Draft vs Applied filters (TP_TABLE_FILTER_STANDARD DEC-044)
             draft: this.filtersFrom(saved),
             applied: this.filtersFrom(saved),
+            sortBy: saved.sortBy || "",
+            sortDir: saved.sortDir || "desc",
             page: saved.page || 1,
             pageSize: saved.page_size || 100,
             savedScrollTop: saved.scrollTop || 0,
@@ -213,6 +231,13 @@ export class TpRequestList extends Component {
         return list.filter((sc) => !sc.systemAdmin || isSystemAdmin);
     }
 
+    get filteredTypeOptions() {
+        const all = this.state.data?.options?.types || [];
+        const cat = this.state.draft.category;
+        if (!cat) return all;
+        return all.filter((t) => t.category === cat);
+    }
+
     selectScope(mode) {
         if (mode === this.state.mode) return;
         this.persistState();
@@ -222,6 +247,8 @@ export class TpRequestList extends Component {
         this.state.tab = saved.tab || "all";
         Object.assign(this.state.draft, this.filtersFrom(saved));
         Object.assign(this.state.applied, this.filtersFrom(saved));
+        this.state.sortBy = saved.sortBy || "";
+        this.state.sortDir = saved.sortDir || "desc";
         this.state.page = saved.page || 1;
         this.state.data = null;
         this.load();
@@ -239,6 +266,8 @@ export class TpRequestList extends Component {
         writeListState(this.state.mode, {
             tab: this.state.tab,
             ...this.state.applied,
+            sortBy: this.state.sortBy,
+            sortDir: this.state.sortDir,
             page: this.state.page,
             page_size: this.state.pageSize,
             scrollTop: this.scrollRef()?.scrollTop || 0,
@@ -249,15 +278,23 @@ export class TpRequestList extends Component {
         return {
             tab: this.state.tab,
             search: this.state.applied.search,
+            role: this.state.applied.role || "",
+            category: this.state.applied.category || "",
             type_id: this.state.applied.type_id || false,
             department_id: this.state.applied.department_id || false,
             requester_user_id: this.state.applied.requester_user_id || false,
             approver_user_id: this.state.applied.approver_user_id || false,
             route_stage: this.state.applied.route_stage || "",
             priority: this.state.applied.priority || "",
-            date_from: this.state.applied.date_from || "",
-            date_to: this.state.applied.date_to || "",
+            submitted_from: this.state.applied.submitted_from || "",
+            submitted_to: this.state.applied.submitted_to || "",
+            due_from: this.state.applied.due_from || "",
+            due_to: this.state.applied.due_to || "",
+            completed_from: this.state.applied.completed_from || "",
+            completed_to: this.state.applied.completed_to || "",
             overdue_only: this.state.applied.overdue_only,
+            sort_by: this.state.sortBy || "",
+            sort_dir: this.state.sortDir || "desc",
             page: this.state.page,
             page_size: this.state.pageSize,
         };
@@ -267,7 +304,7 @@ export class TpRequestList extends Component {
         const seq = ++this.reqSeq;
         if (!silent) {
             this.state.loading = true;
-            this.state.error = "";
+            this.state.loadError = null;
         }
         try {
             const data = await (silent ? this.orm.silent : this.orm).call("tp.request", "tp_list_data", [
@@ -278,13 +315,12 @@ export class TpRequestList extends Component {
             this.state.data = data;
             this.state.isSystemAdmin = Boolean(data.is_system_admin);
             this.state.page = data.page || 1;
-            this.state.error = "";
+            this.state.loadError = null;
             this.persistState();
         } catch (err) {
             if (seq === this.reqSeq && !silent) {
-                this.state.error = extractErrorMessage(err, "Không tải được danh sách đề nghị.");
+                this.state.loadError = saveError(err, { verb: "tải danh sách đề nghị", write: false });
                 if (this.state.mode !== this.baseMode && SCOPES[this.baseMode]) {
-                    // Lost the system-admin scope (e.g. right revoked): fall back to the base list.
                     writeScope(this.baseMode, this.baseMode);
                 }
             }
@@ -303,6 +339,9 @@ export class TpRequestList extends Component {
 
     onDraftInput(key, ev) {
         this.state.draft[key] = key === "overdue_only" ? ev.target.checked : ev.target.value;
+        if (key === "category") {
+            this.state.draft.type_id = "";
+        }
     }
 
     onSearchKeydown(ev) {
@@ -313,10 +352,23 @@ export class TpRequestList extends Component {
     }
 
     applyFilters() {
-        if (this.state.draft.date_from && this.state.draft.date_to && this.state.draft.date_from > this.state.draft.date_to) {
-            this.state.error = "Ngày bắt đầu không được lớn hơn ngày kết thúc.";
-            return;
+        const d = this.state.draft;
+        const pairs = [
+            [d.submitted_from, d.submitted_to, "Ngày gửi"],
+            [d.due_from, d.due_to, "Hạn xử lý"],
+            [d.completed_from, d.completed_to, "Ngày hoàn thành"],
+        ];
+        for (const [f, t, lbl] of pairs) {
+            if (f && t && f > t) {
+                this.state.loadError = {
+                    kind: "validation",
+                    title: `Khoảng ${lbl.toLowerCase()} chưa hợp lệ`,
+                    message: `${lbl}: Từ ngày không được lớn hơn Đến ngày.`,
+                };
+                return;
+            }
         }
+        this.state.loadError = null;
         Object.assign(this.state.applied, { ...this.state.draft });
         this.state.page = 1;
         this.load();
@@ -326,7 +378,10 @@ export class TpRequestList extends Component {
         Object.assign(this.state.draft, { ...BLANK_FILTERS });
         Object.assign(this.state.applied, { ...BLANK_FILTERS });
         this.state.tab = "all";
+        this.state.sortBy = "";
+        this.state.sortDir = "desc";
         this.state.page = 1;
+        this.state.loadError = null;
         this.load();
     }
 
@@ -341,42 +396,81 @@ export class TpRequestList extends Component {
     get appliedChips() {
         const chips = [];
         const opts = this.state.data?.options || {};
-        if (this.state.applied.search) {
-            chips.push({ key: "search", label: `Từ khóa: "${this.state.applied.search}"` });
+        const a = this.state.applied;
+        if (a.search) chips.push({ key: "search", label: `Từ khóa: "${a.search}"` });
+        if (a.role) {
+            const roleLabels = { receiving: "Gửi đến tôi", sending: "Tôi gửi đi", following: "Đang theo dõi" };
+            chips.push({ key: "role", label: `Vai trò: ${roleLabels[a.role] || a.role}` });
         }
-        if (this.state.applied.type_id) {
-            const found = (opts.types || []).find((t) => String(t.id) === String(this.state.applied.type_id));
-            chips.push({ key: "type_id", label: `Loại: ${found?.name || this.state.applied.type_id}` });
+        if (a.category) {
+            const found = (opts.categories || []).find((c) => c.key === a.category);
+            chips.push({ key: "category", label: `Nhóm: ${found?.label || a.category}` });
         }
-        if (this.state.applied.department_id) {
-            const found = (opts.departments || []).find((d) => String(d.id) === String(this.state.applied.department_id));
-            chips.push({ key: "department_id", label: `Phòng: ${found?.name || this.state.applied.department_id}` });
+        if (a.type_id) {
+            const found = (opts.types || []).find((t) => String(t.id) === String(a.type_id));
+            chips.push({ key: "type_id", label: `Loại: ${found?.name || a.type_id}` });
         }
-        if (this.state.applied.requester_user_id) {
-            const found = (opts.requesters || []).find((u) => String(u.id) === String(this.state.applied.requester_user_id));
-            chips.push({ key: "requester_user_id", label: `Người gửi: ${found?.name || this.state.applied.requester_user_id}` });
+        if (a.department_id) {
+            const found = (opts.departments || []).find((d) => String(d.id) === String(a.department_id));
+            chips.push({ key: "department_id", label: `Phòng: ${found?.name || a.department_id}` });
         }
-        if (this.state.applied.approver_user_id) {
-            const found = (opts.approvers || []).find((u) => String(u.id) === String(this.state.applied.approver_user_id));
-            chips.push({ key: "approver_user_id", label: `Người xử lý: ${found?.name || this.state.applied.approver_user_id}` });
+        if (a.requester_user_id) {
+            const found = (opts.requesters || []).find((u) => String(u.id) === String(a.requester_user_id));
+            chips.push({ key: "requester_user_id", label: `Người gửi: ${found?.name || a.requester_user_id}` });
         }
-        if (this.state.applied.route_stage) {
-            const found = (opts.route_stages || []).find((o) => o.key === this.state.applied.route_stage);
-            chips.push({ key: "route_stage", label: `Giai đoạn: ${found?.label || this.state.applied.route_stage}` });
+        if (a.approver_user_id) {
+            const found = (opts.approvers || []).find((u) => String(u.id) === String(a.approver_user_id));
+            chips.push({ key: "approver_user_id", label: `Người xử lý: ${found?.name || a.approver_user_id}` });
         }
-        if (this.state.applied.priority) {
-            chips.push({ key: "priority", label: `Ưu tiên: ${PRIORITY_BADGE[this.state.applied.priority]?.label || this.state.applied.priority}` });
+        if (a.route_stage) {
+            const found = (opts.route_stages || []).find((o) => o.key === a.route_stage);
+            chips.push({ key: "route_stage", label: `Giai đoạn: ${found?.label || a.route_stage}` });
         }
-        if (this.state.applied.date_from) {
-            chips.push({ key: "date_from", label: `Từ: ${this.state.applied.date_from}` });
+        if (a.priority) {
+            chips.push({ key: "priority", label: `Ưu tiên: ${PRIORITY_BADGE[a.priority]?.label || a.priority}` });
         }
-        if (this.state.applied.date_to) {
-            chips.push({ key: "date_to", label: `Đến: ${this.state.applied.date_to}` });
-        }
-        if (this.state.applied.overdue_only) {
-            chips.push({ key: "overdue_only", label: "Chỉ hồ sơ quá hạn" });
-        }
+        if (a.submitted_from) chips.push({ key: "submitted_from", label: `Gửi từ: ${a.submitted_from}` });
+        if (a.submitted_to) chips.push({ key: "submitted_to", label: `Gửi đến: ${a.submitted_to}` });
+        if (a.due_from) chips.push({ key: "due_from", label: `Hạn từ: ${a.due_from}` });
+        if (a.due_to) chips.push({ key: "due_to", label: `Hạn đến: ${a.due_to}` });
+        if (a.completed_from) chips.push({ key: "completed_from", label: `Hoàn thành từ: ${a.completed_from}` });
+        if (a.completed_to) chips.push({ key: "completed_to", label: `Hoàn thành đến: ${a.completed_to}` });
+        if (a.overdue_only) chips.push({ key: "overdue_only", label: "Chỉ hồ sơ quá hạn" });
         return chips;
+    }
+
+    toggleSort(field) {
+        if (this.state.sortBy === field) {
+            this.state.sortDir = this.state.sortDir === "asc" ? "desc" : "asc";
+        } else {
+            this.state.sortBy = field;
+            this.state.sortDir = field === "due_at" ? "asc" : "desc";
+        }
+        this.state.page = 1;
+        this.load();
+    }
+
+    sortIcon(field) {
+        if (this.state.sortBy !== field) return "↕";
+        return this.state.sortDir === "asc" ? "↑" : "↓";
+    }
+
+    async toggleBookmark(row, ev) {
+        ev?.stopPropagation?.();
+        ev?.preventDefault?.();
+        const prev = Boolean(row.is_bookmarked);
+        row.is_bookmarked = !prev;
+        try {
+            const res = await this.orm.call("tp.request", "tp_toggle_bookmark", [row.id]);
+            row.is_bookmarked = Boolean(res?.bookmarked);
+            if (this.state.tab === "bookmarked" && !row.is_bookmarked) {
+                this.load(true);
+            }
+            this.env.bus.trigger("TP_REQUEST:REFRESH_COUNTS");
+        } catch (err) {
+            row.is_bookmarked = prev;
+            this.state.loadError = saveError(err, { verb: "đánh dấu hồ sơ" });
+        }
     }
 
     setPage(p) {

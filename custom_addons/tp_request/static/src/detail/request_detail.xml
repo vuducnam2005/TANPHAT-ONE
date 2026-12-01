@@ -9,6 +9,12 @@
                     <span>Quay lại danh sách</span>
                 </button>
                 <div class="tp_req_topbar_right" t-if="this.state.data">
+                    <button type="button" class="tp_req_btn tp_req_btn_ghost tp_req_bm_btn"
+                            t-att-class="{'is-starred': this.state.data.is_bookmarked}"
+                            t-att-title="this.state.data.is_bookmarked ? 'Bỏ đánh dấu hồ sơ' : 'Đánh dấu hồ sơ cá nhân'"
+                            t-on-click="this.toggleBookmark">
+                        <span t-out="this.state.data.is_bookmarked ? '★ Đã đánh dấu' : '☆ Đánh dấu'"/>
+                    </button>
                     <button type="button" class="tp_req_btn tp_req_btn_ghost" t-on-click="() => this.load()" t-att-disabled="this.state.loading">
                         <i class="oi" data-icon="refresh" aria-hidden="true"/>
                         <span>Tải lại</span>
@@ -66,6 +72,42 @@
                     </div>
 
                     <h1 class="tp_req_detail_title"><t t-out="d.title"/></h1>
+
+                    <!-- Top 4-question summary bar: Who sent / Waiting for whom / Deadline / Next step -->
+                    <div class="tp_req_4q_strip" t-if="d.summary_4q">
+                        <div class="tp_req_4q_item">
+                            <span class="tp_req_4q_k">Ai gửi</span>
+                            <strong class="tp_req_4q_v" t-out="d.summary_4q.who_sent"/>
+                            <small class="tp_req_4q_sub" t-if="d.summary_4q.who_meta" t-out="d.summary_4q.who_meta"/>
+                        </div>
+                        <div class="tp_req_4q_item">
+                            <span class="tp_req_4q_k">Đang chờ ai</span>
+                            <strong class="tp_req_4q_v" t-out="d.summary_4q.waiting_for"/>
+                        </div>
+                        <div class="tp_req_4q_item" t-att-class="{'is-overdue': d.summary_4q.is_overdue}">
+                            <span class="tp_req_4q_k">Hạn xử lý</span>
+                            <strong class="tp_req_4q_v" t-out="d.summary_4q.deadline"/>
+                            <small class="tp_req_4q_sub is-warn" t-if="d.summary_4q.is_overdue">Đã quá hạn SLA</small>
+                        </div>
+                        <div class="tp_req_4q_item">
+                            <span class="tp_req_4q_k">Bước tiếp theo</span>
+                            <strong class="tp_req_4q_v" t-out="d.summary_4q.next_step"/>
+                        </div>
+                    </div>
+
+                    <div class="tp_req_alert is-warning tp_req_schema_warn"
+                         t-if="d.permissions.can_edit and d.schema_mismatch and d.schema_mismatch.has_diff">
+                        <i class="oi" data-icon="info" aria-hidden="true"/>
+                        <div>
+                            <strong>Biểu mẫu loại đề nghị đã được cập nhật (v<t t-out="d.schema_mismatch.draft_version"/> → v<t t-out="d.schema_mismatch.current_version"/>)</strong>
+                            <div class="tp_req_note_small">
+                                Dữ liệu bạn đã nhập trước đó vẫn được giữ nguyên. Khi bấm <strong>Chỉnh sửa</strong> và gửi, hệ thống sẽ áp dụng biểu mẫu mới nhất.
+                                <t t-if="(d.schema_mismatch.added_labels || []).length">
+                                    Trường mới: <strong t-out="d.schema_mismatch.added_labels.join(', ')"/>.
+                                </t>
+                            </div>
+                        </div>
+                    </div>
 
                     <!-- Owner Quick Action Bar -->
                     <div class="tp_req_owner_actions" t-if="d.permissions.can_edit or d.permissions.can_withdraw or d.permissions.can_clone">
@@ -373,6 +415,14 @@
                                                   t-att-value="this.state.editForm.description"
                                                   t-on-input="(ev) => this.onEditField('description', ev)"/>
                                     </div>
+                                    <div class="tp_req_field is-full" t-if="(d.custom_fields_schema || []).length">
+                                        <TpRequestCustomFields schema="d.custom_fields_schema"
+                                                               values="this.state.editCustomValues"
+                                                               relationOptions="this.mergedEditRelationOptions"
+                                                               errorIds="this.editCustomErrorIds"
+                                                               disabled="this.state.busy"
+                                                               onChange="(code, val) => this.onEditCustomFieldChange(code, val)"/>
+                                    </div>
                                 </div>
                                 <div class="tp_req_edit_actions">
                                     <button type="button" class="tp_req_btn tp_req_btn_ghost" t-on-click="this.cancelEdit" t-att-disabled="this.state.busy">Hủy</button>
@@ -515,22 +565,67 @@
                                 </div>
 
                                 <!-- Project & Followers -->
-                                <div class="tp_req_meta_grid" t-if="d.project_display or d.followers.length">
+                                <div class="tp_req_meta_grid" t-if="d.project_display or d.followers.length or d.permissions.can_edit_followers">
                                     <div class="tp_req_meta_item" t-if="d.project_display">
                                         <span class="tp_req_meta_k">Dự án liên quan</span>
                                         <strong class="tp_req_meta_v"><t t-out="d.project_display"/></strong>
                                     </div>
-                                    <div class="tp_req_meta_item" t-if="d.followers.length">
-                                        <span class="tp_req_meta_k">Người theo dõi</span>
-                                        <span class="tp_req_meta_v">
-                                            <t t-out="d.followers.map((f) => f.name).join(', ')"/>
-                                        </span>
+                                    <div class="tp_req_meta_item is-full-span" t-if="d.followers.length or d.permissions.can_edit_followers">
+                                        <div class="tp_req_inline_head">
+                                            <span class="tp_req_meta_k">Người theo dõi (<t t-out="d.followers.length"/>)</span>
+                                            <button type="button" class="tp_req_btn_link"
+                                                    t-if="d.permissions.can_edit_followers and !this.state.showFollowerEditor"
+                                                    t-on-click="() => this.openFollowerEditor()">
+                                                Cập nhật
+                                            </button>
+                                        </div>
+                                        <div class="tp_req_follower_chips" t-if="!this.state.showFollowerEditor">
+                                            <span t-foreach="d.followers" t-as="fl" t-key="fl.id" class="tp_req_person_chip">
+                                                <t t-out="fl.name"/>
+                                                <small class="tp_req_muted" t-if="fl.source and fl.source !== 'manual'"> · <t t-out="fl.source_label"/></small>
+                                            </span>
+                                            <span t-if="!d.followers.length" class="tp_req_muted">Chưa có người theo dõi</span>
+                                        </div>
+                                        <div class="tp_req_inline_box is-info" t-else="">
+                                            <InlineErrors t-if="this.state.followerServerError" errors="[]" server="this.state.followerServerError" attempt="1"/>
+                                            <div class="tp_req_search_box tp_req_mini_search">
+                                                <i class="oi" data-icon="search" aria-hidden="true"/>
+                                                <input type="text" placeholder="Tìm người theo dõi..."
+                                                       t-att-value="this.state.followerQuery"
+                                                       t-on-input="(ev) => { this.state.followerQuery = ev.target.value; }"/>
+                                            </div>
+                                            <div class="tp_req_chip_picker is-scroll-bound">
+                                                <button t-foreach="this.filteredFollowerCandidates" t-as="cand" t-key="cand.id"
+                                                        type="button" class="tp_req_pick_chip"
+                                                        t-att-class="{'is-selected': this.state.followerIds.includes(cand.id)}"
+                                                        t-on-click="() => this.toggleDetailFollower(cand.id)">
+                                                    <span t-out="cand.name"/><small t-if="cand.department"> · <t t-out="cand.department"/></small>
+                                                </button>
+                                            </div>
+                                            <div class="tp_req_inline_box_actions">
+                                                <button type="button" class="tp_req_btn tp_req_btn_ghost tp_req_btn_sm"
+                                                        t-on-click="() => { this.state.showFollowerEditor = false; }">Hủy</button>
+                                                <button type="button" class="tp_req_btn tp_req_btn_primary tp_req_btn_sm"
+                                                        t-on-click="this.saveFollowers" t-att-disabled="this.state.busy">Lưu người theo dõi</button>
+                                            </div>
+                                        </div>
                                     </div>
                                 </div>
 
                                 <div class="tp_req_desc_box">
                                     <div class="tp_req_meta_k">Nội dung / lý do</div>
                                     <div class="tp_req_desc_text"><t t-out="d.description || 'Không có mô tả bổ sung.'"/></div>
+                                </div>
+
+                                <!-- Frozen/Active Dynamic Custom Fields Read-only View -->
+                                <div class="tp_req_meta_grid tp_req_custom_readonly" t-if="(d.custom_fields_view || []).length">
+                                    <div class="tp_req_meta_item" t-foreach="d.custom_fields_view" t-as="cf" t-key="cf.code">
+                                        <span class="tp_req_meta_k">
+                                            <t t-out="cf.label"/>
+                                            <small t-if="cf.section_name" class="tp_req_muted"> (<t t-out="cf.section_name"/>)</small>
+                                        </span>
+                                        <strong class="tp_req_meta_v" t-out="cf.display"/>
+                                    </div>
                                 </div>
 
                                 <!-- Execution result summary if done/cancelled -->
@@ -577,7 +672,12 @@
                                             <t t-out="this.formatFileSize(att.file_size)"/> · <t t-out="att.uploader"/> · <t t-out="att.created_at"/>
                                         </div>
                                     </div>
-                                    <a t-att-href="att.download_url" target="_blank" rel="noopener" class="tp_req_icon_btn" title="Tải xuống">
+                                    <button type="button" class="tp_req_icon_btn" t-if="att.is_image or att.is_pdf"
+                                            title="Xem trước" aria-label="Xem trước"
+                                            t-on-click="() => this.openAttachmentPreview(att)">
+                                        <i class="oi" data-icon="visibility" aria-hidden="true"/>
+                                    </button>
+                                    <a t-att-href="att.download_url + '?download=1'" target="_blank" rel="noopener" class="tp_req_icon_btn" title="Tải xuống">
                                         <i class="oi" data-icon="download" aria-hidden="true"/>
                                     </a>
                                     <button type="button" class="tp_req_icon_btn is-danger" t-if="att.can_delete"
@@ -628,6 +728,20 @@
                                 <div class="tp_req_muted tp_req_note_small">
                                     Trao đổi chỉ phục vụ làm rõ nội dung; không tự động thay đổi trạng thái phê duyệt hoặc thực hiện.
                                 </div>
+                                <div class="tp_req_approver_opinions" t-if="(d.approver_comments || []).length">
+                                    <h4 class="tp_req_subhead">Ý kiến người duyệt (<t t-out="d.approver_comments.length"/>)</h4>
+                                    <div t-foreach="d.approver_comments" t-as="ac" t-key="ac.id" class="tp_req_opinion_item">
+                                        <div class="tp_req_comment_head">
+                                            <div>
+                                                <strong t-out="ac.author"/>
+                                                <span class="tp_req_opinion_tag" t-out="ac.step_name"/>
+                                                <span class="tp_req_badge is-sm" t-out="ac.decision_label"/>
+                                            </div>
+                                            <span class="tp_req_muted" t-out="ac.date"/>
+                                        </div>
+                                        <div class="tp_req_comment_body" t-out="ac.note"/>
+                                    </div>
+                                </div>
                                 <div class="tp_req_comment_list" t-if="d.comments.length">
                                     <div t-foreach="d.comments" t-as="cm" t-key="cm.id" class="tp_req_comment_item">
                                         <div class="tp_req_comment_head">
@@ -660,8 +774,21 @@
                                 <div class="tp_req_muted tp_req_note_small">
                                     Nhật ký hệ thống tự động ghi nhận mọi thay đổi trạng thái, chuyển giao và thực hiện; không thể chỉnh sửa hoặc xóa.
                                 </div>
+                                <div t-if="d.history.length > 2" class="tp_req_history_filters">
+                                    <select class="tp_req_input tp_req_input_sm" aria-label="Lọc theo hành động"
+                                            t-att-value="this.state.historyActionFilter"
+                                            t-on-change="(ev) => { this.state.historyActionFilter = ev.target.value; }">
+                                        <option value="all">Tất cả hành động</option>
+                                        <option t-foreach="this.historyActionOptions" t-as="opt" t-key="opt.key"
+                                                t-att-value="opt.key" t-out="opt.label"/>
+                                    </select>
+                                    <input type="text" class="tp_req_input tp_req_input_sm"
+                                           placeholder="Lọc người thao tác / ghi chú..."
+                                           t-att-value="this.state.historyQuery"
+                                           t-on-input="(ev) => { this.state.historyQuery = ev.target.value; }"/>
+                                </div>
                                 <ul class="tp_req_timeline">
-                                    <li t-foreach="d.history" t-as="h" t-key="h.id" class="tp_req_timeline_item">
+                                    <li t-foreach="this.filteredHistory" t-as="h" t-key="h.id" class="tp_req_timeline_item">
                                         <div class="tp_req_tl_dot"/>
                                         <div class="tp_req_tl_body">
                                             <div class="tp_req_tl_top">
@@ -780,15 +907,18 @@
                                 <span>Kỳ công chứa ngày này đã chốt. Chỉ Admin có thẩm quyền điều chỉnh sau chốt mới có thể phê duyệt.</span>
                             </div>
 
-                            <div class="tp_req_alert is-danger" t-if="this.state.decisionError">
+                            <InlineErrors t-if="this.state.decisionServerError" errors="[]" server="this.state.decisionServerError" attempt="1"/>
+                            <div class="tp_req_alert is-danger" t-if="this.state.decisionError and !this.state.decisionServerError">
                                 <i class="oi" data-icon="error" aria-hidden="true"/>
                                 <span><t t-out="this.state.decisionError"/></span>
                             </div>
 
                             <div class="tp_req_field">
                                 <label class="tp_req_label">
-                                    Nhận xét / lý do
-                                    <span class="tp_req_muted" t-if="d.permissions.can_reject">(bắt buộc khi Trả lại hoặc Từ chối)</span>
+                                    Ý kiến phê duyệt / lý do
+                                    <span t-if="d.permissions.require_note_on_approve" class="tp_req_star">*</span>
+                                    <span class="tp_req_muted" t-if="d.permissions.require_note_on_approve">(bắt buộc cả khi Chấp thuận, Trả lại, Từ chối)</span>
+                                    <span class="tp_req_muted" t-elif="d.permissions.can_reject">(bắt buộc khi Trả lại hoặc Từ chối)</span>
                                     <span class="tp_req_muted" t-else="">(bắt buộc khi Trả lại bổ sung)</span>
                                 </label>
                                 <textarea rows="3" class="tp_req_textarea"
@@ -802,7 +932,13 @@
                                         t-if="d.permissions.can_approve"
                                         t-on-click="this.doApprove" t-att-disabled="this.state.busy">
                                     <i class="oi" data-icon="check_circle" aria-hidden="true"/>
-                                    <span>Phê duyệt</span>
+                                    <span t-out="d.permissions.approve_needs_admin_choice ? 'Duyệt và chuyển admin' : 'Phê duyệt'"/>
+                                </button>
+                                <button type="button" class="tp_req_btn tp_req_btn_secondary"
+                                        t-if="d.permissions.can_forward"
+                                        t-on-click="() => this.openForwardDialog(false)" t-att-disabled="this.state.busy">
+                                    <i class="oi" data-icon="reply_all" aria-hidden="true"/>
+                                    <span>Chuyển tiếp</span>
                                 </button>
                                 <button type="button" class="tp_req_btn tp_req_btn_secondary"
                                         t-if="d.permissions.can_escalate"
@@ -1009,13 +1145,21 @@
                         <!-- Sequential Approval Route Card -->
                         <div class="tp_req_card">
                             <div class="tp_req_card_head">
-                                <h3>Tuyến phê duyệt tuần tự</h3>
-                                <button type="button" class="tp_req_btn tp_req_btn_ghost tp_req_btn_sm"
-                                        t-if="d.permissions.can_transfer"
-                                        t-on-click="() => { this.state.showTransfer = !this.state.showTransfer; }">
-                                    <i class="oi" data-icon="swap_horiz" aria-hidden="true"/>
-                                    <span>Chuyển giao</span>
-                                </button>
+                                <h3>Tuyến phê duyệt</h3>
+                                <div class="tp_req_head_btns">
+                                    <button type="button" class="tp_req_btn tp_req_btn_outline tp_req_btn_sm"
+                                            t-if="(d.approver_progress?.steps || []).length"
+                                            t-on-click="() => { this.state.showProgressModal = true; }">
+                                        <i class="oi" data-icon="timeline" aria-hidden="true"/>
+                                        <span>Tiến trình (<t t-out="(d.approver_progress?.decided || 0) + '/' + (d.approver_progress?.total || 0)"/>)</span>
+                                    </button>
+                                    <button type="button" class="tp_req_btn tp_req_btn_ghost tp_req_btn_sm"
+                                            t-if="d.permissions.can_transfer"
+                                            t-on-click="() => { this.state.showTransfer = !this.state.showTransfer; }">
+                                        <i class="oi" data-icon="swap_horiz" aria-hidden="true"/>
+                                        <span>Chuyển giao</span>
+                                    </button>
+                                </div>
                             </div>
 
                             <!-- Manager Transfer Approver Inline Box -->
@@ -1096,7 +1240,7 @@
                                             <span class="tp_req_rs_policy" t-if="st.approvers.length > 1">Một người duyệt là đủ</span>
                                         </div>
                                         <div class="tp_req_rs_users" t-if="st.selection === 'previous'">
-                                            Người nhận được chọn khi bước trước phê duyệt.
+                                            <t t-out="st.approver_rule_label || 'Trưởng phòng chọn admin khi chuyển/duyệt'"/>.
                                         </div>
                                         <div class="tp_req_rs_users" t-elif="st.approvers.length">
                                             <t t-out="st.approvers.map((u) => u.name).join(', ')"/>
@@ -1121,13 +1265,28 @@
                                         <span t-if="st.transferred"> · Đã chuyển giao</span>
                                     </div>
                                     <div class="tp_req_rs_users" t-if="st.selection_pending">
-                                        Người nhận sẽ được chọn khi bước trước phê duyệt.
+                                        Trưởng phòng chọn admin khi chuyển/duyệt.
+                                    </div>
+                                    <div class="tp_req_rs_decisions" t-elif="st.approval_policy === 'all_required' and (st.decisions || []).length">
+                                        <div t-foreach="st.decisions" t-as="dc" t-key="dc.user_id" class="tp_req_dec_mini">
+                                            <span class="tp_req_dec_icon" t-att-class="'is-' + dc.decision">
+                                                <t t-if="dc.decision === 'approved'">✓</t>
+                                                <t t-elif="dc.decision === 'rejected'">✗</t>
+                                                <t t-elif="dc.decision === 'returned'">↩</t>
+                                                <t t-else="">⏳</t>
+                                            </span>
+                                            <strong t-out="dc.user_name"/>
+                                            <span class="tp_req_muted"> · <t t-out="dc.decision_label"/></span>
+                                            <span class="tp_req_muted" t-if="dc.decided_at"> (<t t-out="dc.decided_at"/>)</span>
+                                            <div class="tp_req_rs_note" t-if="dc.note">“<t t-out="dc.note"/>”</div>
+                                        </div>
                                     </div>
                                     <div class="tp_req_rs_users" t-else="">
                                         Người duyệt: <t t-out="st.eligible_users.map((u) => u.name).join(', ') || '—'"/>
                                     </div>
-                                    <div class="tp_req_rs_decided" t-if="st.decided_by">
-                                        <t t-if="st.decision_mode === 'forward'">Đã chuyển bởi&#160;</t>
+                                    <div class="tp_req_rs_decided" t-if="st.decided_by and st.approval_policy !== 'all_required'">
+                                        <t t-if="st.decision_mode === 'forward'">Đã chuyển lên admin bởi&#160;</t>
+                                        <t t-elif="st.decision_mode === 'forward_peer'">Đã chuyển tiếp bởi&#160;</t>
                                         <t t-elif="st.decision_mode === 'intervention'">Admin hệ thống can thiệp:&#160;</t>
                                         <t t-else="">Đã xử lý bởi&#160;</t>
                                         <strong><t t-out="st.decided_by"/></strong> · <t t-out="st.decided_at"/>
@@ -1230,6 +1389,198 @@
                                     <t t-else="" t-out="this.routeDialogConfirmLabel"/>
                                 </button>
                             </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Attachment Inline Preview Modal (Images & PDF served securely from private /tp_request/attachment/<id>) -->
+                <div class="tp_req_modal_backdrop" t-if="this.state.previewAtt" role="dialog" aria-modal="true" aria-label="Xem trước tệp đính kèm"
+                     t-on-click.self="() => this.closeAttachmentPreview()">
+                    <div class="tp_req_modal tp_req_preview_modal">
+                        <div class="tp_req_modal_head">
+                            <div>
+                                <h2 class="tp_req_modal_title" t-out="this.state.previewAtt.name"/>
+                                <p class="tp_req_modal_sub"
+                                   t-out="this.formatFileSize(this.state.previewAtt.file_size) + ' · ' + this.state.previewAtt.created_at"/>
+                            </div>
+                            <div class="tp_req_topbar_right">
+                                <a t-att-href="this.state.previewAtt.download_url + '?download=1'" target="_blank" rel="noopener"
+                                   class="tp_req_btn tp_req_btn_secondary tp_req_btn_sm">Tải về</a>
+                                <button type="button" class="tp_req_icon_btn" title="Đóng xem trước" aria-label="Đóng"
+                                        t-on-click="() => this.closeAttachmentPreview()">
+                                    <i class="oi" data-icon="close" aria-hidden="true"/>
+                                </button>
+                            </div>
+                        </div>
+                        <div class="tp_req_modal_body tp_req_preview_body">
+                            <img t-if="this.state.previewAtt.is_image"
+                                 t-att-src="this.state.previewAtt.download_url"
+                                 t-att-alt="this.state.previewAtt.name"
+                                 class="tp_req_preview_img"/>
+                            <iframe t-elif="this.state.previewAtt.is_pdf"
+                                    t-att-src="this.state.previewAtt.download_url"
+                                    t-att-title="this.state.previewAtt.name"
+                                    class="tp_req_preview_pdf"/>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Peer Forward Modal ("Chuyển tiếp" / "Chấp thuận và chuyển tiếp") -->
+                <div class="tp_req_modal_backdrop" t-if="this.state.forwardDialog" role="dialog" aria-modal="true"
+                     aria-labelledby="tp_req_fwd_title">
+                    <div class="tp_req_modal tp_req_route_dialog">
+                        <div class="tp_req_modal_head">
+                            <div>
+                                <h2 class="tp_req_modal_title" id="tp_req_fwd_title">Chuyển tiếp phê duyệt</h2>
+                                <p class="tp_req_modal_sub">
+                                    Lần chuyển tiếp <t t-out="(d.permissions.forward_depth || 0) + 1"/> / 3 trong phiên bản hiện tại
+                                </p>
+                            </div>
+                            <button type="button" class="tp_req_icon_btn" title="Đóng" aria-label="Đóng"
+                                    t-att-disabled="this.state.busy" t-on-click="() => this.closeForwardDialog()">
+                                <i class="oi" data-icon="close" aria-hidden="true"/>
+                            </button>
+                        </div>
+                        <div class="tp_req_modal_body">
+                            <InlineErrors errors="this.state.forwardDialog.fieldErrors"
+                                          server="this.state.forwardDialog.serverError"
+                                          attempt="this.state.forwardDialog.attempt"/>
+
+                            <div class="tp_req_fwd_modes">
+                                <label class="tp_req_radio_card" t-att-class="{'is-active': !this.state.forwardDialog.approve}">
+                                    <input type="radio" name="tp_fwd_mode"
+                                           t-att-checked="!this.state.forwardDialog.approve"
+                                           t-on-change="() => { this.state.forwardDialog.approve = false; }"/>
+                                    <div>
+                                        <strong>Chuyển tiếp (chưa duyệt)</strong>
+                                        <small>Người nhận duyệt trước rồi quay lại lượt bạn.</small>
+                                    </div>
+                                </label>
+                                <label class="tp_req_radio_card" t-att-class="{'is-active': this.state.forwardDialog.approve}">
+                                    <input type="radio" name="tp_fwd_mode"
+                                           t-att-checked="this.state.forwardDialog.approve"
+                                           t-on-change="() => { this.state.forwardDialog.approve = true; }"/>
+                                    <div>
+                                        <strong>Chấp thuận và chuyển tiếp</strong>
+                                        <small>Ghi nhận đồng ý của bạn và chuyển người nhận duyệt tiếp.</small>
+                                    </div>
+                                </label>
+                            </div>
+
+                            <div class="tp_req_field">
+                                <label class="tp_req_label" for="req_forward_users">
+                                    Người nhận chuyển tiếp <span class="tp_req_star">*</span>
+                                </label>
+                                <div class="tp_req_search_box tp_req_mini_search">
+                                    <i class="oi" data-icon="search" aria-hidden="true"/>
+                                    <input type="text" placeholder="Tìm đồng nghiệp trong công ty..."
+                                           t-att-value="this.state.forwardDialog.query"
+                                           t-on-input="(ev) => { this.state.forwardDialog.query = ev.target.value; }"/>
+                                </div>
+                                <div id="req_forward_users" class="tp_req_checklist is-cols" tabindex="-1">
+                                    <label t-foreach="this.filteredForwardCandidates" t-as="fc" t-key="fc.id" class="tp_req_check_item">
+                                        <input type="checkbox"
+                                               t-att-checked="this.state.forwardDialog.user_ids.includes(fc.id)"
+                                               t-on-change="(ev) => this.toggleForwardUser(fc.id, ev)"/>
+                                        <span><t t-out="fc.name"/><small t-if="fc.department" class="tp_req_muted"> (<t t-out="fc.department"/>)</small></span>
+                                    </label>
+                                    <div t-if="!this.filteredForwardCandidates.length" class="tp_req_muted">
+                                        Không còn nhân sự phù hợp để chuyển tiếp.
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="tp_req_field">
+                                <label class="tp_req_label" for="req_forward_note">
+                                    Ý kiến chuyển tiếp
+                                    <span t-if="d.permissions.require_note_on_forward or (this.state.forwardDialog.approve and d.permissions.require_note_on_approve)" class="tp_req_star">*</span>
+                                </label>
+                                <textarea id="req_forward_note" rows="3" class="tp_req_textarea"
+                                          placeholder="Ghi rõ nội dung cần người nhận xem xét..."
+                                          t-att-value="this.state.forwardDialog.note"
+                                          t-on-input="(ev) => { this.state.forwardDialog.note = ev.target.value; }"/>
+                            </div>
+                        </div>
+                        <div class="tp_req_modal_foot">
+                            <button type="button" class="tp_req_btn_secondary" t-att-disabled="this.state.busy"
+                                    t-on-click="() => this.closeForwardDialog()">Hủy</button>
+                            <div class="tp_req_modal_foot_right">
+                                <button type="button" class="tp_req_btn_primary" t-att-disabled="this.state.busy"
+                                        t-on-click="() => this.confirmForwardDialog()">
+                                    <t t-if="this.state.busy">Đang chuyển tiếp...</t>
+                                    <t t-elif="this.state.forwardDialog.approve">Chấp thuận và chuyển tiếp</t>
+                                    <t t-else="">Xác nhận chuyển tiếp</t>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Approver Progress SLA Breakdown Modal ("Tiến trình người duyệt") -->
+                <div class="tp_req_modal_backdrop" t-if="this.state.showProgressModal" role="dialog" aria-modal="true"
+                     aria-label="Tiến trình người duyệt" t-on-click.self="() => { this.state.showProgressModal = false; }">
+                    <div class="tp_req_modal is-wide">
+                        <div class="tp_req_modal_head">
+                            <div>
+                                <h2 class="tp_req_modal_title">Tiến trình người duyệt &amp; Thực tế / SLA</h2>
+                                <p class="tp_req_modal_sub">
+                                    Đã quyết định <t t-out="d.approver_progress?.decided || 0"/> / <t t-out="d.approver_progress?.total || 0"/> lượt · Tính theo giờ làm việc xác nhận của công ty
+                                </p>
+                            </div>
+                            <button type="button" class="tp_req_icon_btn" title="Đóng" aria-label="Đóng"
+                                    t-on-click="() => { this.state.showProgressModal = false; }">
+                                <i class="oi" data-icon="close" aria-hidden="true"/>
+                            </button>
+                        </div>
+                        <div class="tp_req_modal_body">
+                            <div t-foreach="d.approver_progress?.steps || []" t-as="ps" t-key="ps.id" class="tp_req_prog_step">
+                                <div class="tp_req_prog_step_head">
+                                    <div>
+                                        <strong><t t-out="ps.name"/></strong>
+                                        <span class="tp_req_badge is-sm" t-out="ps.state_label"/>
+                                        <span class="tp_req_muted"> · <t t-out="ps.approval_policy_label"/></span>
+                                    </div>
+                                    <span class="tp_req_muted" t-if="ps.due_at">Hạn: <t t-out="ps.due_at"/></span>
+                                </div>
+                                <div class="tp_req_table_scroll">
+                                    <table class="tp_req_table">
+                                        <thead>
+                                            <tr>
+                                                <th>Người duyệt</th>
+                                                <th>Trạng thái</th>
+                                                <th>Thời gian xử lý</th>
+                                                <th>Thực tế / SLA (giờ)</th>
+                                                <th>Ý kiến</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            <tr t-foreach="ps.members" t-as="mb" t-key="mb.user_id">
+                                                <td>
+                                                    <strong t-out="mb.user_name"/>
+                                                    <div t-if="mb.acting_for" class="tp_req_muted">Thay mặt: <t t-out="mb.acting_for"/></div>
+                                                </td>
+                                                <td>
+                                                    <span class="tp_req_badge"
+                                                          t-att-class="mb.decision === 'approved' ? 'is-approved' : (mb.decision === 'rejected' ? 'is-rejected' : (mb.decision === 'returned' ? 'is-returned' : 'is-pending'))"
+                                                          t-out="mb.decision_label"/>
+                                                </td>
+                                                <td class="tp_req_nowrap" t-out="mb.decided_at || '—'"/>
+                                                <td class="tp_req_nowrap">
+                                                    <strong><t t-out="mb.actual_hours"/>h</strong> / <t t-out="mb.sla_hours"/>h
+                                                    <div>
+                                                        <span t-att-class="mb.is_overdue ? 'tp_req_warn_txt' : 'tp_req_muted'"
+                                                              t-out="mb.time_status"/>
+                                                    </div>
+                                                </td>
+                                                <td t-out="mb.note || '—'"/>
+                                            </tr>
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="tp_req_modal_foot">
+                            <button type="button" class="tp_req_btn_secondary" t-on-click="() => { this.state.showProgressModal = false; }">Đóng</button>
                         </div>
                     </div>
                 </div>

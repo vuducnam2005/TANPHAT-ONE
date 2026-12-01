@@ -42,7 +42,7 @@
                 </button>
             </div>
 
-            <!-- Filter Bar (TP_TABLE_FILTER_STANDARD DEC-044) -->
+            <!-- Filter Bar (TP_TABLE_FILTER_STANDARD DEC-044 + 3 Date Dimensions) -->
             <section class="tp_req_filter_card" aria-label="Tìm kiếm và bộ lọc">
                 <div class="tp_req_filter_row">
                     <div class="tp_req_search_box">
@@ -54,11 +54,26 @@
                                t-on-input="(ev) => this.onDraftInput('search', ev)"
                                t-on-keydown="this.onSearchKeydown"/>
                     </div>
+                    <select t-if="this.state.mode !== 'mine'" class="tp_req_input" aria-label="Lọc theo vai trò"
+                            t-att-value="this.state.draft.role"
+                            t-on-change="(ev) => this.onDraftInput('role', ev)">
+                        <option value="">Tất cả vai trò</option>
+                        <option value="receiving">Gửi đến tôi</option>
+                        <option value="sending">Tôi gửi đi</option>
+                        <option value="following">Đang theo dõi</option>
+                    </select>
+                    <select class="tp_req_input" aria-label="Lọc nhóm danh mục"
+                            t-att-value="this.state.draft.category"
+                            t-on-change="(ev) => this.onDraftInput('category', ev)">
+                        <option value="">Tất cả nhóm đề nghị</option>
+                        <option t-foreach="this.state.data?.options?.categories || []" t-as="cat" t-key="cat.key"
+                                t-att-value="cat.key" t-out="cat.label"/>
+                    </select>
                     <select class="tp_req_input" aria-label="Lọc loại đề nghị"
                             t-att-value="this.state.draft.type_id"
                             t-on-change="(ev) => this.onDraftInput('type_id', ev)">
                         <option value="">Tất cả loại đề nghị</option>
-                        <option t-foreach="this.state.data?.options?.types || []" t-as="opt" t-key="opt.id"
+                        <option t-foreach="this.filteredTypeOptions" t-as="opt" t-key="opt.id"
                                 t-att-value="opt.id" t-out="opt.name"/>
                     </select>
                     <select t-if="this.state.mode !== 'mine'" class="tp_req_input" aria-label="Lọc phòng ban"
@@ -101,15 +116,20 @@
 
                 <div class="tp_req_filter_row_sub">
                     <div class="tp_req_date_pair">
-                        <label>Từ ngày</label>
-                        <input type="date" class="tp_req_input tp_req_input_sm"
-                               t-att-value="this.state.draft.date_from"
-                               t-on-change="(ev) => this.onDraftInput('date_from', ev)"/>
-                        <label>Đến ngày</label>
-                        <input type="date" class="tp_req_input tp_req_input_sm"
-                               t-att-value="this.state.draft.date_to"
-                               t-on-change="(ev) => this.onDraftInput('date_to', ev)"/>
+                        <label>Ngày gửi từ</label>
+                        <input type="date" class="tp_req_input tp_req_input_sm" aria-label="Ngày gửi từ"
+                               t-att-value="this.state.draft.submitted_from"
+                               t-on-change="(ev) => this.onDraftInput('submitted_from', ev)"/>
+                        <label>đến</label>
+                        <input type="date" class="tp_req_input tp_req_input_sm" aria-label="Ngày gửi đến"
+                               t-att-value="this.state.draft.submitted_to"
+                               t-on-change="(ev) => this.onDraftInput('submitted_to', ev)"/>
                     </div>
+                    <button type="button" class="tp_req_btn_link"
+                            t-on-click="() => { this.state.showDateDrawer = !this.state.showDateDrawer; }">
+                        <t t-if="this.state.showDateDrawer">Thu gọn lọc hạn / hoàn thành</t>
+                        <t t-else="">+ Lọc hạn xử lý &amp; ngày hoàn thành</t>
+                    </button>
                     <label class="tp_req_check_inline">
                         <input type="checkbox" t-att-checked="this.state.draft.overdue_only"
                                t-on-change="(ev) => this.onDraftInput('overdue_only', ev)"/>
@@ -118,6 +138,29 @@
                     <div class="tp_req_filter_btns">
                         <button type="button" class="tp_req_btn_primary tp_req_btn_sm" t-on-click="this.applyFilters">Áp dụng</button>
                         <button type="button" class="tp_req_btn_outline tp_req_btn_sm" t-on-click="this.clearFilters">Xóa bộ lọc</button>
+                    </div>
+                </div>
+
+                <div t-if="this.state.showDateDrawer" class="tp_req_filter_row_sub is-extra-dates">
+                    <div class="tp_req_date_pair">
+                        <label>Hạn xử lý từ</label>
+                        <input type="date" class="tp_req_input tp_req_input_sm" aria-label="Hạn xử lý từ"
+                               t-att-value="this.state.draft.due_from"
+                               t-on-change="(ev) => this.onDraftInput('due_from', ev)"/>
+                        <label>đến</label>
+                        <input type="date" class="tp_req_input tp_req_input_sm" aria-label="Hạn xử lý đến"
+                               t-att-value="this.state.draft.due_to"
+                               t-on-change="(ev) => this.onDraftInput('due_to', ev)"/>
+                    </div>
+                    <div class="tp_req_date_pair">
+                        <label>Hoàn thành từ</label>
+                        <input type="date" class="tp_req_input tp_req_input_sm" aria-label="Hoàn thành từ"
+                               t-att-value="this.state.draft.completed_from"
+                               t-on-change="(ev) => this.onDraftInput('completed_from', ev)"/>
+                        <label>đến</label>
+                        <input type="date" class="tp_req_input tp_req_input_sm" aria-label="Hoàn thành đến"
+                               t-att-value="this.state.draft.completed_to"
+                               t-on-change="(ev) => this.onDraftInput('completed_to', ev)"/>
                     </div>
                 </div>
 
@@ -130,9 +173,9 @@
                 </div>
             </section>
 
-            <div t-if="this.state.error" class="tp_req_error_banner" role="alert">
-                <span t-out="this.state.error"/>
-                <button type="button" class="tp_req_btn_outline" t-on-click="() => this.load()">Thử lại</button>
+            <div t-if="this.state.loadError" class="tp_req_error_wrap">
+                <InlineErrors server="this.state.loadError" attempt="1"/>
+                <button type="button" class="tp_req_btn_outline tp_req_btn_sm" t-on-click="() => this.load()">Thử lại</button>
             </div>
 
             <!-- Table Card -->
@@ -162,69 +205,140 @@
                 <div t-if="this.state.loading" class="tp_req_table_skeleton">
                     <div class="tp_req_skel_row"/><div class="tp_req_skel_row"/><div class="tp_req_skel_row"/><div class="tp_req_skel_row"/>
                 </div>
-                <div t-elif="(this.state.data?.rows || []).length" class="tp_req_table_scroll">
-                    <table class="tp_req_table">
-                        <thead>
-                            <tr>
-                                <th>Mã / Tiêu đề</th>
-                                <th>Loại đề nghị</th>
-                                <th>Người gửi / Phòng ban</th>
-                                <th>Ngày gửi</th>
-                                <th>Người xử lý</th>
-                                <th>Hạn xử lý</th>
-                                <th>Ưu tiên</th>
-                                <th>Trạng thái</th>
-                                <th class="text-end">Thao tác</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <tr t-foreach="this.state.data.rows" t-as="row" t-key="row.id"
-                                class="tp_req_row_click" t-on-click="() => this.openDetail(row)">
-                                <td>
-                                    <div class="tp_req_cell_main">
-                                        <span class="tp_req_code" t-out="row.code"/>
-                                        <span class="tp_req_cell_title" t-out="row.title"/>
-                                    </div>
-                                </td>
-                                <td><span class="tp_req_type_tag" t-out="row.type_name"/></td>
-                                <td>
-                                    <div class="tp_req_cell_person" t-out="row.requester_name"/>
-                                    <div class="tp_req_cell_sub" t-out="row.department_name || '—'"/>
-                                </td>
-                                <td t-out="row.submitted_at || row.created_at || '—'"/>
-                                <td>
-                                    <div t-out="row.current_step_name || (row.approval_state === 'approved' and row.requires_execution ? row.execution_state_label : '—')"/>
-                                    <div t-if="row.current_approvers.length" class="tp_req_cell_sub"
-                                         t-out="row.current_approvers.join(', ')"/>
-                                </td>
-                                <td>
-                                    <span t-out="row.due_at || '—'"/>
-                                    <span t-if="row.is_overdue" class="tp_req_badge is-overdue">Quá hạn</span>
-                                </td>
-                                <td>
-                                    <span class="tp_req_prio" t-att-class="this.PRIORITY_BADGE[row.priority]?.cls"
-                                          t-out="row.priority_label"/>
-                                </td>
-                                <td>
-                                    <div class="tp_req_status_stack">
-                                        <span class="tp_req_badge" t-att-class="this.APPROVAL_BADGE[row.approval_state]?.cls"
-                                              t-out="row.status_label || row.approval_state_label"/>
-                                        <span t-if="(row.intervention_reasons || []).length" class="tp_req_cell_sub is-warn"
-                                              t-out="row.intervention_reasons.join(' · ')"/>
-                                        <span t-if="row.approval_state === 'approved' and row.requires_execution"
-                                              class="tp_req_badge" t-att-class="this.EXEC_BADGE[row.execution_state]?.cls"
-                                              t-out="row.execution_state_label"/>
-                                    </div>
-                                </td>
-                                <td class="text-end">
-                                    <button type="button" class="tp_req_btn_sm" t-on-click.stop="() => this.openDetail(row)">
-                                        Xem
-                                    </button>
-                                </td>
-                            </tr>
-                        </tbody>
-                    </table>
-                </div>
+                <t t-elif="(this.state.data?.rows || []).length">
+                    <div class="tp_req_table_scroll is-desktop-table">
+                        <table class="tp_req_table">
+                            <thead>
+                                <tr>
+                                    <th class="tp_req_col_star" aria-label="Đánh dấu">★</th>
+                                    <th>
+                                        <button type="button" class="tp_req_sort_btn" t-on-click="() => this.toggleSort('code')">
+                                            Mã / Tiêu đề <span t-out="this.sortIcon('code')"/>
+                                        </button>
+                                    </th>
+                                    <th>Loại / Nhóm</th>
+                                    <th>Người gửi / Phòng ban</th>
+                                    <th>
+                                        <button type="button" class="tp_req_sort_btn" t-on-click="() => this.toggleSort('submitted_at')">
+                                            Ngày gửi <span t-out="this.sortIcon('submitted_at')"/>
+                                        </button>
+                                    </th>
+                                    <th>Người xử lý</th>
+                                    <th>
+                                        <button type="button" class="tp_req_sort_btn" t-on-click="() => this.toggleSort('due_at')">
+                                            Hạn xử lý <span t-out="this.sortIcon('due_at')"/>
+                                        </button>
+                                    </th>
+                                    <th>
+                                        <button type="button" class="tp_req_sort_btn" t-on-click="() => this.toggleSort('completed_at')">
+                                            Hoàn thành <span t-out="this.sortIcon('completed_at')"/>
+                                        </button>
+                                    </th>
+                                    <th>Ưu tiên</th>
+                                    <th>Trạng thái</th>
+                                    <th class="text-end">Thao tác</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr t-foreach="this.state.data.rows" t-as="row" t-key="row.id"
+                                    class="tp_req_row_click" t-on-click="() => this.openDetail(row)">
+                                    <td class="tp_req_col_star">
+                                        <button type="button" class="tp_req_star_toggle"
+                                                t-att-class="{'is-starred': row.is_bookmarked}"
+                                                t-att-aria-label="row.is_bookmarked ? 'Bỏ đánh dấu' : 'Đánh dấu cá nhân'"
+                                                t-on-click="(ev) => this.toggleBookmark(row, ev)">
+                                            <t t-out="row.is_bookmarked ? '★' : '☆'"/>
+                                        </button>
+                                    </td>
+                                    <td>
+                                        <div class="tp_req_cell_main">
+                                            <span class="tp_req_code" t-out="row.code"/>
+                                            <span class="tp_req_cell_title" t-out="row.title"/>
+                                        </div>
+                                        <div t-if="row.summary_preview" class="tp_req_summary_snippet" t-out="row.summary_preview"/>
+                                    </td>
+                                    <td>
+                                        <span class="tp_req_type_tag" t-out="row.type_name"/>
+                                        <div class="tp_req_cell_sub" t-out="row.category_label"/>
+                                    </td>
+                                    <td>
+                                        <div class="tp_req_cell_person" t-out="row.requester_name"/>
+                                        <div class="tp_req_cell_sub" t-out="row.department_name || '—'"/>
+                                    </td>
+                                    <td class="tp_req_nowrap" t-out="row.submitted_at || row.created_at || '—'"/>
+                                    <td>
+                                        <div t-out="row.current_step_name || (row.approval_state === 'approved' and row.requires_execution ? row.execution_state_label : '—')"/>
+                                        <div t-if="row.current_approvers.length" class="tp_req_cell_sub"
+                                             t-out="row.current_approvers.join(', ')"/>
+                                        <div t-if="(row.approver_chain || []).length" class="tp_req_approver_chain">
+                                            <span t-foreach="row.approver_chain" t-as="ch" t-key="ch_index"
+                                                  t-att-title="ch.name"
+                                                  class="tp_req_chain_pill" t-att-class="'is-' + ch.status">
+                                                <t t-if="ch.status === 'approved'">✓</t>
+                                                <t t-elif="ch.status === 'rejected'">✗</t>
+                                                <t t-elif="ch.status === 'returned'">↩</t>
+                                                <t t-else="">⏳</t>
+                                                <span t-out="ch.name"/>
+                                            </span>
+                                        </div>
+                                    </td>
+                                    <td class="tp_req_nowrap">
+                                        <span t-out="row.due_at || '—'"/>
+                                        <span t-if="row.is_overdue" class="tp_req_badge is-overdue">Quá hạn</span>
+                                    </td>
+                                    <td class="tp_req_nowrap" t-out="row.completed_at || '—'"/>
+                                    <td>
+                                        <span class="tp_req_prio" t-att-class="this.PRIORITY_BADGE[row.priority]?.cls"
+                                              t-out="row.priority_label"/>
+                                    </td>
+                                    <td>
+                                        <div class="tp_req_status_stack">
+                                            <span class="tp_req_badge" t-att-class="this.APPROVAL_BADGE[row.approval_state]?.cls"
+                                                  t-out="row.status_label || row.approval_state_label"/>
+                                            <span t-if="(row.intervention_reasons || []).length" class="tp_req_cell_sub is-warn"
+                                                  t-out="row.intervention_reasons.join(' · ')"/>
+                                            <span t-if="row.approval_state === 'approved' and row.requires_execution"
+                                                  class="tp_req_badge" t-att-class="this.EXEC_BADGE[row.execution_state]?.cls"
+                                                  t-out="row.execution_state_label"/>
+                                            <span t-if="row.approval_state === 'approved' and row.financial_settlement_state and row.financial_settlement_state !== 'not_applicable'"
+                                                  class="tp_req_cell_sub" t-out="row.financial_settlement_label"/>
+                                        </div>
+                                    </td>
+                                    <td class="text-end tp_req_nowrap">
+                                        <button type="button" class="tp_req_btn_sm" t-on-click.stop="() => this.openDetail(row)">
+                                            Xem
+                                        </button>
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <!-- Responsive Mobile Summary Cards (<= 680px) -->
+                    <div class="tp_req_mobile_cards">
+                        <article t-foreach="this.state.data.rows" t-as="row" t-key="'mob-' + row.id"
+                                 class="tp_req_mob_card" t-on-click="() => this.openDetail(row)">
+                            <div class="tp_req_mob_card_head">
+                                <span class="tp_req_code" t-out="row.code"/>
+                                <span class="tp_req_badge" t-att-class="this.APPROVAL_BADGE[row.approval_state]?.cls"
+                                      t-out="row.status_label || row.approval_state_label"/>
+                            </div>
+                            <h4 class="tp_req_mob_card_title" t-out="row.title"/>
+                            <div class="tp_req_mob_card_meta">
+                                <span t-out="row.type_name"/> · <span t-out="row.requester_name"/>
+                            </div>
+                            <div class="tp_req_mob_card_foot">
+                                <span>Gửi: <t t-out="row.submitted_at || row.created_at || '—'"/></span>
+                                <span t-if="row.is_overdue" class="tp_req_badge is-overdue">Quá hạn</span>
+                                <button type="button" class="tp_req_star_toggle"
+                                        t-att-class="{'is-starred': row.is_bookmarked}"
+                                        t-on-click="(ev) => this.toggleBookmark(row, ev)">
+                                    <t t-out="row.is_bookmarked ? '★' : '☆'"/>
+                                </button>
+                            </div>
+                        </article>
+                    </div>
+                </t>
                 <div t-else="" class="tp_req_empty_state">
                     <i class="oi tp_req_empty_ico" data-icon="inbox" aria-hidden="true"/>
                     <h4>Không có hồ sơ phù hợp</h4>

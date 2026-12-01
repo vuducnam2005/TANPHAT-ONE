@@ -21,3 +21,16 @@ rule_tp_req_company,Requests company scope,tp.request,,crud,"[('company_id', 'in
 rule_tp_req_attendance_privacy,Attendance correction requests require canonical read access,tp.request,,r,"['|', ('attendance_correction_id', '=', False), ('attendance_correction_id', 'access', 'read')]"
 access_tp_req_step_user,Request steps read,tp.request.step,base.group_user,r,"[('request_id', 'access', 'read')]"
 access_tp_req_history_user,Request history read,tp.request.history,base.group_user,r,"[('request_id', 'access', 'read')]"
+access_tp_req_type_field_user,Request type fields read,tp.request.type.field,base.group_user,r,
+access_tp_req_type_field_manager,Request type fields manager,tp.request.type.field,tp_request.group_request_manager,crud,
+access_tp_req_type_field_orig_admin,Request type fields original admin,tp.request.type.field,tp_admin_delegation.group_original_admin,crud,
+access_tp_req_type_field_full_admin,Request type fields delegated admin,tp.request.type.field,tp_admin_delegation.group_full_admin,crud,
+access_tp_req_type_field_system,Request type fields system admin,tp.request.type.field,base.group_system,crud,
+access_tp_req_type_fav_own,Request type favorites own CRUD,tp.request.type.favorite,base.group_user,crud,"[('user_id', '=', user.id)]"
+access_tp_req_bookmark_own,Request bookmarks own CRUD,tp.request.bookmark,base.group_user,crud,"['&', ('user_id', '=', user.id), ('request_id', 'access', 'read')]"
+access_tp_req_step_dec_user,Request step decisions read,tp.request.step.decision,base.group_user,r,"[('request_id', 'access', 'read')]"
+access_tp_req_follower_rule_user,Request follower rules read,tp.request.type.follower.rule,base.group_user,r,
+access_tp_req_follower_rule_mgr,Request follower rules manager,tp.request.type.follower.rule,tp_request.group_request_manager,crud,
+access_tp_req_follower_rule_orig,Request follower rules orig admin,tp.request.type.follower.rule,tp_admin_delegation.group_original_admin,crud,
+access_tp_req_follower_rule_full,Request follower rules full admin,tp.request.type.follower.rule,tp_admin_delegation.group_full_admin,crud,
+access_tp_req_follower_rule_sys,Request follower rules sys admin,tp.request.type.follower.rule,base.group_system,crud,

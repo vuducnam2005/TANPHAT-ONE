@@ -14,8 +14,11 @@ from odoo.http.stream import content_disposition
 from odoo.addons.tp_request.models.attendance_bridge import CORR_EVIDENCE_TAG
 from odoo.addons.tp_request.models.request_common import (
     APPROVAL_STATES,
+    DEFAULT_CATEGORY_BY_HANDLER,
     EXECUTION_STATES,
+    FINANCIAL_SETTLEMENT_STATES,
     PRIORITIES,
+    REQUEST_CATEGORIES,
     format_dt_local,
     internal,
     is_live_admin_user,
@@ -96,7 +99,13 @@ class TpRequestController(http.Controller):
             can_owner = rec.requester_user_id.id == uid and rec.approval_state in ('draft', 'returned')
             can_exec = (
                 rec.approval_state == 'approved'
-                and rec.execution_state in ('pending', 'in_progress')
+                and (
+                    rec.execution_state in ('pending', 'in_progress')
+                    or (
+                        rec.handler_kind in ('expense_advance', 'equipment_purchase')
+                        and rec.financial_settlement_state == 'pending_disbursement'
+                    )
+                )
                 and (uid in rec.executor_user_ids.ids or rec.assigned_executor_id.id == uid
                      or (rec.type_id.executor_mode == 'admin_group' and is_live_admin_user(request.env.user, company=rec.company_id)))
             )
@@ -204,10 +213,44 @@ class TpRequestController(http.Controller):
         ws = wb.active
         ws.title = 'De nghi & Phe duyet'
 
+        cat_map = dict(REQUEST_CATEGORIES)
+        state_map = dict(APPROVAL_STATES)
+        exec_map = dict(EXECUTION_STATES)
+        fin_map = dict(FINANCIAL_SETTLEMENT_STATES)
+        prio_map = dict(PRIORITIES)
+
+        # Row 1-2: Title & applied filter metadata summary
+        mode_labels = {
+            'mine': 'Đề nghị của tôi',
+            'to_approve': 'Cần tôi duyệt',
+            'to_execute': 'Cần thực hiện',
+            'watching': 'Đang theo dõi',
+            'handled': 'Tôi đã xử lý',
+            'monitor': 'Giám sát toàn hệ thống',
+            'intervene': 'Cần can thiệp',
+            'admin_all': 'Tất cả đề nghị',
+            'overview': 'Tổng quan',
+        }
+        filter_notes = [f"Danh sách: {mode_labels.get(mode, mode)}"]
+        if parsed.get('category') and parsed['category'] in cat_map:
+            filter_notes.append(f"Nhóm: {cat_map[parsed['category']]}")
+        sub_f = parsed.get('submitted_from') or parsed.get('date_from')
+        sub_t = parsed.get('submitted_to') or parsed.get('date_to')
+        if sub_f or sub_t:
+            filter_notes.append(f"Ngày gửi: {sub_f or '...'} -> {sub_t or '...'}")
+        if parsed.get('due_from') or parsed.get('due_to'):
+            filter_notes.append(f"Hạn xử lý: {parsed.get('due_from') or '...'} -> {parsed.get('due_to') or '...'}")
+        if parsed.get('completed_from') or parsed.get('completed_to'):
+            filter_notes.append(f"Hoàn thành: {parsed.get('completed_from') or '...'} -> {parsed.get('completed_to') or '...'}")
+        if parsed.get('search'):
+            filter_notes.append(f"Từ khóa: {parsed['search']}")
+        filter_notes.append(f"Tổng số: {len(records)} hồ sơ")
+
         headers = [
-            'Mã đề nghị', 'Tiêu đề', 'Loại đề nghị', 'Người gửi', 'Mã NV', 'Phòng ban',
-            'Ngày gửi', 'Bước hiện tại', 'Hạn xử lý', 'Ưu tiên', 'Trạng thái duyệt', 'Trạng thái thực hiện', 'Quá hạn',
-            'Người xử lý',
+            'Mã đề nghị', 'Tiêu đề', 'Nhóm danh mục', 'Loại đề nghị', 'Người gửi', 'Mã NV', 'Phòng ban',
+            'Ngày gửi', 'Bước hiện tại', 'Hạn xử lý', 'Ngày hoàn thành', 'Ưu tiên',
+            'Trạng thái duyệt', 'Trạng thái thực hiện', 'Số tiền đề nghị', 'Trạng thái thực chi',
+            'Quá hạn', 'Người xử lý hiện tại',
         ]
         ws.append(headers)
         header_fill = PatternFill('solid', fgColor='17324D')
@@ -217,15 +260,19 @@ class TpRequestController(http.Controller):
             cell.font = header_font
             cell.alignment = Alignment(horizontal='center', vertical='center')
 
-        state_map = dict(APPROVAL_STATES)
-        exec_map = dict(EXECUTION_STATES)
-        prio_map = dict(PRIORITIES)
-
         for r in records:
             due = r.execution_due_at if (r.approval_state == 'approved' and r.execution_state in ('pending', 'in_progress')) else r.due_at
+            cat = r.category or DEFAULT_CATEGORY_BY_HANDLER.get(r.handler_kind, 'admin')
+            can_money = r.handler_kind in ('expense_advance', 'equipment_purchase') and r._tp_can_view_money()
+            amount_cell = float(r.requested_amount or 0.0) if (can_money and r.handler_kind == 'expense_advance') else None
+            fin_cell = (
+                fin_map.get(r.financial_settlement_state, r.financial_settlement_state)
+                if can_money else '—'
+            )
             ws.append([
                 _safe_excel_cell(r.code),
                 _safe_excel_cell(r.title),
+                _safe_excel_cell(cat_map.get(cat, cat)),
                 _safe_excel_cell(r.type_id.name),
                 _safe_excel_cell(r.requester_name_snap or r.requester_user_id.sudo().name),
                 _safe_excel_cell(r.requester_code_snap or ''),
@@ -233,16 +280,41 @@ class TpRequestController(http.Controller):
                 _safe_excel_cell(format_dt_local(r.submitted_at or r.create_date)),
                 _safe_excel_cell(r.current_step_name or '—'),
                 _safe_excel_cell(format_dt_local(due)),
+                _safe_excel_cell(format_dt_local(r.completed_at)),
                 _safe_excel_cell(prio_map.get(r.priority, r.priority)),
                 _safe_excel_cell(r._tp_status_label() or state_map.get(r.approval_state, r.approval_state)),
                 _safe_excel_cell(exec_map.get(r.execution_state, r.execution_state) if r.type_id.requires_execution else '—'),
+                amount_cell if amount_cell is not None else '',
+                _safe_excel_cell(fin_cell),
                 'Có' if r.is_overdue else 'Không',
                 _safe_excel_cell(', '.join(r.current_approver_ids.sudo().mapped('name')) or '—'),
             ])
 
-        widths = [16, 36, 24, 24, 10, 22, 18, 26, 18, 13, 22, 20, 10, 28]
+        for row_cells in ws.iter_rows(min_row=2, min_col=15, max_col=15):
+            for c in row_cells:
+                if isinstance(c.value, (int, float)):
+                    c.number_format = '#,##0'
+
+        ws.freeze_panes = 'A2'
+        last_col = openpyxl.utils.get_column_letter(len(headers))
+        ws.auto_filter.ref = f'A1:{last_col}{max(len(records) + 1, 1)}'
+        widths = [16, 36, 22, 24, 24, 10, 22, 18, 24, 18, 18, 13, 24, 20, 16, 28, 10, 28]
         for idx, width in enumerate(widths, start=1):
             ws.column_dimensions[openpyxl.utils.get_column_letter(idx)].width = width
+
+        ws_meta = wb.create_sheet('Thong tin bo loc')
+        ws_meta.append([_safe_excel_cell(f'TANPHAT ONE — BÁO CÁO ĐỀ NGHỊ & PHÊ DUYỆT ({request.env.company.name})')])
+        ws_meta['A1'].font = Font(bold=True, size=13, color='17324D')
+        ws_meta.append(['Thông số xuất báo cáo', 'Giá trị'])
+        for line_label, line_val in (
+            ('Người xuất', request.env.user.name),
+            ('Danh sách', mode_labels.get(mode, mode)),
+            ('Tổng số hồ sơ', len(records)),
+            ('Điều kiện lọc áp dụng', ' | '.join(filter_notes)),
+        ):
+            ws_meta.append([line_label, _safe_excel_cell(line_val)])
+        ws_meta.column_dimensions['A'].width = 28
+        ws_meta.column_dimensions['B'].width = 72
 
         buf = io.BytesIO()
         wb.save(buf)

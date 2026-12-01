@@ -417,6 +417,10 @@ Ngày 21/11/2026; [nghiệm thu](../demo/TP_REQUEST_001_GUIDE_AND_ACCEPTANCE.md)
 
 REQ-ROUTE-001 (30/11/2026): REQ-T02..T05 thêm tiêu chí **Người xử lý** (`current_approver_ids`, options chỉ lấy từ hồ sơ trong phạm vi mode) và **Giai đoạn** (Chờ trưởng phòng / Chờ admin theo quy tắc bước hiện tại); cột “Người xử lý” và nhãn trạng thái theo tuyến; “Chờ tôi duyệt” của admin ủy quyền chỉ gồm phiếu được giao.
 
+TP-REQUEST 20.0.2.2.0 & `REQ-BASE-PARITY-001` Wave 1 (`20.0.2.3.0`, 01/12/2026):
+- Mở rộng bộ lọc REQ-T01..T05/T08..T10 thêm tab `bookmarked` (`tp.request.bookmark` theo `user_id = uid`), **3 chiều lọc ngày chuẩn múi giờ công ty** (`submitted_from/to`, `due_from/to`, `completed_from/to` sử dụng `list(Domain.OR(...))` ở Odoo 20), và bộ lọc **Vai trò của tôi** (`role`: `receiving` = Gửi đến tôi, `sending` = Tôi gửi đi, `following` = Đang theo dõi) trên các màn ngoài `mine` giữ nguyên ACL/scope backend và đồng bộ count + `/tp_request/export.xlsx`.
+- Dòng danh sách bổ sung cột phụ trích ngang dữ liệu (`summary_preview`) và chuỗi người duyệt (`approver_chain` trạng thái ✓/✗/⏳ theo chu kỳ bước hiện hành); `TpRequestAdmin` giữ bảng danh mục có lọc trạng thái cấu hình (`active` / `missing_config` / `inactive` / `draft_pending`). Coverage: Odoo `TestRequestV22` (8/8) + `TestRequestBaseParityWave1` (5/5) + Playwright Chromium & Microsoft Edge `36/36` PASS (`REQ-BASE-PARITY-001`).
+
 
 ## ACCOUNT-SECURITY-001 — Phiên của tôi
 

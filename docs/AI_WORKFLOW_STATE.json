@@ -1,18 +1,18 @@
 {
   "schema_version": 1,
   "scope_version": 1,
-  "updated_at": "2026-12-01T05:29:32.962862+00:00",
-  "last_change_id": "CHG-20261201-009",
-  "code_digest": "53b6b467e8574eb5a6a25488133c172a41d97a2e431510597e18c9553396e5e8",
-  "code_file_count": 959,
+  "updated_at": "2026-12-01T09:16:27.058760+00:00",
+  "last_change_id": "CHG-20261201-010",
+  "code_digest": "3de346e6d194a49f92d35f1e2b127841dda7af72414b27151d9b69c65665c16d",
+  "code_file_count": 966,
   "documentation": {
-    "docs/PROJECT_STATUS.md": "976d280fe10298d79917174fdc2dc2549a4f74975f152e2e4ddc14465f188ac4",
-    "docs/CHANGELOG.md": "0c0e06ed28be8cfc8cf9aee7fcd35bf864a1b6b88596d8a0ef8894713163be01",
+    "docs/PROJECT_STATUS.md": "73010599f4e6aba46c4f569a332a1aa2cf496c1cf82172b642f8accea259ceef",
+    "docs/CHANGELOG.md": "59abcf5248a338933e3197666c42c7ebcb4913ea78098a175ca6530e8e9d8fc7",
     "AGENTS.md": "72c31b7b0d24828d2313203ad211348f916aec386e61ad31b478fb3f80ad4448",
     "README_TANPHAT.md": "405fa341eb32b5cfa3d590f5ba8c68dc181026c7cfc2a851dbfd37fb27bc9bf2",
     "docs/AI_CHANGE_WORKFLOW.md": "e5d8b8b7b0cd5f3f652c9214f3cdbc8d05232aac9c714fef544e09ff9785d5e1",
     "docs/ROADMAP.md": "eb762826b3aa52ff6c476bcf4a61100e2b1a1ff2c685680a9f0b5771b4b8aeca",
-    "docs/DECISIONS.md": "42d822bee2af2787678ac0d0b32df24465773494c73982a85f0dc67787833f52",
+    "docs/DECISIONS.md": "6de1f449ac5ad897291de98effc26f401b1a1cf54b0a13d27d0896e5ad1cc465",
     "docs/HANDOFF_TEMPLATE.md": "c7f2182efec0f0f66ac133dc7926f619b5935db5ba65d477b88830a3b2346471",
     "docs/architecture/TP_BUSINESS_WORKFLOW.md": "f8c4a09638a69615171befe9a6ac43fb953ee851995e178bf929cdda6e945ffa",
     "docs/architecture/TP_DATABASE_DESIGN.md": "a5f098aa502f1cac3e0e9465c692c6cfed643dce869753eecea3b4d0ed99526a",
@@ -20,6 +20,6 @@
     "docs/architecture/TP_PRODUCT_NAMING.md": "008b98f50c87a5a441f7da5c6c2c30072a99ac4d103cfeecadcd3a310d43d105"
   },
   "reported_checks": [
-    "Deploy 2b0ae1d4 to server-pc (tp_tanphat_dev): -u tp_enterprise_ops rc=0, ingest doc_id=1 (8p/22chunks/idempotent), live LLM 4 roles + 10/10 QA + RBAC deny + public https://tpone.tadic.vn 200/303 pass"
+    "ruff PASS; -u tp_request & 65/65 Odoo tests (/tp_request 55, /tp_enterprise_ops 34, /tp_admin_delegation, /tp_branding, /tp_web_home) PASS; Playwright Chromium 36/36 + Edge 36/36 PASS"
   ]
 }

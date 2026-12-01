@@ -18,12 +18,95 @@
                 </div>
             </header>
 
-            <div t-if="this.state.error" class="tp_req_error_banner" role="alert">
-                <span t-out="this.state.error"/>
-                <button type="button" class="tp_req_btn_outline" t-on-click="() => this.load()">Thử lại</button>
-            </div>
+            <InlineErrors t-if="this.state.loadError" server="this.state.loadError" attempt="1"/>
 
-            <!-- KPI Cards (clickable, opening exact filtered lists) -->
+            <!-- Prominent Charts FIRST (above queue) with real aggregated totals -->
+            <section class="tp_req_charts_bar">
+                <div class="tp_req_charts_filter">
+                    <span class="tp_req_meta_label">Kỳ &amp; phạm vi:</span>
+                    <select class="tp_req_input tp_req_input_sm" aria-label="Lọc theo nhóm danh mục"
+                            t-att-value="this.state.filterCategory"
+                            t-on-change="(ev) => this.onFilterChange('filterCategory', ev)">
+                        <option value="">Tất cả nhóm đề nghị</option>
+                        <option t-foreach="this.state.data?.category_options || []" t-as="cat" t-key="cat.key"
+                                t-att-value="cat.key" t-out="cat.label"/>
+                    </select>
+                    <select class="tp_req_input tp_req_input_sm" aria-label="Lọc theo loại đề nghị"
+                            t-att-value="this.state.filterTypeId"
+                            t-on-change="(ev) => this.onFilterChange('filterTypeId', ev)">
+                        <option value="">Tất cả loại đề nghị</option>
+                        <option t-foreach="this.filteredTypeOptions" t-as="opt" t-key="opt.id"
+                                t-att-value="opt.id" t-out="opt.name"/>
+                    </select>
+                    <input type="date" class="tp_req_input tp_req_input_sm" aria-label="Ngày gửi từ"
+                           t-att-value="this.state.dateFrom"
+                           t-on-change="(ev) => this.onFilterChange('dateFrom', ev)"/>
+                    <input type="date" class="tp_req_input tp_req_input_sm" aria-label="Ngày gửi đến"
+                           t-att-value="this.state.dateTo"
+                           t-on-change="(ev) => this.onFilterChange('dateTo', ev)"/>
+                    <button t-if="this.state.filterCategory || this.state.filterTypeId || this.state.dateFrom || this.state.dateTo"
+                            type="button" class="tp_req_btn_link" t-on-click="this.clearDateFilter">Xóa lọc</button>
+                    <button t-if="this.state.loadError" type="button" class="tp_req_btn_outline tp_req_btn_sm_inline"
+                            t-on-click="() => this.load()">Thử lại</button>
+                </div>
+
+                <div class="tp_req_charts_grid tp_req_charts_grid_top">
+                    <div class="tp_req_card tp_req_chart_card">
+                        <div class="tp_req_card_head">
+                            <div>
+                                <h3>Xu hướng gửi &amp; kết quả xử lý</h3>
+                                <span class="tp_req_card_sub" t-out="(this.state.data?.total_accessible || 0) + ' hồ sơ trong phạm vi'"/>
+                            </div>
+                            <div class="tp_req_seg_group" role="group" aria-label="Chu kỳ hiển thị">
+                                <button type="button" class="tp_req_seg_btn"
+                                        t-att-class="{'is-active': this.state.granularity === 'day'}"
+                                        t-on-click="() => this.setGranularity('day')">Theo ngày</button>
+                                <button type="button" class="tp_req_seg_btn"
+                                        t-att-class="{'is-active': this.state.granularity === 'week'}"
+                                        t-on-click="() => this.setGranularity('week')">Theo tuần</button>
+                            </div>
+                        </div>
+                        <div t-if="this.state.loading" class="tp_req_chart_skeleton"/>
+                        <div t-elif="(this.state.data?.timeline_chart?.buckets || []).length" class="tp_req_chart_canvas_box is-tall">
+                            <canvas t-ref="this.timelineChart.ref"/>
+                        </div>
+                        <div t-else="" class="tp_req_empty_chart">
+                            <p>Chưa có hồ sơ nào phát sinh trong phạm vi hiển thị.</p>
+                            <button type="button" class="tp_req_btn_outline" t-on-click="this.openCreate">Tạo đề nghị đầu tiên</button>
+                        </div>
+                    </div>
+
+                    <div class="tp_req_card tp_req_chart_card">
+                        <div class="tp_req_card_head">
+                            <div>
+                                <h3>Phân bổ đề nghị</h3>
+                                <span class="tp_req_card_sub">Bấm vào thanh để mở danh sách lọc</span>
+                            </div>
+                            <div class="tp_req_seg_group" role="group" aria-label="Chiều phân bổ">
+                                <button type="button" class="tp_req_seg_btn"
+                                        t-att-class="{'is-active': this.state.breakdownMode === 'type'}"
+                                        t-on-click="() => this.setBreakdownMode('type')">Loại</button>
+                                <button type="button" class="tp_req_seg_btn"
+                                        t-att-class="{'is-active': this.state.breakdownMode === 'category'}"
+                                        t-on-click="() => this.setBreakdownMode('category')">Nhóm</button>
+                                <button t-if="(this.state.data?.dept_chart || []).length >= 2"
+                                        type="button" class="tp_req_seg_btn"
+                                        t-att-class="{'is-active': this.state.breakdownMode === 'department'}"
+                                        t-on-click="() => this.setBreakdownMode('department')">Phòng ban</button>
+                            </div>
+                        </div>
+                        <div t-if="this.state.loading" class="tp_req_chart_skeleton"/>
+                        <div t-elif="(this.state.data?.type_chart || []).length" class="tp_req_chart_canvas_box is-tall">
+                            <canvas t-ref="this.breakdownChart.ref"/>
+                        </div>
+                        <div t-else="" class="tp_req_empty_chart">
+                            <p>Biểu đồ phân bổ sẽ hiển thị khi có đề nghị phát sinh.</p>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- KPI Cards (clickable, opening exact filtered lists, clear scope definitions) -->
             <section class="tp_req_kpi_grid" aria-label="Tổng hợp nhanh theo vai trò">
                 <button type="button" class="tp_req_kpi_card is-blue"
                         t-on-click="() => this.openFilteredList('to_approve')">
@@ -53,72 +136,8 @@
                         t-on-click="() => this.openFilteredList('to_approve', { tab: 'overdue', overdue_only: true })">
                     <span class="tp_req_kpi_label">Quá hạn</span>
                     <strong class="tp_req_kpi_val" t-out="this.counts.overdue"/>
-                    <span class="tp_req_kpi_hint">Cần ưu tiên xử lý sớm</span>
+                    <span class="tp_req_kpi_hint">Vượt hạn SLA làm việc</span>
                 </button>
-            </section>
-
-            <!-- Charts Section (placed prominently above the work queue, real data only) -->
-            <section class="tp_req_charts_bar">
-                <div class="tp_req_charts_filter">
-                    <span class="tp_req_meta_label">Phạm vi thống kê:</span>
-                    <select class="tp_req_input tp_req_input_sm" aria-label="Lọc theo loại đề nghị"
-                            t-att-value="this.state.filterTypeId"
-                            t-on-change="(ev) => this.onFilterChange('filterTypeId', ev)">
-                        <option value="">Tất cả loại đề nghị</option>
-                        <option t-foreach="this.state.data?.type_options || []" t-as="opt" t-key="opt.id"
-                                t-att-value="opt.id" t-out="opt.name"/>
-                    </select>
-                    <input type="date" class="tp_req_input tp_req_input_sm" aria-label="Từ ngày"
-                           t-att-value="this.state.dateFrom"
-                           t-on-change="(ev) => this.onFilterChange('dateFrom', ev)"/>
-                    <input type="date" class="tp_req_input tp_req_input_sm" aria-label="Đến ngày"
-                           t-att-value="this.state.dateTo"
-                           t-on-change="(ev) => this.onFilterChange('dateTo', ev)"/>
-                    <button t-if="this.state.filterTypeId || this.state.dateFrom || this.state.dateTo"
-                            type="button" class="tp_req_btn_link" t-on-click="this.clearDateFilter">Xóa lọc</button>
-                </div>
-
-                <div class="tp_req_charts_grid">
-                    <div class="tp_req_card tp_req_chart_card">
-                        <div class="tp_req_card_head">
-                            <h3>Cơ cấu trạng thái đề nghị</h3>
-                            <span class="tp_req_card_sub" t-out="(this.state.data?.total_accessible || 0) + ' hồ sơ trong phạm vi'"/>
-                        </div>
-                        <div t-if="this.state.loading" class="tp_req_chart_skeleton"/>
-                        <div t-elif="(this.state.data?.status_chart || []).length" class="tp_req_chart_wrap">
-                            <div class="tp_req_chart_canvas_box">
-                                <canvas t-ref="this.statusChart.ref"/>
-                            </div>
-                            <ul class="tp_req_chart_legend">
-                                <li t-foreach="this.state.data.status_chart" t-as="item" t-key="item.key"
-                                    t-on-click="() => this.openFilteredList('watching', { tab: item.key, approval_state: item.key })">
-                                    <span class="tp_req_dot" t-att-style="'background:' + item.color"/>
-                                    <span class="tp_req_leg_label" t-out="item.label"/>
-                                    <strong t-out="item.count"/>
-                                    <span class="tp_req_leg_pct" t-out="'(' + item.percent + '%)'"/>
-                                </li>
-                            </ul>
-                        </div>
-                        <div t-else="" class="tp_req_empty_chart">
-                            <p>Chưa có hồ sơ đề nghị nào trong phạm vi hiển thị.</p>
-                            <button type="button" class="tp_req_btn_outline" t-on-click="this.openCreate">Tạo đề nghị đầu tiên</button>
-                        </div>
-                    </div>
-
-                    <div class="tp_req_card tp_req_chart_card">
-                        <div class="tp_req_card_head">
-                            <h3>Số đề nghị theo loại</h3>
-                            <span class="tp_req_card_sub">Bấm vào cột để lọc danh sách</span>
-                        </div>
-                        <div t-if="this.state.loading" class="tp_req_chart_skeleton"/>
-                        <div t-elif="(this.state.data?.type_chart || []).length" class="tp_req_chart_canvas_box is-bar">
-                            <canvas t-ref="this.typeChart.ref"/>
-                        </div>
-                        <div t-else="" class="tp_req_empty_chart">
-                            <p>Biểu đồ sẽ tự động hiển thị khi có đề nghị phát sinh.</p>
-                        </div>
-                    </div>
-                </div>
             </section>
 
             <!-- Immediate Action Queue Table -->
@@ -199,7 +218,8 @@
             </section>
 
             <TpRequestCreateModal t-if="this.state.showCreate"
-                                  onClose="() => (this.state.showCreate = false)"
+                                  onDirtyChange="(d) => { this.state.modalDirty = d; }"
+                                  onClose="() => { this.state.showCreate = false; this.state.modalDirty = false; }"
                                   onCreated="(res) => this.onCreated(res)"/>
         </div>
     </t>

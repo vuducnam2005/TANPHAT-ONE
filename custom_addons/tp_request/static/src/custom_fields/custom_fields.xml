@@ -1,0 +1,110 @@
+<?xml version="1.0" encoding="utf-8"?>
+<templates xml:space="preserve">
+    <t t-name="tp_request.CustomFields">
+        <t t-foreach="this.sections" t-as="sec" t-key="sec.name">
+            <section class="tp_req_form_section tp_req_custom_section">
+                <h3><t t-esc="sec.name"/></h3>
+                <div class="tp_req_custom_grid">
+                    <t t-foreach="sec.fields" t-as="f" t-key="f.code">
+                        <div t-attf-class="tp_req_field #{(f.field_type === 'text' or f.field_type === 'selection_many') ? 'is-wide' : ''} #{this.hasErr(f.code) ? 'has-error' : ''}">
+                            <label t-attf-for="cf_#{f.code}">
+                                <t t-esc="f.label"/>
+                                <span t-if="f.required" class="tp_req_req">*</span>
+                            </label>
+
+                            <t t-if="f.field_type === 'text'">
+                                <textarea t-attf-id="cf_#{f.code}" rows="3" class="tp_req_textarea"
+                                          t-att-placeholder="f.placeholder || ''"
+                                          t-att-disabled="this.props.disabled"
+                                          t-att-value="this.fieldValue(f)"
+                                          t-on-input="(ev) => this.onInput(f, ev.target.value)"/>
+                            </t>
+                            <t t-elif="f.field_type === 'integer'">
+                                <input t-attf-id="cf_#{f.code}" type="number" step="1" class="tp_req_input"
+                                       t-att-placeholder="f.placeholder || ''"
+                                       t-att-disabled="this.props.disabled"
+                                       t-att-value="this.fieldValue(f)"
+                                       t-on-input="(ev) => this.onInput(f, ev.target.value)"/>
+                            </t>
+                            <t t-elif="f.field_type === 'float'">
+                                <input t-attf-id="cf_#{f.code}" type="number" step="any" class="tp_req_input"
+                                       t-att-placeholder="f.placeholder || ''"
+                                       t-att-disabled="this.props.disabled"
+                                       t-att-value="this.fieldValue(f)"
+                                       t-on-input="(ev) => this.onInput(f, ev.target.value)"/>
+                            </t>
+                            <t t-elif="f.field_type === 'date'">
+                                <input t-attf-id="cf_#{f.code}" type="date" class="tp_req_input"
+                                       t-att-disabled="this.props.disabled"
+                                       t-att-value="this.fieldValue(f)"
+                                       t-on-input="(ev) => this.onInput(f, ev.target.value)"/>
+                            </t>
+                            <t t-elif="f.field_type === 'datetime'">
+                                <input t-attf-id="cf_#{f.code}" type="datetime-local" class="tp_req_input"
+                                       t-att-disabled="this.props.disabled"
+                                       t-att-value="this.fieldValue(f)"
+                                       t-on-input="(ev) => this.onInput(f, ev.target.value)"/>
+                            </t>
+                            <t t-elif="f.field_type === 'boolean'">
+                                <label class="tp_req_check_inline" t-attf-for="cf_#{f.code}">
+                                    <input t-attf-id="cf_#{f.code}" type="checkbox"
+                                           t-att-disabled="this.props.disabled"
+                                           t-att-checked="this.fieldValue(f)"
+                                           t-on-change="(ev) => this.onInput(f, ev.target.checked)"/>
+                                    <span><t t-esc="f.placeholder || 'Xác nhận'"/></span>
+                                </label>
+                            </t>
+                            <t t-elif="f.field_type === 'selection_one'">
+                                <select t-attf-id="cf_#{f.code}" class="tp_req_select"
+                                        t-att-disabled="this.props.disabled"
+                                        t-att-value="this.fieldValue(f)"
+                                        t-on-change="(ev) => this.onInput(f, ev.target.value)">
+                                    <option value="">— Chọn —</option>
+                                    <t t-foreach="f.options || []" t-as="opt" t-key="opt.key">
+                                        <option t-att-value="opt.key" t-att-selected="this.fieldValue(f) === opt.key">
+                                            <t t-esc="opt.label"/>
+                                        </option>
+                                    </t>
+                                </select>
+                            </t>
+                            <t t-elif="f.field_type === 'selection_many'">
+                                <div t-attf-id="cf_#{f.code}" class="tp_req_chip_picker" tabindex="-1">
+                                    <t t-foreach="f.options || []" t-as="opt" t-key="opt.key">
+                                        <label class="tp_req_chip_opt">
+                                            <input type="checkbox"
+                                                   t-att-disabled="this.props.disabled"
+                                                   t-att-checked="this.fieldValue(f).includes(opt.key)"
+                                                   t-on-change="() => this.onToggleMulti(f, opt.key)"/>
+                                            <span><t t-esc="opt.label"/></span>
+                                        </label>
+                                    </t>
+                                </div>
+                            </t>
+                            <t t-elif="f.field_type === 'relation'">
+                                <select t-attf-id="cf_#{f.code}" class="tp_req_select"
+                                        t-att-disabled="this.props.disabled"
+                                        t-att-value="this.fieldValue(f)"
+                                        t-on-change="(ev) => this.onInput(f, ev.target.value)">
+                                    <option value="">— Chọn mục liên kết —</option>
+                                    <t t-foreach="this.relationItems(f.relation_model)" t-as="item" t-key="item.id">
+                                        <option t-att-value="item.id" t-att-selected="+this.fieldValue(f) === item.id">
+                                            <t t-esc="item.name"/><t t-if="item.department"> (<t t-esc="item.department"/>)</t>
+                                        </option>
+                                    </t>
+                                </select>
+                            </t>
+                            <t t-else="">
+                                <input t-attf-id="cf_#{f.code}" type="text" class="tp_req_input"
+                                       t-att-placeholder="f.placeholder || ''"
+                                       t-att-disabled="this.props.disabled"
+                                       t-att-value="this.fieldValue(f)"
+                                       t-on-input="(ev) => this.onInput(f, ev.target.value)"/>
+                            </t>
+                            <small t-if="f.help_text" class="tp_req_hint"><t t-esc="f.help_text"/></small>
+                        </div>
+                    </t>
+                </div>
+            </section>
+        </t>
+    </t>
+</templates>
