@@ -400,3 +400,137 @@ class TestRequestBaseParityWave1(TransactionCase):
             'custom_values': {'remote_support_id': 'ID 482 910 331'},
         }, submit=True)
         self.assertTrue(good_it['ok'])
+
+    def test_06_processor_summary_dedup_policies_and_step_isolation(self):
+        # 1) Create two users sharing the same display name to prove deduplication uses user_id, never name
+        base_group = self.env.ref('base.group_user')
+        same_name_a = self._user('parity.same.a', 'Nguyễn Trùng Tên', [base_group.id], self.company.id)
+        same_name_b = self._user('parity.same.b', 'Nguyễn Trùng Tên', [base_group.id], self.company.id)
+
+        res_any4 = self.env['tp.request'].with_user(self.admin).tp_admin_save_type({
+            'code': 'PARITY_ANY4',
+            'name': 'Any One 4 Approvers',
+            'category': 'admin',
+            'handler_kind': 'general',
+            'require_reason': True,
+            'steps': [
+                {
+                    'name': 'Trưởng phòng duyệt trước',
+                    'approver_rule': 'department_manager',
+                    'approval_policy': 'any_one',
+                },
+                {
+                    'name': 'Hội đồng xét duyệt 4 người',
+                    'approver_rule': 'specific_users',
+                    'approval_policy': 'any_one',
+                    'approver_user_ids': [same_name_a.id, same_name_b.id, self.u_rev1.id, self.u_rev2.id],
+                },
+            ],
+            'publish': True,
+        })
+        t_seq = self.env['tp.request.type'].browse(res_any4['id'])
+        saved = self.env['tp.request'].with_user(self.u_emp).tp_save_request({
+            'type_id': t_seq.id,
+            'title': 'Phiếu đa bước cô lập người xử lý hiện tại',
+            'description': 'Kiểm tra cô lập bước 1 và bước 2',
+        }, submit=True)
+        req = self.env['tp.request'].sudo().browse(saved['id'])
+
+        # Step 1 pending -> only u_head
+        row1 = self.env['tp.request'].with_user(self.u_emp).tp_list_data('mine', {'search': req.code})['rows'][0]
+        ps1 = row1['processor_summary']
+        self.assertEqual(ps1['kind'], 'approval')
+        self.assertEqual([p['user_id'] for p in ps1['people']], [self.u_head.id])
+        self.assertEqual(ps1['progress_text'], '')
+
+        # Step 1 approved by u_head -> step 2 active; step 1 u_head must NOT leak into step 2 processor_summary
+        req.with_user(self.u_head).action_approve_step()
+        row2 = self.env['tp.request'].with_user(self.u_emp).tp_list_data('mine', {'search': req.code})['rows'][0]
+        ps2 = row2['processor_summary']
+        self.assertEqual(ps2['policy'], 'any_one')
+        self.assertEqual(ps2['total_count'], 4)
+        self.assertEqual(ps2['pending_count'], 4)
+        self.assertEqual(ps2['progress_text'], 'Chờ 1 trong 4 người')
+        uids2 = {p['user_id'] for p in ps2['people']}
+        self.assertEqual(uids2, {same_name_a.id, same_name_b.id, self.u_rev1.id, self.u_rev2.id})
+        self.assertNotIn(self.u_head.id, uids2)
+
+        # 2) all_required partial progress counts ONLY current step & sorts pending first
+        rtype_all = self._create_concurrent_type(code='PARITY_PS_ALL')
+        s_all = self.env['tp.request'].with_user(self.u_emp).tp_save_request({
+            'type_id': rtype_all.id,
+            'title': 'Kiểm tra tiến độ đồng thuận 3 người',
+            'description': 'Cần 3 chữ ký',
+        }, submit=True)
+        req_all = self.env['tp.request'].sudo().browse(s_all['id'])
+        req_all.with_user(self.u_rev1).action_approve_step()
+        row_all = self.env['tp.request'].with_user(self.u_emp).tp_list_data('mine', {'search': req_all.code})['rows'][0]
+        ps_all = row_all['processor_summary']
+        self.assertEqual(ps_all['policy'], 'all_required')
+        self.assertEqual(ps_all['approved_count'], 1)
+        self.assertEqual(ps_all['pending_count'], 2)
+        self.assertEqual(ps_all['total_count'], 3)
+        self.assertEqual(ps_all['progress_text'], 'Đã duyệt 1/3')
+        self.assertEqual(ps_all['people'][0]['status'], 'pending')
+        self.assertEqual(ps_all['people'][-1]['user_id'], self.u_rev1.id)
+        self.assertEqual(ps_all['people'][-1]['status'], 'approved')
+
+        # 3) Returned -> shows requester as waiting person
+        req_all.with_user(self.u_rev2).action_return('Bổ sung chứng từ')
+        row_ret = self.env['tp.request'].with_user(self.u_emp).tp_list_data('mine', {'search': req_all.code})['rows'][0]
+        self.assertEqual(row_ret['processor_summary']['kind'], 'returned')
+        self.assertEqual([p['user_id'] for p in row_ret['processor_summary']['people']], [self.u_emp.id])
+
+        # 4) Execution phase -> lists executors, Completed -> clean done state
+        t_exec_res = self.env['tp.request'].with_user(self.admin).tp_admin_save_type({
+            'code': 'PARITY_PS_EXEC',
+            'name': 'Type With Execution',
+            'category': 'equipment_it',
+            'handler_kind': 'general',
+            'require_reason': True,
+            'requires_execution': True,
+            'executor_mode': 'specific_users',
+            'executor_user_ids': [self.u_rev3.id, self.u_fwd.id],
+            'steps': [{'name': 'Duyệt', 'approver_rule': 'specific_users', 'approval_policy': 'any_one', 'approver_user_ids': [self.u_rev1.id]}],
+            'publish': True,
+        })
+        s_exec = self.env['tp.request'].with_user(self.u_emp).tp_save_request({
+            'type_id': t_exec_res['id'], 'title': 'Yêu cầu có bước thực hiện', 'description': 'Test execution summary',
+        }, submit=True)
+        req_exec = self.env['tp.request'].sudo().browse(s_exec['id'])
+        req_exec.with_user(self.u_rev1).action_approve_step()
+        row_exec = self.env['tp.request'].with_user(self.u_rev3).tp_list_data('to_execute', {'search': req_exec.code})['rows'][0]
+        self.assertEqual(row_exec['processor_summary']['kind'], 'execution')
+        self.assertEqual(row_exec['processor_summary']['total_count'], 2)
+        self.assertEqual(row_exec['processor_summary']['progress_text'], 'Chờ 1 trong 2 người')
+        req_exec.with_user(self.u_rev3).action_start_execution()
+        req_exec.with_user(self.u_rev3).action_complete_execution('Đã xong thực hiện')
+        row_done = self.env['tp.request'].with_user(self.u_emp).tp_list_data('mine', {'search': req_exec.code})['rows'][0]
+        self.assertEqual(row_done['processor_summary']['kind'], 'done')
+        self.assertEqual(row_done['processor_summary']['people'], [])
+
+        # 5) Locked / archived last approver raises missing_assignee flag
+        t_lock_res = self.env['tp.request'].with_user(self.admin).tp_admin_save_type({
+            'code': 'PARITY_PS_LOCK',
+            'name': 'Single Approver Type',
+            'category': 'admin',
+            'handler_kind': 'general',
+            'require_reason': True,
+            'steps': [{'name': 'Duyệt', 'approver_rule': 'specific_users', 'approval_policy': 'any_one', 'approver_user_ids': [self.u_fwd.id]}],
+            'publish': True,
+        })
+        u_temp = self._user('parity.temp.arch', 'Người Sắp Khóa', [base_group.id], self.company.id)
+        self.env['tp.request.type'].browse(t_lock_res['id']).step_ids[:1].sudo().write({'approver_user_ids': [Command.set([u_temp.id])]})
+        s_lock = self.env['tp.request'].with_user(self.u_emp).tp_save_request({
+            'type_id': t_lock_res['id'], 'title': 'Kiểm tra tài khoản duyệt bị khóa', 'description': 'Lock test',
+        }, submit=True)
+        u_temp.sudo().write({'active': False})
+        row_lock = self.env['tp.request'].with_user(self.u_emp).tp_list_data('mine', {'search': s_lock['code']})['rows'][0]
+        self.assertTrue(row_lock['processor_summary']['missing_assignee'])
+        self.assertEqual(row_lock['processor_summary']['progress_text'], 'Chưa có người duyệt hợp lệ')
+
+        # 6) Company ACL and monitor-scope RBAC preserved with prefetch batching
+        with self.assertRaises(AccessError):
+            self.env['tp.request'].with_user(self.u_outsider).tp_list_data('monitor', {})
+        outsider_rows = self.env['tp.request'].with_user(self.u_outsider).tp_list_data('watching', {})['rows']
+        self.assertFalse(any(r['id'] in (req.id, req_all.id, req_exec.id) for r in outsider_rows))

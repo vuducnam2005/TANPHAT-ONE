@@ -1543,7 +1543,14 @@
                                     <span class="tp_req_muted" t-if="ps.due_at">Hạn: <t t-out="ps.due_at"/></span>
                                 </div>
                                 <div class="tp_req_table_scroll">
-                                    <table class="tp_req_table">
+                                    <table class="tp_req_table tp_req_detail_progress_table">
+                                        <colgroup>
+                                            <col style="width: 24%; min-width: 140px;"/>
+                                            <col style="width: 18%; min-width: 120px;"/>
+                                            <col style="width: 15%; min-width: 105px;"/>
+                                            <col style="width: 16%; min-width: 115px;"/>
+                                            <col style="width: 27%; min-width: 150px;"/>
+                                        </colgroup>
                                         <thead>
                                             <tr>
                                                 <th>Người duyệt</th>

@@ -75,6 +75,49 @@ export function writeListState(mode, state) {
     writeJson(browser.sessionStorage, listStateKey(mode), { ...state, pageSizeVersion: 2 });
 }
 
+function columnPrefsKey(mode) {
+    const db = session?.db || "tp";
+    const uid = session?.uid || 0;
+    return `tp_request.cols.v1.${db}.${uid}.${mode}`;
+}
+
+export function readColumnPrefs(mode) {
+    const saved = readJson(browser.sessionStorage, columnPrefsKey(mode), null);
+    const defaults = {
+        submitted_at: false,
+        completed_at: mode === "handled",
+        priority: false,
+    };
+    if (!saved || typeof saved !== "object") {
+        return defaults;
+    }
+    return {
+        submitted_at: Boolean(saved.submitted_at),
+        completed_at: saved.completed_at !== undefined ? Boolean(saved.completed_at) : mode === "handled",
+        priority: Boolean(saved.priority),
+    };
+}
+
+export function writeColumnPrefs(mode, cols) {
+    writeJson(browser.sessionStorage, columnPrefsKey(mode), {
+        submitted_at: Boolean(cols?.submitted_at),
+        completed_at: Boolean(cols?.completed_at),
+        priority: Boolean(cols?.priority),
+    });
+}
+
+export function splitDateTime(dtStr) {
+    const text = String(dtStr || "").trim();
+    if (!text) {
+        return { date: "", time: "", raw: "" };
+    }
+    const match = /^(\d{2}\/\d{2}\/\d{4})\s+(\d{2}:\d{2})$/.exec(text);
+    if (match) {
+        return { date: match[1], time: match[2], raw: text };
+    }
+    return { date: text, time: "", raw: text };
+}
+
 export function writeLastListMode(mode) {
     try {
         browser.sessionStorage?.setItem("tp_request.last_mode", String(mode || "mine"));
@@ -122,9 +165,9 @@ export const EXEC_BADGE = {
 };
 
 export const PRIORITY_BADGE = {
-    normal: { cls: "is-normal", label: "Bình thường" },
-    high: { cls: "is-high", label: "Cao" },
-    urgent: { cls: "is-urgent", label: "Khẩn cấp" },
+    normal: { cls: "is-normal", icon: "remove", label: "Bình thường" },
+    high: { cls: "is-high", icon: "north", label: "Cao" },
+    urgent: { cls: "is-urgent", icon: "priority_high", label: "Khẩn cấp" },
 };
 
 export function formatFileSize(bytes) {

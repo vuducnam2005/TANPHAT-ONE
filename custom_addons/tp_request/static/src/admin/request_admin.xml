@@ -97,7 +97,16 @@
 
                     <div class="tp_req_card tp_req_table_card">
                         <div class="tp_req_table_scroll">
-                            <table class="tp_req_table">
+                            <table class="tp_req_table tp_req_admin_types_table">
+                                <colgroup>
+                                    <col style="width: 26%; min-width: 210px;"/>
+                                    <col style="width: 14%; min-width: 120px;"/>
+                                    <col style="width: 22%; min-width: 170px;"/>
+                                    <col style="width: 14%; min-width: 120px;"/>
+                                    <col style="width: 130px;"/>
+                                    <col style="width: 72px;"/>
+                                    <col style="width: 175px;"/>
+                                </colgroup>
                                 <thead>
                                     <tr>
                                         <th>Loại đề nghị</th>
@@ -106,7 +115,7 @@
                                         <th>Thực hiện sau duyệt</th>
                                         <th>Trạng thái</th>
                                         <th class="is-num">Hồ sơ</th>
-                                        <th class="is-right">Thao tác</th>
+                                        <th class="tp_req_col_actions is-right">Thao tác</th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -155,17 +164,17 @@
                                             <span t-else="" class="tp_req_warn_txt">Chưa cấu hình</span>
                                         </td>
                                         <td>
-                                            <span class="tp_req_badge is-withdrawn" t-if="!t.active"
+                                            <span class="tp_req_badge is-wrap is-withdrawn" t-if="!t.active"
                                                   t-att-title="(t.warnings || []).join('; ')">
                                                 Chưa kích hoạt (cần cấu hình)
                                             </span>
-                                            <span class="tp_req_badge is-approved" t-elif="t.is_config_ready">Sẵn sàng</span>
-                                            <span class="tp_req_badge is-returned" t-else="" t-att-title="t.warnings.join('; ')">
+                                            <span class="tp_req_badge is-wrap is-approved" t-elif="t.is_config_ready">Sẵn sàng</span>
+                                            <span class="tp_req_badge is-wrap is-returned" t-else="" t-att-title="t.warnings.join('; ')">
                                                 Thiếu cấu hình
                                             </span>
                                         </td>
                                         <td class="is-num"><t t-out="t.request_count"/></td>
-                                        <td class="is-right">
+                                        <td class="tp_req_col_actions is-right">
                                             <div class="tp_req_row_actions">
                                                 <button t-if="t.has_draft_changes" type="button" class="tp_req_btn tp_req_btn_primary tp_req_btn_sm"
                                                         t-on-click="() => this.publishNow(t)">

@@ -1,13 +1,13 @@
 {
   "schema_version": 1,
   "scope_version": 1,
-  "updated_at": "2026-12-02T02:15:39.357984+00:00",
-  "last_change_id": "CHG-20261202-002",
-  "code_digest": "d97a74bcf152babec88f7cda68234472b7d77bfddba0fd6af804f104807c4b85",
+  "updated_at": "2026-12-02T04:40:58.476462+00:00",
+  "last_change_id": "CHG-20261202-003",
+  "code_digest": "5d51a88ebaf03f8cfa279a68ea94570388faf8f54b5aeebf64e2746ca06be838",
   "code_file_count": 887,
   "documentation": {
-    "docs/PROJECT_STATUS.md": "a91f7a5f1a2550ac22b91b7018cfed4c194e0ff48cccacad1a9451168a1a66c1",
-    "docs/CHANGELOG.md": "1c2bb1a6cc21a4a48afdeb6fcd245456afc7bbf93311cb653d9a16321c41b6f5",
+    "docs/PROJECT_STATUS.md": "88bbdffd533ab985eb9e7850a150578a8460840974da47230fdb5985221d2f4a",
+    "docs/CHANGELOG.md": "baca7d83b287021d31eb6a7477f3de0d39d787dfaf31ae487f887158fc87cb44",
     "AGENTS.md": "72c31b7b0d24828d2313203ad211348f916aec386e61ad31b478fb3f80ad4448",
     "README_TANPHAT.md": "405fa341eb32b5cfa3d590f5ba8c68dc181026c7cfc2a851dbfd37fb27bc9bf2",
     "docs/AI_CHANGE_WORKFLOW.md": "e5d8b8b7b0cd5f3f652c9214f3cdbc8d05232aac9c714fef544e09ff9785d5e1",
@@ -20,6 +20,6 @@
     "docs/architecture/TP_PRODUCT_NAMING.md": "008b98f50c87a5a441f7da5c6c2c30072a99ac4d103cfeecadcd3a310d43d105"
   },
   "reported_checks": [
-    "ruff, py_compile, XML parse, node --check: pass; Odoo tp_tanphat_test /tp_hr_attendance 0 failed 0 errors of 125; /tp_enterprise_ops,/tp_web_home 0 failed 0 errors of 46; browser 18079 admin edit + dashboard order pass; PC server deploy 814f34d4 -u rc=0, health 200, rolled-back dry run pass"
+    "ruff check clean on edited Python, node --check 3 JS + XML/OWL3 OK; Playwright 16 before/after screens + verify_after_all (1024/1366/1440/1920, zoom 150%, 390 mobile drawer/cards, +N popover keyboard Esc/focus, 0/1/20 rows, export 200, HR clean) 0 errors on 18079; clean DB -u tp_request + /tp_request,/tp_web_home,/tp_branding 0 failed 0 error(s) of 94 tests"
   ]
 }

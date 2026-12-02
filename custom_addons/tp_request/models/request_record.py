@@ -2939,48 +2939,351 @@ class TpRequest(models.Model):
             return max(self.step_ids.mapped('request_version'))
         return self.version if self.approval_state != 'draft' else 1
 
-    def _tp_row_approver_chain(self):
+    def _tp_prefetch_user_info(self):
+        """Batch-load display names and active status for all users referenced by list rows."""
+        if not self:
+            return {}
+        steps = self.mapped('step_ids')
+        decs = steps.mapped('decision_ids')
+        user_ids = set()
+        user_ids.update(self.mapped('requester_user_id').ids)
+        user_ids.update(self.mapped('current_approver_ids').ids)
+        user_ids.update(self.mapped('executor_user_ids').ids)
+        user_ids.update(self.mapped('assigned_executor_id').ids)
+        user_ids.update(steps.mapped('decided_by_id').ids)
+        user_ids.update(steps.mapped('eligible_user_ids').ids)
+        user_ids.update(decs.mapped('user_id').ids)
+        user_ids.update(decs.mapped('acting_for_user_id').ids)
+        user_ids.discard(False)
+        if not user_ids:
+            return {}
+        rows = self.env['res.users'].sudo().with_context(active_test=False).browse(
+            sorted(user_ids),
+        ).read(['name', 'active', 'share'])
+        return {
+            r['id']: {
+                'name': r['name'] or '',
+                'active': bool(r['active']),
+                'share': bool(r['share']),
+            }
+            for r in rows
+        }
+
+    def _tp_row_approver_chain(self, user_info_map=None):
         self.ensure_one()
         cur_ver = self._tp_active_cycle_version()
         steps = self.step_ids.filtered(lambda s: s.request_version == cur_ver and s.state != 'skipped')
         if not steps:
             steps = self.step_ids.filtered(lambda s: s.state != 'skipped')
+        info_map = user_info_map if user_info_map is not None else {}
         chain = []
         seen = set()
+
+        def _uname(user):
+            entry = info_map.get(user.id)
+            return entry['name'] if entry else user.sudo().name
+
         for step in steps.sorted(lambda s: (s.sequence, s.id)):
             if step.decision_ids:
                 for dec in step.decision_ids.sorted('id'):
                     if dec.decision == 'skipped':
                         continue
                     key = (step.id, dec.user_id.id)
-                    if key in seen:
+                    if not dec.user_id.id or key in seen:
                         continue
                     seen.add(key)
                     chain.append({
                         'user_id': dec.user_id.id,
-                        'name': dec.user_id.sudo().name,
+                        'name': _uname(dec.user_id),
                         'avatar_url': f'/web/image/res.users/{dec.user_id.id}/avatar_128',
                         'status': dec.decision if dec.decision in ('approved', 'rejected', 'returned', 'pending') else step.state,
                     })
             elif step.decided_by_id:
-                chain.append({
-                    'user_id': step.decided_by_id.id,
-                    'name': step.decided_by_id.sudo().name,
-                    'avatar_url': f'/web/image/res.users/{step.decided_by_id.id}/avatar_128',
-                    'status': step.state,
-                })
+                key = (step.id, step.decided_by_id.id)
+                if key not in seen:
+                    seen.add(key)
+                    chain.append({
+                        'user_id': step.decided_by_id.id,
+                        'name': _uname(step.decided_by_id),
+                        'avatar_url': f'/web/image/res.users/{step.decided_by_id.id}/avatar_128',
+                        'status': step.state,
+                    })
             else:
                 for u in step.eligible_user_ids.sudo()[:4]:
+                    key = (step.id, u.id)
+                    if not u.id or key in seen:
+                        continue
+                    seen.add(key)
                     chain.append({
                         'user_id': u.id,
-                        'name': u.name,
+                        'name': _uname(u),
                         'avatar_url': f'/web/image/res.users/{u.id}/avatar_128',
                         'status': step.state,
                     })
         return chain[:6]
 
-    def _tp_serialize_row(self, bookmarked_ids=None):
+    def _tp_processor_summary(self, user_info_map=None):
+        """Compact, current-phase assignee metadata for list table & approver popover."""
         self.ensure_one()
+        info_map = user_info_map if user_info_map is not None else self._tp_prefetch_user_info()
+
+        def _user_entry(uid_val, fallback_rec=None):
+            if uid_val and uid_val in info_map:
+                return info_map[uid_val]
+            if fallback_rec:
+                return {'name': fallback_rec.sudo().name or '', 'active': bool(fallback_rec.sudo().active)}
+            return {'name': '', 'active': False}
+
+        def _make_person(uid_val, role, status, status_label, decided_at='', acting_for='', fallback_rec=None):
+            u_info = _user_entry(uid_val, fallback_rec)
+            is_active = bool(u_info['active'])
+            eff_label = 'Tài khoản đã khóa' if (status == 'pending' and not is_active) else status_label
+            return {
+                'user_id': uid_val,
+                'name': u_info['name'],
+                'avatar_url': f'/web/image/res.users/{uid_val}/avatar_128',
+                'role': role,
+                'status': status,
+                'status_label': eff_label,
+                'decided_at': decided_at,
+                'acting_for': acting_for,
+                'is_active': is_active,
+            }
+
+        dec_status_labels = {
+            'pending': 'Chờ duyệt',
+            'approved': 'Đã chấp thuận',
+            'returned': 'Đã trả lại',
+            'rejected': 'Đã từ chối',
+        }
+
+        if self.approval_state == 'pending':
+            cur_ver = self._tp_active_cycle_version()
+            step = self.current_step_id
+            if not step:
+                step = self.step_ids.filtered(
+                    lambda s: s.request_version == cur_ver and s.state == 'pending',
+                ).sorted(lambda s: (s.sequence, s.id))[:1]
+
+            if self.handler_kind == 'attendance_correction':
+                step_label = 'Chờ admin duyệt'
+            elif self.current_step_name:
+                step_label = self.current_step_name
+            elif step and step.name:
+                step_label = step.name
+            else:
+                step_label = self._tp_status_label() or 'Đang chờ duyệt'
+
+            policy = (step.approval_policy if step else 'any_one') or 'any_one'
+            role_label = (step.name if step and step.name else '') or step_label
+            seen_uids = set()
+            raw_people = []
+
+            decs = (
+                step.decision_ids.filtered(
+                    lambda d: d.decision != 'skipped' and (not d.request_version or d.request_version == cur_ver),
+                ).sorted('id')
+                if step else self.env['tp.request.step.decision']
+            )
+            for dec in decs:
+                uid_val = dec.user_id.id
+                if not uid_val or uid_val in seen_uids:
+                    continue
+                seen_uids.add(uid_val)
+                af_id = dec.acting_for_user_id.id
+                af_name = _user_entry(af_id, dec.acting_for_user_id)['name'] if af_id else ''
+                st = dec.decision if dec.decision in dec_status_labels else 'pending'
+                raw_people.append(_make_person(
+                    uid_val, role_label, st, dec_status_labels.get(st, 'Chờ duyệt'),
+                    decided_at=format_dt_local(dec.decided_at) if dec.decided_at else '',
+                    acting_for=af_name, fallback_rec=dec.user_id,
+                ))
+
+            fallback_users = list(self.current_approver_ids)
+            if not raw_people and step and not step.decision_ids:
+                fallback_users.extend(list(step.eligible_user_ids))
+            for u in fallback_users:
+                uid_val = u.id
+                if not uid_val or uid_val in seen_uids:
+                    continue
+                seen_uids.add(uid_val)
+                raw_people.append(_make_person(uid_val, role_label, 'pending', 'Chờ duyệt', fallback_rec=u))
+
+            order_rank = {'pending': 0, 'approved': 1, 'returned': 2, 'rejected': 3}
+            people = sorted(raw_people, key=lambda p: order_rank.get(p['status'], 9))
+            total_count = len(people)
+            pending_count = sum(1 for p in people if p['status'] == 'pending')
+            approved_count = sum(1 for p in people if p['status'] == 'approved')
+            active_pending = sum(1 for p in people if p['status'] == 'pending' and p['is_active'])
+            missing_assignee = (pending_count == 0 or active_pending == 0)
+
+            progress_text = ''
+            if missing_assignee:
+                progress_text = 'Chưa có người duyệt hợp lệ'
+            elif policy == 'all_required':
+                progress_text = f'Đã duyệt {approved_count}/{total_count}'
+            elif pending_count > 1:
+                progress_text = f'Chờ 1 trong {pending_count} người'
+
+            return {
+                'kind': 'approval',
+                'step_label': step_label,
+                'policy': policy,
+                'total_count': total_count,
+                'pending_count': pending_count,
+                'approved_count': approved_count,
+                'progress_text': progress_text,
+                'missing_assignee': missing_assignee,
+                'people': people,
+            }
+
+        if self.approval_state == 'approved':
+            if self.execution_state in ('pending', 'in_progress'):
+                seen_uids = set()
+                people = []
+                in_prog = self.execution_state == 'in_progress'
+                if self.assigned_executor_id:
+                    uid_val = self.assigned_executor_id.id
+                    u_info = _user_entry(uid_val, self.assigned_executor_id)
+                    seen_uids.add(uid_val)
+                    people.append({
+                        'user_id': uid_val,
+                        'name': u_info['name'],
+                        'avatar_url': f'/web/image/res.users/{uid_val}/avatar_128',
+                        'role': 'Phụ trách thực hiện',
+                        'status': 'in_progress' if in_prog else 'pending',
+                        'status_label': 'Đang thực hiện' if in_prog else 'Chờ thực hiện',
+                        'decided_at': '',
+                        'acting_for': '',
+                        'is_active': bool(u_info['active']),
+                    })
+                for u in self.executor_user_ids.sorted('id'):
+                    uid_val = u.id
+                    if not uid_val or uid_val in seen_uids:
+                        continue
+                    seen_uids.add(uid_val)
+                    u_info = _user_entry(uid_val, u)
+                    people.append({
+                        'user_id': uid_val,
+                        'name': u_info['name'],
+                        'avatar_url': f'/web/image/res.users/{uid_val}/avatar_128',
+                        'role': 'Nhóm thực hiện',
+                        'status': 'pending',
+                        'status_label': 'Chờ thực hiện',
+                        'decided_at': '',
+                        'acting_for': '',
+                        'is_active': bool(u_info['active']),
+                    })
+                total_count = len(people)
+                missing_assignee = total_count == 0
+                step_label = (
+                    'Chờ phân công thực hiện' if missing_assignee
+                    else ('Đang thực hiện' if in_prog else 'Chờ thực hiện')
+                )
+                progress_text = (
+                    'Chưa có người thực hiện' if missing_assignee
+                    else (f'Chờ 1 trong {total_count} người' if (total_count > 1 and not self.assigned_executor_id) else '')
+                )
+                return {
+                    'kind': 'execution',
+                    'step_label': step_label,
+                    'policy': 'any_one',
+                    'total_count': total_count,
+                    'pending_count': total_count,
+                    'approved_count': 0,
+                    'progress_text': progress_text,
+                    'missing_assignee': missing_assignee,
+                    'people': people,
+                }
+            if self.execution_state == 'done':
+                return {
+                    'kind': 'done',
+                    'step_label': 'Hoàn tất thực hiện',
+                    'policy': 'any_one',
+                    'total_count': 0,
+                    'pending_count': 0,
+                    'approved_count': 0,
+                    'progress_text': '',
+                    'missing_assignee': False,
+                    'people': [],
+                }
+            if self.execution_state == 'cancelled':
+                return {
+                    'kind': 'closed',
+                    'step_label': 'Không thể thực hiện',
+                    'policy': 'any_one',
+                    'total_count': 0,
+                    'pending_count': 0,
+                    'approved_count': 0,
+                    'progress_text': '',
+                    'missing_assignee': False,
+                    'people': [],
+                }
+            return {
+                'kind': 'done',
+                'step_label': 'Đã phê duyệt xong',
+                'policy': 'any_one',
+                'total_count': 0,
+                'pending_count': 0,
+                'approved_count': 0,
+                'progress_text': '',
+                'missing_assignee': False,
+                'people': [],
+            }
+
+        if self.approval_state == 'returned':
+            req_uid = self.requester_user_id.id
+            req_name = self.requester_name_snap or _user_entry(req_uid, self.requester_user_id)['name']
+            people = [{
+                'user_id': req_uid,
+                'name': req_name,
+                'avatar_url': f'/web/image/res.users/{req_uid}/avatar_128',
+                'role': 'Người gửi đề nghị',
+                'status': 'returned',
+                'status_label': 'Cần chỉnh sửa & gửi lại',
+                'decided_at': '',
+                'acting_for': '',
+                'is_active': True,
+            }] if req_uid else []
+            return {
+                'kind': 'returned',
+                'step_label': 'Chờ người gửi bổ sung',
+                'policy': 'any_one',
+                'total_count': len(people),
+                'pending_count': len(people),
+                'approved_count': 0,
+                'progress_text': '',
+                'missing_assignee': not bool(people),
+                'people': people,
+            }
+
+        closed_labels = {
+            'draft': 'Bản nháp · chưa gửi',
+            'rejected': 'Đã từ chối',
+            'withdrawn': 'Đã rút / hủy',
+        }
+        return {
+            'kind': 'draft' if self.approval_state == 'draft' else 'closed',
+            'step_label': closed_labels.get(self.approval_state, 'Đã kết thúc'),
+            'policy': 'any_one',
+            'total_count': 0,
+            'pending_count': 0,
+            'approved_count': 0,
+            'progress_text': '',
+            'missing_assignee': False,
+            'people': [],
+        }
+
+    def _tp_prefetch_serialize_rows(self, bookmarked_ids=None):
+        """Serialize a recordset of requests with batched user/step prefetch (no N+1 user reads)."""
+        if not self:
+            return []
+        user_info_map = self._tp_prefetch_user_info()
+        return [r._tp_serialize_row(bookmarked_ids=bookmarked_ids, user_info_map=user_info_map) for r in self]
+
+    def _tp_serialize_row(self, bookmarked_ids=None, user_info_map=None):
+        self.ensure_one()
+        info_map = user_info_map if user_info_map is not None else self._tp_prefetch_user_info()
         now = fields.Datetime.now()
         due = self.execution_due_at if (self.approval_state == 'approved' and self.execution_state in ('pending', 'in_progress')) else self.due_at
         overdue = bool(
@@ -2991,6 +3294,15 @@ class TpRequest(models.Model):
         cat = self.category or DEFAULT_CATEGORY_BY_HANDLER.get(self.handler_kind, 'admin')
         show_money = self.handler_kind in ('expense_advance', 'equipment_purchase') and self._tp_can_view_money()
         cur_policy = self.current_step_id.approval_policy if self.current_step_id else 'any_one'
+        cur_approver_names = [
+            (info_map[u.id]['name'] if u.id in info_map else u.sudo().name)
+            for u in self.current_approver_ids
+        ]
+        req_name = self.requester_name_snap or (
+            info_map[self.requester_user_id.id]['name']
+            if self.requester_user_id.id in info_map
+            else self.requester_user_id.sudo().name
+        )
         return {
             'id': self.id,
             'code': self.code,
@@ -3004,7 +3316,7 @@ class TpRequest(models.Model):
             'category_label': CATEGORY_LABELS.get(cat, cat),
             'handler_kind': self.handler_kind,
             'requester_user_id': self.requester_user_id.id,
-            'requester_name': self.requester_name_snap or self.requester_user_id.sudo().name,
+            'requester_name': req_name,
             'requester_code': self.requester_code_snap or '',
             'department_id': self.department_id.id or False,
             'department_name': self.department_name_snap or (self.department_id.sudo().name if self.department_id else ''),
@@ -3022,9 +3334,10 @@ class TpRequest(models.Model):
             'status_label': self._tp_status_label(),
             'route_stage': self._tp_route_stage(),
             'current_step_name': self.current_step_name or '',
-            'current_approvers': [u.name for u in self.current_approver_ids.sudo()],
+            'current_approvers': cur_approver_names,
             'current_approval_policy': cur_policy,
-            'approver_chain': self._tp_row_approver_chain(),
+            'approver_chain': self._tp_row_approver_chain(user_info_map=info_map),
+            'processor_summary': self._tp_processor_summary(user_info_map=info_map),
             'summary_preview': self._tp_summary_preview(),
             'submitted_at': format_dt_local(self.submitted_at),
             'completed_at': format_dt_local(self.completed_at),
@@ -3168,8 +3481,8 @@ class TpRequest(models.Model):
         ]).mapped('request_id').ids) if queue_records else set()
 
         queue_rows = []
-        for rec in queue_records:
-            row = rec._tp_serialize_row(bookmarked_ids=bm_ids)
+        serialized_queue = queue_records._tp_prefetch_serialize_rows(bookmarked_ids=bm_ids)
+        for rec, row in zip(queue_records, serialized_queue):
             if rec.approval_state == 'pending' and uid in rec.current_approver_ids.ids and rec.requester_user_id.id != uid:
                 row['queue_role'] = 'approve'
                 row['queue_role_label'] = 'Cần tôi duyệt'
@@ -3229,7 +3542,7 @@ class TpRequest(models.Model):
         bm_ids = set(self.env['tp.request.bookmark'].search([
             ('user_id', '=', uid), ('request_id', 'in', page_recs.ids),
         ]).mapped('request_id').ids) if page_recs else set()
-        rows = [r._tp_serialize_row(bookmarked_ids=bm_ids) for r in page_recs]
+        rows = page_recs._tp_prefetch_serialize_rows(bookmarked_ids=bm_ids)
 
         # Tab counters within mode's mandatory scope (ignoring current tab filter)
         base_dom = self._tp_mode_domain(mode)

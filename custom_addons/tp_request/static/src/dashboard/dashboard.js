@@ -12,6 +12,7 @@ import {
     MODE_TO_ACTION,
     PRIORITY_BADGE,
     openRequestDetail,
+    splitDateTime,
     writeListState,
 } from "../prefs";
 
@@ -25,6 +26,7 @@ export class TpRequestDashboard extends Component {
         this.APPROVAL_BADGE = APPROVAL_BADGE;
         this.EXEC_BADGE = EXEC_BADGE;
         this.PRIORITY_BADGE = PRIORITY_BADGE;
+        this.splitDt = splitDateTime;
 
         this.state = proxy({
             loading: true,

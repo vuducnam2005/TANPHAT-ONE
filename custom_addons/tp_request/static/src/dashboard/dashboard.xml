@@ -155,7 +155,18 @@
                     <div class="tp_req_skel_row"/><div class="tp_req_skel_row"/><div class="tp_req_skel_row"/>
                 </div>
                 <div t-elif="(this.state.data?.queue || []).length" class="tp_req_table_scroll">
-                    <table class="tp_req_table">
+                    <table class="tp_req_table tp_req_queue_table">
+                        <colgroup>
+                            <col style="width: 112px;"/>
+                            <col style="width: 26%; min-width: 200px;"/>
+                            <col style="width: 14%; min-width: 115px;"/>
+                            <col style="width: 15%; min-width: 120px;"/>
+                            <col style="width: 15%; min-width: 130px;"/>
+                            <col style="width: 102px;"/>
+                            <col style="width: 90px;"/>
+                            <col style="width: 118px;"/>
+                            <col style="width: 118px;"/>
+                        </colgroup>
                         <thead>
                             <tr>
                                 <th>Vai trò</th>
@@ -166,7 +177,7 @@
                                 <th>Hạn xử lý</th>
                                 <th>Ưu tiên</th>
                                 <th>Trạng thái</th>
-                                <th class="text-end">Thao tác</th>
+                                <th class="tp_req_col_actions is-right">Thao tác</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -182,25 +193,41 @@
                                     </div>
                                 </td>
                                 <td>
-                                    <span class="tp_req_type_tag" t-out="row.type_name"/>
+                                    <span class="tp_req_type_tag is-wrap" t-out="row.type_name"/>
                                 </td>
                                 <td>
                                     <div class="tp_req_cell_person" t-out="row.requester_name"/>
                                     <div class="tp_req_cell_sub" t-out="row.department_name || '—'"/>
                                 </td>
-                                <td t-out="row.current_step_name || (row.queue_role === 'execute' ? 'Thực hiện sau duyệt' : '—')"/>
                                 <td>
-                                    <span t-out="row.due_at || '—'"/>
-                                    <span t-if="row.is_overdue" class="tp_req_badge is-overdue">Quá hạn</span>
+                                    <div class="tp_req_proc_step" t-out="row.processor_summary?.step_label || row.current_step_name || (row.queue_role === 'execute' ? 'Thực hiện sau duyệt' : '—')"/>
+                                    <div t-if="row.processor_summary?.progress_text" class="tp_req_proc_progress"
+                                         t-out="row.processor_summary.progress_text"/>
                                 </td>
                                 <td>
-                                    <span class="tp_req_prio" t-att-class="this.PRIORITY_BADGE[row.priority]?.cls" t-out="row.priority_label"/>
+                                    <t t-set="qdt" t-value="this.splitDt(row.due_at)"/>
+                                    <div t-if="qdt.date" class="tp_req_dt_stack">
+                                        <span class="tp_req_dt_date" t-out="qdt.date"/>
+                                        <span class="tp_req_dt_time_row">
+                                            <span t-if="qdt.time" class="tp_req_dt_time" t-out="qdt.time"/>
+                                            <span t-if="row.is_overdue" class="tp_req_overdue_flag">Quá hạn</span>
+                                        </span>
+                                    </div>
+                                    <span t-else="" class="tp_req_muted">—</span>
                                 </td>
                                 <td>
-                                    <span class="tp_req_badge" t-att-class="this.APPROVAL_BADGE[row.approval_state]?.cls"
-                                          t-out="row.approval_state_label"/>
+                                    <span class="tp_req_prio" t-att-class="this.PRIORITY_BADGE[row.priority]?.cls">
+                                        <i class="oi" t-att-data-icon="this.PRIORITY_BADGE[row.priority]?.icon || 'remove'" aria-hidden="true"/>
+                                        <span t-out="row.priority_label"/>
+                                    </span>
                                 </td>
-                                <td class="text-end">
+                                <td>
+                                    <span class="tp_req_badge is-wrap" t-att-class="this.APPROVAL_BADGE[row.approval_state]?.cls">
+                                        <i class="oi" t-att-data-icon="this.APPROVAL_BADGE[row.approval_state]?.icon || 'info'" aria-hidden="true"/>
+                                        <span t-out="row.approval_state_label"/>
+                                    </span>
+                                </td>
+                                <td class="tp_req_col_actions is-right">
                                     <button type="button" class="tp_req_btn_sm" t-on-click.stop="() => this.openDetail(row)">
                                         Xem &amp; xử lý
                                     </button>

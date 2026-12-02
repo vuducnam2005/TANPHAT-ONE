@@ -1,5 +1,5 @@
 /** @odoo-module **/
-import { Component, onMounted, onWillStart, proxy, signal, useProps } from "@odoo/owl";
+import { Component, onMounted, onWillStart, onWillUnmount, proxy, signal, useProps } from "@odoo/owl";
 import { browser } from "@web/core/browser/browser";
 import { registry } from "@web/core/registry";
 import { useBus, useService } from "@web/core/utils/hooks";
@@ -11,7 +11,10 @@ import {
     EXEC_BADGE,
     PRIORITY_BADGE,
     openRequestDetail,
+    readColumnPrefs,
     readListState,
+    splitDateTime,
+    writeColumnPrefs,
     writeListState,
 } from "../prefs";
 
@@ -162,6 +165,37 @@ const BLANK_FILTERS = {
     overdue_only: false,
 };
 
+const DIRECT_FILTERS_BY_MODE = {
+    mine: ["category", "type_id", "priority"],
+    to_approve: ["type_id", "department_id", "requester_user_id"],
+    to_execute: ["type_id", "department_id", "requester_user_id"],
+};
+const DEFAULT_DIRECT_FILTERS = ["role", "type_id", "department_id", "requester_user_id"];
+
+const ROLE_OPTIONS = [
+    { value: "receiving", label: "Gửi đến tôi" },
+    { value: "sending", label: "Tôi gửi đi" },
+    { value: "following", label: "Đang theo dõi" },
+];
+
+const OPTIONAL_COLUMNS = [
+    { key: "submitted_at", label: "Ngày gửi" },
+    { key: "completed_at", label: "Hoàn thành" },
+    { key: "priority", label: "Ưu tiên" },
+];
+
+const SORT_OPTIONS = [
+    { value: "", label: "Mặc định" },
+    { value: "due_at:asc", label: "Hạn xử lý (gần nhất)" },
+    { value: "due_at:desc", label: "Hạn xử lý (xa nhất)" },
+    { value: "submitted_at:desc", label: "Ngày gửi (mới nhất)" },
+    { value: "submitted_at:asc", label: "Ngày gửi (cũ nhất)" },
+    { value: "completed_at:desc", label: "Hoàn thành (mới nhất)" },
+    { value: "code:asc", label: "Mã phiếu (A → Z)" },
+    { value: "code:desc", label: "Mã phiếu (Z → A)" },
+    { value: "priority:desc", label: "Ưu tiên (cao trước)" },
+];
+
 export class TpRequestList extends Component {
     static template = "tp_request.List";
     static components = { TpRequestCreateModal, InlineErrors };
@@ -173,6 +207,8 @@ export class TpRequestList extends Component {
         this.APPROVAL_BADGE = APPROVAL_BADGE;
         this.EXEC_BADGE = EXEC_BADGE;
         this.PRIORITY_BADGE = PRIORITY_BADGE;
+        this.OPTIONAL_COLUMNS = OPTIONAL_COLUMNS;
+        this.SORT_OPTIONS = SORT_OPTIONS;
         this.scrollRef = signal.ref();
 
         const baseMode = this.props.mode || this.props.action?.params?.mode || "mine";
@@ -180,18 +216,30 @@ export class TpRequestList extends Component {
         const scoped = SCOPES[baseMode] && !this.props.embedded ? readScope(baseMode) : baseMode;
         const mode = (SCOPES[baseMode] || []).some((sc) => sc.mode === scoped) ? scoped : baseMode;
         const saved = readListState(mode) || {};
-        // Backward compatibility for legacy saved date_from/date_to
         if (!saved.submitted_from && saved.date_from) saved.submitted_from = saved.date_from;
         if (!saved.submitted_to && saved.date_to) saved.submitted_to = saved.date_to;
+
+        this._mql = typeof window !== "undefined" && window.matchMedia
+            ? window.matchMedia("(max-width: 680px)")
+            : null;
+        this._popoverTriggerEl = null;
+        this._colsTriggerEl = null;
+        this._mobileFilterTriggerEl = null;
 
         this.state = proxy({
             mode,
             isSystemAdmin: false,
+            isMobile: Boolean(this._mql?.matches),
             loading: true,
             loadError: null,
             data: null,
             showCreate: false,
-            showDateDrawer: Boolean(saved.due_from || saved.due_to || saved.completed_from || saved.completed_to),
+            showAdvancedFilters: Boolean(saved.showAdvancedFilters),
+            showMobileFilters: false,
+            showColumnsMenu: false,
+            cols: readColumnPrefs(mode),
+            popover: null,
+            expandedRowIds: {},
             tab: saved.tab || "all",
             draft: this.filtersFrom(saved),
             applied: this.filtersFrom(saved),
@@ -205,10 +253,58 @@ export class TpRequestList extends Component {
         this.reqSeq = 0;
         useBus(this.env.bus, "TP_REQUEST:LIVE_UPDATED", () => this.load(true));
         onWillStart(() => this.load());
+
+        this._onMediaChange = (ev) => {
+            this.state.isMobile = Boolean(ev.matches);
+            this.state.popover = null;
+            this.state.showColumnsMenu = false;
+            if (!this.state.isMobile) {
+                this.state.showMobileFilters = false;
+            }
+        };
+        this._onGlobalKeydown = (ev) => {
+            if (ev.key !== "Escape") return;
+            if (this.state.popover) {
+                ev.preventDefault();
+                this.closeApproverPopover();
+            } else if (this.state.showColumnsMenu) {
+                ev.preventDefault();
+                this.closeColumnsMenu();
+            } else if (this.state.showMobileFilters) {
+                ev.preventDefault();
+                this.closeMobileFilters();
+            }
+        };
+        this._onDocClick = (ev) => {
+            if (this.state.showColumnsMenu && !ev.target?.closest?.(".tp_req_cols_wrap")) {
+                this.state.showColumnsMenu = false;
+            }
+        };
+
         onMounted(() => {
             if (this.state.savedScrollTop && this.scrollRef()) {
                 this.scrollRef().scrollTop = this.state.savedScrollTop;
             }
+            if (this._mql) {
+                if (this._mql.addEventListener) {
+                    this._mql.addEventListener("change", this._onMediaChange);
+                } else if (this._mql.addListener) {
+                    this._mql.addListener(this._onMediaChange);
+                }
+            }
+            window.addEventListener("keydown", this._onGlobalKeydown);
+            document.addEventListener("click", this._onDocClick);
+        });
+        onWillUnmount(() => {
+            if (this._mql) {
+                if (this._mql.removeEventListener) {
+                    this._mql.removeEventListener("change", this._onMediaChange);
+                } else if (this._mql.removeListener) {
+                    this._mql.removeListener(this._onMediaChange);
+                }
+            }
+            window.removeEventListener("keydown", this._onGlobalKeydown);
+            document.removeEventListener("click", this._onDocClick);
         });
     }
 
@@ -238,6 +334,183 @@ export class TpRequestList extends Component {
         return all.filter((t) => t.category === cat);
     }
 
+    get availableSelectKeys() {
+        const mode = this.state.mode;
+        const keys = [];
+        if (mode !== "mine") keys.push("role");
+        keys.push("category", "type_id");
+        if (mode !== "mine") keys.push("department_id", "requester_user_id");
+        if (mode !== "mine" && mode !== "to_approve") keys.push("approver_user_id");
+        if (mode !== "to_approve" && mode !== "to_execute") keys.push("route_stage");
+        keys.push("priority");
+        return keys;
+    }
+
+    get directFilterKeys() {
+        const avail = new Set(this.availableSelectKeys);
+        const preferred = DIRECT_FILTERS_BY_MODE[this.state.mode] || DEFAULT_DIRECT_FILTERS;
+        return preferred.filter((k) => avail.has(k));
+    }
+
+    get advancedSelectKeys() {
+        const direct = new Set(this.directFilterKeys);
+        return this.availableSelectKeys.filter((k) => !direct.has(k));
+    }
+
+    buildFilterField(key) {
+        const opts = this.state.data?.options || {};
+        const defs = {
+            role: {
+                label: "Vai trò",
+                ariaLabel: "Lọc theo vai trò",
+                options: ROLE_OPTIONS,
+            },
+            category: {
+                label: "Nhóm đề nghị",
+                ariaLabel: "Lọc nhóm danh mục",
+                options: (opts.categories || []).map((c) => ({ value: c.key, label: c.label })),
+            },
+            type_id: {
+                label: "Loại đề nghị",
+                ariaLabel: "Lọc loại đề nghị",
+                options: this.filteredTypeOptions.map((t) => ({ value: String(t.id), label: t.name })),
+            },
+            department_id: {
+                label: "Phòng ban",
+                ariaLabel: "Lọc phòng ban",
+                options: (opts.departments || []).map((d) => ({ value: String(d.id), label: d.name })),
+            },
+            requester_user_id: {
+                label: "Người gửi",
+                ariaLabel: "Lọc người gửi",
+                options: (opts.requesters || []).map((u) => ({ value: String(u.id), label: u.name })),
+            },
+            approver_user_id: {
+                label: "Người xử lý",
+                ariaLabel: "Lọc người xử lý",
+                options: (opts.approvers || []).map((u) => ({ value: String(u.id), label: u.name })),
+            },
+            route_stage: {
+                label: "Giai đoạn chờ",
+                ariaLabel: "Lọc giai đoạn chờ",
+                options: (opts.route_stages || []).map((rs) => ({ value: rs.key, label: rs.label })),
+            },
+            priority: {
+                label: "Ưu tiên",
+                ariaLabel: "Lọc ưu tiên",
+                options: (opts.priorities || []).map((p) => ({ value: p.key, label: p.label })),
+            },
+        };
+        const d = defs[key];
+        return d ? { key, ...d } : null;
+    }
+
+    get directFilterFields() {
+        return this.directFilterKeys.map((k) => this.buildFilterField(k)).filter(Boolean);
+    }
+
+    get advancedFilterFields() {
+        return this.advancedSelectKeys.map((k) => this.buildFilterField(k)).filter(Boolean);
+    }
+
+    get allFilterFields() {
+        return this.availableSelectKeys.map((k) => this.buildFilterField(k)).filter(Boolean);
+    }
+
+    get advancedAppliedCount() {
+        const a = this.state.applied;
+        let count = 0;
+        for (const k of this.advancedSelectKeys) {
+            if (a[k]) count += 1;
+        }
+        if (a.submitted_from || a.submitted_to) count += 1;
+        if (a.due_from || a.due_to) count += 1;
+        if (a.completed_from || a.completed_to) count += 1;
+        if (a.overdue_only) count += 1;
+        return count;
+    }
+
+    get hasPendingFilters() {
+        const d = this.state.draft;
+        const a = this.state.applied;
+        for (const k of Object.keys(BLANK_FILTERS)) {
+            if (k === "overdue_only") {
+                if (Boolean(d[k]) !== Boolean(a[k])) return true;
+            } else if (String(d[k] || "") !== String(a[k] || "")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    get visibleColCount() {
+        const c = this.state.cols;
+        return 7 + (c.submitted_at ? 1 : 0) + (c.completed_at ? 1 : 0) + (c.priority ? 1 : 0);
+    }
+
+    get tableStyleStr() {
+        const c = this.state.cols;
+        const extra = (c.submitted_at ? 98 : 0) + (c.completed_at ? 98 : 0) + (c.priority ? 116 : 0);
+        return `min-width: ${860 + extra}px;`;
+    }
+
+    get sortSelectValue() {
+        return this.state.sortBy ? `${this.state.sortBy}:${this.state.sortDir || "desc"}` : "";
+    }
+
+    onSortSelectChange(ev) {
+        const val = String(ev.target.value || "");
+        if (!val) {
+            this.state.sortBy = "";
+            this.state.sortDir = "desc";
+        } else {
+            const [field, dir] = val.split(":");
+            this.state.sortBy = field || "";
+            this.state.sortDir = dir === "asc" ? "asc" : "desc";
+        }
+        this.state.page = 1;
+        this.load();
+    }
+
+    toggleColumnsMenu(ev) {
+        ev?.stopPropagation?.();
+        if (!this.state.showColumnsMenu) {
+            this._colsTriggerEl = ev?.currentTarget || null;
+        }
+        this.state.showColumnsMenu = !this.state.showColumnsMenu;
+    }
+
+    closeColumnsMenu() {
+        this.state.showColumnsMenu = false;
+        const tr = this._colsTriggerEl;
+        this._colsTriggerEl = null;
+        if (tr && tr.isConnected) {
+            setTimeout(() => tr.focus(), 0);
+        }
+    }
+
+    toggleOptionalCol(key) {
+        this.state.cols[key] = !this.state.cols[key];
+        writeColumnPrefs(this.state.mode, this.state.cols);
+    }
+
+    openMobileFilters(ev) {
+        this._mobileFilterTriggerEl = ev?.currentTarget || null;
+        this.state.showMobileFilters = true;
+        setTimeout(() => {
+            document.querySelector(".tp_req_filter_drawer .tp_req_drawer_close")?.focus?.();
+        }, 0);
+    }
+
+    closeMobileFilters() {
+        this.state.showMobileFilters = false;
+        const tr = this._mobileFilterTriggerEl;
+        this._mobileFilterTriggerEl = null;
+        if (tr && tr.isConnected) {
+            setTimeout(() => tr.focus(), 0);
+        }
+    }
+
     selectScope(mode) {
         if (mode === this.state.mode) return;
         this.persistState();
@@ -247,6 +520,11 @@ export class TpRequestList extends Component {
         this.state.tab = saved.tab || "all";
         Object.assign(this.state.draft, this.filtersFrom(saved));
         Object.assign(this.state.applied, this.filtersFrom(saved));
+        this.state.cols = readColumnPrefs(mode);
+        this.state.showAdvancedFilters = Boolean(saved.showAdvancedFilters);
+        this.state.popover = null;
+        this.state.showColumnsMenu = false;
+        this.state.expandedRowIds = {};
         this.state.sortBy = saved.sortBy || "";
         this.state.sortDir = saved.sortDir || "desc";
         this.state.page = saved.page || 1;
@@ -266,6 +544,7 @@ export class TpRequestList extends Component {
         writeListState(this.state.mode, {
             tab: this.state.tab,
             ...this.state.applied,
+            showAdvancedFilters: this.state.showAdvancedFilters,
             sortBy: this.state.sortBy,
             sortDir: this.state.sortDir,
             page: this.state.page,
@@ -306,6 +585,7 @@ export class TpRequestList extends Component {
             this.state.loading = true;
             this.state.loadError = null;
         }
+        this.state.popover = null;
         try {
             const data = await (silent ? this.orm.silent : this.orm).call("tp.request", "tp_list_data", [
                 this.state.mode,
@@ -344,6 +624,10 @@ export class TpRequestList extends Component {
         }
     }
 
+    isDraftOptionSelected(key, optValue) {
+        return String(this.state.draft[key] || "") === String(optValue);
+    }
+
     onSearchKeydown(ev) {
         if (ev.key === "Enter") {
             ev.preventDefault();
@@ -370,6 +654,7 @@ export class TpRequestList extends Component {
         }
         this.state.loadError = null;
         Object.assign(this.state.applied, { ...this.state.draft });
+        this.state.showMobileFilters = false;
         this.state.page = 1;
         this.load();
     }
@@ -380,6 +665,7 @@ export class TpRequestList extends Component {
         this.state.tab = "all";
         this.state.sortBy = "";
         this.state.sortDir = "desc";
+        this.state.showMobileFilters = false;
         this.state.page = 1;
         this.state.loadError = null;
         this.load();
@@ -453,6 +739,113 @@ export class TpRequestList extends Component {
     sortIcon(field) {
         if (this.state.sortBy !== field) return "↕";
         return this.state.sortDir === "asc" ? "↑" : "↓";
+    }
+
+    splitDt(dtStr) {
+        return splitDateTime(dtStr);
+    }
+
+    processorView(row) {
+        const ps = row.processor_summary || {};
+        const people = Array.isArray(ps.people)
+            ? ps.people
+            : (row.current_approvers || []).map((name, idx) => ({
+                  user_id: idx + 1,
+                  name,
+                  role: row.current_step_name || "Người duyệt",
+                  status: "pending",
+                  status_label: "Chờ duyệt",
+                  decided_at: "",
+                  acting_for: "",
+                  is_active: true,
+              }));
+        const totalCount = Number(ps.total_count ?? people.length) || 0;
+        const waiting = people.filter(
+            (p) => p.status === "pending" || p.status === "in_progress" || p.status === "returned"
+        );
+        const primaryPool = waiting.length ? waiting : people;
+        const maxInline = this.state.isMobile ? 1 : 2;
+        const displayPeople = primaryPool.slice(0, maxInline);
+        const extraCount = Math.max(totalCount - displayPeople.length, 0);
+        return {
+            kind: ps.kind || (row.approval_state === "pending" ? "approval" : "done"),
+            stepLabel: ps.step_label || row.current_step_name || row.status_label || "—",
+            policy: ps.policy || row.current_approval_policy || "any_one",
+            totalCount,
+            pendingCount: Number(ps.pending_count ?? waiting.length) || 0,
+            approvedCount: Number(ps.approved_count ?? 0) || 0,
+            progressText: ps.progress_text || "",
+            missingAssignee: Boolean(ps.missing_assignee),
+            displayPeople,
+            extraCount,
+            people,
+        };
+    }
+
+    openApproverPopover(row, ev) {
+        ev?.stopPropagation?.();
+        ev?.preventDefault?.();
+        if (this.state.popover?.rowId === row.id) {
+            this.closeApproverPopover();
+            return;
+        }
+        const trigger = ev?.currentTarget || null;
+        this._popoverTriggerEl = trigger;
+        const pv = this.processorView(row);
+
+        let styleStr = "";
+        if (!this.state.isMobile && trigger && typeof window !== "undefined") {
+            const rect = trigger.getBoundingClientRect();
+            const width = Math.min(370, Math.max(280, window.innerWidth - 24));
+            const estHeight = Math.min(360, 110 + pv.people.length * 54);
+            const spaceBelow = window.innerHeight - rect.bottom - 12;
+            const top = spaceBelow >= Math.min(estHeight, 220)
+                ? Math.round(rect.bottom + 6)
+                : Math.max(12, Math.round(rect.top - estHeight - 6));
+            const left = Math.max(12, Math.min(Math.round(rect.left), window.innerWidth - width - 12));
+            styleStr = `top: ${top}px; left: ${left}px; width: ${width}px;`;
+        }
+
+        const policyLabel = pv.policy === "all_required"
+            ? "Tất cả cùng duyệt"
+            : (pv.totalCount > 1 ? "Một người duyệt là đủ" : "");
+
+        this.state.popover = {
+            rowId: row.id,
+            code: row.code,
+            stepLabel: pv.stepLabel,
+            policyLabel,
+            progressText: pv.progressText,
+            missingAssignee: pv.missingAssignee,
+            people: pv.people,
+            styleStr,
+        };
+        setTimeout(() => {
+            document.querySelector(".tp_req_pop_dialog .tp_req_pop_close")?.focus?.();
+        }, 0);
+    }
+
+    closeApproverPopover() {
+        this.state.popover = null;
+        const trigger = this._popoverTriggerEl;
+        this._popoverTriggerEl = null;
+        if (trigger && trigger.isConnected) {
+            setTimeout(() => trigger.focus(), 0);
+        }
+    }
+
+    isRowExpanded(rowId) {
+        return Boolean(this.state.expandedRowIds[rowId]);
+    }
+
+    toggleRowExpand(row, ev) {
+        ev?.stopPropagation?.();
+        ev?.preventDefault?.();
+        this.state.expandedRowIds[row.id] = !this.state.expandedRowIds[row.id];
+    }
+
+    isLongUnbroken(text) {
+        return /\S{24,}/.test(String(text || ""));
     }
 
     async toggleBookmark(row, ev) {
