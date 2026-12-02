@@ -1,18 +1,18 @@
 {
   "schema_version": 1,
   "scope_version": 1,
-  "updated_at": "2026-12-02T01:54:53.571781+00:00",
-  "last_change_id": "CHG-20261202-001",
+  "updated_at": "2026-12-02T02:15:39.357984+00:00",
+  "last_change_id": "CHG-20261202-002",
   "code_digest": "d97a74bcf152babec88f7cda68234472b7d77bfddba0fd6af804f104807c4b85",
   "code_file_count": 887,
   "documentation": {
-    "docs/PROJECT_STATUS.md": "2b14e476af05da1713116b066634a6d60d9447a43b27d36d951dd9c9997fcccf",
-    "docs/CHANGELOG.md": "e22e65e7f582566130f962c9dd92ff693182ee010b3c95602fda22f10c7e9d73",
+    "docs/PROJECT_STATUS.md": "a91f7a5f1a2550ac22b91b7018cfed4c194e0ff48cccacad1a9451168a1a66c1",
+    "docs/CHANGELOG.md": "1c2bb1a6cc21a4a48afdeb6fcd245456afc7bbf93311cb653d9a16321c41b6f5",
     "AGENTS.md": "72c31b7b0d24828d2313203ad211348f916aec386e61ad31b478fb3f80ad4448",
     "README_TANPHAT.md": "405fa341eb32b5cfa3d590f5ba8c68dc181026c7cfc2a851dbfd37fb27bc9bf2",
     "docs/AI_CHANGE_WORKFLOW.md": "e5d8b8b7b0cd5f3f652c9214f3cdbc8d05232aac9c714fef544e09ff9785d5e1",
     "docs/ROADMAP.md": "eb762826b3aa52ff6c476bcf4a61100e2b1a1ff2c685680a9f0b5771b4b8aeca",
-    "docs/DECISIONS.md": "1fcc94cb7d3a28279228bbe4775d130f43b4ac34b47111c4dace0cac387052c9",
+    "docs/DECISIONS.md": "94fde4e3e61947972683bca5ce869fc9d395aa6e9463e16f97d5fa722734441e",
     "docs/HANDOFF_TEMPLATE.md": "c7f2182efec0f0f66ac133dc7926f619b5935db5ba65d477b88830a3b2346471",
     "docs/architecture/TP_BUSINESS_WORKFLOW.md": "f8c4a09638a69615171befe9a6ac43fb953ee851995e178bf929cdda6e945ffa",
     "docs/architecture/TP_DATABASE_DESIGN.md": "a5f098aa502f1cac3e0e9465c692c6cfed643dce869753eecea3b4d0ed99526a",
@@ -20,6 +20,6 @@
     "docs/architecture/TP_PRODUCT_NAMING.md": "008b98f50c87a5a441f7da5c6c2c30072a99ac4d103cfeecadcd3a310d43d105"
   },
   "reported_checks": [
-    "ruff check custom_addons/tp_i18n_vi scripts/dev.py PASS; check_vi_catalog.py 10224 entries 0 failures PASS; py_compile PASS; unittest scripts/tests 62/63 PASS (1 pre-existing attendance error); odoo-bin tp_tanphat_test 16 custom tags (15/16 custom + web PASS; 2 failed, 4 errors of 448 all pre-existing tp_organization fixture/audit); HTTP + 13/13 SHA-1 + Chromium 18079 0 errors; isolated restore 55439/18089 PASS"
+    "ruff, py_compile, XML parse, node --check: pass; Odoo tp_tanphat_test /tp_hr_attendance 0 failed 0 errors of 125; /tp_enterprise_ops,/tp_web_home 0 failed 0 errors of 46; browser 18079 admin edit + dashboard order pass; PC server deploy 814f34d4 -u rc=0, health 200, rolled-back dry run pass"
   ]
 }
