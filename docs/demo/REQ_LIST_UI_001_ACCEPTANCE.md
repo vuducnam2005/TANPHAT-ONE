@@ -27,3 +27,11 @@
     - `monitor_390`: chiều cao vùng lọc giảm **`704 px → 126 px`**, `tables=0` (không nhân đôi DOM desktop trên mobile).
   - Bộ kiểm tương tác `verify_after_all.cjs` (`errors=0`): bật/tắt cột tùy chọn giữ sau F5, popover `+N` mở bằng bàn phím `Enter` (`10` mục, cuộn `280/570 px`, `0` nút duyệt, Esc trả focus về nút mở, không điều hướng hàng), mở rộng đọc nguyên văn trên dòng, tách lọc nháp vs Áp dụng, trạng thái rỗng `0` dòng / `20` dòng / `1` dòng + Back khôi phục từ khóa + tải `/tp_request/export.xlsx` HTTP `200`, zoom `150%` `docOvf=False`, drawer bộ lọc mobile + Esc, không tràn màn hình Nhân sự.
 - **Khôi phục sạch local:** `tp_tanphat_test` đã restore về snapshot `pre_ui_test.dump` trước khi hoàn tất bàn giao.
+
+## 3. Triển khai PC Server & Kiểm chứng Public (`https://tpone.tadic.vn`)
+
+- **Commit mã nguồn triển khai:** `86e20b52be4859d0888576dde0bcee60cde05910` (`origin/main`, đúng 16 tệp phạm vi; giữ nguyên diff ngoại lai `custom_addons/tp_reporting/static/src/shell.js`).
+- **Sao lưu trước deploy:** `C:\TANPHAT-backups\req-list-ui-001\20261202T114300\` gồm `tp_tanphat_dev.dump` (`10.591.736` bytes, SHA256 `AF2A0AD5E5F730610F065A3B31AA6E8D1699B79B7639FF7A314130A6BE761392`, `18.089` dòng TOC) và `source-pre.tar.gz`.
+- **Nâng cấp & bảo toàn dữ liệu:** `-u tp_request` trên `tp_tanphat_dev` đạt `UPGRADE_RC=0`, chỉ restart `tp-odoo` (`tp-postgres`, `tp-tunnel` giữ nguyên `Up 3 days`); `PRE_SNAP == POST_SNAP` (`39` nhân sự, `12` internal users, `9` đề nghị, `6` bước duyệt, `tp_request installed:20.0.2.3.1`); `0` lỗi trong `docker logs tp-odoo --since 2m`; kiểm ORM chỉ đọc với `base.user_admin` (`cr.rollback()`) xác nhận `PROD_TOTAL=9`.
+- **Kiểm công khai (`https://tpone.tadic.vn`):** `/web/health` `200 {"status": "pass"}`, `/dang-nhap` `200`, 4 tuyến `/app/de-nghi/*` ẩn danh chuyển `303 -> /dang-nhap`; `/web/assets/fb1bceb/web.assets_web.min.css` (`1.944.093` B) và `/web/assets/9467007/web.assets_web.min.js` (`9.909.040` B) trả `200` mang đủ marker mới (`processor_summary`, `tp_req_pop_dialog`, `tp_req_col_actions`, `tp_req_filter_drawer`, `splitDateTime`, `openApproverPopover`).
+

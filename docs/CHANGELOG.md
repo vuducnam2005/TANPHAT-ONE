@@ -1,5 +1,10 @@
 # TANPHAT ONE — Nhật ký thay đổi
 
+## CHG-20261202-004 — 2026-12-02 — REQ-LIST-UI-001: biên nhận deploy PC server và kiểm tra public (`86e20b52`)
+
+- **Phạm vi:** tài liệu biên nhận triển khai cho `86e20b52` (`tp_request 20.0.2.3.1`); không sửa mã ứng dụng, không restart thêm.
+- **Kết quả:** backup `C:\TANPHAT-backups\req-list-ui-001\20261202T114300\`, `-u tp_request` `rc=0`, `PRE_SNAP == POST_SNAP`, `https://tpone.tadic.vn` health/login `200`, asset bundle `fb1bceb`/`9467007` đủ marker mới.
+
 ## CHG-20261202-003 — 2026-12-02 — REQ-LIST-UI-001: thiết kế lại bảng danh sách, cột Đang chờ xử lý, bộ lọc và sticky column `tp_request`
 
 - **Phạm vi:** `tp_request` `20.0.2.3.1` (cần `-u` để nạp phiên bản & bundle asset mới): backend `request_record.py` (`_tp_prefetch_user_info`, `_tp_processor_summary`, `_tp_prefetch_serialize_rows`, khử trùng theo `user_id` trên `_tp_row_approver_chain`), `prefs.js` (`splitDateTime`, `readColumnPrefs`/`writeColumnPrefs`, icon `PRIORITY_BADGE`), `list/request_list.js` & `list/request_list.xml`, bảng phụ `dashboard.js`/`dashboard.xml`, `admin/request_admin.xml`, `detail/request_detail.xml`, `styles/request.scss` (scoped `.tp_req_*`), `tests/test_request_base_parity.py`, kiểm chứng [REQ_LIST_UI_001_ACCEPTANCE.md](demo/REQ_LIST_UI_001_ACCEPTANCE.md) và [inventory](ui/TP_TABLE_FILTER_INVENTORY.md). Không đổi dữ liệu, quyền, workflow, domain DEC-044 hay 18 cột xuất `/tp_request/export.xlsx`.
@@ -9,7 +14,8 @@
   - Thay rule sticky `&:last-child` toàn cục bằng class `.tp_req_col_actions` (`z-index` phân tầng 6/3/4, bỏ sticky sai ở cột `Ý kiến` modal Tiến trình), gỡ `max-height: 72vh` cuộn lồng trên bảng danh sách chính, giữ `border-collapse: separate`, không dùng `word-break: break-all` cho tiếng Việt thường.
   - Thu gọn thanh lọc thành 3–4 select trực tiếp có nhãn `<label>` rõ + panel `Bộ lọc nâng cao (N)` + drawer mobile `<= 680 px`, phân biệt điều kiện nháp vs đã bấm Áp dụng; render có điều kiện bảng desktop / thẻ mobile (`matchMedia`) tránh nhân đôi DOM.
 - **Kiểm thử:** `node --check` 3 tệp JS & parse XML/OWL `t-key` đạt; `ruff check` sạch trên `request_record.py` & `test_request_base_parity.py` (2 lỗi sắp xếp import có sẵn ở `__init__.py`/`equipment_bridge.py` không thuộc phạm vi); Playwright BEFORE/AFTER 16 màn & bộ kiểm tương tác (`verify_after_all.cjs`) trên `18079` (`1024`/`1366`/`1440`/`1920`, zoom `150%`, `360`/`390` mobile, `0`/`1`/`20`/`100` dòng, `4`/`10` người duyệt: chiều cao dòng giảm `634 → 108 px` và `450 → 107 px`, mobile filter `704 → 126 px`, `0` console/page/HTTP error, HR không tràn); khôi phục DB `tp_tanphat_test` từ snapshot sạch, `-u tp_request` đạt và chạy `/tp_request,/tp_web_home,/tp_branding` đạt **`0 failed, 0 error(s) of 94 tests`** (`tp_request`: `56`, `tp_branding`: `34`, `tp_web_home`: `26`, `web`: `6`).
-- **Next:** Commit đúng phạm vi, push `main`, deploy PC server có backup `pg_dump` + kiểm công khai `https://tpone.tadic.vn`.
+- **Deploy PC server (02/12 11:43–11:50):** backup `C:\TANPHAT-backups\req-list-ui-001\20261202T114300\tp_tanphat_dev.dump` (`10.591.736` B, `18.089` dòng TOC, SHA256 `AF2A0AD5E5F730610F065A3B31AA6E8D1699B79B7639FF7A314130A6BE761392`) + `source-pre.tar.gz`; `git merge --ff-only` `9246f442 → 86e20b52` (giữ nguyên `tp_reporting/static/src/shell.js` chưa commit trên server); `-u tp_request` `rc=0`; restart `tp-odoo` (`tp-postgres`/`tp-tunnel` giữ nguyên, `PREWARM_OK`, `0` ERROR trong log); `PRE_SNAP == POST_SNAP` (`39|12|9|6|installed:20.0.2.3.1`); ORM chỉ đọc qua `base.user_admin` (`cr.rollback()`) đạt (`PROD_TOTAL=9`, `DN-202612-0010` `Admin nhận xử lý`). Public `https://tpone.tadic.vn`: `/web/health` `200`, `/dang-nhap` `200`, 4 tuyến `/app/de-nghi/*` ẩn danh trả `303`, `/web/assets/fb1bceb/web.assets_web.min.css` (`1.944.093` B) & `/web/assets/9467007/web.assets_web.min.js` (`9.909.040` B) trả `200` đủ marker mới.
+- **Next:** người dùng mở `https://tpone.tadic.vn` và bấm `Ctrl+F5` để nghiệm thu thực tế.
 
 ## CHG-20261202-002 — 2026-12-02 — ATT-ADMIN-EDIT-002: sửa chấm công không bắt buộc giờ ra, dashboard xếp theo giờ đã sửa
 
