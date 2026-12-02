@@ -4,26 +4,25 @@ import os
 import re
 
 from odoo import Command, http
-from odoo.exceptions import AccessError
+from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.http import request
 from odoo.http.stream import content_disposition
 
-_DANGEROUS_EXTENSIONS = frozenset({
-    '.html', '.htm', '.xhtml', '.shtml', '.svg', '.svgz', '.xml',
-    '.js', '.mjs', '.cjs', '.jsx', '.ts', '.tsx', '.vbs', '.vbe',
-    '.exe', '.dll', '.com', '.bat', '.cmd', '.ps1', '.psm1', '.sh', '.bash',
-    '.msi', '.scr', '.pif', '.jar', '.php', '.phtml', '.jsp', '.asp', '.aspx',
-})
+from odoo.addons.tp_digital_office.models.announcement_files import (
+    BLOCKED_EXTENSIONS,
+    ERROR_MESSAGES,
+    INLINE_SAFE_MIMETYPES,
+    MAX_FILE_BYTES,
+    UPLOAD_ROUTE_MAX_CONTENT,
+    inspect_upload,
+    sanitize_filename,
+    serialize_attachment,
+)
+
 _DANGEROUS_MIMETYPE_SNIPPETS = (
     'html', 'javascript', 'ecmascript', 'svg', 'x-msdownload', 'x-sh', 'x-bat',
 )
-_INLINE_SAFE_MIMETYPES = frozenset({
-    'application/pdf',
-    'image/png',
-    'image/jpeg',
-    'image/webp',
-    'image/gif',
-})
+_READ_CHUNK = 1024 * 1024
 
 
 def _sanitize_upload_filename(raw_name):
@@ -33,25 +32,46 @@ def _sanitize_upload_filename(raw_name):
 
 
 def _is_dangerous_file(filename, mimetype, raw_bytes):
+    """Legacy check kept unchanged for meeting-minute uploads."""
     _stem, ext = os.path.splitext(filename.lower())
-    if ext in _DANGEROUS_EXTENSIONS:
+    if ext in BLOCKED_EXTENSIONS:
         return True
     mime_l = (mimetype or '').lower()
     if any(tok in mime_l for tok in _DANGEROUS_MIMETYPE_SNIPPETS):
         return True
     head = (raw_bytes[:512] or b'').lstrip().lower()
     if head.startswith((b'<!doctype html', b'<html', b'<script', b'<svg', b'<?xml')):
-        # Block active HTML/SVG payloads disguised as another extension/MIME
         if b'<script' in head or b'<svg' in head or b'<html' in head or b'onerror=' in head or b'onload=' in head:
             return True
     return False
 
 
-class TpDigitalOfficeAttachmentController(http.Controller):
-    MAX_BYTES = 20 * 1024 * 1024
+def _read_bounded(file_storage, limit):
+    """Read at most ``limit + 1`` bytes so an oversized part is never fully loaded in memory."""
+    chunks = []
+    total = 0
+    stream = file_storage.stream
+    while total <= limit:
+        chunk = stream.read(min(_READ_CHUNK, limit + 1 - total))
+        if not chunk:
+            break
+        chunks.append(chunk)
+        total += len(chunk)
+    return b''.join(chunks)
 
-    @http.route('/tp_digital_office/upload_attachment', type='http', auth='user', methods=['POST'], csrf=True)
-    def upload_attachment(self, res_model=None, res_id=None, **kwargs):
+
+def _error(code, message, status=400):
+    return request.make_json_response({'ok': False, 'code': code, 'error': message}, status=status)
+
+
+class TpDigitalOfficeAttachmentController(http.Controller):
+    MAX_BYTES = MAX_FILE_BYTES
+
+    @http.route(
+        '/tp_digital_office/upload_attachment', type='http', auth='user', methods=['POST'], csrf=True,
+        max_content_length=UPLOAD_ROUTE_MAX_CONTENT,
+    )
+    def upload_attachment(self, res_model=None, res_id=None, upload_key=None, **kwargs):
         file = request.httprequest.files.get('file')
         try:
             res_id = int(res_id or 0)
@@ -59,78 +79,69 @@ class TpDigitalOfficeAttachmentController(http.Controller):
             res_id = 0
 
         if res_model not in ('tp.announcement', 'tp.announcement.version', 'tp.meeting.minute'):
-            return request.make_json_response({'ok': False, 'error': 'Model không hợp lệ.'}, status=400)
-
+            return _error('invalid', 'Model không hợp lệ.')
         if not file:
-            return request.make_json_response({'ok': False, 'error': 'Chưa chọn tệp.'}, status=400)
+            return _error('empty', 'Chưa chọn tệp.')
 
-        raw = file.read()
+        raw = _read_bounded(file, self.MAX_BYTES)
         if not raw:
-            return request.make_json_response({'ok': False, 'error': 'Tệp rỗng hoặc không đọc được dữ liệu.'}, status=400)
+            return _error('empty', ERROR_MESSAGES['empty'])
         if len(raw) > self.MAX_BYTES:
-            return request.make_json_response({'ok': False, 'error': 'Dung lượng tệp vượt quá 20 MB.'}, status=400)
+            return _error('too_large', ERROR_MESSAGES['too_large'], status=413)
 
+        if res_model == 'tp.meeting.minute':
+            return self._upload_meeting_minute(res_id, file, raw)
+
+        safe_name = sanitize_filename(file.filename)
+        verdict = inspect_upload(safe_name, raw)
+        if not verdict['ok']:
+            return _error(verdict['code'], verdict['error'])
+
+        ann = request.env['tp.announcement'].sudo().browse(res_id).exists()
+        if not ann or ann.company_id not in request.env.user.company_ids:
+            return _error('forbidden', 'Không tìm thấy thông báo hoặc bạn không có quyền đính kèm.', status=403)
+        stage = res_model == 'tp.announcement.version'
+        try:
+            att, info = ann.with_user(request.env.user)._tp_store_upload(
+                safe_name, raw, upload_key=upload_key or '', stage=stage,
+            )
+        except AccessError as exc:
+            request.env.cr.rollback()
+            return _error('forbidden', str(exc.args[0] if exc.args else exc), status=403)
+        except (ValidationError, UserError) as exc:
+            request.env.cr.rollback()
+            message = str(exc.args[0] if exc.args else exc)
+            code = 'limit' if message in (ERROR_MESSAGES['too_many'], ERROR_MESSAGES['total_too_large']) else 'state'
+            return _error(code, message)
+
+        url = '' if stage else ann._tp_attachment_url(att)
+        payload = serialize_attachment(att, url)
+        payload.update({
+            'staged': stage,
+            'already_uploaded': bool(info.get('already_uploaded')),
+            'same_content_as': info.get('same_content_as') or '',
+        })
+        return request.make_json_response({'ok': True, 'attachment': payload})
+
+    def _upload_meeting_minute(self, res_id, file, raw):
         safe_name = _sanitize_upload_filename(file.filename)
         mimetype = file.mimetype or 'application/octet-stream'
         if _is_dangerous_file(safe_name, mimetype, raw):
-            return request.make_json_response({
-                'ok': False,
-                'error': 'Định dạng tệp không được phép tải lên vì lý do an toàn hệ thống (không hỗ trợ HTML/SVG/Script/tệp thực thi).',
-            }, status=400)
-
-        if res_model == 'tp.announcement':
-            rec = request.env['tp.announcement'].sudo().browse(res_id).exists()
-            if not rec or not rec._tp_can_manage(lock=True):
-                return request.make_json_response({'ok': False, 'error': 'Không có quyền đính kèm tệp.'}, status=403)
-            if rec.state != 'draft':
-                return request.make_json_response({
-                    'ok': False,
-                    'error': 'Không thể thêm tệp trực tiếp vào thông báo đã phát hành. Hãy dùng chức năng Cập nhật phiên bản mới.',
-                }, status=400)
-            att = request.env['ir.attachment'].sudo().create({
-                'name': safe_name,
-                'raw': raw,
-                'res_model': 'tp.announcement',
-                'res_id': rec.id,
-                'mimetype': mimetype,
-            })
-            rec._tp_attach_uploaded_file(att)
-            download_url = f'/tp_digital_office/attachment/tp.announcement/{rec.id}/{att.id}'
-
-        elif res_model == 'tp.announcement.version':
-            # Controlled staging attachment while preparing a version revision on a published announcement.
-            ann = request.env['tp.announcement'].sudo().browse(res_id).exists()
-            if not ann or ann.state != 'published' or not ann._tp_can_manage(lock=True):
-                return request.make_json_response({
-                    'ok': False,
-                    'error': 'Chỉ thông báo đang phát hành và thuộc quyền quản lý mới được tải tệp cho phiên bản mới.',
-                }, status=403)
-            att = request.env['ir.attachment'].sudo().create({
-                'name': safe_name,
-                'raw': raw,
-                'res_model': 'tp.announcement.version',
-                'res_id': 0,
-                'mimetype': mimetype,
-                'create_uid': request.env.user.id,
-            })
-            # Preserve exact uploader uid in ORM for later staging validation
-            request.env.cr.execute('UPDATE ir_attachment SET create_uid = %s WHERE id = %s', [request.env.user.id, att.id])
-            download_url = ''
-
-        else:  # tp.meeting.minute
-            rec = request.env['tp.meeting.minute'].browse(res_id).exists()
-            if not rec or not rec._tp_can_manage():
-                return request.make_json_response({'ok': False, 'error': 'Không có quyền đính kèm tệp.'}, status=403)
-            att = request.env['ir.attachment'].sudo().create({
-                'name': safe_name,
-                'raw': raw,
-                'res_model': 'tp.meeting.minute',
-                'res_id': rec.id,
-                'mimetype': mimetype,
-            })
-            rec.with_context(_tp_minute_internal_write=True).write({'attachment_ids': [Command.link(att.id)]})
-            download_url = f'/tp_digital_office/attachment/tp.meeting.minute/{rec.id}/{att.id}'
-
+            return _error(
+                'blocked',
+                'Định dạng tệp không được phép tải lên vì lý do an toàn hệ thống (không hỗ trợ HTML/SVG/Script/tệp thực thi).',
+            )
+        rec = request.env['tp.meeting.minute'].browse(res_id).exists()
+        if not rec or not rec._tp_can_manage():
+            return _error('forbidden', 'Không có quyền đính kèm tệp.', status=403)
+        att = request.env['ir.attachment'].sudo().create({
+            'name': safe_name,
+            'raw': raw,
+            'res_model': 'tp.meeting.minute',
+            'res_id': rec.id,
+            'mimetype': mimetype,
+        })
+        rec.with_context(_tp_minute_internal_write=True).write({'attachment_ids': [Command.link(att.id)]})
         return request.make_json_response({
             'ok': True,
             'attachment': {
@@ -138,8 +149,8 @@ class TpDigitalOfficeAttachmentController(http.Controller):
                 'name': att.name,
                 'mimetype': att.mimetype or mimetype,
                 'file_size': att.file_size or len(raw),
-                'download_url': download_url,
-                'staged': res_model == 'tp.announcement.version',
+                'download_url': f'/tp_digital_office/attachment/tp.meeting.minute/{rec.id}/{att.id}',
+                'staged': False,
             },
         })
 
@@ -160,13 +171,14 @@ class TpDigitalOfficeAttachmentController(http.Controller):
                 rec = request.env['tp.announcement'].sudo().browse(res_id).exists()
                 if not rec or not rec._tp_can_download_attachment():
                     return request.not_found()
-                if not ((att.res_model == 'tp.announcement' and att.res_id == rec.id) or att.id in rec.attachment_ids.ids):
+                # Only files currently part of the announcement (removed/staged files are never served).
+                if att.id not in rec._tp_live_attachments().ids:
                     return request.not_found()
             elif res_model == 'tp.announcement.version':
                 ver = request.env['tp.announcement.version'].sudo().browse(res_id).exists()
                 if not ver or not ver.announcement_id or not ver.announcement_id._tp_can_download_attachment():
                     return request.not_found()
-                if att.id not in ver.attachment_ids.ids and not (att.res_model == 'tp.announcement.version' and att.res_id == ver.id):
+                if att.id not in ver.attachment_ids.ids:
                     return request.not_found()
             else:
                 rec = request.env['tp.meeting.minute'].browse(res_id).exists()
@@ -178,21 +190,21 @@ class TpDigitalOfficeAttachmentController(http.Controller):
         except AccessError:
             return request.not_found()
 
-        raw_val = att.raw
-        raw = raw_val.content if hasattr(raw_val, 'content') else bytes(raw_val or b'')
         mime = (att.mimetype or 'application/octet-stream').lower()
         force_dl = str(download or '').lower() in ('1', 'true', 'yes')
-        safe_inline = (not force_dl) and (mime in _INLINE_SAFE_MIMETYPES)
-        if not safe_inline:
-            mime = 'application/octet-stream'
-
-        headers = [
-            ('Content-Type', mime),
-            ('Content-Length', str(len(raw))),
-            ('X-Content-Type-Options', 'nosniff'),
-            ('Cache-Control', 'private, no-store'),
-            ('Content-Disposition', content_disposition(att.name or 'tep-dinh-kem', disposition_type='inline' if safe_inline else 'attachment')),
-        ]
-        if safe_inline:
-            headers.append(('Content-Security-Policy', "default-src 'none'; img-src 'self'; object-src 'self'"))
-        return request.make_response(raw, headers=headers)
+        safe_inline = (not force_dl) and (mime in INLINE_SAFE_MIMETYPES)
+        stream = request.env['ir.binary']._get_stream_from(
+            att, 'raw', filename=att.name or 'tep-dinh-kem',
+            mimetype=mime if safe_inline else 'application/octet-stream',
+        )
+        stream.download_name = att.name or 'tep-dinh-kem'
+        response = stream.get_response(
+            as_attachment=not safe_inline,
+            content_security_policy="default-src 'none'; img-src 'self'; object-src 'self'" if safe_inline else "default-src 'none'",
+        )
+        response.headers['Content-Disposition'] = content_disposition(
+            att.name or 'tep-dinh-kem', disposition_type='inline' if safe_inline else 'attachment',
+        )
+        response.headers['Cache-Control'] = 'private, no-store'
+        response.headers['X-Content-Type-Options'] = 'nosniff'
+        return response

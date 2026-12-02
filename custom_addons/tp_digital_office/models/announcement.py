@@ -2,6 +2,7 @@
 """Thông báo hệ thống / nội bộ (tp.announcement) với snapshot người nhận, phiên bản, thu hồi và realtime bus."""
 import datetime
 import hashlib
+import html as html_lib
 import json
 import re
 import uuid
@@ -13,6 +14,16 @@ from odoo import SUPERUSER_ID, Command, _, api, fields, models
 from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.tools import OrderedSet
 
+from .announcement_files import (
+    ERROR_MESSAGES,
+    MAX_FILES,
+    MAX_TOTAL_BYTES,
+    attachment_content_present,
+    inspect_upload,
+    public_limits,
+    sanitize_filename,
+    serialize_attachment,
+)
 from .announcement_grant import (
     check_eligible_internal_account,
     effective_publish_authority,
@@ -29,6 +40,8 @@ from .announcement_grant import (
 from odoo.addons.tp_request.models.request_common import (
     fold_text,
 )
+
+STAGED_UPLOAD_RETENTION_DAYS = 3
 
 CATEGORY_OPTIONS = [
     ('general', 'Thông báo chung'),
@@ -64,12 +77,39 @@ _PROTECTED_CLIENT_WRITE_FIELDS = frozenset({
     'last_revised_at', 'last_revised_by_id', 'revoked_at', 'revoked_by_id',
     'revoke_reason', 'revocation_admin_reason', 'issuer_user_id', 'issuing_department_id',
     'recipient_ids', 'version_ids', 'history_ids', 'publish_token',
-    'scope_summary_snapshot', 'excluded_snapshot_json', 'attachment_ids',
+    'scope_summary_snapshot', 'excluded_snapshot_json', 'attachment_ids', 'draft_token',
 })
 
 
 class IrAttachment(models.Model):
     _inherit = 'ir.attachment'
+
+    tp_upload_key = fields.Char(
+        string='Khóa tải lên Thông báo', copy=False, index='btree_not_null',
+        help='Mã do trình duyệt tạo cho mỗi lần chọn tệp; dùng để thử lại mà không tạo tệp trùng.',
+    )
+    tp_ann_stage_id = fields.Many2one(
+        'tp.announcement', string='Đang chuẩn bị cho thông báo', copy=False,
+        index='btree_not_null', ondelete='set null',
+        help='Tệp tải lên cho phiên bản mới của đúng thông báo này, chưa được áp dụng.',
+    )
+
+    @api.autovacuum
+    def _gc_tp_announcement_staged_uploads(self):
+        """Remove staged version uploads abandoned for longer than the retention window.
+
+        Only rows created by the announcement staging flow (res_id unset + tp_ann_stage_id set) are
+        considered; Odoo's filestore GC removes the bytes later and keeps files still referenced.
+        """
+        limit_dt = fields.Datetime.now() - datetime.timedelta(days=STAGED_UPLOAD_RETENTION_DAYS)
+        stale = self.sudo().search([
+            ('res_model', '=', 'tp.announcement.version'),
+            ('res_id', '=', False),
+            ('tp_ann_stage_id', '!=', False),
+            ('create_date', '<', limit_dt),
+        ], limit=500)
+        if stale:
+            stale.unlink()
 
     def _inaccessible_comodel_records(self, model_and_ids, operation):
         blocked = set(super()._inaccessible_comodel_records(model_and_ids, operation))
@@ -150,6 +190,7 @@ class TpAnnouncement(models.Model):
     version = fields.Integer(string='Phiên bản', default=1, required=True)
     required_ack_version = fields.Integer(string='Phiên bản bắt buộc xác nhận', default=0)
     publish_token = fields.Char(string='Mã chống phát trùng', copy=False)
+    draft_token = fields.Char(string='Mã chống tạo nháp trùng', copy=False, index='btree_not_null')
     published_at = fields.Datetime(string='Thời điểm phát hành', index=True)
     published_by_id = fields.Many2one('res.users', string='Người nhấn phát hành')
     last_revised_at = fields.Datetime(string='Cập nhật gần nhất')
@@ -172,6 +213,10 @@ class TpAnnouncement(models.Model):
     _publish_token_uniq = models.Constraint(
         'UNIQUE(publish_token)',
         'Thao tác phát hành đã được ghi nhận trước đó.',
+    )
+    _draft_token_uniq = models.Constraint(
+        'UNIQUE(draft_token)',
+        'Bản nháp này đã được tạo trước đó.',
     )
 
     @api.constrains('require_ack', 'ack_deadline', 'company_id', 'target_department_ids')
@@ -420,6 +465,158 @@ class TpAnnouncement(models.Model):
         internal_ctx(self.sudo()).write({'attachment_ids': [Command.link(attachment.id)]})
 
     # ------------------------------------------------------------------
+    # Attachments: one policy for upload, draft, revision and publish
+    # ------------------------------------------------------------------
+    def _tp_attachment_url(self, att):
+        self.ensure_one()
+        return f'/tp_digital_office/attachment/tp.announcement/{self.id}/{att.id}'
+
+    def _tp_live_attachments(self):
+        """Attachments currently part of this announcement (never removed/staged rows)."""
+        self.ensure_one()
+        return self.sudo().attachment_ids.filtered(
+            lambda a: a.res_model == 'tp.announcement' and a.res_id == self.id,
+        ).sorted('id')
+
+    def _tp_serialize_attachments(self):
+        self.ensure_one()
+        return [serialize_attachment(a, self._tp_attachment_url(a)) for a in self._tp_live_attachments()]
+
+    def _tp_check_attachment_capacity(self, current, new_size):
+        """Raise when adding one file of ``new_size`` bytes would exceed count/total limits."""
+        if len(current) + 1 > MAX_FILES:
+            raise ValidationError(ERROR_MESSAGES['too_many'])
+        if sum(current.mapped('file_size')) + int(new_size or 0) > MAX_TOTAL_BYTES:
+            raise ValidationError(ERROR_MESSAGES['total_too_large'])
+
+    def _tp_store_upload(self, filename, raw, upload_key='', stage=False):
+        """Persist one uploaded file for a draft (``stage=False``) or a pending revision (``stage=True``).
+
+        Called by the multipart controller after the request body was size-bounded. Locks the
+        announcement row so concurrent uploads cannot exceed the file count/total limits.
+        Returns ``(attachment, info)`` where ``info`` carries idempotency/duplicate hints.
+        """
+        self.ensure_one()
+        user = self.env.user
+        rec = self.sudo()
+        self.env.cr.execute('SELECT id FROM tp_announcement WHERE id = %s FOR UPDATE', [rec.id])
+        rec.invalidate_recordset(['state', 'attachment_ids'])
+        key = (upload_key or '').strip()[:64]
+        Att = self.env['ir.attachment'].sudo()
+
+        # Permission first: callers without rights learn nothing about the record state.
+        if stage:
+            if not rec._tp_can_manage(user=user, lock=True):
+                raise AccessError(_('Bạn không còn quyền cập nhật tệp của thông báo này.'))
+            if rec.state != 'published':
+                raise UserError(_('Chỉ thông báo đang phát hành mới tải tệp cho phiên bản mới.'))
+            pool_domain = [
+                ('res_model', '=', 'tp.announcement.version'), ('res_id', '=', False),
+                ('tp_ann_stage_id', '=', rec.id), ('create_uid', '=', user.id),
+            ]
+        else:
+            if not rec._tp_can_manage(user=user, lock=True):
+                raise AccessError(_('Bạn không còn quyền đính kèm tệp vào bản nháp này.'))
+            if rec.state != 'draft':
+                raise UserError(_('Không thể thêm tệp trực tiếp vào thông báo đã phát hành hoặc đã thu hồi. Hãy dùng Cập nhật phiên bản.'))
+            pool_domain = [('res_model', '=', 'tp.announcement'), ('res_id', '=', rec.id)]
+
+        if key:
+            existing = Att.search(pool_domain + [('tp_upload_key', '=', key)], limit=1)
+            if existing and (stage or existing.id in rec.attachment_ids.ids):
+                return existing, {'already_uploaded': True, 'same_content_as': ''}
+
+        safe_name = sanitize_filename(filename)
+        verdict = inspect_upload(safe_name, raw)
+        if not verdict['ok']:
+            raise ValidationError(verdict['error'])
+        current = Att.search(pool_domain) if stage else rec._tp_live_attachments()
+        if stage:
+            current |= rec._tp_live_attachments()
+        self._tp_check_attachment_capacity(current, len(raw))
+
+        att = Att.with_context(image_no_postprocess=True).create({
+            'name': safe_name,
+            'raw': raw,
+            'mimetype': verdict['mimetype'],
+            'res_model': 'tp.announcement.version' if stage else 'tp.announcement',
+            'res_id': False if stage else rec.id,
+            'tp_upload_key': key or False,
+            'tp_ann_stage_id': rec.id if stage else False,
+        })
+        if stage:
+            # Staged rows are private to the uploader (Odoo rule for unlinked attachments).
+            self.env.cr.execute('UPDATE ir_attachment SET create_uid = %s WHERE id = %s', [user.id, att.id])
+            att.invalidate_recordset(['create_uid'])
+        else:
+            internal_ctx(rec).write({'attachment_ids': [Command.link(att.id)]})
+        twin = current.filtered(lambda a: a.checksum and a.checksum == att.checksum)[:1]
+        return att, {'already_uploaded': False, 'same_content_as': twin.name if twin else ''}
+
+    @api.model
+    def tp_announcement_upload_status(self, ann_id, upload_keys, stage=False):
+        """Report which client upload keys are already stored, so a retry after a lost response
+        does not upload the same file twice. Read-only."""
+        rec = self.sudo().browse(int(ann_id or 0)).exists()
+        user = self.env.user
+        if not rec or rec.company_id not in user.company_ids or not rec._tp_can_manage(user=user, lock=False):
+            raise AccessError(_('Bạn không có quyền xem trạng thái tệp của thông báo này.'))
+        keys = [str(k)[:64] for k in (upload_keys or []) if k][:200]
+        if not keys:
+            return {'items': {}}
+        if stage:
+            domain = [('res_model', '=', 'tp.announcement.version'), ('res_id', '=', False),
+                      ('tp_ann_stage_id', '=', rec.id), ('create_uid', '=', user.id)]
+        else:
+            domain = [('id', 'in', rec._tp_live_attachments().ids)]
+        found = self.env['ir.attachment'].sudo().search(domain + [('tp_upload_key', 'in', keys)])
+        items = {}
+        for att in found:
+            url = '' if stage else rec._tp_attachment_url(att)
+            items[att.tp_upload_key] = serialize_attachment(att, url)
+        return {'items': items}
+
+    def _tp_verify_attachments_for_publish(self, expected_ids=None):
+        """Fail loudly before publishing if files are missing, foreign, over limit or differ from the UI."""
+        self.ensure_one()
+        rec = self.sudo()
+        linked = rec.attachment_ids
+        foreign = linked.filtered(lambda a: not (a.res_model == 'tp.announcement' and a.res_id == rec.id))
+        if foreign:
+            raise ValidationError(_(
+                'Tệp "%s" không thuộc bản nháp này. Vui lòng bỏ tệp và tải lại.',
+                ', '.join(foreign.mapped('name')),
+            ))
+        missing = linked.filtered(lambda a: not attachment_content_present(a))
+        if missing:
+            raise ValidationError(_(
+                'Không còn dữ liệu của tệp: %s. Vui lòng bỏ tệp này và tải lại trước khi phát.',
+                ', '.join(missing.mapped('name')),
+            ))
+        if len(linked) > MAX_FILES:
+            raise ValidationError(ERROR_MESSAGES['too_many'])
+        if sum(linked.mapped('file_size')) > MAX_TOTAL_BYTES:
+            raise ValidationError(ERROR_MESSAGES['total_too_large'])
+        if expected_ids is not None:
+            expected = {int(x) for x in expected_ids if int(x or 0)}
+            actual = set(linked.ids)
+            if expected != actual:
+                Att = self.env['ir.attachment'].sudo()
+                lost = Att.browse(sorted(expected - actual)).exists().mapped('name')
+                extra = linked.filtered(lambda a: a.id not in expected).mapped('name')
+                parts = []
+                if expected - actual:
+                    parts.append(_('máy chủ không có %(n)s tệp bạn đang thấy%(names)s',
+                                   n=len(expected - actual), names=f' ({", ".join(lost)})' if lost else ''))
+                if extra:
+                    parts.append(_('máy chủ có thêm tệp %s', ', '.join(extra)))
+                raise ValidationError(_(
+                    'Danh sách tệp đính kèm đã thay đổi: %s. Vui lòng mở lại bản nháp để kiểm tra trước khi phát.',
+                    '; '.join(parts),
+                ))
+        return linked
+
+    # ------------------------------------------------------------------
     # Recipient resolution, preview & snapshot
     # ------------------------------------------------------------------
     @api.model
@@ -596,12 +793,14 @@ class TpAnnouncement(models.Model):
                     'name': a.name,
                     'mimetype': a.mimetype or '',
                     'file_size': a.file_size or 0,
+                    'checksum': a.checksum or '',
                 }
-                for a in self.attachment_ids.sudo()
+                for a in self._tp_live_attachments()
             ], ensure_ascii=False),
         })
         copied_att_ids = []
-        for att in self.attachment_ids.sudo():
+        # Same bytes as the live file (no image resize); Odoo dedupes the stored file by checksum.
+        for att in self._tp_live_attachments().with_context(image_no_postprocess=True):
             copy_att = att.copy({
                 'res_model': 'tp.announcement.version',
                 'res_id': ver.id,
@@ -760,6 +959,7 @@ class TpAnnouncement(models.Model):
             ],
             'categories': [{'key': k, 'label': v} for k, v in CATEGORY_OPTIONS],
             'priorities': [{'key': k, 'label': v} for k, v in PRIORITY_OPTIONS],
+            'limits': public_limits(),
         }
 
     @api.model
@@ -832,6 +1032,14 @@ class TpAnnouncement(models.Model):
         company = self.env.company
         ann_id = int(vals.get('id') or 0)
 
+        token = str(vals.get('publish_token') or '').strip()
+        if publish_now and ann_id and token:
+            prior = self.sudo().browse(ann_id).exists()
+            if (prior and prior.state == 'published' and prior.publish_token == token
+                    and prior.company_id == company and prior._tp_can_read(user)):
+                # Retry after a lost publish response: report the earlier result, never publish twice.
+                return {**prior.with_user(user).action_publish(publish_token=token), 'id': prior.id}
+
         auth = effective_publish_authority(self.env, user, company=company, lock=True)
         parsed = self._tp_validate_announcement_payload(vals, company, for_publish=bool(publish_now))
 
@@ -857,6 +1065,17 @@ class TpAnnouncement(models.Model):
             'effective_date': parsed['effective_date'],
         }
 
+        draft_token = str(vals.get('draft_token') or '').strip()[:64]
+        if not ann_id and draft_token:
+            # Retry after a lost response: update the draft created by the first attempt.
+            prior = self.sudo().search([
+                ('draft_token', '=', draft_token),
+                ('issuer_user_id', '=', user.id),
+                ('company_id', '=', company.id),
+            ], limit=1)
+            if prior:
+                ann_id = prior.id
+
         if ann_id:
             rec = self.sudo().browse(ann_id).exists()
             if not rec or rec.company_id != company:
@@ -872,14 +1091,17 @@ class TpAnnouncement(models.Model):
                 'issuer_user_id': user.id,
                 'issuing_department_id': emp.department_id.id if emp and emp.department_id else False,
                 'state': 'draft',
+                'draft_token': draft_token or False,
             })
             rec = internal_ctx(self.sudo()).create(write_vals)
 
+        pub_res = {}
         if publish_now:
             pub_res = rec.with_user(user).action_publish(
                 publish_token=vals.get('publish_token'),
                 expected_signature=vals.get('expected_signature'),
                 confirm_drift=bool(vals.get('confirm_drift', False)),
+                expected_attachment_ids=vals.get('expected_attachment_ids'),
             )
             if not pub_res.get('ok'):
                 return {**pub_res, 'id': rec.id, 'code': rec.code, 'state': rec.state}
@@ -891,9 +1113,81 @@ class TpAnnouncement(models.Model):
             'state': rec.state,
             'version': rec.version,
             'published_at': fmt_dt(self.env, rec.published_at) if rec.published_at else '',
+            'saved_at': fmt_dt(self.env, rec.write_date) if rec.write_date else '',
+            'attachments': rec._tp_serialize_attachments(),
+            # Counts the server actually published (the success message must not trust the pre-check).
+            **{k: pub_res[k] for k in ('recipient_count', 'attachment_count', 'already_published') if k in pub_res},
         }
 
-    def action_publish(self, publish_token=None, expected_signature=None, confirm_drift=False):
+    @api.model
+    def tp_announcement_publish_check(self, ann_id, expected_attachment_ids=None):
+        """Read-only pre-publish check for the confirmation dialog: authority, mandatory data,
+        attachments (exist, belong to this draft, match the UI) and the exact recipient summary."""
+        rec = self.sudo().browse(int(ann_id or 0)).exists()
+        user = self.env.user
+        if not rec or rec.company_id != self.env.company:
+            raise UserError(_('Không tìm thấy bản nháp thông báo.'))
+        if rec.state != 'draft':
+            raise UserError(_('Chỉ bản nháp mới có thể phát hành.'))
+        auth = effective_publish_authority(self.env, user, company=rec.company_id, lock=False)
+        if not auth['is_admin'] and rec.issuer_user_id.id != user.id:
+            raise AccessError(_('Bạn không có quyền phát hành bản nháp thông báo của người khác.'))
+        self._tp_assert_scope_authority(
+            auth, rec.company_id, rec.audience_scope,
+            rec.target_user_ids, rec.target_department_ids, bool(rec.include_child_depts),
+        )
+        if not (rec.name or '').strip() or not (rec.body or '').strip():
+            raise ValidationError(_('Tiêu đề và nội dung thông báo là bắt buộc trước khi phát hành.'))
+        if rec.audience_scope == 'users' and not rec.target_user_ids:
+            raise ValidationError(_('Phạm vi Cá nhân yêu cầu chọn ít nhất 1 người nhận.'))
+        if rec.audience_scope == 'departments' and not rec.target_department_ids:
+            raise ValidationError(_('Phạm vi Phòng ban yêu cầu chọn ít nhất 1 phòng ban.'))
+        linked = rec._tp_verify_attachments_for_publish(expected_attachment_ids)
+        resolved = self._tp_resolve_recipients(
+            rec.company_id, rec.audience_scope, rec.target_user_ids, rec.target_department_ids,
+            bool(rec.include_child_depts), rec.issuer_user_id,
+        )
+        if resolved['recipient_count'] <= 0:
+            raise ValidationError(_('Không có tài khoản người nhận hợp lệ trong phạm vi đã chọn. Không thể phát thông báo trống người nhận.'))
+        return {
+            'ok': True,
+            'id': rec.id,
+            'name': rec.name,
+            'priority': rec.priority,
+            'require_ack': bool(rec.require_ack),
+            'preview': resolved,
+            'attachments': rec._tp_serialize_attachments(),
+            'attachment_count': len(linked),
+            'attachment_total_bytes': sum(linked.mapped('file_size')),
+        }
+
+    @api.model
+    def tp_announcement_render_preview(self, payload):
+        """Composer-only preview: sanitized body and recipient summary. Writes nothing (no draft,
+        no recipient rows, no seen/ack, no bus)."""
+        payload = payload or {}
+        user = self.env.user
+        company = self.env.company
+        auth = effective_publish_authority(self.env, user, company=company, lock=False)
+        if not auth['can_publish']:
+            raise AccessError(_('Bạn không có quyền phát thông báo.'))
+        _plain, safe_html = sanitize_announcement_content(payload.get('body', ''), payload.get('body_html', ''))
+        recipients = None
+        recipient_error = ''
+        try:
+            recipients = self.tp_preview_recipients(payload)
+        except (AccessError, ValidationError, UserError) as exc:
+            recipient_error = str(exc.args[0] if exc.args else exc)
+        emp = employee_for_user_in_company(self.env, user, company)
+        return {
+            'body_html': safe_html,
+            'issuer_name': user.name,
+            'issuing_department_name': emp.department_id.name if emp and emp.department_id else 'Ban điều hành / Chung',
+            'recipients': recipients,
+            'recipient_error': recipient_error,
+        }
+
+    def action_publish(self, publish_token=None, expected_signature=None, confirm_drift=False, expected_attachment_ids=None):
         self.ensure_one()
         rec_su = self.sudo()
         self.env.cr.execute('SELECT id FROM tp_announcement WHERE id = %s FOR UPDATE', [rec_su.id])
@@ -912,6 +1206,7 @@ class TpAnnouncement(models.Model):
                     'state': rec_su.state,
                     'recipient_count': len(rec_su.recipient_ids),
                     'summary_text': rec_su.scope_summary_snapshot or '',
+                    'attachment_count': len(rec_su._tp_live_attachments()),
                 }
             raise UserError(_('Thông báo này đã được phát hành trước đó.'))
 
@@ -936,6 +1231,8 @@ class TpAnnouncement(models.Model):
             raise ValidationError(_('Phạm vi Phòng ban yêu cầu chọn ít nhất 1 phòng ban.'))
         if rec_su.require_ack and rec_su.ack_deadline and rec_su.ack_deadline <= fields.Datetime.now():
             raise ValidationError(_('Hạn xác nhận phải sau thời điểm hiện tại.'))
+        # Files are checked before anything is written: never "published" with a missing document.
+        linked_atts = rec_su._tp_verify_attachments_for_publish(expected_attachment_ids)
 
         resolved = self._tp_resolve_recipients(
             company, rec_su.audience_scope,
@@ -995,6 +1292,7 @@ class TpAnnouncement(models.Model):
             'recipient_count': resolved['recipient_count'],
             'excluded_count': resolved['excluded_count'],
             'summary_text': resolved['summary_text'],
+            'attachment_count': len(linked_atts),
         }
 
     # ------------------------------------------------------------------
@@ -1043,23 +1341,40 @@ class TpAnnouncement(models.Model):
         elif new_ack_deadline and new_ack_deadline <= fields.Datetime.now():
             raise ValidationError(_('Hạn xác nhận phải sau thời điểm hiện tại.'))
 
-        # Handle controlled attachment additions (staged by user) / removals
-        att_commands = []
+        # Controlled attachment changes: keep/remove current files, add files staged for THIS announcement.
+        Att = self.env['ir.attachment'].sudo()
+        live = rec_su._tp_live_attachments()
         add_ids = [int(a) for a in (vals.get('attachment_add_ids') or []) if int(a)]
+        staged = Att.browse()
         if add_ids:
-            staged = self.env['ir.attachment'].sudo().search([
+            staged = Att.search([
                 ('id', 'in', add_ids),
                 ('res_model', '=', 'tp.announcement.version'),
-                ('res_id', '=', 0),
+                ('res_id', '=', False),
+                ('tp_ann_stage_id', '=', rec_su.id),
                 ('create_uid', '=', user.id),
             ])
-            for s in staged:
-                s.write({'res_model': 'tp.announcement', 'res_id': rec_su.id})
-                att_commands.append(Command.link(s.id))
-        remove_ids = [int(a) for a in (vals.get('attachment_remove_ids') or []) if int(a)]
-        for rid in remove_ids:
-            if rid in rec_su.attachment_ids.ids:
-                att_commands.append(Command.unlink(rid))
+            unknown = set(add_ids) - set(staged.ids)
+            if unknown:
+                raise ValidationError(_('Có tệp mới không thuộc phiên bản đang chuẩn bị của thông báo này hoặc đã bị bỏ. Vui lòng tải lại tệp.'))
+            missing_new = staged.filtered(lambda a: not attachment_content_present(a))
+            if missing_new:
+                raise ValidationError(_('Không còn dữ liệu của tệp mới: %s. Vui lòng tải lại.', ', '.join(missing_new.mapped('name'))))
+        remove_ids = {int(a) for a in (vals.get('attachment_remove_ids') or []) if int(a)}
+        removed = live.filtered(lambda a: a.id in remove_ids)
+        kept = live - removed
+        missing_kept = kept.filtered(lambda a: not attachment_content_present(a))
+        if missing_kept:
+            raise ValidationError(_('Không còn dữ liệu của tệp: %s. Hãy bỏ tệp này ở phiên bản mới.', ', '.join(missing_kept.mapped('name'))))
+        final_atts = kept | staged
+        if len(final_atts) > MAX_FILES:
+            raise ValidationError(ERROR_MESSAGES['too_many'])
+        if sum(final_atts.mapped('file_size')) > MAX_TOTAL_BYTES:
+            raise ValidationError(ERROR_MESSAGES['total_too_large'])
+        att_commands = [Command.unlink(a.id) for a in removed]
+        if staged:
+            staged.write({'res_model': 'tp.announcement', 'res_id': rec_su.id, 'tp_ann_stage_id': False})
+            att_commands += [Command.link(a.id) for a in staged]
 
         # Backfill v1 snapshot if legacy record had none before updating
         if not rec_su.version_ids:
@@ -1103,6 +1418,10 @@ class TpAnnouncement(models.Model):
             reason=clean_reason,
             major_reack=bool(major_reack and new_require_ack),
         )
+        if removed:
+            # Older versions keep their own copies; drop the live row so no direct URL
+            # (/web/content or the announcement route) still serves a file removed from v{new}.
+            removed.unlink()
         action_kind = 'admin_intervene' if (auth['is_admin'] and rec_su.issuer_user_id.id != user.id) else 'revise'
         rec_su._tp_add_history(
             action_kind, actor=user, reason=clean_reason,
@@ -1115,6 +1434,7 @@ class TpAnnouncement(models.Model):
             'id': rec_su.id,
             'version': new_ver,
             'required_ack_version': next_req_ack_ver,
+            'attachment_count': len(final_atts),
         }
 
     def action_revoke(self, reason=''):
@@ -1160,9 +1480,30 @@ class TpAnnouncement(models.Model):
             raise UserError(_('Không tìm thấy thông báo.'))
         if rec.state != 'draft':
             raise UserError(_('Chỉ bản nháp mới được gỡ trực tiếp tài liệu đính kèm.'))
+        self.env.cr.execute('SELECT id FROM tp_announcement WHERE id = %s FOR UPDATE', [rec.id])
         if not rec._tp_can_manage(user=self.env.user, lock=True):
             raise AccessError(_('Bạn không có quyền chỉnh sửa tài liệu của bản nháp này.'))
-        internal_ctx(rec).write({'attachment_ids': [Command.unlink(int(att_id or 0))]})
+        att = rec._tp_live_attachments().filtered(lambda a: a.id == int(att_id or 0))
+        if not att:
+            # Already removed (e.g. retry after a lost response): report the current list.
+            return {'ok': True, 'already_removed': True, 'attachments': rec._tp_serialize_attachments()}
+        internal_ctx(rec).write({'attachment_ids': [Command.unlink(att.id)]})
+        # Drafts have no version copies; the file store keeps bytes still referenced elsewhere.
+        att.unlink()
+        return {'ok': True, 'attachments': rec._tp_serialize_attachments()}
+
+    @api.model
+    def tp_discard_staged_upload(self, ann_id, att_id):
+        """Drop a file staged for a not-yet-saved revision (uploader only)."""
+        att = self.env['ir.attachment'].sudo().search([
+            ('id', '=', int(att_id or 0)),
+            ('res_model', '=', 'tp.announcement.version'),
+            ('res_id', '=', False),
+            ('tp_ann_stage_id', '=', int(ann_id or 0)),
+            ('create_uid', '=', self.env.user.id),
+        ], limit=1)
+        if att:
+            att.unlink()
         return {'ok': True}
 
     # ------------------------------------------------------------------
@@ -1324,14 +1665,44 @@ class TpAnnouncement(models.Model):
         }
 
     @api.model
+    def _tp_plain_excerpt(self, rec, limit=240):
+        """Readable one-paragraph excerpt from the sanitized HTML (no markdown-style * markers)."""
+        source = rec.body_html or ''
+        if source:
+            text = html_lib.unescape(re.sub(r'<[^>]+>', ' ', source))
+        else:
+            text = rec.body or ''
+        text = re.sub(r'\s+', ' ', text).strip()
+        return text if len(text) <= limit else text[:limit].rstrip() + '…'
+
+    @api.model
+    def _tp_audience_label(self, rec, full=False):
+        """Short audience description for the issuer/admin tables (never shown to plain recipients)."""
+        def _join(names):
+            if full or len(names) <= 2:
+                return ', '.join(names)
+            return f"{', '.join(names[:2])} +{len(names) - 2}"
+
+        if rec.audience_scope == 'company':
+            return f'Toàn công ty ({rec.company_id.name})' if full else 'Toàn công ty'
+        if rec.audience_scope == 'departments':
+            names = rec.target_department_ids.sorted('name').mapped('name')
+            suffix = ' (gồm phòng trực thuộc)' if rec.include_child_depts else ''
+            return f'Phòng ban: {_join(names) or "—"}{suffix}'
+        names = rec.target_user_ids.sorted('name').mapped('name')
+        return f'Cá nhân: {_join(names) or "—"}'
+
+    @api.model
     def _tp_serialize_list_card(self, rec, rrow=None, is_admin=False, user=None):
         u = user or self.env.user
         flags = self._tp_compute_row_flags(rec, rrow)
-        is_revoked_tombstone = flags['is_revoked'] and (not is_admin) and (rec.issuer_user_id.id != u.id)
+        is_issuer = rec.issuer_user_id.id == u.id
+        is_revoked_tombstone = flags['is_revoked'] and (not is_admin) and not is_issuer
         plain_excerpt = (
             f'Thông báo này đã được thu hồi. Lý do: {rec.revoke_reason or "Không còn hiệu lực"}.'
-            if is_revoked_tombstone else re.sub(r'\s+', ' ', rec.body or '').strip()[:180]
+            if is_revoked_tombstone else self._tp_plain_excerpt(rec)
         )
+        can_track = is_admin or is_issuer
 
         recip_rows = rec.recipient_ids.sudo()
         total_recips = len(recip_rows)
@@ -1361,7 +1732,9 @@ class TpAnnouncement(models.Model):
             'revoked_at': fmt_dt(self.env, rec.revoked_at) if rec.revoked_at else '',
             'revoke_reason': rec.revoke_reason or '',
             'excerpt': plain_excerpt,
-            'attachment_count': 0 if is_revoked_tombstone else len(rec.attachment_ids.sudo()),
+            'attachment_count': 0 if is_revoked_tombstone else len(rec._tp_live_attachments()),
+            'audience_label': self._tp_audience_label(rec) if can_track else '',
+            'audience_full': self._tp_audience_label(rec, full=True) if can_track else '',
             'is_recipient': flags['is_recipient'],
             'is_unread': flags['is_unread'],
             'is_seen': flags['is_recipient'] and (not flags['is_unread']) and rec.state == 'published',
@@ -1475,22 +1848,32 @@ class TpAnnouncement(models.Model):
             if dt_to and cmp_dt and cmp_dt > dt_to:
                 continue
 
-            item = self._tp_serialize_list_card(rec, rrow=rrow, is_admin=auth['is_admin'], user=user)
             if q_fold:
-                hay = fold_text(f"{item['code']} {item['name']} {item['issuer_name']} {item['issuing_department_name']} {item['excerpt']}")
+                tombstone = rec.state == 'revoked' and not auth['is_admin'] and rec.issuer_user_id.id != user.id
+                text = (rec.revoke_reason or '') if tombstone else self._tp_plain_excerpt(rec, limit=2000)
+                hay = fold_text(' '.join([
+                    rec.code or '', rec.name or '', rec.issuer_user_id.name or '',
+                    rec.issuing_department_id.name or '', text,
+                ]))
                 if q_fold not in hay:
                     continue
-            matched.append((flags['is_unread'], rec.published_at or rec.create_date, rec.id, item))
+            matched.append((flags['is_unread'], rec.published_at or rec.create_date, rec.id, rec, rrow))
 
-        # My tab: unread first, then newest; Sent/All: draft first or newest published
+        # My tab: unread first, then newest; Sent/All: newest first (drafts by creation time)
         if mode == 'my':
             matched.sort(key=lambda t: (0 if t[0] else 1, -(t[1].timestamp() if t[1] else 0), -t[2]))
         else:
             matched.sort(key=lambda t: (-(t[1].timestamp() if t[1] else 0), -t[2]))
 
         total = len(matched)
+        max_page = max(1, -(-total // page_size))
+        page = min(page, max_page)
         start = (page - 1) * page_size
-        page_items = [t[3] for t in matched[start:start + page_size]]
+        # Serialize only the visible page (recipient counters are per row and not needed for others).
+        page_items = [
+            self._tp_serialize_list_card(t[3], rrow=t[4], is_admin=auth['is_admin'], user=user)
+            for t in matched[start:start + page_size]
+        ]
 
         return {
             'mode': mode,
@@ -1511,6 +1894,21 @@ class TpAnnouncement(models.Model):
                 ),
             },
         }
+
+    @api.model
+    def _tp_target_user_rows(self, rec):
+        """Chip data for the composer when a draft is reopened (issuer/admin only)."""
+        rows = []
+        for u in rec.target_user_ids:
+            emp = employee_for_user_in_company(self.env, u, rec.company_id)
+            rows.append({
+                'user_id': u.id,
+                'name': u.name,
+                'login': u.login,
+                'employee_code': (getattr(emp, 'tp_employee_code', False) or '') if emp else '',
+                'department_name': emp.department_id.name if emp and emp.department_id else 'Chưa gắn phòng ban',
+            })
+        return rows
 
     @api.model
     def tp_announcement_detail_data(self, ann_id):
@@ -1555,17 +1953,7 @@ class TpAnnouncement(models.Model):
         else:
             plain_body = rec.body or ''
             _p, safe_html = sanitize_announcement_content(rec.body or '', rec.body_html or '')
-            attachments = [
-                {
-                    'id': a.id,
-                    'name': a.name,
-                    'mimetype': a.mimetype or 'application/octet-stream',
-                    'file_size': a.file_size or (a.raw.size if hasattr(a.raw, 'size') else len(a.raw or b'')),
-                    'download_url': f'/tp_digital_office/attachment/tp.announcement/{rec.id}/{a.id}',
-                }
-                for a in rec.attachment_ids.sudo()
-                if a.res_model == 'tp.announcement' and a.res_id == rec.id
-            ]
+            attachments = rec._tp_serialize_attachments()
             versions = [
                 {
                     'id': v.id,
@@ -1580,14 +1968,8 @@ class TpAnnouncement(models.Model):
                     'actor_name': v.actor_id.name if v.actor_id else '',
                     'created_at': fmt_dt(self.env, v.created_at),
                     'attachments': [
-                        {
-                            'id': va.id,
-                            'name': va.name,
-                            'mimetype': va.mimetype or 'application/octet-stream',
-                            'file_size': va.file_size or 0,
-                            'download_url': f'/tp_digital_office/attachment/tp.announcement.version/{v.id}/{va.id}',
-                        }
-                        for va in v.attachment_ids.sudo()
+                        serialize_attachment(va, f'/tp_digital_office/attachment/tp.announcement.version/{v.id}/{va.id}')
+                        for va in v.attachment_ids.sudo().sorted('id')
                     ],
                 }
                 for v in rec.version_ids.sudo().sorted('version', reverse=True)
@@ -1636,6 +2018,7 @@ class TpAnnouncement(models.Model):
             'audience_scope_label': SCOPE_LABELS.get(rec.audience_scope, rec.audience_scope),
             'target_user_ids': rec.target_user_ids.ids if can_view_tracking else [],
             'target_department_ids': rec.target_department_ids.ids if can_view_tracking else [],
+            'target_users': self._tp_target_user_rows(rec) if can_view_tracking else [],
             'include_child_depts': bool(rec.include_child_depts),
             'issuer_user_id': rec.issuer_user_id.id,
             'issuer_name': rec.issuer_user_id.name,
@@ -1673,6 +2056,8 @@ class TpAnnouncement(models.Model):
             'can_manage': rec._tp_can_manage(user=user, lock=False),
             'can_view_tracking': can_view_tracking,
             'authority': auth,
+            'limits': public_limits(),
+            'audience_label': self._tp_audience_label(rec) if can_view_tracking else '',
         }
 
     @api.model

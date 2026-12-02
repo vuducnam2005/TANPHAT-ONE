@@ -1,0 +1,173 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+    <!-- ANN-UI-002: compose drop zone + per-file rows -->
+    <t t-name="tp_digital_office.AnnFileBox">
+        <section class="tp-ann-files" t-att-id="this.props.boxId" t-att-aria-labelledby="this.props.boxId + '_title'">
+            <div class="tp-ann-files-head">
+                <h2 class="tp-ann-section-title" t-att-id="this.props.boxId + '_title'"><t t-esc="this.props.title"/></h2>
+                <span class="tp-ann-files-usage"><t t-esc="this.usageText()"/></span>
+            </div>
+            <div class="tp-ann-drop" t-att-class="{'is-over': this.ui.dragOver, 'is-disabled': this.props.disabled}"
+                 t-on-dragenter="this.onDragEnter" t-on-dragover="this.onDragOver"
+                 t-on-dragleave="this.onDragLeave" t-on-drop="this.onDrop">
+                <span class="tp-ann-drop-icon" aria-hidden="true">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14.9A7 7 0 1 1 15.7 8h1.8a4.5 4.5 0 0 1 2.5 8.2"/><path d="M12 12v9"/><path d="m16 16-4-4-4 4"/></svg>
+                </span>
+                <div class="tp-ann-drop-text">
+                    <strong>Kéo thả tệp vào đây hoặc chọn tệp</strong>
+                    <span>
+                        <t t-esc="this.limits.accept_hint"/>. Tối đa <t t-esc="this.formatBytes(this.limits.max_file_bytes)"/>/tệp,
+                        <t t-esc="this.limits.max_files"/> tệp, tổng <t t-esc="this.formatBytes(this.limits.max_total_bytes)"/>/thông báo.
+                        Không nhận HTML, SVG, script hoặc tệp thực thi.
+                    </span>
+                </div>
+                <button type="button" class="tp-do-btn tp-ann-drop-btn" t-att-disabled="this.props.disabled" t-on-click="this.openPicker">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
+                    <span>Chọn tệp</span>
+                </button>
+                <input type="file" multiple="multiple" class="tp-ann-file-input" tabindex="-1" aria-hidden="true"
+                       t-ref="this.inputRef" t-on-change="this.onPick"/>
+            </div>
+            <p t-if="this.props.waitingHint" class="tp-ann-files-hint" role="status">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                <span><t t-esc="this.props.waitingHint"/></span>
+            </p>
+            <ul t-if="this.items.length" class="tp-ann-file-list" aria-live="polite">
+                <li t-foreach="this.items" t-as="it" t-key="it.key" class="tp-ann-file" t-att-class="'is-' + it.status">
+                    <span class="tp-ann-file-visual">
+                        <img t-if="it.thumb" t-att-src="it.thumb" alt="" class="tp-ann-file-thumb"/>
+                        <span t-else="" class="tp-ann-ficon" t-att-class="'is-' + it.kind" aria-hidden="true"><t t-esc="this.KIND_BADGES[it.kind]"/></span>
+                    </span>
+                    <div class="tp-ann-file-body">
+                        <t t-set="nm" t-value="this.split(it.name)"/>
+                        <button type="button" class="tp-ann-fname" t-att-class="{'is-expanded': it.expanded}"
+                                t-att-title="it.name" t-att-aria-expanded="it.expanded ? 'true' : 'false'"
+                                t-on-click="() => this.toggleName(it)">
+                            <span class="tp-ann-fname-stem"><t t-esc="nm.stem"/></span><span class="tp-ann-fname-ext"><t t-esc="nm.ext"/></span>
+                        </button>
+                        <div class="tp-ann-file-meta">
+                            <span><t t-esc="this.KIND_LABELS[it.kind]"/> · <t t-esc="this.formatBytes(it.size)"/></span>
+                            <span class="tp-ann-fstatus" t-att-class="'is-' + it.status">
+                                <svg t-if="it.status === 'done'" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+                                <svg t-elif="it.status === 'failed'" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+                                <svg t-elif="it.status === 'canceled'" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m4.9 4.9 14.2 14.2"/></svg>
+                                <svg t-else="" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                                <t t-if="it.busy">Đang kiểm tra…</t>
+                                <t t-elif="it.status === 'uploading' and it.serverCheck">Máy chủ đang kiểm tra…</t>
+                                <t t-elif="it.status === 'uploading' and it.progress !== null">Đang tải <t t-esc="it.progress"/>%</t>
+                                <t t-elif="it.status === 'uploading'">Đang tải…</t>
+                                <t t-else=""><t t-esc="this.STATUS_LABELS[it.status]"/></t>
+                            </span>
+                        </div>
+                        <div t-if="it.status === 'uploading'" class="tp-ann-progress"
+                             t-att-class="{'is-indeterminate': it.progress === null}"
+                             role="progressbar" aria-label="Tiến độ tải tệp" aria-valuemin="0" aria-valuemax="100"
+                             t-att-aria-valuenow="it.progress === null ? false : it.progress">
+                            <span t-att-style="it.progress === null ? '' : 'width:' + it.progress + '%'"/>
+                        </div>
+                        <p t-if="it.error" class="tp-ann-file-error" role="alert"><t t-esc="it.error"/></p>
+                        <p t-if="it.warning and !it.error" class="tp-ann-file-warn"><t t-esc="it.warning"/></p>
+                    </div>
+                    <div class="tp-ann-file-actions">
+                        <button t-if="this.canPreview(it)" type="button" class="tp-ann-icon-btn" title="Xem trước"
+                                t-att-aria-label="'Xem trước ' + it.name" t-on-click="() => this.preview(it)">
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+                            <span class="tp-ann-btn-text">Xem</span>
+                        </button>
+                        <button t-if="this.canRetry(it)" type="button" class="tp-ann-icon-btn is-primary" title="Thử lại"
+                                t-att-disabled="it.busy" t-att-aria-label="'Thử tải lại ' + it.name" t-on-click="() => this.retry(it)">
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>
+                            <span class="tp-ann-btn-text">Thử lại</span>
+                        </button>
+                        <button t-if="it.status === 'uploading' or (it.status === 'queued' and !this.queue.state.targetId)" type="button" class="tp-ann-icon-btn" title="Hủy tải"
+                                t-att-aria-label="'Hủy tải ' + it.name" t-on-click="() => this.cancel(it)">
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m4.9 4.9 14.2 14.2"/></svg>
+                            <span class="tp-ann-btn-text">Hủy</span>
+                        </button>
+                        <button t-if="it.status !== 'uploading'" type="button" class="tp-ann-icon-btn is-danger" title="Bỏ tệp"
+                                t-att-disabled="it.busy" t-att-aria-label="'Bỏ tệp ' + it.name" t-on-click="() => this.remove(it)">
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+                            <span class="tp-ann-btn-text">Bỏ</span>
+                        </button>
+                    </div>
+                </li>
+            </ul>
+        </section>
+    </t>
+
+    <!-- ANN-UI-002: reader attachments (separate preview / download) -->
+    <t t-name="tp_digital_office.AnnAttachmentGrid">
+        <section t-if="(this.props.attachments || []).length" class="tp-ann-atts" t-att-class="{'is-compact': this.props.compact}">
+            <h2 class="tp-ann-section-title">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
+                <span><t t-esc="this.props.title"/> (<t t-esc="this.props.attachments.length"/>)</span>
+            </h2>
+            <ul class="tp-ann-att-grid">
+                <li t-foreach="this.props.attachments" t-as="att" t-key="att.id" class="tp-ann-att">
+                    <span class="tp-ann-ficon" t-att-class="'is-' + (att.kind || 'other')" aria-hidden="true"><t t-esc="this.KIND_BADGES[att.kind] || 'TỆP'"/></span>
+                    <div class="tp-ann-att-body">
+                        <t t-set="nm" t-value="this.split(att.name)"/>
+                        <span class="tp-ann-fname is-static" t-att-title="att.name">
+                            <span class="tp-ann-fname-stem"><t t-esc="nm.stem"/></span><span class="tp-ann-fname-ext"><t t-esc="nm.ext"/></span>
+                        </span>
+                        <span class="tp-ann-att-meta">
+                            <t t-esc="this.KIND_LABELS[att.kind] || 'Tệp'"/> · <t t-esc="this.formatBytes(att.file_size)"/>
+                            <t t-if="!att.preview"> · Chưa hỗ trợ xem trên web, hãy tải xuống</t>
+                        </span>
+                    </div>
+                    <div class="tp-ann-att-actions">
+                        <button t-if="att.preview" type="button" class="tp-do-btn tp-ann-att-btn"
+                                t-att-aria-label="'Xem trước ' + att.name" t-on-click="() => this.preview(att)">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+                            <span>Xem trước</span>
+                        </button>
+                        <a class="tp-do-btn tp-ann-att-btn" t-att-href="this.downloadHref(att)" t-att-download="att.name"
+                           t-att-aria-label="'Tải xuống ' + att.name">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                            <span>Tải xuống</span>
+                        </a>
+                    </div>
+                </li>
+            </ul>
+        </section>
+    </t>
+
+    <!-- ANN-UI-002: rich text editor -->
+    <t t-name="tp_digital_office.AnnRichEditor">
+        <div class="tp-ann-editor" t-att-class="{'is-invalid': this.props.invalid}">
+            <div class="tp-ann-editor-toolbar" role="toolbar" aria-label="Định dạng nội dung">
+                <button type="button" title="In đậm (Ctrl+B)" aria-label="In đậm" t-on-mousedown.prevent="" t-on-click="() => this.exec('bold')"><b>B</b></button>
+                <button type="button" title="In nghiêng (Ctrl+I)" aria-label="In nghiêng" t-on-mousedown.prevent="" t-on-click="() => this.exec('italic')"><i>I</i></button>
+                <button type="button" title="Gạch chân (Ctrl+U)" aria-label="Gạch chân" t-on-mousedown.prevent="" t-on-click="() => this.exec('underline')"><u>U</u></button>
+                <span class="tp-ann-editor-sep" aria-hidden="true"/>
+                <button type="button" title="Danh sách chấm" aria-label="Danh sách chấm" t-on-mousedown.prevent="" t-on-click="() => this.exec('insertUnorderedList')">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+                </button>
+                <button type="button" title="Danh sách số" aria-label="Danh sách số" t-on-mousedown.prevent="" t-on-click="() => this.exec('insertOrderedList')">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="10" y1="6" x2="21" y2="6"/><line x1="10" y1="12" x2="21" y2="12"/><line x1="10" y1="18" x2="21" y2="18"/><path d="M4 6h1v4"/><path d="M4 10h2"/><path d="M6 18H4c0-1 2-2 2-3s-1-1.5-2-1"/></svg>
+                </button>
+                <span class="tp-ann-editor-sep" aria-hidden="true"/>
+                <button type="button" title="Chèn liên kết an toàn (https://)" aria-label="Chèn liên kết" t-on-mousedown.prevent="" t-on-click="this.openLink">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+                </button>
+                <button type="button" title="Xóa định dạng" aria-label="Xóa định dạng" t-on-mousedown.prevent="" t-on-click="() => this.exec('removeFormat')">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7V4h16v3"/><path d="M5 20h6"/><path d="M13 4 8 20"/><path d="m15 15 5 5"/><path d="m20 15-5 5"/></svg>
+                </button>
+            </div>
+            <div t-if="this.ui.linkOpen" class="tp-ann-editor-link">
+                <label class="visually-hidden" t-att-for="this.props.editorId + '_link'">Đường dẫn liên kết</label>
+                <input t-att-id="this.props.editorId + '_link'" type="url" class="tp-do-input" placeholder="https://…"
+                       t-ref="this.linkInputRef" t-att-value="this.ui.linkUrl"
+                       t-on-input="(ev) => { this.ui.linkUrl = ev.target.value; }" t-on-keydown="this.onLinkKey"/>
+                <button type="button" class="tp-do-btn tp-do-btn-primary" t-on-click="this.insertLink">Chèn</button>
+                <button type="button" class="tp-do-btn" t-on-click="this.closeLink">Hủy</button>
+                <span t-if="this.ui.linkError" class="tp-ann-field-error" role="alert"><t t-esc="this.ui.linkError"/></span>
+            </div>
+            <div t-att-id="this.props.editorId" class="tp-ann-editor-area tp-ann-body-html" contenteditable="true"
+                 role="textbox" aria-multiline="true" t-att-aria-invalid="this.props.invalid ? 'true' : 'false'"
+                 t-att-aria-describedby="this.props.describedBy || false" t-att-aria-labelledby="this.props.labelledBy || false"
+                 t-att-data-placeholder="this.props.placeholder" t-ref="this.editorRef"
+                 t-on-input="this.emit" t-on-blur="this.emit" t-on-paste="this.onPaste" t-on-drop="this.onDrop"/>
+        </div>
+    </t>
+</templates>

@@ -1,5 +1,15 @@
 # TANPHAT ONE — Sổ quyết định
 
+## DEC-074 — Thông báo nhiều tệp đính kèm và giao diện Trung tâm Thông báo mới (`tp_digital_office 20.0.2.1.0`, ANN-UI-002, 02/12/2026)
+
+**Người dùng (Admin gốc) yêu cầu trực tiếp** thiết kế lại Trung tâm Thông báo và cho phép đính kèm nhiều tệp một cách tin cậy, kế thừa DEC-073 (một addon, một DB, giữ sổ quyền phát, snapshot người nhận, phiên bản, chuông chung, KPI và Biên bản họp).
+
+- **Giới hạn tệp một nguồn (backend `announcement_files.py`):** 20 MB/tệp, 20 tệp, 100 MB/thông báo; tuyến tải lên riêng `max_content_length` 21 MB, đọc luồng có chặn trên. Client đọc giới hạn từ server, không tự đặt số khác.
+- **Tải lên idempotent, không dữ liệu giả:** chọn tệp trước khi có nội dung chỉ xếp hàng trong trình duyệt ("Chờ tải"); tệp chỉ lên server khi đã có bản nháp (`draft_token`). Mỗi tệp có `upload_key`; mất kết nối thì hỏi `tp_announcement_upload_status` trước khi gửi lại. Phát dùng `publish_token`; gửi lại sau mất phản hồi trả `already_published`, không tạo bản trùng. Phát bị chặn khi còn tệp chờ/lỗi; server kiểm lại danh sách tệp kỳ vọng (`expected_attachment_ids`).
+- **MIME và xem trước:** không tin MIME/đuôi của client (`guess_mimetype` từ nội dung); chặn HTML/SVG/XML/script/tệp thực thi. Chỉ PDF (PDF.js nội bộ của Odoo) và ảnh (lightbox `FileViewer`) được xem trong trình duyệt; Word/Excel/PowerPoint chỉ Tải xuống. Không dùng trình xem tệp bên ngoài (Google Docs Viewer, Office Online).
+- **Tệp bị bỏ không còn đọc được qua `/web/content`:** bỏ tệp khỏi nháp/phiên bản mới thì dòng `ir.attachment` mất `res_id` (chỉ người tải lên/hệ thống đọc); migration `20.0.2.1.0` áp cùng quy tắc cho dữ liệu cũ, không xóa dòng hay tệp. Bản sao trong `tp.announcement.version` giữ nguyên để lịch sử phiên bản vẫn tải được (trừ khi thông báo đã thu hồi với người nhận thường).
+- **Giao diện:** danh sách và chi tiết là hai trang có URL riêng (không chia cột, không tự mở/đánh dấu đọc thông báo đầu tiên); trang soạn rộng 2/3–1/3; CSS chỉ dưới `.tp-ann-shell`. Thiết kế: [ANN_UI_002_DESIGN.md](ui/ANN_UI_002_DESIGN.md).
+
 ## DEC-073 — Trung tâm Thông báo hệ thống thống nhất (`tp_digital_office 20.0.2.0.0`, 02/12/2026)
 
 **Người dùng (Admin gốc) yêu cầu trực tiếp** triển khai hoàn chỉnh **Thông báo hệ thống** trên nền `tp_digital_office` (`20.0.1.0.3` → `20.0.2.0.0`, tuyến `/app/van-phong-so/thong-bao` và `/app/van-phong-so/thong-bao/<id>`), giữ toàn bộ nguyên tắc kiến trúc native Odoo và phân quyền `DEC-013`, `DEC-044`, `DEC-053/054`, `DEC-062`, `FORM-VALIDATION-001`:

@@ -12,6 +12,7 @@
 
 Runbook của hạng mục đang làm, hoặc được tài liệu đang sửa dẫn tới, tạm để ở đây.
 Chuyển vào `history/` khi hạng mục đóng và các tài liệu dẫn tới đã commit:
+[ANN_UI_002](ANN_UI_002_DEPLOY_AND_ROLLBACK.md),
 [CORP_REPORT_001](CORP_REPORT_001_DEPLOY_AND_ROLLBACK.md),
 [BRAND_WHITELABEL_002](BRAND_WHITELABEL_002_DEPLOY_AND_ROLLBACK.md),
 [UI_LOGIN_002](UI_LOGIN_002_DEPLOY_AND_ROLLBACK.md),
