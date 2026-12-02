@@ -1,5 +1,11 @@
 # TANPHAT ONE — Nhật ký thay đổi
 
+## CHG-20261202-010 — 2026-12-02 — DB-SLIM-001 đợt 1: biên nhận áp PC server (`599ea03b`)
+
+- **Backup:** `C:\TANPHAT-backups\db-slim-001\20261202T150914` (dump `16.759.332` B, `18.317` dòng TOC, SHA256 `3595C463…DFD07`; filestore tar; `docker.odoo.conf`).
+- **Đã áp:** `-u tp_hr_workspace` (2 bảng wizard mồ côi đã gỡ); gỡ 30 module tùy chọn qua `button_immediate_uninstall()` khi tạm dừng `tp-odoo` (cron ENTI giữ khóa nên lần đầu bị từ chối, không đổi gì); dọn 4 `ir.embedded.actions` mồ côi qua ORM.
+- **Kết quả:** module `111→81`, bảng `802→762`, DB `113.775.075→112.701.923` B; nhân sự/user/đề nghị/dự án không đổi; `/web/health` 200, cron ENTI chạy lại `fail=0`, 0 ERROR, asset biên dịch sạch; giữ nguyên `shell.js` sửa tay trên server.
+
 ## CHG-20261202-009 — 2026-12-02 — DB-SLIM-001 đợt 1: gỡ 2 bảng wizard mồ côi, chuẩn bị gỡ 30 module tùy chọn trên server
 
 - **Mã:** `tp_hr_workspace` `20.0.1.24.8 → 20.0.1.24.9`, migration `post-migrate.py` DROP `hr_employee_tp_hr_employee_delete_wizard_rel` rồi `tp_hr_employee_delete_wizard` (không CASCADE, có điều kiện model đã hết đăng ký).

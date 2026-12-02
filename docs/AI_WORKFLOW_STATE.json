@@ -1,13 +1,13 @@
 {
   "schema_version": 1,
   "scope_version": 1,
-  "updated_at": "2026-12-02T08:08:11.824476+00:00",
-  "last_change_id": "CHG-20261202-009",
+  "updated_at": "2026-12-02T08:27:58.324226+00:00",
+  "last_change_id": "CHG-20261202-010",
   "code_digest": "fefdc7149b9a4256afb030e10b46b4af8cb412a5f89604749ea0d07db225888b",
   "code_file_count": 908,
   "documentation": {
-    "docs/PROJECT_STATUS.md": "e0b4386068128d5ef5f6260dc16dfebffc53d80084a3e0356303bb469c6b77f4",
-    "docs/CHANGELOG.md": "76a8a27e1faaf8b65729ed579637de1990aebab681acd027e5d9bc0ebaafb93e",
+    "docs/PROJECT_STATUS.md": "9c52cd08eb3966b0911fc593d8170c4b633090a2892cffbb8a1bdc011da76e39",
+    "docs/CHANGELOG.md": "e34ceb99fb334221cf78bb9eb2124a6677aae9b7250b1b2740f4070f70f8fc5e",
     "AGENTS.md": "72c31b7b0d24828d2313203ad211348f916aec386e61ad31b478fb3f80ad4448",
     "README_TANPHAT.md": "405fa341eb32b5cfa3d590f5ba8c68dc181026c7cfc2a851dbfd37fb27bc9bf2",
     "docs/AI_CHANGE_WORKFLOW.md": "e5d8b8b7b0cd5f3f652c9214f3cdbc8d05232aac9c714fef544e09ff9785d5e1",
@@ -20,6 +20,6 @@
     "docs/architecture/TP_PRODUCT_NAMING.md": "008b98f50c87a5a441f7da5c6c2c30072a99ac4d103cfeecadcd3a310d43d105"
   },
   "reported_checks": [
-    "read-only checks on 3 DBs; server dry-run downstream_dependencies empty; migration tested on tp_tanphat_test (rollback, commit, idempotent rerun); py_compile; git diff --check"
+    "server: backup dump+TOC+SHA256, -u tp_hr_workspace rc=0 0 real ERROR, uninstall 30 modules extra=[] not_uninstalled=[], 4 orphan embedded actions removed, PRE/POST snapshots, /web/health 200, ENTI cron fail=0, 0 ERROR after start, asset bundles compile css_errors=[] (rollback), public /app/* 303; verify_public_urls.py stops on outdated /app/nhan-su/cham-cong expectation"
   ]
 }
