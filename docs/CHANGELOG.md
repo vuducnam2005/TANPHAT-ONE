@@ -1,5 +1,10 @@
 # TANPHAT ONE — Nhật ký thay đổi
 
+## CHG-20261202-006 — 2026-12-02 — REQ-DASH-UI-001: biên nhận deploy PC server và kiểm tra public (`f3190400`)
+
+- **Phạm vi:** tài liệu biên nhận triển khai cho `f3190400` (`tp_request 20.0.2.4.0`); không sửa mã ứng dụng, không restart thêm.
+- **Kết quả:** backup `C:\TANPHAT-backups\req-dash-ui-001\20261202T124631\` (`tp_tanphat_dev.dump` `10.528.286` B, `18.089` dòng TOC, SHA256 `BC2BEAA887460545367CAD0B7E40D7E1EAD6B2E0DE9C80783EA46FBFA21E961D` + `source-pre.tar.gz`), `-u tp_request` `rc=0`, `PRE_SNAP == POST_SNAP` (`39|12|9|6|installed:20.0.2.4.0`), `0` ERROR/CRITICAL, kiểm ORM chỉ đọc `cr.rollback()` đạt (`total=9 == tl_sum=9 == drill_total=9`, `tl_buckets=30`, `overdue=0 == mo_total=0`, `q_total=0 == mw_total=0`). Public `https://tpone.tadic.vn`: `/web/health` `200 {"status": "pass"}`, `/dang-nhap` `200`, 4 tuyến `/app/de-nghi/*` ẩn danh `303`, asset bundle `d5e95f6`/`c553bcf` `200` đủ marker mới.
+
 ## CHG-20261202-005 — 2026-12-02 — REQ-DASH-UI-001: thiết kế lại Dashboard Yêu cầu phê duyệt, biểu đồ chính xác và đối xứng drilldown `tp_request`
 
 - **Phạm vi:** `tp_request` `20.0.2.4.0` (cần `-u` để nạp phiên bản & bundle asset mới): `models/request_record.py`, `static/src/charts.js`, `static/src/prefs.js`, `static/src/dashboard/dashboard.js` & `dashboard.xml`, `static/src/list/request_list.js`, `static/src/detail/request_detail.js`, `static/src/styles/request.scss`, `tests/test_request_v22.py`, [REQ_DASH_UI_001_ACCEPTANCE.md](demo/REQ_DASH_UI_001_ACCEPTANCE.md) và [inventory](ui/TP_TABLE_FILTER_INVENTORY.md). Không đổi dữ liệu, phân quyền, workflow hay cấu trúc `/tp_request/export.xlsx`.

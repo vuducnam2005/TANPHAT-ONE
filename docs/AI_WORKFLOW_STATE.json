@@ -1,13 +1,13 @@
 {
   "schema_version": 1,
   "scope_version": 1,
-  "updated_at": "2026-12-02T05:45:21.508186+00:00",
-  "last_change_id": "CHG-20261202-005",
+  "updated_at": "2026-12-02T05:53:23.007784+00:00",
+  "last_change_id": "CHG-20261202-006",
   "code_digest": "a4831729f5f81b732ffbd3fbb25ba132c7e8e01a58f585772c9956ce96c45891",
   "code_file_count": 887,
   "documentation": {
-    "docs/PROJECT_STATUS.md": "87fc81fa6614a6107657588bc7f2fdd606c5927fb159072a701a5f71eefe8ba6",
-    "docs/CHANGELOG.md": "c1c55ee901205860c12358c8f1f45c3eac1e343564e995d4062d8dee4d03a715",
+    "docs/PROJECT_STATUS.md": "46fadd530217ce8c7d548f8bccaf20c59d56b83ecc56f4556ae71728655a5be8",
+    "docs/CHANGELOG.md": "9d898d7db31bf42965f34383e5168022d30a0b03e0dee7feeaec52e1fb7671d6",
     "AGENTS.md": "72c31b7b0d24828d2313203ad211348f916aec386e61ad31b478fb3f80ad4448",
     "README_TANPHAT.md": "405fa341eb32b5cfa3d590f5ba8c68dc181026c7cfc2a851dbfd37fb27bc9bf2",
     "docs/AI_CHANGE_WORKFLOW.md": "e5d8b8b7b0cd5f3f652c9214f3cdbc8d05232aac9c714fef544e09ff9785d5e1",
@@ -20,6 +20,6 @@
     "docs/architecture/TP_PRODUCT_NAMING.md": "008b98f50c87a5a441f7da5c6c2c30072a99ac4d103cfeecadcd3a310d43d105"
   },
   "reported_checks": [
-    "ruff+js+xml PASS; Odoo 96/96 PASS; Playwright BEFORE/AFTER & verify_after_dash.cjs PASS"
+    "PC server backup, -u tp_request 20.0.2.4.0, restart tp-odoo, public assets verified"
   ]
 }
