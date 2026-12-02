@@ -1,5 +1,16 @@
 # TANPHAT ONE — Nhật ký thay đổi
 
+## CHG-20261202-005 — 2026-12-02 — REQ-DASH-UI-001: thiết kế lại Dashboard Yêu cầu phê duyệt, biểu đồ chính xác và đối xứng drilldown `tp_request`
+
+- **Phạm vi:** `tp_request` `20.0.2.4.0` (cần `-u` để nạp phiên bản & bundle asset mới): `models/request_record.py`, `static/src/charts.js`, `static/src/prefs.js`, `static/src/dashboard/dashboard.js` & `dashboard.xml`, `static/src/list/request_list.js`, `static/src/detail/request_detail.js`, `static/src/styles/request.scss`, `tests/test_request_v22.py`, [REQ_DASH_UI_001_ACCEPTANCE.md](demo/REQ_DASH_UI_001_ACCEPTANCE.md) và [inventory](ui/TP_TABLE_FILTER_INVENTORY.md). Không đổi dữ liệu, phân quyền, workflow hay cấu trúc `/tp_request/export.xlsx`.
+- **Thay đổi & sửa nguyên nhân gốc:**
+  - Tổ chức lại giao diện Dashboard theo đúng thứ bậc: Header gọn + `Tạo yêu cầu` → Dải `Việc của tôi hiện tại` (5 KPI `94 px`, tách biệt rõ không phụ thuộc kỳ lọc, đổi icon `Cần thực hiện` sang `task_alt`) → Thanh lọc `Thống kê theo kỳ` (`7 ngày` / `30 ngày` / `Tháng này` / `Tùy chọn` + `Nhóm` + `Loại` + `Xóa lọc`, validation ngày) → Cụm 2 biểu đồ `60% / 40%` → Top 3–5 hồ sơ ưu tiên tại `Công việc cần xử lý` + `Xem tất cả (N)`.
+  - Thay truy vấn biểu đồ thời gian `search_read(..., limit=5000)` và cắt `[-12:]` bằng `_tp_group_timeline_sql()` (`DATE_TRUNC` theo TZ công ty trên `self._search(chart_dom)` giữ `ir.rule`), điền liên tục ngày/tuần `0`, loại `draft` khỏi thống kê gửi và tính đủ `withdrawn` / `Chưa gắn phòng ban` để tổng các biểu đồ khớp `100%`; tách chế độ `Theo gửi` (`submitted_at`) và `Đã xử lý` (`completed_at`); sửa lỗi sẵn `Domain.AND(list)` Odoo 20 tại `_tp_append_dt_range()` và `due_from`.
+  - Dùng plugin cục bộ `createRankedBarsPlugin()` vẽ nhãn + thanh nền `#F1F5F9` + giá trị `"N (%)"` thẳng cột không cắt chữ bên trái, chiều cao thích ứng `96–340 px`, gộp Top 7 + `Khác (N ...)`, tooltip tối `#0F172A` hỗ trợ chạm mobile, toggle `Xem dữ liệu` dạng bảng & nút thử tải lại khi lỗi Chart.js.
+  - Thêm 3 mode drilldown backend + UI (`my_overdue`, `my_work`, `submitted_scope`) truyền qua `action.context.tp_mode` giúp KPI `Quá hạn`, nút `Xem tất cả (N)` và click từng cột/thanh biểu đồ (kể cả nhóm `Khác`) mở đúng danh sách không rò bộ lọc ngày sang tab KPI/sidebar `Theo dõi`.
+  - Cô lập hoàn toàn tùy chọn Chart.js theo từng instance (`450 ms` tải đầu, `210 ms` cập nhật bộ lọc, `none` cho `LIVE_UPDATED`, tắt khi `prefers-reduced-motion`) kèm `ResizeObserver`; sửa CSS mobile `<= 680 px` không chia 2 cột biểu đồ, bỏ khoảng trắng `flex: 1 1 200px`, và dùng thẻ ưu tiên mobile.
+- **Kiểm thử:** `ruff check` & `node --check` & parse XML sạch; Playwright BEFORE/AFTER & `verify_after_dash.cjs` (`errors=0`, `overflows=[]`, `1440`/`1366`/`1024`/`768`/`390`/`360`, zoom `125%`/`150%`, `emp` `Quá hạn` `0 → 5` dòng, `admin` click bar `81/81`, `head` queue `23/23`); khôi phục DB sạch `tp_tanphat_test` & chạy `/tp_request,/tp_web_home,/tp_branding` đạt **`0 failed, 0 error(s) of 96 tests`**.
+
 ## CHG-20261202-004 — 2026-12-02 — REQ-LIST-UI-001: biên nhận deploy PC server và kiểm tra public (`86e20b52`)
 
 - **Phạm vi:** tài liệu biên nhận triển khai cho `86e20b52` (`tp_request 20.0.2.3.1`); không sửa mã ứng dụng, không restart thêm.

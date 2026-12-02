@@ -136,6 +136,9 @@ export function readLastListMode() {
 
 export const MODE_TO_ACTION = {
     overview: "tp_request.action_overview",
+    submitted_scope: "tp_request.action_watching",
+    my_overdue: "tp_request.action_watching",
+    my_work: "tp_request.action_watching",
     mine: "tp_request.action_mine",
     to_approve: "tp_request.action_to_approve",
     to_execute: "tp_request.action_to_execute",
@@ -197,4 +200,44 @@ export async function openRequestDetail(actionService, requestId, fromMode = "")
         additionalContext: { tp_request_id: Number(requestId), tp_from_mode: fromMode },
         props: { resId: Number(requestId) },
     });
+}
+
+/**
+ * Shared compact processor/approver summary builder for Request List and Dashboard Priority Queue.
+ */
+export function buildProcessorView(row, isMobile = false) {
+    const ps = row?.processor_summary || {};
+    const people = Array.isArray(ps.people)
+        ? ps.people
+        : (row?.current_approvers || []).map((name, idx) => ({
+              user_id: idx + 1,
+              name,
+              role: row?.current_step_name || "Người duyệt",
+              status: "pending",
+              status_label: "Chờ duyệt",
+              decided_at: "",
+              acting_for: "",
+              is_active: true,
+          }));
+    const totalCount = Number(ps.total_count ?? people.length) || 0;
+    const waiting = people.filter(
+        (p) => p.status === "pending" || p.status === "in_progress" || p.status === "returned"
+    );
+    const primaryPool = waiting.length ? waiting : people;
+    const maxInline = isMobile ? 1 : 2;
+    const displayPeople = primaryPool.slice(0, maxInline);
+    const extraCount = Math.max(totalCount - displayPeople.length, 0);
+    return {
+        kind: ps.kind || (row?.approval_state === "pending" ? "approval" : "done"),
+        stepLabel: ps.step_label || row?.current_step_name || row?.status_label || "—",
+        policy: ps.policy || row?.current_approval_policy || "any_one",
+        totalCount,
+        pendingCount: Number(ps.pending_count ?? waiting.length) || 0,
+        approvedCount: Number(ps.approved_count ?? 0) || 0,
+        progressText: ps.progress_text || "",
+        missingAssignee: Boolean(ps.missing_assignee),
+        displayPeople,
+        extraCount,
+        people,
+    };
 }

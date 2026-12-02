@@ -2,7 +2,7 @@
 """Verification suite for tp_request 20.0.2.2.0 enhancements (schema, SLA, TZ filters, XLSX, security)."""
 import io
 import json
-from datetime import datetime
+from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import openpyxl
@@ -350,8 +350,12 @@ class TestRequestV22Core(TransactionCase):
         self.assertTrue(det['is_bookmarked'])
         self.assertEqual(det['summary_4q']['who_sent'], self.e_emp.name)
 
-        # Dashboard _read_group returns timeline_chart & category_chart
-        dash = self.env['tp.request'].with_user(self.u_emp).tp_dashboard_data()
+        # Dashboard continuous timeline & category_chart (including future mock 2026-12-10 window)
+        dash = self.env['tp.request'].with_user(self.u_emp).tp_dashboard_data({
+            'period': 'custom',
+            'date_from': '2026-12-01',
+            'date_to': '2026-12-10',
+        })
         self.assertIn('timeline_chart', dash)
         self.assertGreaterEqual(dash['total_accessible'], 1)
 
@@ -363,6 +367,176 @@ class TestRequestV22Core(TransactionCase):
         t2 = req.with_user(self.u_emp).action_create_linked_task()
         self.assertTrue(t2['already_existed'])
         self.assertEqual(t1['id'], t2['id'])
+
+    def test_05_dashboard_continuous_timeline_draft_exclusion_and_distribution_fold(self):
+        """Dashboard aggregates continuously without 5k cap, excludes drafts, folds >8 groups, and matches drilldown."""
+        Req = self.env['tp.request']
+        fresh_u = self._user('v22.fresh', 'V22 Fresh User', [self.env.ref('base.group_user').id])
+        d_empty = Req.with_user(fresh_u).tp_dashboard_data({'period': '7d'})
+        self.assertEqual(d_empty['total_accessible'], 0)
+        self.assertEqual(len(d_empty['timeline_chart']['buckets']), 7)
+        self.assertTrue(all(b['total'] == 0 for b in d_empty['timeline_chart']['buckets']))
+        self.assertEqual(d_empty['queue'], [])
+
+        # Invalid custom date raises clean UserError
+        with self.assertRaises(UserError):
+            Req.with_user(fresh_u).tp_dashboard_data({'period': 'custom', 'date_from': '2026-12-10', 'date_to': '2026-12-01'})
+        with self.assertRaises(UserError):
+            Req.with_user(fresh_u).tp_dashboard_data({'period': 'custom', 'date_from': 'not-a-date'})
+
+        # Build 9 request types to exercise Top-7 + "Khác (2 loại)" folding & drilldown
+        types = []
+        cats = ['admin', 'hr_attendance', 'equipment_it', 'finance', 'project_work']
+        for i in range(9):
+            rt = self.env['tp.request.type'].with_user(self.admin).create({
+                'code': f'V22_FOLD_{i}',
+                'name': f'Loại gộp V22 số {i + 1:02d}',
+                'category': cats[i % len(cats)],
+                'handler_kind': 'general',
+                'requires_execution': False,
+                'executor_mode': 'none',
+                'step_ids': [Command.create({
+                    'name': 'Admin duyệt',
+                    'approver_rule': 'specific_users',
+                    'approver_user_ids': [Command.set([self.admin.id])],
+                })],
+            })
+            types.append(rt)
+
+        # Draft guard: must NEVER enter submitted charts
+        Req.with_user(fresh_u).tp_save_request({
+            'type_id': types[0].id,
+            'title': 'Bản nháp riêng không tính vào biểu đồ gửi',
+            'description': 'Nháp kiểm thử',
+        }, submit=False)
+
+        # Submit across gap days + UTC/UTC+7 boundary + withdrawn + approved + pending
+        now_utc = fields.Datetime.now()
+        tz = ZoneInfo(DEFAULT_TZ)
+        today_vn = now_utc.replace(tzinfo=ZoneInfo('UTC')).astimezone(tz).date()
+
+        # 1) Today 23:30 VN (= 16:30 UTC same/prev? explicit 23:30 local -> must map to today_vn!)
+        dt_late_vn = datetime.combine(today_vn, datetime.min.time(), tzinfo=tz) + timedelta(hours=23, minutes=30)
+        dt_late_utc = dt_late_vn.astimezone(ZoneInfo('UTC')).replace(tzinfo=None)
+        dt_early_vn = datetime.combine(today_vn - timedelta(days=3), datetime.min.time(), tzinfo=tz) + timedelta(minutes=25)
+        dt_early_utc = dt_early_vn.astimezone(ZoneInfo('UTC')).replace(tzinfo=None)
+
+        for idx in range(9):
+            count_for_type = 2 if idx == 0 else 1
+            for sub_i in range(count_for_type):
+                res = Req.with_user(fresh_u).tp_save_request({
+                    'type_id': types[idx].id,
+                    'title': f'Phiếu V22 loại {idx} lần {sub_i}',
+                    'description': f'Nội dung kiểm thử dashboard {idx}-{sub_i}',
+                }, submit=True)
+                self.assertTrue(res.get('ok'), res)
+                rec = Req.browse(res['id'])
+                if idx == 8:
+                    rec.with_user(fresh_u).action_withdraw('Thu hồi để kiểm chứng chart')
+                    internal(rec).write({'submitted_at': dt_early_utc})
+                elif idx == 7:
+                    rec.with_user(self.admin).action_approve_step('OK', expected_version=rec.version)
+                    internal(rec).write({'submitted_at': dt_late_utc})
+                else:
+                    sub_ts = dt_late_utc if idx == 0 else (now_utc - timedelta(days=(idx % 5) + 1))
+                    internal(rec).write({'submitted_at': sub_ts})
+
+        dash = Req.with_user(fresh_u).tp_dashboard_data({'period': '7d'})
+        self.assertEqual(dash['total_accessible'], 10)  # 9 submitted + 1 extra of types[0], draft excluded!
+        self.assertEqual(dash['timeline_chart']['total'], 10)
+        self.assertEqual(len(dash['timeline_chart']['buckets']), 7)
+        self.assertEqual(sum(x['count'] for x in dash['status_chart']), 10)
+        self.assertEqual(sum(x['count'] for x in dash['type_chart']), 10)
+        self.assertEqual(sum(x['count'] for x in dash['category_chart']), 10)
+
+        # Verify late 23:30 VN landed on today_vn, early 00:25 VN (= prev UTC day!) landed on today_vn - 3d
+        by_day = {b['key']: b for b in dash['timeline_chart']['buckets']}
+        self.assertGreaterEqual(by_day[today_vn.isoformat()]['approved'], 1)
+        self.assertEqual(by_day[(today_vn - timedelta(days=3)).isoformat()]['withdrawn'], 1)
+
+        # Verify "Khác (2 loại)" folded and exclude_type_ids drilldown matches count
+        self.assertEqual(len(dash['type_chart']), 8)
+        other_row = dash['type_chart'][-1]
+        self.assertTrue(other_row.get('is_other'))
+        self.assertEqual(other_row['count'], 2)
+        drill_other = Req.with_user(fresh_u).tp_list_data('submitted_scope', {
+            'submitted_from': dash['period']['date_from'],
+            'submitted_to': dash['period']['date_to'],
+            'exclude_type_ids': other_row['exclude_ids'],
+        })
+        self.assertEqual(drill_other['total'], other_row['count'])
+
+        # >31 days automatically selects week granularity cleanly
+        long_dash = Req.with_user(fresh_u).tp_dashboard_data({
+            'period': 'custom',
+            'date_from': (today_vn - timedelta(days=45)).isoformat(),
+            'date_to': today_vn.isoformat(),
+        })
+        self.assertEqual(long_dash['timeline_chart']['granularity'], 'week')
+        self.assertGreaterEqual(len(long_dash['timeline_chart']['buckets']), 7)
+
+    def test_06_dashboard_overdue_and_my_work_drilldown_parity(self):
+        """Overdue KPI count matches my_overdue drilldown across requester, approver, and executor."""
+        Req = self.env['tp.request']
+        u_worker = self._user('v22.worker', 'V22 Worker', [self.env.ref('base.group_user').id])
+        u_boss = self._user('v22.boss', 'V22 Boss', [self.env.ref('base.group_user').id])
+        rt = self.env['tp.request.type'].with_user(self.admin).create({
+            'code': 'V22_OVERDUE_PARITY',
+            'name': 'Loại kiểm thử quá hạn đa vai',
+            'category': 'admin',
+            'handler_kind': 'general',
+            'requires_execution': True,
+            'executor_mode': 'specific_users',
+            'executor_user_ids': [Command.set([u_worker.id])],
+            'step_ids': [Command.create({
+                'name': 'Duyệt bước 1',
+                'approver_rule': 'specific_users',
+                'approver_user_ids': [Command.set([u_worker.id, self.admin.id])],
+            })],
+        })
+        past = fields.Datetime.now() - timedelta(hours=8)
+
+        # 1) u_worker is requester (pending overdue)
+        r1 = Req.with_user(u_worker).tp_save_request({
+            'type_id': rt.id, 'title': 'Quá hạn tự gửi', 'description': 'Quá hạn requester',
+        }, submit=True)
+        self.assertTrue(r1.get('ok'), r1)
+        internal(Req.browse(r1['id'])).write({'due_at': past})
+
+        # 2) u_worker is current approver (pending overdue)
+        r2 = Req.with_user(u_boss).tp_save_request({
+            'type_id': rt.id, 'title': 'Quá hạn chờ tôi duyệt', 'description': 'Quá hạn approver',
+        }, submit=True)
+        self.assertTrue(r2.get('ok'), r2)
+        internal(Req.browse(r2['id'])).write({'due_at': past})
+
+        # 3) u_worker is executor (approved by admin, execution overdue)
+        r3 = Req.with_user(u_boss).tp_save_request({
+            'type_id': rt.id, 'title': 'Quá hạn chờ tôi thực hiện', 'description': 'Quá hạn executor',
+        }, submit=True)
+        self.assertTrue(r3.get('ok'), r3)
+        rec3 = Req.browse(r3['id'])
+        rec3.with_user(self.admin).action_approve_step('Duyệt ngay', expected_version=rec3.version)
+        internal(rec3).write({'execution_due_at': past})
+
+        # 4-8) 4 returned items so top-5 slicing is verified against queue_total
+        for i in range(4):
+            rx = Req.with_user(u_worker).tp_save_request({
+                'type_id': rt.id, 'title': f'Hàng đợi #{i}', 'description': f'Mô tả hàng đợi {i}',
+            }, submit=True)
+            self.assertTrue(rx.get('ok'), rx)
+            recx = Req.browse(rx['id'])
+            recx.with_user(self.admin).action_return('Cần bổ sung', expected_version=recx.version)
+
+        dash = Req.with_user(u_worker).tp_dashboard_data({'period': '7d'})
+        over_list = Req.with_user(u_worker).tp_list_data('my_overdue', {})
+        work_list = Req.with_user(u_worker).tp_list_data('my_work', {})
+        self.assertEqual(dash['counts']['overdue'], 3)
+        self.assertEqual(over_list['total'], 3)
+        self.assertEqual(dash['queue_total'], work_list['total'])
+        self.assertEqual(len(dash['queue']), 5)
+        self.assertTrue(dash['queue'][0]['is_overdue'])
+        self.assertTrue(dash['queue'][1]['is_overdue'])
 
 
 @tagged('post_install', '-at_install')

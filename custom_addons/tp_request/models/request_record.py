@@ -9,6 +9,7 @@ from markupsafe import Markup, escape
 from odoo import Command, _, api, fields, models
 from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.fields import Domain
+from odoo.tools import SQL
 
 from .request_common import (
     ADMIN_LEVEL_RULES,
@@ -2665,6 +2666,22 @@ class TpRequest(models.Model):
         if mode == 'admin_all':
             require_request_manager(self.env)
             return ['|', ('requester_user_id', '=', uid), ('approval_state', '!=', 'draft')]
+        if mode == 'submitted_scope':
+            return [('approval_state', '!=', 'draft')]
+        if mode == 'my_overdue':
+            return [
+                ('is_overdue', '=', True),
+                '|', ('requester_user_id', '=', uid),
+                '|', ('current_approver_ids', 'in', [uid]),
+                '|', ('executor_user_ids', 'in', [uid]), ('assigned_executor_id', '=', uid),
+            ]
+        if mode == 'my_work':
+            return [
+                '|', '&', ('approval_state', '=', 'pending'), '&', ('current_approver_ids', 'in', [uid]), ('requester_user_id', '!=', uid),
+                '|', '&', ('approval_state', '=', 'approved'), '&', ('execution_state', 'in', ('pending', 'in_progress')),
+                     '|', ('executor_user_ids', 'in', [uid]), ('assigned_executor_id', '=', uid),
+                '&', ('requester_user_id', '=', uid), ('approval_state', '=', 'returned'),
+            ]
         # overview / all accessible
         return []
 
@@ -2702,7 +2719,7 @@ class TpRequest(models.Model):
             u_to_s = fields.Datetime.to_string(utc_to_excl)
             main_terms.append((field_name, '<', u_to_s))
             fb_terms.append((fallback_field, '<', u_to_s))
-        dom.extend(list(Domain.OR([Domain.AND(main_terms), Domain.AND(fb_terms)])))
+        dom.extend(list(Domain(main_terms) | Domain(fb_terms)))
 
     @api.model
     def _tp_build_filter_domain(self, mode, params=None):
@@ -2735,13 +2752,16 @@ class TpRequest(models.Model):
             bm_ids = self.env['tp.request.bookmark'].search([('user_id', '=', uid)]).mapped('request_id').ids
             dom.append(('id', 'in', bm_ids))
 
-        # Category filter (scalar or OR-list)
+        # Category filter (scalar or OR-list or exclusion for "Khác" bucket)
         cat = (params.get('category') or '').strip()
         cats = [c for c in (params.get('categories') or []) if c in CATEGORY_LABELS]
+        excl_cats = [c for c in (params.get('exclude_categories') or []) if c in CATEGORY_LABELS]
         if cats:
             dom.append(('category', 'in', cats))
         elif cat in CATEGORY_LABELS:
             dom.append(('category', '=', cat))
+        if excl_cats:
+            dom.append(('category', 'not in', excl_cats))
 
         # Current processor ("Người xử lý") filter
         approver_uid = params.get('approver_user_id')
@@ -2758,8 +2778,9 @@ class TpRequest(models.Model):
         elif stage == 'admin':
             dom.extend([('approval_state', '=', 'pending'), ('current_step_id.approver_rule', 'in', list(ADMIN_LEVEL_RULES))])
 
-        # Type filter (scalar or OR-list)
+        # Type filter (scalar or OR-list or exclusion for "Khác" bucket)
         type_ids = [int(x) for x in (params.get('type_ids') or []) if str(x).isdigit()]
+        excl_type_ids = [int(x) for x in (params.get('exclude_type_ids') or []) if str(x).isdigit()]
         if type_ids:
             dom.append(('type_id', 'in', type_ids))
         elif params.get('type_id'):
@@ -2767,6 +2788,8 @@ class TpRequest(models.Model):
                 dom.append(('type_id', '=', int(params['type_id'])))
             except (TypeError, ValueError):
                 pass
+        if excl_type_ids:
+            dom.append(('type_id', 'not in', excl_type_ids))
 
         # Approval state dropdown (scalar or OR-list)
         approval_states = [s for s in (params.get('approval_states') or []) if s in STATE_LABELS]
@@ -2786,15 +2809,25 @@ class TpRequest(models.Model):
         if priority in PRIORITY_LABELS:
             dom.append(('priority', '=', priority))
 
-        # Department (scalar or OR-list)
+        # Department (scalar, OR-list, unassigned, or exclusion for "Khác" bucket)
         dept_ids = [int(x) for x in (params.get('department_ids') or []) if str(x).isdigit()]
-        if dept_ids:
+        excl_dept_ids = [int(x) for x in (params.get('exclude_department_ids') or []) if str(x).isdigit()]
+        if params.get('unassigned_department'):
+            dom.append(('department_id', '=', False))
+        elif dept_ids:
             dom.append(('department_id', 'in', dept_ids))
+        elif params.get('department_id') == 'none':
+            dom.append(('department_id', '=', False))
         elif params.get('department_id'):
             try:
                 dom.append(('department_id', '=', int(params['department_id'])))
             except (TypeError, ValueError):
                 pass
+        if excl_dept_ids:
+            if params.get('include_unassigned_department'):
+                dom.extend(['|', ('department_id', '=', False), ('department_id', 'not in', excl_dept_ids)])
+            else:
+                dom.append(('department_id', 'not in', excl_dept_ids))
 
         # Requester
         req_uid = params.get('requester_user_id')
@@ -2830,7 +2863,8 @@ class TpRequest(models.Model):
         gen_from = (params.get('date_from') or '').strip()
         gen_to = (params.get('date_to') or '').strip()
         if sub_from or sub_to:
-            self._tp_append_dt_range(dom, 'submitted_at', sub_from, sub_to, tz_name)
+            fb = 'create_date' if mode == 'submitted_scope' else None
+            self._tp_append_dt_range(dom, 'submitted_at', sub_from, sub_to, tz_name, fallback_field=fb)
         elif gen_from or gen_to:
             self._tp_append_dt_range(dom, 'submitted_at', gen_from, gen_to, tz_name, fallback_field='create_date')
 
@@ -2848,7 +2882,7 @@ class TpRequest(models.Model):
                 s_to = fields.Datetime.to_string(u_to)
                 app_due.append(('due_at', '<', s_to))
                 exec_due.append(('execution_due_at', '<', s_to))
-            dom.extend(list(Domain.OR([Domain.AND(app_due), Domain.AND(exec_due)])))
+            dom.extend(list(Domain(app_due) | Domain(exec_due)))
 
         comp_from = (params.get('completed_from') or '').strip()
         comp_to = (params.get('completed_to') or '').strip()
@@ -3374,26 +3408,254 @@ class TpRequest(models.Model):
         }
 
     @api.model
+    def _tp_resolve_dashboard_period(self, params, tz):
+        """Resolve dashboard period preset or custom date bounds cleanly in company timezone."""
+        today_local = fields.Datetime.now().replace(tzinfo=UTC).astimezone(tz).date()
+        period_key = (params.get('period') or '').strip()
+        raw_from = (params.get('date_from') or '').strip()
+        raw_to = (params.get('date_to') or '').strip()
+        if not period_key:
+            period_key = 'custom' if (raw_from or raw_to) else '30d'
+        if period_key not in ('7d', '30d', 'month', 'custom'):
+            period_key = '30d'
+
+        def _parse_date(val):
+            try:
+                return fields.Date.from_string(val) if val else None
+            except (ValueError, TypeError) as exc:
+                raise UserError(_('Ngày lọc không hợp lệ (định dạng YYYY-MM-DD).')) from exc
+
+        if period_key == '7d':
+            eff_from, eff_to = today_local - timedelta(days=6), today_local
+            label = '7 ngày gần nhất'
+        elif period_key == 'month':
+            eff_from, eff_to = today_local.replace(day=1), today_local
+            label = f"Tháng {today_local.strftime('%m/%Y')}"
+        elif period_key == 'custom':
+            d_from = _parse_date(raw_from)
+            d_to = _parse_date(raw_to)
+            if d_from and d_to and d_from > d_to:
+                raise UserError(_('Ngày bắt đầu không được lớn hơn ngày kết thúc.'))
+            if not d_from and not d_to:
+                eff_from, eff_to = today_local - timedelta(days=29), today_local
+            elif d_from and d_to:
+                eff_from, eff_to = d_from, d_to
+            elif d_from:
+                eff_from = d_from
+                eff_to = max(today_local, d_from)
+            else:
+                eff_to = d_to
+                eff_from = d_to - timedelta(days=29)
+            label = 'Tùy chọn'
+        else:
+            period_key = '30d'
+            eff_from, eff_to = today_local - timedelta(days=29), today_local
+            label = '30 ngày gần nhất'
+
+        return {
+            'period': period_key,
+            'label': label,
+            'date_from': eff_from.isoformat(),
+            'date_to': eff_to.isoformat(),
+            'eff_from': eff_from,
+            'eff_to': eff_to,
+            'span_days': (eff_to - eff_from).days + 1,
+            'display_range': f"{eff_from.strftime('%d/%m/%Y')} – {eff_to.strftime('%d/%m/%Y')}",
+            'is_default_period': period_key == '30d',
+        }
+
+    @api.model
+    def _tp_group_timeline_sql(self, dom, date_field, granularity, tz_name):
+        """Aggregate request counts per local day/week and approval_state in PostgreSQL, honoring all ACL/ir.rules."""
+        self.flush_model(['submitted_at', 'create_date', 'completed_at', 'approval_state'])
+        query = self._search(dom)
+        dt_col = (
+            SQL("COALESCE(%s, %s)", query.table['submitted_at'], query.table['create_date'])
+            if date_field == 'submitted_at'
+            else query.table['completed_at']
+        )
+        trunc_unit = 'week' if granularity == 'week' else 'day'
+        bucket_expr = SQL("DATE_TRUNC(%s, timezone(%s, (%s AT TIME ZONE 'UTC')))::date", trunc_unit, tz_name, dt_col)
+        state_expr = query.table['approval_state']
+        sql_q = SQL(
+            "SELECT %s AS b_day, %s AS st, COUNT(*) AS cnt FROM %s WHERE %s GROUP BY 1, 2",
+            bucket_expr,
+            state_expr,
+            query.from_clause,
+            query.where_clause or SQL("TRUE"),
+        )
+        self.env.cr.execute(sql_q)
+        return self.env.cr.fetchall()
+
+    @api.model
+    def _tp_build_continuous_timeline(self, chart_dom, period_info, params, tz_name):
+        """Build continuous zero-filled day/week timeline buckets matching exact SQL grouped counts."""
+        eff_from = period_info['eff_from']
+        eff_to = period_info['eff_to']
+        span_days = period_info['span_days']
+        req_gran = (params.get('granularity') or '').strip()
+        metric_mode = 'processed' if params.get('timeline_mode') == 'processed' else 'submitted'
+
+        if req_gran == 'week':
+            granularity = 'week'
+        elif req_gran == 'day' and span_days <= 62:
+            granularity = 'day'
+        else:
+            granularity = 'day' if span_days <= 31 else 'week'
+        auto_weekly = bool(req_gran == 'day' and granularity == 'week')
+
+        if metric_mode == 'processed':
+            tl_dom = self._tp_build_filter_domain('submitted_scope', {
+                'category': params.get('category') or '',
+                'type_id': params.get('type_id') or False,
+                'approval_states': ['approved', 'rejected'],
+                'completed_from': period_info['date_from'],
+                'completed_to': period_info['date_to'],
+            }) + [('completed_at', '!=', False)]
+            date_field = 'completed_at'
+        else:
+            tl_dom = chart_dom
+            date_field = 'submitted_at'
+
+        grouped_rows = self._tp_group_timeline_sql(tl_dom, date_field, granularity, tz_name)
+        counts_by_day = {}
+        for b_day, st, cnt in grouped_rows:
+            if not b_day:
+                continue
+            b_key = b_day.isoformat()
+            slot = counts_by_day.setdefault(b_key, {
+                'pending': 0, 'approved': 0, 'returned': 0, 'rejected': 0, 'withdrawn': 0, 'total': 0,
+            })
+            c_int = int(cnt or 0)
+            if st in slot and st != 'total':
+                slot[st] += c_int
+                slot['total'] += c_int
+
+        buckets = []
+        if granularity == 'day':
+            cur = eff_from
+            while cur <= eff_to:
+                b_key = cur.isoformat()
+                slot = counts_by_day.get(b_key, {
+                    'pending': 0, 'approved': 0, 'returned': 0, 'rejected': 0, 'withdrawn': 0, 'total': 0,
+                })
+                buckets.append({
+                    'key': b_key,
+                    'label': cur.strftime('%d/%m'),
+                    'full_label': cur.strftime('%d/%m/%Y'),
+                    'date_from': b_key,
+                    'date_to': b_key,
+                    **slot,
+                })
+                cur += timedelta(days=1)
+        else:
+            w_start = eff_from - timedelta(days=eff_from.weekday())
+            while w_start <= eff_to:
+                b_key = w_start.isoformat()
+                w_end = w_start + timedelta(days=6)
+                c_from = max(w_start, eff_from)
+                c_to = min(w_end, eff_to)
+                slot = counts_by_day.get(b_key, {
+                    'pending': 0, 'approved': 0, 'returned': 0, 'rejected': 0, 'withdrawn': 0, 'total': 0,
+                })
+                lbl = c_from.strftime('%d/%m') if c_from == c_to else f"{c_from.strftime('%d/%m')}–{c_to.strftime('%d/%m')}"
+                full_lbl = (
+                    c_from.strftime('%d/%m/%Y')
+                    if c_from == c_to
+                    else f"Tuần {c_from.strftime('%d/%m')} – {c_to.strftime('%d/%m/%Y')}"
+                )
+                buckets.append({
+                    'key': b_key,
+                    'label': lbl,
+                    'full_label': full_lbl,
+                    'date_from': c_from.isoformat(),
+                    'date_to': c_to.isoformat(),
+                    **slot,
+                })
+                w_start += timedelta(days=7)
+
+        return {
+            'granularity': granularity,
+            'auto_weekly': auto_weekly,
+            'metric_mode': metric_mode,
+            'total': sum(b['total'] for b in buckets),
+            'buckets': buckets,
+        }
+
+    @staticmethod
+    def _tp_format_distribution(items, total, kind, max_items=7):
+        """Sort descending, compute percentage of full dataset, and fold long tails into 'Khác'."""
+        palette = ['#2563EB', '#0D9488', '#6366F1', '#0284C7', '#7C3AED', '#0891B2', '#475569', '#0F766E']
+        ordered = sorted(items, key=lambda x: (-x['count'], x['label']))
+        id_key = {'type': 'type_id', 'category': 'key', 'department': 'department_id'}.get(kind, 'id')
+        unit_label = {'type': 'loại', 'category': 'nhóm', 'department': 'phòng'}.get(kind, 'mục')
+
+        # Fold only when > max_items + 1 (8+ items) so an 8th bar is never replaced by "Khác (1 mục)"
+        if len(ordered) > max_items + 1:
+            head = ordered[:max_items]
+            tail = ordered[max_items:]
+            other_cnt = sum(x['count'] for x in tail)
+            excl_ids = [x[id_key] for x in head if x.get(id_key) not in (None, False, 'none')]
+            incl_unassigned = any(x.get('unassigned') for x in tail)
+            head.append({
+                id_key: 'other',
+                'key': 'other',
+                'label': f'Khác ({len(tail)} {unit_label})',
+                'count': other_cnt,
+                'is_other': True,
+                'exclude_ids': excl_ids,
+                'include_unassigned': incl_unassigned,
+                'color': '#94A3B8',
+            })
+            display_items = head
+        else:
+            display_items = ordered
+
+        out = []
+        used_colors = set()
+        for idx, item in enumerate(display_items):
+            entry = dict(item)
+            cnt = int(entry.get('count') or 0)
+            entry['percent'] = round(cnt * 100.0 / total, 1) if total else 0.0
+            if not entry.get('is_other'):
+                raw_id = entry.get(id_key)
+                seed = sum(ord(ch) for ch in str(raw_id or idx)) if not isinstance(raw_id, int) else raw_id
+                c_idx = seed % len(palette)
+                while palette[c_idx] in used_colors and len(used_colors) < len(palette):
+                    c_idx = (c_idx + 1) % len(palette)
+                color = palette[c_idx]
+                used_colors.add(color)
+                entry['color'] = color
+            out.append(entry)
+        return out
+
+    @api.model
     def tp_dashboard_data(self, params=None):
-        """Overview KPI cards, aggregated Chart.js datasets (_read_group), and immediate action queue."""
+        """Overview KPI cards, period-scoped SQL/ORM charts, and top-priority action queue."""
         params = params or {}
         uid = self.env.uid
         tz_name = self._tp_tz_name()
         tz = ZoneInfo(tz_name)
         counts = self.tp_sidebar_counts()
+        period_info = self._tp_resolve_dashboard_period(params, tz)
 
-        chart_dom = self._tp_build_filter_domain('overview', params)
+        filter_params = {
+            'category': (params.get('category') or '').strip(),
+            'type_id': params.get('type_id') or False,
+            'submitted_from': period_info['date_from'],
+            'submitted_to': period_info['date_to'],
+        }
+        chart_dom = self._tp_build_filter_domain('submitted_scope', filter_params)
         total = self.search_count(chart_dom)
 
-        # Aggregated status breakdown via _read_group (real data only, no full record load)
-        state_order = ['pending', 'returned', 'approved', 'rejected', 'draft', 'withdrawn']
+        # Aggregated status breakdown via _read_group (non-draft submitted requests only)
+        state_order = ['pending', 'returned', 'approved', 'rejected', 'withdrawn']
         state_colors = {
             'pending': '#2563EB',
             'returned': '#D97706',
             'approved': '#059669',
             'rejected': '#DC2626',
-            'draft': '#94A3B8',
-            'withdrawn': '#64748B',
+            'withdrawn': '#94A3B8',
         }
         state_rows = self._read_group(chart_dom, ['approval_state'], ['__count'])
         state_map = dict(state_rows)
@@ -3409,80 +3671,65 @@ class TpRequest(models.Model):
                     'color': state_colors[st],
                 })
 
-        # Aggregated type breakdown via _read_group
+        # Aggregated distributions via _read_group over full permitted period scope
         type_rows = self._read_group(chart_dom, ['type_id'], ['__count'])
-        type_chart = []
-        for rtype, cnt in type_rows:
-            if not rtype or cnt <= 0:
-                continue
-            type_chart.append({
+        raw_types = [
+            {
                 'type_id': rtype.id,
                 'code': rtype.code,
                 'label': rtype.name,
                 'category': rtype.category or DEFAULT_CATEGORY_BY_HANDLER.get(rtype.handler_kind, 'admin'),
-                'color': rtype.color or '#2563EB',
                 'count': cnt,
-            })
-        type_chart.sort(key=lambda x: (-x['count'], x['label']))
+            }
+            for rtype, cnt in type_rows if rtype and cnt > 0
+        ]
+        type_chart = self._tp_format_distribution(raw_types, total, 'type')
 
-        # Aggregated category breakdown via _read_group
         cat_rows = self._read_group(chart_dom, ['category'], ['__count'])
-        category_chart = sorted([
+        raw_cats = [
             {'key': cat, 'label': CATEGORY_LABELS.get(cat, cat), 'count': cnt}
             for cat, cnt in cat_rows if cat and cnt > 0
-        ], key=lambda x: (-x['count'], x['label']))
-
-        # Aggregated department breakdown (shown only when >=2 departments exist in permitted scope)
-        dept_rows = self._read_group(chart_dom, ['department_id'], ['__count'])
-        dept_chart = sorted([
-            {'department_id': d.id, 'label': d.name, 'count': cnt}
-            for d, cnt in dept_rows if d and cnt > 0
-        ], key=lambda x: (-x['count'], x['label']))[:8]
-
-        # Stacked timeline series (Submitted vs Approved / Returned / Rejected) by week or day in local TZ
-        timeline_granularity = 'week' if params.get('granularity') == 'week' else 'day'
-        tl_rows = self.search_read(chart_dom, ['submitted_at', 'create_date', 'approval_state'], limit=5000)
-        bucket_map = {}
-        for item in tl_rows:
-            dt_val = item['submitted_at'] or item['create_date']
-            if not dt_val:
-                continue
-            local_d = dt_val.replace(tzinfo=UTC).astimezone(tz).date()
-            if timeline_granularity == 'week':
-                bucket_day = local_d - timedelta(days=local_d.weekday())
-                b_key = bucket_day.isoformat()
-                b_label = f"Tuần {bucket_day.strftime('%d/%m')}"
-            else:
-                b_key = local_d.isoformat()
-                b_label = local_d.strftime('%d/%m')
-            entry = bucket_map.setdefault(b_key, {
-                'key': b_key, 'label': b_label,
-                'pending': 0, 'approved': 0, 'returned': 0, 'rejected': 0, 'other': 0, 'total': 0,
-            })
-            st = item['approval_state']
-            entry['total'] += 1
-            if st in ('pending', 'approved', 'returned', 'rejected'):
-                entry[st] += 1
-            else:
-                entry['other'] += 1
-        timeline_buckets = [bucket_map[k] for k in sorted(bucket_map.keys())][-12:]
-
-        # Immediate action queue
-        queue_dom = [
-            '|', '&', ('approval_state', '=', 'pending'), '&', ('current_approver_ids', 'in', [uid]), ('requester_user_id', '!=', uid),
-            '|', '&', ('approval_state', '=', 'approved'), '&', ('execution_state', 'in', ('pending', 'in_progress')),
-                 '|', ('executor_user_ids', 'in', [uid]), ('assigned_executor_id', '=', uid),
-            '&', ('requester_user_id', '=', uid), ('approval_state', '=', 'returned'),
         ]
-        queue_records = self.search(queue_dom, order='due_at asc, id desc', limit=50)
-        queue_records = queue_records.sorted(key=lambda r: (not r.is_overdue, r.due_at or datetime.max, -r.id))[:20]
+        category_chart = self._tp_format_distribution(raw_cats, total, 'category')
+
+        dept_rows = self._read_group(chart_dom, ['department_id'], ['__count'])
+        raw_depts = []
+        real_dept_count = 0
+        for d, cnt in dept_rows:
+            if cnt <= 0:
+                continue
+            if d:
+                real_dept_count += 1
+                raw_depts.append({'department_id': d.id, 'label': d.name, 'count': cnt, 'unassigned': False})
+            else:
+                raw_depts.append({'department_id': 'none', 'label': 'Chưa gắn phòng ban', 'count': cnt, 'unassigned': True})
+        dept_chart = self._tp_format_distribution(raw_depts, total, 'department') if real_dept_count >= 2 else []
+
+        # Continuous zero-filled stacked timeline (SQL grouped on chart_dom or completed_at)
+        timeline_chart = self._tp_build_continuous_timeline(chart_dom, period_info, params, tz_name)
+
+        # Immediate action queue: strictly overdue/priority-sorted top 5 + full count
+        queue_dom = self._tp_mode_domain('my_work')
+        queue_total = self.search_count(queue_dom)
+        prio_rank = {'urgent': 0, 'high': 1, 'normal': 2}
+        over_recs = self.search(queue_dom + [('is_overdue', '=', True)], order='due_at asc, id desc', limit=15)
+        normal_limit = max(15 - len(over_recs), 5)
+        rest_recs = self.search(queue_dom + [('is_overdue', '=', False)], order='due_at asc, id desc', limit=normal_limit)
+        combined = (over_recs | rest_recs).sorted(
+            key=lambda r: (
+                not r.is_overdue,
+                prio_rank.get(r.priority or 'normal', 2),
+                (r.execution_due_at if (r.approval_state == 'approved' and r.execution_state in ('pending', 'in_progress')) else r.due_at) or datetime.max,
+                -r.id,
+            ),
+        )[:5]
         bm_ids = set(self.env['tp.request.bookmark'].search([
-            ('user_id', '=', uid), ('request_id', 'in', queue_records.ids),
-        ]).mapped('request_id').ids) if queue_records else set()
+            ('user_id', '=', uid), ('request_id', 'in', combined.ids),
+        ]).mapped('request_id').ids) if combined else set()
 
         queue_rows = []
-        serialized_queue = queue_records._tp_prefetch_serialize_rows(bookmarked_ids=bm_ids)
-        for rec, row in zip(queue_records, serialized_queue):
+        serialized_queue = combined._tp_prefetch_serialize_rows(bookmarked_ids=bm_ids)
+        for rec, row in zip(combined, serialized_queue):
             if rec.approval_state == 'pending' and uid in rec.current_approver_ids.ids and rec.requester_user_id.id != uid:
                 row['queue_role'] = 'approve'
                 row['queue_role_label'] = 'Cần tôi duyệt'
@@ -3498,15 +3745,21 @@ class TpRequest(models.Model):
         return {
             'counts': counts,
             'total_accessible': total,
+            'period': {
+                'key': period_info['period'],
+                'label': period_info['label'],
+                'date_from': period_info['date_from'],
+                'date_to': period_info['date_to'],
+                'display_range': period_info['display_range'],
+                'is_default': period_info['is_default_period'] and not filter_params['category'] and not filter_params['type_id'],
+            },
             'status_chart': status_chart,
             'type_chart': type_chart,
             'category_chart': category_chart,
-            'dept_chart': dept_chart if len(dept_chart) >= 2 else [],
-            'timeline_chart': {
-                'granularity': timeline_granularity,
-                'buckets': timeline_buckets,
-            },
+            'dept_chart': dept_chart,
+            'timeline_chart': timeline_chart,
             'queue': queue_rows,
+            'queue_total': queue_total,
             'type_options': [{'id': t.id, 'name': t.name, 'code': t.code, 'category': t.category} for t in types],
             'category_options': [{'key': k, 'label': v} for k, v in REQUEST_CATEGORIES],
             'approved_count': state_map.get('approved', 0),
@@ -3536,7 +3789,7 @@ class TpRequest(models.Model):
         if sort_by:
             order = f'{sort_by} {sort_dir}, id desc'
         else:
-            order = 'due_at asc, submitted_at desc, id desc' if mode in ('to_approve', 'to_execute') else 'submitted_at desc, id desc'
+            order = 'due_at asc, submitted_at desc, id desc' if mode in ('to_approve', 'to_execute', 'my_overdue', 'my_work') else 'submitted_at desc, id desc'
 
         page_recs = self.search(dom, order=order, offset=offset, limit=page_size)
         bm_ids = set(self.env['tp.request.bookmark'].search([
@@ -3561,6 +3814,8 @@ class TpRequest(models.Model):
         else:
             for st in ('pending', 'returned', 'approved', 'rejected'):
                 tab_counts[st] = self.search_count(base_dom + [('approval_state', '=', st)])
+            if mode == 'submitted_scope':
+                tab_counts['withdrawn'] = self.search_count(base_dom + [('approval_state', '=', 'withdrawn')])
             tab_counts['overdue'] = self.search_count(base_dom + [('is_overdue', '=', True)])
             if mode in ('monitor', 'intervene', 'handled', 'watching'):
                 tab_counts['wait_manager'] = self.search_count(base_dom + [

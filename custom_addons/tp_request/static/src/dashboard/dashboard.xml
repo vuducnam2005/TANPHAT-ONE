@@ -1,252 +1,489 @@
-<?xml version="1.0" encoding="UTF-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <templates xml:space="preserve">
     <t t-name="tp_request.Dashboard">
-        <div class="tp_req_page">
-            <!-- Header -->
-            <header class="tp_req_header">
-                <div>
-                    <h1 class="tp_req_title">Yêu cầu phê duyệt</h1>
-                    <p class="tp_req_subtitle">
-                        Gửi đề nghị, phê duyệt theo tuyến và theo dõi tiến độ thực hiện thống nhất trên TANPHAT ONE.
+        <div class="tp_req_page tp_req_dash_page">
+            <!-- A. Compact Page Header -->
+            <header class="tp_req_dash_header">
+                <div class="tp_req_dash_header_main">
+                    <h1 class="tp_req_dash_title">Tổng quan yêu cầu</h1>
+                    <p class="tp_req_dash_sub">
+                        Theo dõi việc cần xử lý ngay và phân tích hồ sơ theo kỳ đang chọn.
                     </p>
                 </div>
-                <div class="tp_req_header_actions">
-                    <button type="button" class="tp_req_btn_primary tp_req_btn_lg" t-on-click="this.openCreate">
+                <div class="tp_req_dash_header_actions">
+                    <button type="button" class="tp_req_btn_primary" t-on-click="this.openCreate">
                         <i class="oi" data-icon="add" aria-hidden="true"/>
-                        <span>Tạo đề nghị</span>
+                        <span>Tạo yêu cầu</span>
                     </button>
                 </div>
             </header>
 
-            <InlineErrors t-if="this.state.loadError" server="this.state.loadError" attempt="1"/>
+            <div t-if="this.state.loadError" class="tp_req_error_wrap">
+                <InlineErrors server="this.state.loadError" attempt="1"/>
+                <button type="button" class="tp_req_btn_outline tp_req_btn_sm" t-on-click="() => this.load('filter')">
+                    Thử lại
+                </button>
+            </div>
 
-            <!-- Prominent Charts FIRST (above queue) with real aggregated totals -->
-            <section class="tp_req_charts_bar">
-                <div class="tp_req_charts_filter">
-                    <span class="tp_req_meta_label">Kỳ &amp; phạm vi:</span>
-                    <select class="tp_req_input tp_req_input_sm" aria-label="Lọc theo nhóm danh mục"
-                            t-att-value="this.state.filterCategory"
-                            t-on-change="(ev) => this.onFilterChange('filterCategory', ev)">
-                        <option value="">Tất cả nhóm đề nghị</option>
-                        <option t-foreach="this.state.data?.category_options || []" t-as="cat" t-key="cat.key"
-                                t-att-value="cat.key" t-out="cat.label"/>
-                    </select>
-                    <select class="tp_req_input tp_req_input_sm" aria-label="Lọc theo loại đề nghị"
-                            t-att-value="this.state.filterTypeId"
-                            t-on-change="(ev) => this.onFilterChange('filterTypeId', ev)">
-                        <option value="">Tất cả loại đề nghị</option>
-                        <option t-foreach="this.filteredTypeOptions" t-as="opt" t-key="opt.id"
-                                t-att-value="opt.id" t-out="opt.name"/>
-                    </select>
-                    <input type="date" class="tp_req_input tp_req_input_sm" aria-label="Ngày gửi từ"
-                           t-att-value="this.state.dateFrom"
-                           t-on-change="(ev) => this.onFilterChange('dateFrom', ev)"/>
-                    <input type="date" class="tp_req_input tp_req_input_sm" aria-label="Ngày gửi đến"
-                           t-att-value="this.state.dateTo"
-                           t-on-change="(ev) => this.onFilterChange('dateTo', ev)"/>
-                    <button t-if="this.state.filterCategory || this.state.filterTypeId || this.state.dateFrom || this.state.dateTo"
-                            type="button" class="tp_req_btn_link" t-on-click="this.clearDateFilter">Xóa lọc</button>
-                    <button t-if="this.state.loadError" type="button" class="tp_req_btn_outline tp_req_btn_sm_inline"
-                            t-on-click="() => this.load()">Thử lại</button>
+            <!-- Initial Skeleton (no fake 0 values before server payload arrives) -->
+            <div t-if="this.state.loading and !this.state.data" class="tp_req_dash_skeleton" aria-busy="true">
+                <div class="tp_req_kpi_grid">
+                    <div t-foreach="[1, 2, 3, 4, 5]" t-as="sk" t-key="sk" class="tp_req_skeleton_card tp_req_skel_kpi"/>
                 </div>
+                <div class="tp_req_skeleton_bar"/>
+                <div class="tp_req_dash_charts_grid">
+                    <div class="tp_req_chart_skeleton tp_req_skel_tall"/>
+                    <div class="tp_req_chart_skeleton tp_req_skel_tall"/>
+                </div>
+                <div class="tp_req_table_skeleton">
+                    <div t-foreach="[1, 2, 3]" t-as="rk" t-key="rk" class="tp_req_skel_row"/>
+                </div>
+            </div>
 
-                <div class="tp_req_charts_grid tp_req_charts_grid_top">
-                    <div class="tp_req_card tp_req_chart_card">
-                        <div class="tp_req_card_head">
-                            <div>
-                                <h3>Xu hướng gửi &amp; kết quả xử lý</h3>
-                                <span class="tp_req_card_sub" t-out="(this.state.data?.total_accessible || 0) + ' hồ sơ trong phạm vi'"/>
+            <t t-if="this.state.data">
+                <!-- B. Strip: Việc của tôi hiện tại (independent of chart period filter!) -->
+                <section class="tp_req_dash_section" aria-labelledby="tp_dash_kpi_heading">
+                    <div class="tp_req_sec_bar">
+                        <h2 id="tp_dash_kpi_heading" class="tp_req_sec_title">Việc của tôi hiện tại</h2>
+                        <span class="tp_req_scope_pill">
+                            Trạng thái hiện thời · Không phụ thuộc bộ lọc kỳ bên dưới
+                        </span>
+                    </div>
+                    <div class="tp_req_kpi_grid">
+                        <button t-foreach="this.kpiCards" t-as="card" t-key="card.key"
+                                type="button"
+                                class="tp_req_kpi_card"
+                                t-att-class="'is-' + card.tone + (card.value === 0 ? ' is-zero' : '')"
+                                t-on-click="() => card.action()">
+                            <div class="tp_req_kpi_top">
+                                <span class="tp_req_kpi_label" t-out="card.label"/>
+                                <span class="tp_req_kpi_icon" aria-hidden="true">
+                                    <i class="oi" t-att-data-icon="card.icon"/>
+                                </span>
                             </div>
-                            <div class="tp_req_seg_group" role="group" aria-label="Chu kỳ hiển thị">
-                                <button type="button" class="tp_req_seg_btn"
-                                        t-att-class="{'is-active': this.state.granularity === 'day'}"
-                                        t-on-click="() => this.setGranularity('day')">Theo ngày</button>
-                                <button type="button" class="tp_req_seg_btn"
-                                        t-att-class="{'is-active': this.state.granularity === 'week'}"
-                                        t-on-click="() => this.setGranularity('week')">Theo tuần</button>
-                            </div>
+                            <div class="tp_req_kpi_val" t-out="this.fmtNum(card.value)"/>
+                            <div class="tp_req_kpi_hint" t-out="card.hint"/>
+                        </button>
+                    </div>
+                </section>
+
+                <!-- C. Period Filter Bar & D. Two Analytics Charts -->
+                <section class="tp_req_dash_section" aria-labelledby="tp_dash_stats_heading">
+                    <div class="tp_req_sec_bar">
+                        <div class="tp_req_sec_title_group">
+                            <h2 id="tp_dash_stats_heading" class="tp_req_sec_title">Thống kê theo kỳ</h2>
+                            <span class="tp_req_period_summary">
+                                Phạm vi: <strong t-out="this.state.data.period?.label || '30 ngày gần nhất'"/>
+                                (<t t-out="this.state.data.period?.display_range || ''"/>)
+                                · <strong t-out="this.fmtNum(this.state.data.total_accessible)"/> hồ sơ đã gửi
+                            </span>
                         </div>
-                        <div t-if="this.state.loading" class="tp_req_chart_skeleton"/>
-                        <div t-elif="(this.state.data?.timeline_chart?.buckets || []).length" class="tp_req_chart_canvas_box is-tall">
-                            <canvas t-ref="this.timelineChart.ref"/>
-                        </div>
-                        <div t-else="" class="tp_req_empty_chart">
-                            <p>Chưa có hồ sơ nào phát sinh trong phạm vi hiển thị.</p>
-                            <button type="button" class="tp_req_btn_outline" t-on-click="this.openCreate">Tạo đề nghị đầu tiên</button>
+                        <div class="tp_req_sec_status">
+                            <span t-if="this.state.updating" class="tp_req_updating_pill" aria-live="polite">
+                                <span class="tp_req_spinner_xs" aria-hidden="true"/>
+                                <span>Đang cập nhật...</span>
+                            </span>
                         </div>
                     </div>
 
-                    <div class="tp_req_card tp_req_chart_card">
-                        <div class="tp_req_card_head">
-                            <div>
-                                <h3>Phân bổ đề nghị</h3>
-                                <span class="tp_req_card_sub">Bấm vào thanh để mở danh sách lọc</span>
-                            </div>
-                            <div class="tp_req_seg_group" role="group" aria-label="Chiều phân bổ">
-                                <button type="button" class="tp_req_seg_btn"
-                                        t-att-class="{'is-active': this.state.breakdownMode === 'type'}"
-                                        t-on-click="() => this.setBreakdownMode('type')">Loại</button>
-                                <button type="button" class="tp_req_seg_btn"
-                                        t-att-class="{'is-active': this.state.breakdownMode === 'category'}"
-                                        t-on-click="() => this.setBreakdownMode('category')">Nhóm</button>
-                                <button t-if="(this.state.data?.dept_chart || []).length >= 2"
-                                        type="button" class="tp_req_seg_btn"
-                                        t-att-class="{'is-active': this.state.breakdownMode === 'department'}"
-                                        t-on-click="() => this.setBreakdownMode('department')">Phòng ban</button>
-                            </div>
+                    <div class="tp_req_dash_filterbar">
+                        <div class="tp_req_period_presets" role="group" aria-label="Chọn kỳ thống kê nhanh">
+                            <button t-foreach="this.PERIOD_OPTIONS" t-as="po" t-key="po.key"
+                                    type="button"
+                                    class="tp_req_preset_btn"
+                                    t-att-class="{'is-active': this.state.period === po.key}"
+                                    t-att-aria-pressed="this.state.period === po.key ? 'true' : 'false'"
+                                    t-on-click="() => this.selectPeriod(po.key)"
+                                    t-out="po.label"/>
                         </div>
-                        <div t-if="this.state.loading" class="tp_req_chart_skeleton"/>
-                        <div t-elif="(this.state.data?.type_chart || []).length" class="tp_req_chart_canvas_box is-tall">
-                            <canvas t-ref="this.breakdownChart.ref"/>
+
+                        <div t-if="this.state.period === 'custom'" class="tp_req_custom_dates">
+                            <div class="tp_req_date_field">
+                                <label for="tp_dash_df">Từ ngày</label>
+                                <input id="tp_dash_df" type="date" class="tp_req_input tp_req_input_sm"
+                                       t-att-value="this.state.dateFrom"
+                                       t-on-change="(ev) => this.onCustomDateChange('dateFrom', ev)"/>
+                            </div>
+                            <div class="tp_req_date_field">
+                                <label for="tp_dash_dt">Đến ngày</label>
+                                <input id="tp_dash_dt" type="date" class="tp_req_input tp_req_input_sm"
+                                       t-att-value="this.state.dateTo"
+                                       t-on-change="(ev) => this.onCustomDateChange('dateTo', ev)"/>
+                            </div>
+                            <button type="button" class="tp_req_btn_outline tp_req_btn_sm"
+                                    t-on-click="this.applyCustomDates">
+                                Áp dụng
+                            </button>
                         </div>
-                        <div t-else="" class="tp_req_empty_chart">
-                            <p>Biểu đồ phân bổ sẽ hiển thị khi có đề nghị phát sinh.</p>
+
+                        <div class="tp_req_dash_selects">
+                            <div class="tp_req_sel_wrap">
+                                <label class="tp_req_sr_only" for="tp_dash_cat">Nhóm yêu cầu</label>
+                                <select id="tp_dash_cat" class="tp_req_select tp_req_input_sm"
+                                        aria-label="Lọc theo nhóm yêu cầu"
+                                        t-att-value="this.state.category"
+                                        t-on-change="this.onCategoryChange">
+                                    <option value="">Tất cả nhóm</option>
+                                    <option t-foreach="this.state.data.category_options || []" t-as="c" t-key="c.key"
+                                            t-att-value="c.key" t-out="c.label"/>
+                                </select>
+                            </div>
+                            <div class="tp_req_sel_wrap">
+                                <label class="tp_req_sr_only" for="tp_dash_type">Loại yêu cầu</label>
+                                <select id="tp_dash_type" class="tp_req_select tp_req_input_sm"
+                                        aria-label="Lọc theo loại yêu cầu"
+                                        t-att-value="this.state.typeId"
+                                        t-on-change="this.onTypeChange">
+                                    <option value="">Tất cả loại</option>
+                                    <option t-foreach="this.filteredTypeOptions" t-as="t" t-key="t.id"
+                                            t-att-value="t.id" t-out="t.name"/>
+                                </select>
+                            </div>
+                            <button t-if="this.hasActiveFilter" type="button"
+                                    class="tp_req_btn_ghost tp_req_btn_sm"
+                                    t-on-click="this.clearFilters">
+                                <i class="oi" data-icon="filter_alt_off" aria-hidden="true"/>
+                                <span>Xóa lọc</span>
+                            </button>
                         </div>
                     </div>
-                </div>
-            </section>
 
-            <!-- KPI Cards (clickable, opening exact filtered lists, clear scope definitions) -->
-            <section class="tp_req_kpi_grid" aria-label="Tổng hợp nhanh theo vai trò">
-                <button type="button" class="tp_req_kpi_card is-blue"
-                        t-on-click="() => this.openFilteredList('to_approve')">
-                    <span class="tp_req_kpi_label">Cần tôi duyệt</span>
-                    <strong class="tp_req_kpi_val" t-out="this.counts.to_approve"/>
-                    <span class="tp_req_kpi_hint">Hồ sơ đang đến lượt bạn</span>
-                </button>
-                <button type="button" class="tp_req_kpi_card is-indigo"
-                        t-on-click="() => this.openFilteredList('mine', { tab: 'pending' })">
-                    <span class="tp_req_kpi_label">Đề nghị đang chờ của tôi</span>
-                    <strong class="tp_req_kpi_val" t-out="this.counts.mine_pending"/>
-                    <span class="tp_req_kpi_hint">Đang trong tuyến phê duyệt</span>
-                </button>
-                <button type="button" class="tp_req_kpi_card is-amber"
-                        t-on-click="() => this.openFilteredList('mine', { tab: 'returned' })">
-                    <span class="tp_req_kpi_label">Bị trả lại cần bổ sung</span>
-                    <strong class="tp_req_kpi_val" t-out="this.counts.mine_returned"/>
-                    <span class="tp_req_kpi_hint">Chỉnh sửa và gửi duyệt lại</span>
-                </button>
-                <button type="button" class="tp_req_kpi_card is-teal"
-                        t-on-click="() => this.openFilteredList('to_execute')">
-                    <span class="tp_req_kpi_label">Cần thực hiện</span>
-                    <strong class="tp_req_kpi_val" t-out="this.counts.to_execute"/>
-                    <span class="tp_req_kpi_hint">Đã duyệt, chờ triển khai</span>
-                </button>
-                <button type="button" class="tp_req_kpi_card is-red"
-                        t-on-click="() => this.openFilteredList('to_approve', { tab: 'overdue', overdue_only: true })">
-                    <span class="tp_req_kpi_label">Quá hạn</span>
-                    <strong class="tp_req_kpi_val" t-out="this.counts.overdue"/>
-                    <span class="tp_req_kpi_hint">Vượt hạn SLA làm việc</span>
-                </button>
-            </section>
-
-            <!-- Immediate Action Queue Table -->
-            <section class="tp_req_card tp_req_queue_card">
-                <div class="tp_req_card_head">
-                    <div>
-                        <h3>Công việc cần tôi xử lý</h3>
-                        <p class="tp_req_card_sub">Gồm hồ sơ đến lượt duyệt, việc cần thực hiện và đề nghị bị trả lại cần bổ sung.</p>
+                    <div t-if="this.state.filterError" class="tp_req_inline_warn" role="alert">
+                        <i class="oi" data-icon="error_outline" aria-hidden="true"/>
+                        <span t-out="this.state.filterError"/>
                     </div>
-                    <button type="button" class="tp_req_btn_outline"
-                            t-on-click="() => this.openFilteredList('to_approve')">Xem tất cả cần duyệt</button>
-                </div>
 
-                <div t-if="this.state.loading" class="tp_req_table_skeleton">
-                    <div class="tp_req_skel_row"/><div class="tp_req_skel_row"/><div class="tp_req_skel_row"/>
-                </div>
-                <div t-elif="(this.state.data?.queue || []).length" class="tp_req_table_scroll">
-                    <table class="tp_req_table tp_req_queue_table">
-                        <colgroup>
-                            <col style="width: 112px;"/>
-                            <col style="width: 26%; min-width: 200px;"/>
-                            <col style="width: 14%; min-width: 115px;"/>
-                            <col style="width: 15%; min-width: 120px;"/>
-                            <col style="width: 15%; min-width: 130px;"/>
-                            <col style="width: 102px;"/>
-                            <col style="width: 90px;"/>
-                            <col style="width: 118px;"/>
-                            <col style="width: 118px;"/>
-                        </colgroup>
-                        <thead>
-                            <tr>
-                                <th>Vai trò</th>
-                                <th>Mã / Tiêu đề</th>
-                                <th>Loại đề nghị</th>
-                                <th>Người gửi / Phòng ban</th>
-                                <th>Bước hiện tại</th>
-                                <th>Hạn xử lý</th>
-                                <th>Ưu tiên</th>
-                                <th>Trạng thái</th>
-                                <th class="tp_req_col_actions is-right">Thao tác</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <tr t-foreach="this.state.data.queue" t-as="row" t-key="row.id"
-                                class="tp_req_row_click" t-on-click="() => this.openDetail(row)">
-                                <td>
-                                    <span class="tp_req_role_tag" t-att-class="'is-' + row.queue_role" t-out="row.queue_role_label"/>
-                                </td>
-                                <td>
-                                    <div class="tp_req_cell_main">
-                                        <span class="tp_req_code" t-out="row.code"/>
-                                        <span class="tp_req_cell_title" t-out="row.title"/>
-                                    </div>
-                                </td>
-                                <td>
-                                    <span class="tp_req_type_tag is-wrap" t-out="row.type_name"/>
-                                </td>
-                                <td>
-                                    <div class="tp_req_cell_person" t-out="row.requester_name"/>
-                                    <div class="tp_req_cell_sub" t-out="row.department_name || '—'"/>
-                                </td>
-                                <td>
-                                    <div class="tp_req_proc_step" t-out="row.processor_summary?.step_label || row.current_step_name || (row.queue_role === 'execute' ? 'Thực hiện sau duyệt' : '—')"/>
-                                    <div t-if="row.processor_summary?.progress_text" class="tp_req_proc_progress"
-                                         t-out="row.processor_summary.progress_text"/>
-                                </td>
-                                <td>
-                                    <t t-set="qdt" t-value="this.splitDt(row.due_at)"/>
-                                    <div t-if="qdt.date" class="tp_req_dt_stack">
-                                        <span class="tp_req_dt_date" t-out="qdt.date"/>
-                                        <span class="tp_req_dt_time_row">
-                                            <span t-if="qdt.time" class="tp_req_dt_time" t-out="qdt.time"/>
-                                            <span t-if="row.is_overdue" class="tp_req_overdue_flag">Quá hạn</span>
+                    <!-- D. Two Balanced Analytics Cards (~60% Trend / ~40% Distribution) -->
+                    <div class="tp_req_dash_charts_grid">
+                        <!-- Left ~60%: Stacked Timeline -->
+                        <article class="tp_req_card tp_req_chart_card">
+                            <div class="tp_req_chart_head">
+                                <div class="tp_req_chart_head_text">
+                                    <h3 class="tp_req_chart_title"
+                                        t-out="this.state.timelineMode === 'processed' ? 'Hoạt động xử lý theo ngày hoàn tất' : 'Hồ sơ gửi theo thời gian'"/>
+                                    <p class="tp_req_chart_sub">
+                                        <t t-if="this.state.timelineMode === 'processed'">
+                                            Chỉ tính hồ sơ đã duyệt / từ chối theo ngày hoàn tất ·
+                                        </t>
+                                        <t t-else="">
+                                            Phân theo trạng thái hiện tại (không tính nháp) ·
+                                        </t>
+                                        <strong t-out="this.fmtNum(this.timelineTotal)"/> hồ sơ
+                                        <span t-if="this.state.data.timeline_chart?.auto_weekly" class="tp_req_auto_hint">
+                                            · Tự động gộp tuần
                                         </span>
+                                    </p>
+                                </div>
+                                <div class="tp_req_chart_actions">
+                                    <div class="tp_req_seg_group" role="group" aria-label="Chế độ mốc thời gian">
+                                        <button type="button" class="tp_req_seg_btn"
+                                                t-att-class="{'is-active': this.state.timelineMode === 'submitted'}"
+                                                t-on-click="() => this.setTimelineMode('submitted')">
+                                            Theo gửi
+                                        </button>
+                                        <button type="button" class="tp_req_seg_btn"
+                                                t-att-class="{'is-active': this.state.timelineMode === 'processed'}"
+                                                t-on-click="() => this.setTimelineMode('processed')">
+                                            Đã xử lý
+                                        </button>
                                     </div>
-                                    <span t-else="" class="tp_req_muted">—</span>
-                                </td>
-                                <td>
-                                    <span class="tp_req_prio" t-att-class="this.PRIORITY_BADGE[row.priority]?.cls">
-                                        <i class="oi" t-att-data-icon="this.PRIORITY_BADGE[row.priority]?.icon || 'remove'" aria-hidden="true"/>
-                                        <span t-out="row.priority_label"/>
-                                    </span>
-                                </td>
-                                <td>
-                                    <span class="tp_req_badge is-wrap" t-att-class="this.APPROVAL_BADGE[row.approval_state]?.cls">
-                                        <i class="oi" t-att-data-icon="this.APPROVAL_BADGE[row.approval_state]?.icon || 'info'" aria-hidden="true"/>
-                                        <span t-out="row.approval_state_label"/>
-                                    </span>
-                                </td>
-                                <td class="tp_req_col_actions is-right">
-                                    <button type="button" class="tp_req_btn_sm" t-on-click.stop="() => this.openDetail(row)">
-                                        Xem &amp; xử lý
+                                    <div class="tp_req_seg_group" role="group" aria-label="Chu kỳ biểu đồ">
+                                        <button type="button" class="tp_req_seg_btn"
+                                                t-att-class="{'is-active': this.effectiveGranularity === 'day'}"
+                                                t-on-click="() => this.setGranularity('day')">
+                                            Ngày
+                                        </button>
+                                        <button type="button" class="tp_req_seg_btn"
+                                                t-att-class="{'is-active': this.effectiveGranularity === 'week'}"
+                                                t-on-click="() => this.setGranularity('week')">
+                                            Tuần
+                                        </button>
+                                    </div>
+                                    <button type="button" class="tp_req_seg_btn tp_req_data_toggle"
+                                            t-att-class="{'is-active': this.state.showTimelineTable}"
+                                            t-att-aria-pressed="this.state.showTimelineTable ? 'true' : 'false'"
+                                            t-on-click="this.toggleTimelineTable">
+                                        <i class="oi" data-icon="table_chart" aria-hidden="true"/>
+                                        <span>Xem dữ liệu</span>
                                     </button>
-                                </td>
-                            </tr>
-                        </tbody>
-                    </table>
-                </div>
-                <div t-else="" class="tp_req_empty_state">
-                    <i class="oi tp_req_empty_ico" data-icon="task_alt" aria-hidden="true"/>
-                    <h4>Hiện không có hồ sơ nào chờ bạn xử lý</h4>
-                    <p>Mọi đề nghị đến lượt duyệt hoặc cần thực hiện sẽ tự động xuất hiện ngay tại đây.</p>
-                    <button type="button" class="tp_req_btn_primary" t-on-click="this.openCreate">Tạo đề nghị mới</button>
-                </div>
-            </section>
+                                </div>
+                            </div>
+
+                            <div t-if="this.state.chartsFailed" class="tp_req_chart_fallback">
+                                <p>Không thể tải thư viện biểu đồ trực quan. Bạn vẫn có thể xem bảng số liệu bên dưới.</p>
+                                <button type="button" class="tp_req_btn_outline tp_req_btn_sm" t-on-click="this.retryCharts">
+                                    Thử tải lại biểu đồ
+                                </button>
+                            </div>
+
+                            <div t-if="this.state.showTimelineTable or this.state.chartsFailed" class="tp_req_data_table_wrap">
+                                <table class="tp_req_dash_data_tbl">
+                                    <thead>
+                                        <tr>
+                                            <th>Kỳ</th>
+                                            <t t-if="this.state.timelineMode === 'processed'">
+                                                <th class="is-num">Đã duyệt</th>
+                                                <th class="is-num">Từ chối</th>
+                                            </t>
+                                            <t t-else="">
+                                                <th class="is-num">Chờ duyệt</th>
+                                                <th class="is-num">Đã duyệt</th>
+                                                <th class="is-num">Bổ sung</th>
+                                                <th class="is-num">Từ chối</th>
+                                                <th class="is-num">Thu hồi</th>
+                                            </t>
+                                            <th class="is-num">Tổng</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <tr t-foreach="this.timelineBuckets" t-as="bk" t-key="bk.key"
+                                            class="is-clickable" t-on-click="() => this.openTimelineBucket(bk, '')">
+                                            <td t-out="bk.full_label || bk.label"/>
+                                            <t t-if="this.state.timelineMode === 'processed'">
+                                                <td class="is-num" t-out="this.fmtNum(bk.approved)"/>
+                                                <td class="is-num" t-out="this.fmtNum(bk.rejected)"/>
+                                            </t>
+                                            <t t-else="">
+                                                <td class="is-num" t-out="this.fmtNum(bk.pending)"/>
+                                                <td class="is-num" t-out="this.fmtNum(bk.approved)"/>
+                                                <td class="is-num" t-out="this.fmtNum(bk.returned)"/>
+                                                <td class="is-num" t-out="this.fmtNum(bk.rejected)"/>
+                                                <td class="is-num" t-out="this.fmtNum(bk.withdrawn)"/>
+                                            </t>
+                                            <td class="is-num is-strong" t-out="this.fmtNum(bk.total)"/>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                            <div t-else="" class="tp_req_dash_canvas_box is-timeline">
+                                <canvas t-ref="this.timelineChart.ref" role="img"
+                                        aria-label="Biểu đồ cột chồng số lượng hồ sơ theo thời gian"/>
+                                <div t-if="this.timelineTotal === 0" class="tp_req_canvas_zero_note">
+                                    Không có hồ sơ nào phát sinh trong kỳ đang chọn
+                                </div>
+                            </div>
+                        </article>
+
+                        <!-- Right ~40%: Horizontal Ranked Distribution -->
+                        <article class="tp_req_card tp_req_chart_card">
+                            <div class="tp_req_chart_head">
+                                <div class="tp_req_chart_head_text">
+                                    <h3 class="tp_req_chart_title">Phân bố yêu cầu</h3>
+                                    <p class="tp_req_chart_sub" t-out="this.breakdownSubtitle"/>
+                                </div>
+                                <div class="tp_req_chart_actions">
+                                    <div class="tp_req_seg_group" role="group" aria-label="Nhóm phân bố">
+                                        <button type="button" class="tp_req_seg_btn"
+                                                t-att-class="{'is-active': this.state.breakdown === 'type'}"
+                                                t-on-click="() => this.setBreakdown('type')">
+                                            Loại
+                                        </button>
+                                        <button type="button" class="tp_req_seg_btn"
+                                                t-att-class="{'is-active': this.state.breakdown === 'category'}"
+                                                t-on-click="() => this.setBreakdown('category')">
+                                            Nhóm
+                                        </button>
+                                        <button t-if="(this.state.data.dept_chart || []).length &gt;= 2"
+                                                type="button" class="tp_req_seg_btn"
+                                                t-att-class="{'is-active': this.state.breakdown === 'department'}"
+                                                t-on-click="() => this.setBreakdown('department')">
+                                            Phòng ban
+                                        </button>
+                                    </div>
+                                    <button type="button" class="tp_req_seg_btn tp_req_data_toggle"
+                                            t-att-class="{'is-active': this.state.showBreakdownTable}"
+                                            t-att-aria-pressed="this.state.showBreakdownTable ? 'true' : 'false'"
+                                            t-on-click="this.toggleBreakdownTable">
+                                        <i class="oi" data-icon="table_chart" aria-hidden="true"/>
+                                        <span>Xem dữ liệu</span>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div t-if="this.breakdownItems.length === 0" class="tp_req_chart_empty">
+                                <i class="oi" data-icon="bar_chart" aria-hidden="true"/>
+                                <span>Chưa có dữ liệu phân bố trong kỳ đang chọn.</span>
+                            </div>
+                            <t t-else="">
+                                <div t-if="this.state.showBreakdownTable or this.state.chartsFailed" class="tp_req_data_table_wrap">
+                                    <table class="tp_req_dash_data_tbl">
+                                        <thead>
+                                            <tr>
+                                                <th>Phân nhóm</th>
+                                                <th class="is-num">Số lượng</th>
+                                                <th class="is-num">Tỷ trọng</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            <tr t-foreach="this.breakdownItems" t-as="bi" t-key="bi.label"
+                                                class="is-clickable" t-on-click="() => this.openBreakdownItem(bi)">
+                                                <td>
+                                                    <span class="tp_req_dot" t-att-style="'background:' + (bi.color || '#2563EB')"/>
+                                                    <span t-out="bi.label"/>
+                                                </td>
+                                                <td class="is-num is-strong" t-out="this.fmtNum(bi.count)"/>
+                                                <td class="is-num" t-out="this.fmtPct(bi.percent)"/>
+                                            </tr>
+                                        </tbody>
+                                    </table>
+                                </div>
+                                <div t-else="" class="tp_req_dash_canvas_box is-breakdown"
+                                     t-att-style="'height: ' + this.breakdownCanvasHeight + 'px'">
+                                    <canvas t-ref="this.breakdownChart.ref" role="img"
+                                            aria-label="Biểu đồ thanh ngang xếp hạng phân bố yêu cầu"/>
+                                </div>
+                            </t>
+                        </article>
+                    </div>
+                </section>
+
+                <!-- E. Top 3–5 Priority Action Queue -->
+                <section class="tp_req_card tp_req_queue_card" aria-labelledby="tp_dash_queue_heading">
+                    <div class="tp_req_section_head">
+                        <div>
+                            <div class="tp_req_queue_title_row">
+                                <h2 id="tp_dash_queue_heading" class="tp_req_sec_title">Công việc cần xử lý</h2>
+                                <span class="tp_req_count_badge" t-out="this.fmtNum(this.state.data.queue_total || 0)"/>
+                            </div>
+                            <p class="tp_req_section_sub">
+                                Hiển thị trước các hồ sơ ưu tiên (quá hạn, khẩn cấp, đến lượt bạn).
+                            </p>
+                        </div>
+                        <button type="button" class="tp_req_btn_outline tp_req_btn_sm"
+                                t-on-click="this.openQueueList">
+                            <span>Xem tất cả (<t t-out="this.fmtNum(this.state.data.queue_total || 0)"/>)</span>
+                            <i class="oi" data-icon="arrow_forward" aria-hidden="true"/>
+                        </button>
+                    </div>
+
+                    <div t-if="!this.state.data.queue?.length" class="tp_req_empty_state">
+                        <i class="oi" data-icon="task_alt" aria-hidden="true"/>
+                        <div>
+                            <strong>Bạn không có việc tồn đọng cần xử lý ngay</strong>
+                            <p>Các hồ sơ đến lượt duyệt, cần thực hiện hoặc bị trả lại sẽ hiển thị ưu tiên tại đây.</p>
+                        </div>
+                    </div>
+
+                    <!-- Desktop Priority Table -->
+                    <div t-elif="!this.state.isMobile" class="tp_req_table_scroll tp_req_dash_queue_scroll">
+                        <table class="tp_req_table tp_req_dash_queue_table">
+                            <thead>
+                                <tr>
+                                    <th class="tp_req_q_col_role">Vai trò</th>
+                                    <th class="tp_req_col_title">Mã / Tiêu đề</th>
+                                    <th class="tp_req_col_requester">Người gửi / Phòng</th>
+                                    <th class="tp_req_col_processor">Đang chờ xử lý</th>
+                                    <th class="tp_req_col_due">Hạn xử lý</th>
+                                    <th class="tp_req_col_status">Trạng thái</th>
+                                    <th class="tp_req_col_actions is-right">Thao tác</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr t-foreach="this.state.data.queue" t-as="row" t-key="row.id"
+                                    class="tp_req_row_click" t-on-click="() => this.openRow(row)">
+                                    <td class="tp_req_q_col_role">
+                                        <span class="tp_req_role_tag" t-att-class="'is-' + row.queue_role"
+                                              t-out="row.queue_role_label"/>
+                                    </td>
+                                    <td class="tp_req_col_title">
+                                        <div class="tp_req_title_head">
+                                            <span class="tp_req_code" t-out="row.code"/>
+                                            <span t-if="row.priority !== 'normal'"
+                                                  class="tp_req_prio_mini"
+                                                  t-att-class="this.PRIORITY_BADGE[row.priority]?.cls"
+                                                  t-out="row.priority_label"/>
+                                        </div>
+                                        <div class="tp_req_cell_title"
+                                             t-att-class="{'is-unbroken': this.isLongUnbroken(row.title)}"
+                                             t-out="row.title"/>
+                                        <div class="tp_req_cell_sub" t-out="row.type_name"/>
+                                    </td>
+                                    <td class="tp_req_col_requester">
+                                        <div class="tp_req_cell_person" t-out="row.requester_name"/>
+                                        <div class="tp_req_cell_sub" t-out="row.department_name || '—'"/>
+                                    </td>
+                                    <td class="tp_req_col_processor">
+                                        <t t-set="pv" t-value="this.processorView(row)"/>
+                                        <div class="tp_req_proc_step" t-out="pv.stepLabel"/>
+                                        <div t-if="pv.displayPeople.length" class="tp_req_proc_people">
+                                            <span t-foreach="pv.displayPeople" t-as="pr" t-key="pr.user_id"
+                                                  class="tp_req_person_chip"
+                                                  t-att-class="{'is-inactive': !pr.is_active}"
+                                                  t-out="pr.name"/>
+                                            <span t-if="pv.extraCount &gt; 0" class="tp_req_more_pill">
+                                                +<t t-out="pv.extraCount"/>
+                                            </span>
+                                        </div>
+                                    </td>
+                                    <td class="tp_req_col_due">
+                                        <t t-set="ddt" t-value="this.splitDt(row.due_at)"/>
+                                        <div t-if="ddt.date" class="tp_req_dt_stack">
+                                            <span class="tp_req_dt_date" t-out="ddt.date"/>
+                                            <span class="tp_req_dt_time_row">
+                                                <span t-if="ddt.time" class="tp_req_dt_time" t-out="ddt.time"/>
+                                                <span t-if="row.is_overdue" class="tp_req_overdue_flag">Quá hạn</span>
+                                            </span>
+                                        </div>
+                                        <span t-else="" class="tp_req_muted">—</span>
+                                    </td>
+                                    <td class="tp_req_col_status">
+                                        <span class="tp_req_badge"
+                                              t-att-class="this.APPROVAL_BADGE[row.approval_state]?.cls || 'is-pending'">
+                                            <i class="oi" t-att-data-icon="this.APPROVAL_BADGE[row.approval_state]?.icon || 'circle'" aria-hidden="true"/>
+                                            <span t-out="row.status_label"/>
+                                        </span>
+                                    </td>
+                                    <td class="tp_req_col_actions is-right">
+                                        <button type="button" class="tp_req_btn_outline tp_req_btn_xs"
+                                                t-on-click.stop="() => this.openRow(row)">
+                                            Xem &amp; xử lý
+                                        </button>
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <!-- Mobile Priority Cards (<= 680px) -->
+                    <div t-else="" class="tp_req_mobile_cards">
+                        <article t-foreach="this.state.data.queue" t-as="row" t-key="row.id"
+                                 class="tp_req_mob_card"
+                                 t-on-click="() => this.openRow(row)">
+                            <div class="tp_req_mob_card_head">
+                                <span class="tp_req_role_tag" t-att-class="'is-' + row.queue_role"
+                                      t-out="row.queue_role_label"/>
+                                <span t-if="row.is_overdue" class="tp_req_overdue_flag">Quá hạn</span>
+                                <span t-elif="row.priority !== 'normal'"
+                                      class="tp_req_prio_mini"
+                                      t-att-class="this.PRIORITY_BADGE[row.priority]?.cls"
+                                      t-out="row.priority_label"/>
+                            </div>
+                            <div class="tp_req_mob_code_wrap">
+                                <span class="tp_req_code" t-out="row.code"/>
+                                <span class="tp_req_badge"
+                                      t-att-class="this.APPROVAL_BADGE[row.approval_state]?.cls || 'is-pending'">
+                                    <span t-out="row.status_label"/>
+                                </span>
+                            </div>
+                            <h3 class="tp_req_mob_card_title" t-out="row.title"/>
+                            <div class="tp_req_mob_card_meta">
+                                <span t-out="row.requester_name"/>
+                                <span t-if="row.due_at"> · Hạn: <strong t-out="row.due_at"/></span>
+                            </div>
+                            <div class="tp_req_mob_card_foot">
+                                <span class="tp_req_cell_sub" t-out="row.type_name"/>
+                                <button type="button" class="tp_req_btn_outline tp_req_btn_xs"
+                                        t-on-click.stop="() => this.openRow(row)">
+                                    Xem &amp; xử lý
+                                </button>
+                            </div>
+                        </article>
+                    </div>
+                </section>
+            </t>
 
             <TpRequestCreateModal t-if="this.state.showCreate"
-                                  onDirtyChange="(d) => { this.state.modalDirty = d; }"
-                                  onClose="() => { this.state.showCreate = false; this.state.modalDirty = false; }"
+                                  onClose="() => this.closeCreate()"
                                   onCreated="(res) => this.onCreated(res)"/>
         </div>
     </t>

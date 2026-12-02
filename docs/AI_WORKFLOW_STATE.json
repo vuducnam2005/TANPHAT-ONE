@@ -1,13 +1,13 @@
 {
   "schema_version": 1,
   "scope_version": 1,
-  "updated_at": "2026-12-02T04:52:44.940001+00:00",
-  "last_change_id": "CHG-20261202-004",
-  "code_digest": "5d51a88ebaf03f8cfa279a68ea94570388faf8f54b5aeebf64e2746ca06be838",
+  "updated_at": "2026-12-02T05:45:21.508186+00:00",
+  "last_change_id": "CHG-20261202-005",
+  "code_digest": "a4831729f5f81b732ffbd3fbb25ba132c7e8e01a58f585772c9956ce96c45891",
   "code_file_count": 887,
   "documentation": {
-    "docs/PROJECT_STATUS.md": "82eb04a260e613d240be634101f8567010724a2c169bbf00eaa90c3d62d78515",
-    "docs/CHANGELOG.md": "4c42e2807197b7bf7b39f8a92b1d6b78d05c1cfe042bb76fe59aaa568f895f57",
+    "docs/PROJECT_STATUS.md": "87fc81fa6614a6107657588bc7f2fdd606c5927fb159072a701a5f71eefe8ba6",
+    "docs/CHANGELOG.md": "c1c55ee901205860c12358c8f1f45c3eac1e343564e995d4062d8dee4d03a715",
     "AGENTS.md": "72c31b7b0d24828d2313203ad211348f916aec386e61ad31b478fb3f80ad4448",
     "README_TANPHAT.md": "405fa341eb32b5cfa3d590f5ba8c68dc181026c7cfc2a851dbfd37fb27bc9bf2",
     "docs/AI_CHANGE_WORKFLOW.md": "e5d8b8b7b0cd5f3f652c9214f3cdbc8d05232aac9c714fef544e09ff9785d5e1",
@@ -20,6 +20,6 @@
     "docs/architecture/TP_PRODUCT_NAMING.md": "008b98f50c87a5a441f7da5c6c2c30072a99ac4d103cfeecadcd3a310d43d105"
   },
   "reported_checks": [
-    "PC server deploy 86e20b52 verified: backup AF2A0AD5, -u tp_request rc=0, PRE=POST 39|12|9|6|installed:20.0.2.3.1, public https://tpone.tadic.vn health/login 200 & live assets fb1bceb/9467007 OK"
+    "ruff+js+xml PASS; Odoo 96/96 PASS; Playwright BEFORE/AFTER & verify_after_dash.cjs PASS"
   ]
 }

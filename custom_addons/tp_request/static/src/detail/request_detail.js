@@ -244,7 +244,11 @@ export class TpRequestDetail extends Component {
             return;
         }
         const targetAction = MODE_TO_ACTION[fromMode] || "tp_request.action_mine";
-        this.action.doAction(targetAction);
+        const isOverrideMode = ["submitted_scope", "my_overdue", "my_work"].includes(fromMode);
+        this.action.doAction(
+            targetAction,
+            isOverrideMode ? { additionalContext: { tp_mode: fromMode } } : undefined
+        );
     }
 
     async toggleBookmark() {

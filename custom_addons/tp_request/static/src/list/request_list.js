@@ -10,6 +10,7 @@ import {
     APPROVAL_BADGE,
     EXEC_BADGE,
     PRIORITY_BADGE,
+    buildProcessorView,
     openRequestDetail,
     readColumnPrefs,
     readListState,
@@ -99,6 +100,42 @@ const MODE_META = {
         subtitle: "Hồ sơ đang chờ nhưng mất người xử lý hợp lệ, theo tuyến cũ cần xác nhận hoặc đã quá hạn.",
         tabs: [{ key: "all", label: "Tất cả" }],
     },
+    submitted_scope: {
+        title: "Hồ sơ theo phạm vi thống kê",
+        subtitle: "Hồ sơ đã gửi đúng bộ lọc kỳ, nhóm, loại và trạng thái bạn chọn trên Tổng quan.",
+        tabs: [
+            { key: "all", label: "Tất cả" },
+            { key: "pending", label: "Chờ duyệt" },
+            { key: "returned", label: "Cần bổ sung" },
+            { key: "approved", label: "Đã duyệt" },
+            { key: "rejected", label: "Từ chối" },
+            { key: "withdrawn", label: "Đã thu hồi" },
+            { key: "overdue", label: "Quá hạn" },
+            { key: "bookmarked", label: "★ Đã đánh dấu" },
+        ],
+    },
+    my_overdue: {
+        title: "Hồ sơ quá hạn của tôi",
+        subtitle: "Tất cả hồ sơ quá hạn bạn đã gửi, đang chờ bạn phê duyệt hoặc được giao thực hiện.",
+        tabs: [
+            { key: "all", label: "Tất cả quá hạn" },
+            { key: "pending", label: "Chờ duyệt" },
+            { key: "approved", label: "Chờ thực hiện" },
+            { key: "bookmarked", label: "★ Đã đánh dấu" },
+        ],
+    },
+    my_work: {
+        title: "Công việc cần xử lý",
+        subtitle: "Tổng hợp hồ sơ đến lượt bạn duyệt, việc được giao thực hiện và đề nghị cần bổ sung.",
+        tabs: [
+            { key: "all", label: "Tất cả" },
+            { key: "pending", label: "Chờ duyệt" },
+            { key: "approved", label: "Chờ thực hiện" },
+            { key: "returned", label: "Cần bổ sung" },
+            { key: "overdue", label: "Quá hạn" },
+            { key: "bookmarked", label: "★ Đã đánh dấu" },
+        ],
+    },
     admin_all: {
         title: "Toàn bộ hồ sơ công ty",
         subtitle: "Theo dõi tập trung toàn bộ đề nghị đã gửi trong phạm vi công ty được phép.",
@@ -156,6 +193,12 @@ const BLANK_FILTERS = {
     approver_user_id: "",
     route_stage: "",
     priority: "",
+    approval_state: "",
+    exclude_type_ids: null,
+    exclude_categories: null,
+    exclude_department_ids: null,
+    unassigned_department: false,
+    include_unassigned_department: false,
     submitted_from: "",
     submitted_to: "",
     due_from: "",
@@ -211,10 +254,15 @@ export class TpRequestList extends Component {
         this.SORT_OPTIONS = SORT_OPTIONS;
         this.scrollRef = signal.ref();
 
+        const contextMode = !this.props.embedded ? this.props.action?.context?.tp_mode : "";
         const baseMode = this.props.mode || this.props.action?.params?.mode || "mine";
         this.baseMode = baseMode;
-        const scoped = SCOPES[baseMode] && !this.props.embedded ? readScope(baseMode) : baseMode;
-        const mode = (SCOPES[baseMode] || []).some((sc) => sc.mode === scoped) ? scoped : baseMode;
+        const scoped = contextMode && MODE_META[contextMode]
+            ? contextMode
+            : (SCOPES[baseMode] && !this.props.embedded ? readScope(baseMode) : baseMode);
+        const mode = contextMode && MODE_META[contextMode]
+            ? contextMode
+            : ((SCOPES[baseMode] || []).some((sc) => sc.mode === scoped) ? scoped : baseMode);
         const saved = readListState(mode) || {};
         if (!saved.submitted_from && saved.date_from) saved.submitted_from = saved.date_from;
         if (!saved.submitted_to && saved.date_to) saved.submitted_to = saved.date_to;
@@ -311,8 +359,10 @@ export class TpRequestList extends Component {
     filtersFrom(saved) {
         const out = { ...BLANK_FILTERS };
         for (const key of Object.keys(BLANK_FILTERS)) {
-            if (key === "overdue_only") {
+            if (key === "overdue_only" || key === "unassigned_department" || key === "include_unassigned_department") {
                 out[key] = Boolean(saved?.[key]);
+            } else if (Array.isArray(saved?.[key])) {
+                out[key] = [...saved[key]];
             } else if (saved?.[key]) {
                 out[key] = saved[key];
             }
@@ -321,8 +371,10 @@ export class TpRequestList extends Component {
     }
 
     get scopes() {
+        if (this.isEmbedded || ["submitted_scope", "my_overdue", "my_work"].includes(this.state.mode)) {
+            return [];
+        }
         const list = SCOPES[this.baseMode] || [];
-        if (this.isEmbedded) return [];
         const isSystemAdmin = Boolean(this.state.data?.is_system_admin || this.state.isSystemAdmin);
         return list.filter((sc) => !sc.systemAdmin || isSystemAdmin);
     }
@@ -565,6 +617,12 @@ export class TpRequestList extends Component {
             approver_user_id: this.state.applied.approver_user_id || false,
             route_stage: this.state.applied.route_stage || "",
             priority: this.state.applied.priority || "",
+            approval_state: this.state.applied.approval_state || "",
+            exclude_type_ids: Array.isArray(this.state.applied.exclude_type_ids) ? this.state.applied.exclude_type_ids : [],
+            exclude_categories: Array.isArray(this.state.applied.exclude_categories) ? this.state.applied.exclude_categories : [],
+            exclude_department_ids: Array.isArray(this.state.applied.exclude_department_ids) ? this.state.applied.exclude_department_ids : [],
+            unassigned_department: Boolean(this.state.applied.unassigned_department),
+            include_unassigned_department: Boolean(this.state.applied.include_unassigned_department),
             submitted_from: this.state.applied.submitted_from || "",
             submitted_to: this.state.applied.submitted_to || "",
             due_from: this.state.applied.due_from || "",
@@ -672,9 +730,15 @@ export class TpRequestList extends Component {
     }
 
     removeChip(key) {
-        const emptyVal = key === "overdue_only" ? false : "";
+        const emptyVal = ["overdue_only", "unassigned_department", "include_unassigned_department"].includes(key)
+            ? false
+            : (key.startsWith("exclude_") ? null : "");
         this.state.draft[key] = emptyVal;
         this.state.applied[key] = emptyVal;
+        if (key === "exclude_department_ids") {
+            this.state.draft.include_unassigned_department = false;
+            this.state.applied.include_unassigned_department = false;
+        }
         this.state.page = 1;
         this.load();
     }
@@ -699,6 +763,22 @@ export class TpRequestList extends Component {
         if (a.department_id) {
             const found = (opts.departments || []).find((d) => String(d.id) === String(a.department_id));
             chips.push({ key: "department_id", label: `Phòng: ${found?.name || a.department_id}` });
+        }
+        if (a.unassigned_department) {
+            chips.push({ key: "unassigned_department", label: "Phòng: Chưa gắn phòng ban" });
+        }
+        if (a.approval_state) {
+            const found = (opts.approval_states || []).find((s) => s.key === a.approval_state);
+            chips.push({ key: "approval_state", label: `Trạng thái: ${found?.label || APPROVAL_BADGE[a.approval_state]?.label || a.approval_state}` });
+        }
+        if (Array.isArray(a.exclude_type_ids) && a.exclude_type_ids.length) {
+            chips.push({ key: "exclude_type_ids", label: "Loại: Nhóm khác (ngoài top chính)" });
+        }
+        if (Array.isArray(a.exclude_categories) && a.exclude_categories.length) {
+            chips.push({ key: "exclude_categories", label: "Nhóm: Nhóm khác" });
+        }
+        if (Array.isArray(a.exclude_department_ids) && a.exclude_department_ids.length) {
+            chips.push({ key: "exclude_department_ids", label: "Phòng: Các phòng ban khác" });
         }
         if (a.requester_user_id) {
             const found = (opts.requesters || []).find((u) => String(u.id) === String(a.requester_user_id));
@@ -746,40 +826,7 @@ export class TpRequestList extends Component {
     }
 
     processorView(row) {
-        const ps = row.processor_summary || {};
-        const people = Array.isArray(ps.people)
-            ? ps.people
-            : (row.current_approvers || []).map((name, idx) => ({
-                  user_id: idx + 1,
-                  name,
-                  role: row.current_step_name || "Người duyệt",
-                  status: "pending",
-                  status_label: "Chờ duyệt",
-                  decided_at: "",
-                  acting_for: "",
-                  is_active: true,
-              }));
-        const totalCount = Number(ps.total_count ?? people.length) || 0;
-        const waiting = people.filter(
-            (p) => p.status === "pending" || p.status === "in_progress" || p.status === "returned"
-        );
-        const primaryPool = waiting.length ? waiting : people;
-        const maxInline = this.state.isMobile ? 1 : 2;
-        const displayPeople = primaryPool.slice(0, maxInline);
-        const extraCount = Math.max(totalCount - displayPeople.length, 0);
-        return {
-            kind: ps.kind || (row.approval_state === "pending" ? "approval" : "done"),
-            stepLabel: ps.step_label || row.current_step_name || row.status_label || "—",
-            policy: ps.policy || row.current_approval_policy || "any_one",
-            totalCount,
-            pendingCount: Number(ps.pending_count ?? waiting.length) || 0,
-            approvedCount: Number(ps.approved_count ?? 0) || 0,
-            progressText: ps.progress_text || "",
-            missingAssignee: Boolean(ps.missing_assignee),
-            displayPeople,
-            extraCount,
-            people,
-        };
+        return buildProcessorView(row, this.state.isMobile);
     }
 
     openApproverPopover(row, ev) {
