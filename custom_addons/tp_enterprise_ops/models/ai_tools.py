@@ -2435,7 +2435,10 @@ class TpAiTools(models.AbstractModel):
         if topic in ('all', 'announcements') and 'tp.announcement' in self.env and self.env['tp.announcement'].has_access('read'):
             Ann = self.env['tp.announcement'].sudo(False)
             ann_rows = []
-            for a in Ann.search([('company_id', '=', company.id)], limit=35, order='published_at desc, id desc'):
+            for a in Ann.search([
+                ('company_id', '=', company.id),
+                ('state', '=', 'published'),
+            ], limit=35, order='published_at desc, id desc'):
                 if not a._tp_is_user_in_audience(user):
                     continue
                 if search_q and not self._tp_text_matches_needle(search_q, a.code, a.name, a.body):

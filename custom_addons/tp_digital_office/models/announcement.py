@@ -1,545 +1,2040 @@
 # Part of TANPHAT ONE. License LGPL-3 (see LICENSE of the Odoo distribution).
-"""G2: Thông báo nội bộ (tp.announcement) with explicit versioned Read Acknowledgement (Mandatory Case #9)."""
-from markupsafe import Markup, escape
+"""Thông báo hệ thống / nội bộ (tp.announcement) với snapshot người nhận, phiên bản, thu hồi và realtime bus."""
+import datetime
+import hashlib
+import json
+import re
+import uuid
+from collections import defaultdict
+
 from psycopg2 import IntegrityError
 
-from odoo import Command, _, api, fields, models
-from odoo.exceptions import AccessError, UserError
+from odoo import SUPERUSER_ID, Command, _, api, fields, models
+from odoo.exceptions import AccessError, UserError, ValidationError
+from odoo.tools import OrderedSet
 
+from .announcement_grant import (
+    check_eligible_internal_account,
+    effective_publish_authority,
+    eligible_internal_users_in_company,
+    employee_for_user_in_company,
+    fmt_dt,
+    fmt_dt_iso,
+    internal_ctx,
+    is_announcement_admin,
+    is_internal_env,
+    parse_local_dt_to_utc,
+    sanitize_announcement_content,
+)
 from odoo.addons.tp_request.models.request_common import (
-    active_internal_users,
     fold_text,
-    format_date_vn,
-    format_dt_local,
-    is_live_admin_user,
 )
 
-ANNOUNCEMENT_CATEGORIES = [
-    ('executive', 'Chỉ đạo / Điều hành Ban Giám đốc'),
-    ('policy', 'Quy chế / Quy định nội bộ'),
-    ('hr_admin', 'Hành chính - Nhân sự'),
-    ('project', 'Thông báo Dự án / Kỹ thuật'),
+CATEGORY_OPTIONS = [
     ('general', 'Thông báo chung'),
+    ('policy', 'Quy định / Chính sách'),
+    ('schedule', 'Lịch họp / Công tác'),
+    ('system', 'Thông báo hệ thống'),
 ]
+CATEGORY_LABELS = dict(CATEGORY_OPTIONS)
 
-AUDIENCE_SCOPES = [
+PRIORITY_OPTIONS = [
+    ('normal', 'Thông thường'),
+    ('important', 'Quan trọng'),
+]
+PRIORITY_LABELS = dict(PRIORITY_OPTIONS)
+
+SCOPE_OPTIONS = [
+    ('users', 'Cá nhân'),
+    ('departments', 'Phòng ban'),
     ('company', 'Toàn công ty'),
-    ('departments', 'Theo phòng ban'),
-    ('users', 'Người nhận cụ thể'),
 ]
+SCOPE_LABELS = dict(SCOPE_OPTIONS)
 
-ANNOUNCEMENT_STATES = [
+STATE_OPTIONS = [
     ('draft', 'Nháp'),
-    ('published', 'Đang hiệu lực'),
-    ('superseded', 'Đã thay thế'),
+    ('published', 'Đã phát hành'),
+    ('superseded', 'Đã cập nhật phiên bản'),
     ('revoked', 'Đã thu hồi'),
 ]
+STATE_LABELS = dict(STATE_OPTIONS)
 
-_INTERNAL_ANN_CTX = '_tp_announcement_internal'
+_PROTECTED_CLIENT_WRITE_FIELDS = frozenset({
+    'state', 'version', 'required_ack_version', 'published_at', 'published_by_id',
+    'last_revised_at', 'last_revised_by_id', 'revoked_at', 'revoked_by_id',
+    'revoke_reason', 'revocation_admin_reason', 'issuer_user_id', 'issuing_department_id',
+    'recipient_ids', 'version_ids', 'history_ids', 'publish_token',
+    'scope_summary_snapshot', 'excluded_snapshot_json', 'attachment_ids',
+})
+
+
+class IrAttachment(models.Model):
+    _inherit = 'ir.attachment'
+
+    def _inaccessible_comodel_records(self, model_and_ids, operation):
+        blocked = set(super()._inaccessible_comodel_records(model_and_ids, operation))
+        for res_model, res_id in blocked:
+            yield res_model, res_id
+        if self.env.su:
+            return
+        user = self.env.user
+        for res_model in ('tp.announcement', 'tp.announcement.version'):
+            res_ids = OrderedSet(filter(None, model_and_ids.get(res_model) or ()))
+            if not res_ids:
+                continue
+            for res_id in res_ids:
+                if (res_model, res_id) in blocked:
+                    continue
+                if res_model == 'tp.announcement':
+                    rec = self.env['tp.announcement'].sudo().browse(res_id).exists()
+                    if not rec:
+                        yield res_model, res_id
+                        continue
+                    allowed = rec._tp_can_manage(lock=False) if operation != 'read' else rec._tp_can_download_attachment(user)
+                    if operation != 'read' and rec.state != 'draft':
+                        allowed = False
+                    if not allowed:
+                        yield res_model, res_id
+                else:
+                    ver = self.env['tp.announcement.version'].sudo().browse(res_id).exists()
+                    if not ver or not ver.announcement_id:
+                        yield res_model, res_id
+                        continue
+                    allowed = (operation == 'read') and ver.announcement_id._tp_can_download_attachment(user)
+                    if not allowed:
+                        yield res_model, res_id
 
 
 class TpAnnouncement(models.Model):
+    """Thông báo nội bộ có phạm vi kiểm quyền chặt, snapshot người nhận, phiên bản và thu hồi."""
+
     _name = 'tp.announcement'
-    _description = 'Thông báo nội bộ chính thức TANPHAT ONE'
-    _inherit = ['mail.thread']
+    _description = 'Thông báo nội bộ'
     _order = 'published_at desc, id desc'
 
-    code = fields.Char(string='Số hiệu thông báo', required=True, copy=False, readonly=True, default='Mới', index=True)
-    name = fields.Char(string='Tiêu đề thông báo', required=True, tracking=True)
-    company_id = fields.Many2one('res.company', required=True, default=lambda s: s.env.company, index=True)
-    category = fields.Selection(ANNOUNCEMENT_CATEGORIES, default='general', required=True, index=True)
-    issuing_department_id = fields.Many2one('hr.department', string='Đơn vị ban hành', ondelete='set null', index=True)
+    name = fields.Char(string='Tiêu đề', required=True)
+    code = fields.Char(string='Mã thông báo', copy=False, readonly=True, index=True)
+    company_id = fields.Many2one(
+        'res.company', string='Công ty', required=True,
+        default=lambda self: self.env.company, index=True,
+    )
+    category = fields.Selection(CATEGORY_OPTIONS, string='Nhóm thông báo', default='general', required=True)
+    priority = fields.Selection(PRIORITY_OPTIONS, string='Mức độ', default='normal', required=True)
     issuer_user_id = fields.Many2one(
-        'res.users', string='Người ban hành', required=True,
-        default=lambda s: s.env.user, index=True,
+        'res.users', string='Người phát', required=True,
+        default=lambda self: self.env.user, readonly=True, index=True,
     )
-    audience_scope = fields.Selection(AUDIENCE_SCOPES, default='company', required=True, index=True)
-    target_department_ids = fields.Many2many(
-        'hr.department', 'tp_announcement_dept_rel', 'announcement_id', 'department_id',
-        string='Phòng ban nhận',
+    issuing_department_id = fields.Many2one(
+        'hr.department', string='Đơn vị phát', readonly=True,
     )
+    audience_scope = fields.Selection(SCOPE_OPTIONS, string='Phạm vi nhận', default='users', required=True)
     target_user_ids = fields.Many2many(
-        'res.users', 'tp_announcement_user_rel', 'announcement_id', 'user_id',
+        'res.users', 'tp_announcement_target_user_rel', 'announcement_id', 'user_id',
         string='Người nhận cụ thể',
     )
-    body = fields.Text(string='Nội dung chính thức', required=True)
-    effective_date = fields.Date(string='Ngày hiệu lực', default=fields.Date.context_today, index=True)
-    require_ack = fields.Boolean(string='Yêu cầu xác nhận đã đọc', default=True)
-    ack_deadline = fields.Date(string='Hạn xác nhận đã đọc')
+    target_department_ids = fields.Many2many(
+        'hr.department', 'tp_announcement_target_dept_rel', 'announcement_id', 'department_id',
+        string='Phòng ban nhận',
+    )
+    include_child_depts = fields.Boolean(string='Bao gồm phòng ban trực thuộc', default=False)
+    body = fields.Text(string='Nội dung thông báo', required=True)
+    body_html = fields.Text(string='Nội dung hiển thị đã làm sạch')
+    require_ack = fields.Boolean(string='Yêu cầu xác nhận đã đọc', default=False)
+    ack_deadline = fields.Datetime(string='Hạn xác nhận')
+    effective_date = fields.Date(string='Ngày hiệu lực', default=fields.Date.context_today)
     attachment_ids = fields.Many2many(
         'ir.attachment', 'tp_announcement_attachment_rel', 'announcement_id', 'attachment_id',
-        string='Văn bản đính kèm',
+        string='Tài liệu đính kèm',
     )
-    state = fields.Selection(ANNOUNCEMENT_STATES, default='draft', required=True, index=True, tracking=True)
-    version = fields.Integer(string='Phiên bản', default=1, readonly=True)
-    published_at = fields.Datetime(string='Thời điểm phát hành', readonly=True, index=True)
-    revoked_reason = fields.Text(string='Lý do thu hồi / thay thế', readonly=True)
-    ack_ids = fields.One2many('tp.announcement.ack', 'announcement_id', string='Danh sách xác nhận đã đọc')
+    state = fields.Selection(STATE_OPTIONS, string='Trạng thái', default='draft', required=True, index=True)
+    version = fields.Integer(string='Phiên bản', default=1, required=True)
+    required_ack_version = fields.Integer(string='Phiên bản bắt buộc xác nhận', default=0)
+    publish_token = fields.Char(string='Mã chống phát trùng', copy=False)
+    published_at = fields.Datetime(string='Thời điểm phát hành', index=True)
+    published_by_id = fields.Many2one('res.users', string='Người nhấn phát hành')
+    last_revised_at = fields.Datetime(string='Cập nhật gần nhất')
+    last_revised_by_id = fields.Many2one('res.users', string='Người cập nhật')
+    revoked_at = fields.Datetime(string='Thời điểm thu hồi')
+    revoked_by_id = fields.Many2one('res.users', string='Người thu hồi')
+    revoke_reason = fields.Text(string='Lý do thu hồi')
+    revocation_admin_reason = fields.Text(string='Ghi chú xử lý admin')
+    scope_summary_snapshot = fields.Char(string='Tóm tắt phạm vi khi phát')
+    excluded_snapshot_json = fields.Text(string='Danh sách nhân sự không thể nhận (snapshot)')
+    recipient_ids = fields.One2many('tp.announcement.recipient', 'announcement_id', string='Danh sách người nhận')
+    version_ids = fields.One2many('tp.announcement.version', 'announcement_id', string='Lịch sử phiên bản')
+    history_ids = fields.One2many('tp.announcement.history', 'announcement_id', string='Nhật ký thao tác')
+    ack_ids = fields.One2many('tp.announcement.ack', 'announcement_id', string='Lịch sử xác nhận đã đọc')
 
     _code_company_uniq = models.Constraint(
-        'UNIQUE(company_id, code)',
-        'Số hiệu thông báo phải là duy nhất trong công ty.',
+        'UNIQUE(code, company_id)',
+        'Mã thông báo phải là duy nhất trong công ty.',
+    )
+    _publish_token_uniq = models.Constraint(
+        'UNIQUE(publish_token)',
+        'Thao tác phát hành đã được ghi nhận trước đó.',
     )
 
-    # ------------------------------------------------------------------ Authority & Audience Helpers
-    @api.model
-    def _tp_can_user_publish(self, user=None, scope='departments', dept_ids=None):
-        user = user or self.env.user
-        if is_live_admin_user(user, company=self.env.company):
-            return True
-        if user.has_group('tp_hr_workspace.group_tp_hr_manager') or user.has_group('hr.group_hr_manager'):
-            return True
-        managed_depts = self.env['hr.department'].sudo().search([
-            ('company_id', '=', self.env.company.id),
-            ('manager_id.user_id', '=', user.id),
-        ])
-        if not managed_depts:
-            return False
-        if scope == 'company':
-            return False
-        if scope == 'departments' and dept_ids:
-            return set(dept_ids).issubset(set(managed_depts.ids))
-        return True
+    @api.constrains('require_ack', 'ack_deadline', 'company_id', 'target_department_ids')
+    def _check_announcement_integrity(self):
+        for rec in self:
+            wrong_depts = rec.target_department_ids.filtered(lambda d: d.company_id != rec.company_id)
+            if wrong_depts:
+                raise ValidationError(_('Phòng ban nhận phải thuộc cùng công ty với thông báo.'))
 
-    def _tp_can_manage(self, user=None):
-        self.ensure_one()
-        user = user or self.env.user
-        if is_live_admin_user(user, company=self.company_id):
-            return True
-        return bool(
-            self.issuer_user_id.id == user.id
-            and self._tp_can_user_publish(
-                user=user, scope=self.audience_scope, dept_ids=self.target_department_ids.ids,
-            ),
-        )
-
-    def _tp_target_recipient_users(self):
-        self.ensure_one()
-        all_internal = active_internal_users(
-            self.env['res.users'].sudo().search([('active', '=', True), ('share', '=', False)]),
-            company=self.company_id,
-        )
-        if self.audience_scope == 'company':
-            return all_internal
-        if self.audience_scope == 'departments':
-            emps = self.env['hr.employee'].sudo().search([
-                ('company_id', '=', self.company_id.id),
-                ('department_id', 'child_of', self.target_department_ids.ids or [0]),
-                ('user_id', '!=', False),
-            ])
-            return all_internal & emps.mapped('user_id')
-        return all_internal & self.target_user_ids.sudo()
-
-    def _tp_is_user_in_audience(self, user=None):
-        self.ensure_one()
-        user = user or self.env.user
-        if self._tp_can_manage(user):
-            return True
-        if self.state == 'draft':
-            return False
-        return user.id in self._tp_target_recipient_users().ids
-
+    # ------------------------------------------------------------------
+    # Low-level ORM guards
+    # ------------------------------------------------------------------
     @api.model_create_multi
     def create(self, vals_list):
+        trusted = is_internal_env(self.env)
+        now = fields.Datetime.now()
+        created_vals = []
+
         for vals in vals_list:
-            scope = vals.get('audience_scope') or 'departments'
-            if not self._tp_can_user_publish(self.env.user, scope=scope):
-                raise AccessError(_(
-                    'Chỉ Ban Giám đốc (Admin), Quản lý Nhân sự hoặc Trưởng bộ phận mới có thẩm quyền soạn thông báo nội bộ theo phạm vi này.',
-                ))
-            if not vals.get('code') or vals['code'] == 'Mới':
-                vals['code'] = self.env['ir.sequence'].sudo().next_by_code('tp.announcement') or 'TBNB-0001'
-        return super().create(vals_list)
+            v = dict(vals)
+            company = self.env['res.company'].sudo().browse(v.get('company_id') or self.env.company.id).exists() or self.env.company
+            actor = self.env.user
+
+            if not trusted:
+                # Raw ORM create: allow ONLY live admin (e.g. automated fixtures in other addons).
+                if not is_announcement_admin(actor, company=company, lock=True):
+                    raise AccessError(_('Bạn không có quyền tạo thông báo nội bộ.'))
+                # Server determines issuer identity; do not allow spoofing issuer_user_id unless superuser.
+                if not self.env.su:
+                    v['issuer_user_id'] = actor.id
+                    emp = employee_for_user_in_company(self.env, actor, company)
+                    v['issuing_department_id'] = emp.department_id.id if emp and emp.department_id else False
+
+            issuer = self.env['res.users'].sudo().browse(v.get('issuer_user_id') or actor.id).exists() or actor
+            if not v.get('issuing_department_id'):
+                emp = employee_for_user_in_company(self.env, issuer, company)
+                v['issuing_department_id'] = emp.department_id.id if emp and emp.department_id else False
+
+            plain_body, safe_html = sanitize_announcement_content(v.get('body', ''), v.get('body_html', ''))
+            v['body'] = plain_body or v.get('body', '')
+            v['body_html'] = safe_html
+
+            if not v.get('code'):
+                v['code'] = self.env['ir.sequence'].sudo().next_by_code('tp.announcement') or 'TBNB-0001'
+
+            want_published = v.get('state') == 'published' and not trusted
+            if want_published:
+                # Admin fixture creating published row directly -> publish atomically with snapshot
+                v['state'] = 'published'
+                v['published_at'] = v.get('published_at') or now
+                v['published_by_id'] = v.get('published_by_id') or issuer.id
+                v['version'] = max(1, int(v.get('version') or 1))
+                v['required_ack_version'] = v['version'] if v.get('require_ack') else 0
+            elif not trusted:
+                v['state'] = 'draft'
+
+            created_vals.append(v)
+
+        records = super().create(created_vals)
+
+        for rec, orig_vals in zip(records, created_vals):
+            if not trusted and orig_vals.get('state') == 'published':
+                rec.sudo()._tp_snapshot_for_direct_publish(actor=self.env.user)
+        return records
+
+    def _tp_snapshot_for_direct_publish(self, actor):
+        """Ensure admin-created published ORM records still produce immutable snapshots & v1 history."""
+        self.ensure_one()
+        res_data = self._tp_resolve_recipients(
+            self.company_id, self.audience_scope,
+            self.target_user_ids, self.target_department_ids,
+            bool(self.include_child_depts), self.issuer_user_id,
+        )
+        internal_ctx(self.sudo()).write({
+            'scope_summary_snapshot': res_data['summary_text'],
+            'excluded_snapshot_json': json.dumps(res_data['excluded'], ensure_ascii=False),
+        })
+        self._tp_write_recipient_rows(res_data['recipients'])
+        self._tp_create_version_snapshot(
+            version_num=self.version,
+            actor=actor,
+            reason='Phát hành khởi tạo',
+            major_reack=bool(self.require_ack),
+        )
+        self._tp_add_history('publish', actor=actor, reason='Phát hành trực tiếp', summary=res_data['summary_text'])
 
     def write(self, vals):
-        if not self.env.context.get(_INTERNAL_ANN_CTX):
-            for rec in self:
-                if not rec._tp_can_manage():
-                    raise AccessError(_('Bạn không có quyền chỉnh sửa thông báo này.'))
-                if rec.state != 'draft':
-                    raise UserError(_(
-                        'Thông báo đã phát hành. Vui lòng dùng thao tác "Cập nhật phiên bản" hoặc "Thu hồi" kèm lý do.',
-                    ))
-        return super().write(vals)
+        if is_internal_env(self.env):
+            return super().write(vals)
+
+        protected = set(vals.keys()) & _PROTECTED_CLIENT_WRITE_FIELDS
+        if protected:
+            raise AccessError(_('Không thể chỉnh sửa trực tiếp trạng thái, phiên bản hoặc người phát thông báo; hãy dùng thao tác hợp lệ.'))
+
+        for rec in self:
+            if rec.state != 'draft':
+                raise UserError(_('Thông báo đã phát hành hoặc đã thu hồi không được sửa trực tiếp; hãy tạo phiên bản mới có lý do.'))
+            if not rec._tp_can_manage(lock=True):
+                raise AccessError(_('Bạn không còn quyền chỉnh sửa bản nháp thông báo này.'))
+
+        v = dict(vals)
+        if 'body' in v or 'body_html' in v:
+            plain, safe_html = sanitize_announcement_content(v.get('body', ''), v.get('body_html', ''))
+            v['body'] = plain
+            v['body_html'] = safe_html
+        return super().write(v)
 
     def unlink(self):
         for rec in self:
             if rec.state != 'draft':
-                raise UserError(_('Không xóa vật lý thông báo nội bộ đã phát hành.'))
-            if not rec._tp_can_manage():
+                raise UserError(_('Không thể xóa thông báo đã phát hành hoặc đã thu hồi. Hãy dùng chức năng Thu hồi kèm lý do.'))
+            if not rec._tp_can_manage(lock=True):
                 raise AccessError(_('Bạn không có quyền xóa bản nháp thông báo này.'))
         return super().unlink()
 
-    # ------------------------------------------------------------------ Transitions & Explicit Read Ack
-    def action_publish(self):
-        for rec in self:
-            if not rec._tp_can_manage():
-                raise AccessError(_('Bạn không có quyền phát hành thông báo này.'))
-            if not self._tp_can_user_publish(
-                self.env.user, scope=rec.audience_scope, dept_ids=rec.target_department_ids.ids,
-            ):
-                raise AccessError(_('Phạm vi đối tượng nhận vượt quá thẩm quyền phát hành của bạn.'))
-            if rec.state != 'draft':
-                raise UserError(_('Chỉ thông báo ở trạng thái Nháp mới có thể phát hành.'))
-            if rec.audience_scope == 'departments' and not rec.target_department_ids:
-                raise UserError(_('Vui lòng chọn ít nhất một Phòng ban nhận thông báo.'))
-            if rec.audience_scope == 'users' and not rec.target_user_ids:
-                raise UserError(_('Vui lòng chọn ít nhất một Người nhận thông báo.'))
+    # ------------------------------------------------------------------
+    # Access helpers & authority checks
+    # ------------------------------------------------------------------
+    def _tp_user_authority(self, user=None, lock=False):
+        u = user or self.env.user
+        company = self.company_id if len(self) == 1 and self.company_id else self.env.company
+        return effective_publish_authority(self.env, u, company=company, lock=lock)
 
-            rec.with_context(**{_INTERNAL_ANN_CTX: True}).write({
-                'state': 'published',
-                'published_at': fields.Datetime.now(),
-            })
-            rec.message_post(
-                body=Markup('<p>Đã phát hành chính thức thông báo nội bộ <strong>%s</strong> (Phiên bản v%s).</p>') % (
-                    escape(rec.code), rec.version,
-                ),
+    def _tp_assert_scope_authority(self, authority, company, scope, target_users, target_depts, include_child_depts):
+        if not authority.get('can_publish'):
+            raise AccessError(_('Bạn không có quyền phát thông báo (quyền chưa được cấp, đã hết hạn hoặc đã bị thu hồi).'))
+
+        if scope == 'users':
+            if not authority.get('allow_users'):
+                raise AccessError(_('Bạn chưa được cấp quyền phát thông báo theo phạm vi Cá nhân.'))
+            if authority.get('users_limit_by_department'):
+                allowed = set(authority.get('allowed_user_department_ids') or [])
+                for tu in target_users:
+                    emp = employee_for_user_in_company(self.env, tu, company)
+                    dept_id = emp.department_id.id if emp and emp.department_id else False
+                    if not dept_id or dept_id not in allowed:
+                        raise AccessError(_('Người nhận "%s" nằm ngoài phòng ban bạn được phép gửi thông báo.', tu.name))
+
+        elif scope == 'departments':
+            if not authority.get('allow_departments'):
+                raise AccessError(_('Bạn chưa được cấp quyền phát thông báo theo phạm vi Phòng ban.'))
+            if authority.get('depts_limit_by_department'):
+                allowed = set(authority.get('allowed_dept_scope_ids') or [])
+                outside = target_depts.filtered(lambda d: d.id not in allowed)
+                if outside:
+                    raise AccessError(_('Phòng ban "%s" nằm ngoài phạm vi phòng ban được cấp quyền.', ', '.join(outside.mapped('name'))))
+                if include_child_depts and target_depts:
+                    expanded = self.env['hr.department'].sudo().search([
+                        ('id', 'child_of', target_depts.ids),
+                        ('company_id', '=', company.id),
+                        ('active', '=', True),
+                    ])
+                    outside_child = expanded.filtered(lambda d: d.id not in allowed)
+                    if outside_child:
+                        raise AccessError(_(
+                            'Phòng ban trực thuộc "%s" vượt quá phạm vi phòng ban bạn được phép gửi.',
+                            ', '.join(outside_child.mapped('name')),
+                        ))
+
+        elif scope == 'company':
+            if not authority.get('allow_company'):
+                raise AccessError(_('Bạn không có quyền phát thông báo Toàn công ty (quyền Cá nhân/Phòng ban không tự suy ra Toàn công ty).'))
+        else:
+            raise ValidationError(_('Phạm vi người nhận không hợp lệ.'))
+
+    def _tp_can_manage(self, user=None, lock=False):
+        self.ensure_one()
+        u = user or self.env.user
+        ok_acct, _c, _r = check_eligible_internal_account(self.env, u, self.company_id)
+        if not ok_acct:
+            return False
+        auth = effective_publish_authority(self.env, u, company=self.company_id, lock=lock)
+        if auth['is_admin']:
+            return True
+        if self.issuer_user_id.id != u.id:
+            return False
+        if not auth['can_publish']:
+            return False
+        # Still check that user's live grant still covers this announcement's scope if published
+        try:
+            self._tp_assert_scope_authority(
+                auth, self.company_id, self.audience_scope,
+                self.target_user_ids, self.target_department_ids, bool(self.include_child_depts),
             )
+            return True
+        except (AccessError, ValidationError):
+            return self.state == 'draft'
+
+    def _tp_is_user_recipient(self, user=None):
+        self.ensure_one()
+        u = user or self.env.user
+        ok_acct, _c, _r = check_eligible_internal_account(self.env, u, self.company_id)
+        if not ok_acct:
+            return False
+        return bool(self.env['tp.announcement.recipient'].sudo().search_count([
+            ('announcement_id', '=', self.id),
+            ('user_id', '=', u.id),
+        ]))
+
+    def _tp_can_read(self, user=None):
+        self.ensure_one()
+        u = user or self.env.user
+        ok_acct, _c, _r = check_eligible_internal_account(self.env, u, self.company_id)
+        if not ok_acct:
+            return False
+        if is_announcement_admin(u, company=self.company_id, lock=False):
+            return True
+        if self.issuer_user_id.id == u.id:
+            return True
+        if self.state == 'draft':
+            return False
+        return self._tp_is_user_recipient(u)
+
+    def _tp_can_download_attachment(self, user=None):
+        self.ensure_one()
+        u = user or self.env.user
+        if not self._tp_can_read(u):
+            return False
+        if self.state == 'revoked':
+            return is_announcement_admin(u, company=self.company_id, lock=False) or self.issuer_user_id.id == u.id
         return True
 
-    def action_revise_published(self, updated_vals, major_reack=True, reason=''):
-        """Revise a published announcement. If major_reack=True, increments version so recipients must re-acknowledge."""
+    def _tp_is_user_in_audience(self, user=None):
+        """Active published read gate used by Home global search & AI read tools."""
         self.ensure_one()
-        if not self._tp_can_manage():
-            raise AccessError(_('Bạn không có quyền cập nhật phiên bản thông báo này.'))
+        u = user or self.env.user
         if self.state != 'published':
-            raise UserError(_('Chỉ cập nhật phiên bản cho thông báo đang hiệu lực.'))
-        clean_reason = (reason or '').strip()
-        if not clean_reason:
-            raise UserError(_('Bắt buộc nhập Lý do cập nhật thông báo đã phát hành.'))
+            return False
+        return self._tp_can_read(u)
 
-        new_ver = self.version + 1 if major_reack else self.version
-        wvals = {'version': new_ver, 'published_at': fields.Datetime.now()}
-        for k in ('name', 'body', 'effective_date', 'ack_deadline', 'require_ack'):
-            if updated_vals and k in updated_vals and updated_vals[k] is not None:
-                wvals[k] = updated_vals[k]
-        self.with_context(**{_INTERNAL_ANN_CTX: True}).write(wvals)
-        self.message_post(
-            body=Markup('<p>Cập nhật thông báo lên <strong>v%s</strong> (%s). Lý do: %s</p>') % (
-                new_ver,
-                'yêu cầu xác nhận lại' if major_reack else 'hiệu đính nhỏ',
-                escape(clean_reason),
-            ),
-        )
-        return {'version': new_ver}
-
-    def action_revoke(self, reason, mode='revoked'):
+    def _tp_is_tracking_allowed(self, user=None):
         self.ensure_one()
-        if not self._tp_can_manage():
-            raise AccessError(_('Bạn không có quyền thu hồi thông báo này.'))
-        if self.state != 'published':
-            raise UserError(_('Chỉ thu hồi hoặc thay thế thông báo đang hiệu lực.'))
-        clean_reason = (reason or '').strip()
-        if not clean_reason:
-            raise UserError(_('Bắt buộc nhập Lý do thu hồi / thay thế thông báo.'))
-        target_state = 'superseded' if mode == 'superseded' else 'revoked'
-        self.with_context(**{_INTERNAL_ANN_CTX: True}).write({
-            'state': target_state,
-            'revoked_reason': clean_reason,
+        u = user or self.env.user
+        ok_acct, _c, _r = check_eligible_internal_account(self.env, u, self.company_id)
+        if not ok_acct:
+            return False
+        return is_announcement_admin(u, company=self.company_id, lock=False) or self.issuer_user_id.id == u.id
+
+    def _tp_attach_uploaded_file(self, attachment):
+        """Attach an uploaded file ONLY when announcement is still draft."""
+        self.ensure_one()
+        if self.state != 'draft':
+            raise AccessError(_('Không thể thêm tệp trực tiếp vào thông báo đã phát hành hoặc đã thu hồi. Hãy dùng Cập nhật phiên bản mới.'))
+        if not self._tp_can_manage(lock=True):
+            raise AccessError(_('Bạn không có quyền đính kèm tệp vào thông báo này.'))
+        internal_ctx(self.sudo()).write({'attachment_ids': [Command.link(attachment.id)]})
+
+    # ------------------------------------------------------------------
+    # Recipient resolution, preview & snapshot
+    # ------------------------------------------------------------------
+    @api.model
+    def _tp_resolve_recipients(self, company, scope, target_users, target_depts, include_child_depts, issuer_user):
+        """Resolve exact eligible internal users & report matched excluded employees."""
+        recipient_by_uid = {}
+        excluded_list = []
+        seen_excluded_emp = set()
+        dept_names_matched = set()
+
+        def _add_valid_user(u, emp=None):
+            if emp is None:
+                emp = employee_for_user_in_company(self.env, u, company)
+            dept = emp.department_id if emp and emp.department_id else False
+            if dept and dept.name:
+                dept_names_matched.add(dept.name)
+            if u.id in recipient_by_uid:
+                return
+            recipient_by_uid[u.id] = {
+                'user_id': u.id,
+                'user_name': u.name,
+                'employee_id': emp.id if emp else False,
+                'employee_code': getattr(emp, 'tp_employee_code', False) or '',
+                'employee_name': emp.name if emp else u.name,
+                'department_id': dept.id if dept else False,
+                'department_name': dept.name if dept else 'Chưa gắn phòng ban',
+            }
+
+        def _add_excluded_emp(emp, reason_code, reason_label):
+            if emp.id in seen_excluded_emp:
+                return
+            seen_excluded_emp.add(emp.id)
+            excluded_list.append({
+                'employee_id': emp.id,
+                'name': emp.name,
+                'employee_code': getattr(emp, 'tp_employee_code', False) or '',
+                'department_name': emp.department_id.name if emp.department_id else 'Chưa gắn phòng ban',
+                'reason_code': reason_code,
+                'reason_label': reason_label,
+            })
+
+        Emp = self.env['hr.employee'].sudo()
+
+        if scope == 'users':
+            for u in target_users:
+                ok_acct, rcode, rlabel = check_eligible_internal_account(self.env, u, company)
+                emp = employee_for_user_in_company(self.env, u, company)
+                if not ok_acct:
+                    excluded_list.append({
+                        'employee_id': emp.id if emp else False,
+                        'name': emp.name if emp else u.name,
+                        'employee_code': getattr(emp, 'tp_employee_code', False) or '',
+                        'department_name': emp.department_id.name if emp and emp.department_id else '',
+                        'reason_code': rcode,
+                        'reason_label': rlabel,
+                    })
+                    continue
+                _add_valid_user(u, emp=emp)
+
+        elif scope == 'departments':
+            resolved_depts = target_depts.filtered(lambda d: d.company_id == company and d.active)
+            if include_child_depts and resolved_depts:
+                resolved_depts = self.env['hr.department'].sudo().search([
+                    ('id', 'child_of', resolved_depts.ids),
+                    ('company_id', '=', company.id),
+                    ('active', '=', True),
+                ], order='name asc')
+            for d in resolved_depts:
+                dept_names_matched.add(d.name)
+            emps = Emp.search([
+                ('company_id', '=', company.id),
+                ('active', '=', True),
+                ('department_id', 'in', resolved_depts.ids or [0]),
+            ], order='name asc, id asc')
+            for emp in emps:
+                if emp.user_id and issuer_user and emp.user_id.id == issuer_user.id:
+                    continue
+                if not emp.user_id:
+                    _add_excluded_emp(emp, 'no_account', 'Nhân viên chưa có tài khoản đăng nhập')
+                    continue
+                ok_acct, rcode, rlabel = check_eligible_internal_account(self.env, emp.user_id, company)
+                if not ok_acct:
+                    _add_excluded_emp(emp, rcode, rlabel)
+                    continue
+                _add_valid_user(emp.user_id, emp=emp)
+
+        elif scope == 'company':
+            valid_users = eligible_internal_users_in_company(self.env, company)
+            for u in valid_users:
+                if issuer_user and u.id == issuer_user.id:
+                    continue
+                _add_valid_user(u)
+            all_company_emps = Emp.search([
+                ('company_id', '=', company.id),
+                ('active', '=', True),
+            ], order='name asc, id asc')
+            for emp in all_company_emps:
+                if emp.user_id and issuer_user and emp.user_id.id == issuer_user.id:
+                    continue
+                if not emp.user_id:
+                    _add_excluded_emp(emp, 'no_account', 'Nhân viên chưa có tài khoản đăng nhập')
+                    continue
+                ok_acct, rcode, rlabel = check_eligible_internal_account(self.env, emp.user_id, company)
+                if not ok_acct:
+                    _add_excluded_emp(emp, rcode, rlabel)
+
+        recipients = sorted(recipient_by_uid.values(), key=lambda r: (fold_text(r['user_name']), r['user_id']))
+        dept_count = len([d for d in dept_names_matched if d and d != 'Chưa gắn phòng ban'])
+
+        if scope == 'company':
+            summary_text = f'Thông báo này sẽ được gửi đến {len(recipients)} tài khoản hợp lệ toàn công ty ({company.name}).'
+        elif scope == 'departments':
+            summary_text = f'Thông báo này sẽ được gửi đến {len(recipients)} người thuộc {dept_count} phòng ban.'
+        else:
+            summary_text = f'Thông báo này sẽ được gửi đến {len(recipients)} người được chọn.'
+
+        sig_payload = '|'.join(str(r['user_id']) for r in recipients)
+        signature = hashlib.sha256(sig_payload.encode('utf-8')).hexdigest()
+
+        return {
+            'recipient_count': len(recipients),
+            'department_count': dept_count,
+            'department_names': sorted(dept_names_matched),
+            'recipients': recipients,
+            'excluded_count': len(excluded_list),
+            'excluded': excluded_list,
+            'summary_text': summary_text,
+            'signature': signature,
+        }
+
+    def _tp_write_recipient_rows(self, recipients_data):
+        self.ensure_one()
+        Recipient = self.env['tp.announcement.recipient'].sudo()
+        existing_uids = set(self.recipient_ids.mapped('user_id').ids)
+        to_create = []
+        for row in recipients_data:
+            if row['user_id'] in existing_uids:
+                continue
+            to_create.append({
+                'announcement_id': self.id,
+                'user_id': row['user_id'],
+                'user_name_snap': row['user_name'],
+                'employee_id': row['employee_id'],
+                'employee_code_snap': row['employee_code'],
+                'employee_name_snap': row['employee_name'],
+                'department_id': row['department_id'],
+                'department_name_snap': row['department_name'],
+                'seen_version': 0,
+                'ack_version': 0,
+            })
+        if to_create:
+            internal_ctx(Recipient).create(to_create)
+
+    def _tp_create_version_snapshot(self, version_num, actor, reason='', major_reack=False):
+        self.ensure_one()
+        Version = self.env['tp.announcement.version'].sudo()
+        ver = internal_ctx(Version).create({
+            'announcement_id': self.id,
+            'version': version_num,
+            'name': self.name,
+            'category': self.category,
+            'priority': self.priority,
+            'body': self.body,
+            'body_html': self.body_html,
+            'require_ack': bool(self.require_ack),
+            'ack_deadline': self.ack_deadline,
+            'major_reack': bool(major_reack),
+            'change_reason': (reason or '').strip(),
+            'actor_id': actor.id,
+            'created_at': fields.Datetime.now(),
+            'attachment_meta_json': json.dumps([
+                {
+                    'id': a.id,
+                    'name': a.name,
+                    'mimetype': a.mimetype or '',
+                    'file_size': a.file_size or 0,
+                }
+                for a in self.attachment_ids.sudo()
+            ], ensure_ascii=False),
         })
-        self.message_post(
-            body=Markup('<p>Đã chuyển trạng thái sang <strong>%s</strong>. Lý do: %s</p>') % (
-                escape(dict(ANNOUNCEMENT_STATES).get(target_state, target_state)),
-                escape(clean_reason),
-            ),
-        )
-        return True
+        copied_att_ids = []
+        for att in self.attachment_ids.sudo():
+            copy_att = att.copy({
+                'res_model': 'tp.announcement.version',
+                'res_id': ver.id,
+            })
+            copied_att_ids.append(copy_att.id)
+        if copied_att_ids:
+            internal_ctx(ver).write({'attachment_ids': [Command.set(copied_att_ids)]})
+        return ver
+
+    def _tp_add_history(self, action_type, actor=None, reason='', summary=''):
+        self.ensure_one()
+        u = actor or self.env.user
+        internal_ctx(self.env['tp.announcement.history'].sudo()).create({
+            'announcement_id': self.id,
+            'action_type': action_type,
+            'version': self.version,
+            'actor_id': u.id,
+            'actor_name_snap': u.name,
+            'created_at': fields.Datetime.now(),
+            'reason': (reason or '').strip(),
+            'summary': (summary or '').strip(),
+        })
+
+    def _tp_emit_bus_update(self, event_type, target_user_ids=None, include_admins=True):
+        """Schedule realtime bus notification AFTER PostgreSQL transaction commits."""
+        self.ensure_one()
+        user_ids = set()
+        if target_user_ids is None:
+            target_user_ids = self.recipient_ids.mapped('user_id').ids
+        if target_user_ids:
+            user_ids.update(int(uid) for uid in target_user_ids if uid)
+        if self.issuer_user_id:
+            user_ids.add(self.issuer_user_id.id)
+        if include_admins:
+            for u in eligible_internal_users_in_company(self.env, self.company_id):
+                if is_announcement_admin(u, company=self.company_id, lock=False):
+                    user_ids.add(u.id)
+
+        if not user_ids:
+            return
+        payload = {
+            'type': event_type,
+            'announcement_id': self.id,
+            'version': self.version,
+            'state': self.state,
+            'priority': self.priority,
+            'company_id': self.company_id.id,
+        }
+        uid_list = sorted(user_ids)
+
+        def _send():
+            with self.pool.cursor() as cr:
+                benv = api.Environment(cr, SUPERUSER_ID, {})
+                targets = benv['res.users'].browse(uid_list).exists()
+                for target_u in targets:
+                    benv['bus.bus']._sendone(target_u, 'tp_digital_office/announcement_updated', payload)
+
+        self.env.cr.postcommit.add(_send)
+
+    # ------------------------------------------------------------------
+    # Validation helper (FORM-VALIDATION-001 compatible errors)
+    # ------------------------------------------------------------------
+    @api.model
+    def _tp_parse_dt_optional(self, raw_val, field_label='Hạn xác nhận'):
+        return parse_local_dt_to_utc(self.env, raw_val, field_label)
+
+    def _tp_validate_announcement_payload(self, vals, company, for_publish=False):
+        name = (vals.get('name') or '').strip()
+        if not name:
+            raise ValidationError(_('Tiêu đề thông báo là bắt buộc. Vui lòng nhập tiêu đề rõ ràng.'))
+
+        plain_body, safe_html = sanitize_announcement_content(vals.get('body', ''), vals.get('body_html', ''))
+        if not plain_body:
+            raise ValidationError(_('Nội dung thông báo là bắt buộc. Vui lòng nhập nội dung chi tiết.'))
+
+        scope = vals.get('audience_scope') or 'users'
+        if scope not in SCOPE_LABELS:
+            raise ValidationError(_('Phạm vi nhận không hợp lệ. Vui lòng chọn Cá nhân, Phòng ban hoặc Toàn công ty.'))
+
+        target_user_ids = [int(x) for x in (vals.get('target_user_ids') or []) if int(x)]
+        target_dept_ids = [int(x) for x in (vals.get('target_department_ids') or []) if int(x)]
+        include_child_depts = bool(vals.get('include_child_depts', False))
+
+        if for_publish:
+            if scope == 'users' and not target_user_ids:
+                raise ValidationError(_('Phạm vi Cá nhân yêu cầu chọn ít nhất 1 người nhận hợp lệ.'))
+            if scope == 'departments' and not target_dept_ids:
+                raise ValidationError(_('Phạm vi Phòng ban yêu cầu chọn ít nhất 1 phòng ban.'))
+
+        require_ack = bool(vals.get('require_ack', False))
+        ack_deadline = self._tp_parse_dt_optional(vals.get('ack_deadline'), 'Hạn xác nhận') if require_ack else False
+        if require_ack and ack_deadline and ack_deadline <= fields.Datetime.now():
+            raise ValidationError(_('Hạn xác nhận phải sau thời điểm hiện tại.'))
+
+        target_users = self.env['res.users'].sudo().browse(target_user_ids).exists()
+        target_depts = self.env['hr.department'].sudo().browse(target_dept_ids).exists()
+        wrong_depts = target_depts.filtered(lambda d: d.company_id != company)
+        if wrong_depts:
+            raise ValidationError(_('Phòng ban "%s" không thuộc công ty đang thao tác.', ', '.join(wrong_depts.mapped('name'))))
+
+        return {
+            'name': name,
+            'body': plain_body,
+            'body_html': safe_html,
+            'category': vals.get('category') if vals.get('category') in CATEGORY_LABELS else 'general',
+            'priority': vals.get('priority') if vals.get('priority') in PRIORITY_LABELS else 'normal',
+            'audience_scope': scope,
+            'target_users': target_users,
+            'target_depts': target_depts,
+            'include_child_depts': include_child_depts if scope == 'departments' else False,
+            'require_ack': require_ack,
+            'ack_deadline': ack_deadline,
+            'effective_date': vals.get('effective_date') or fields.Date.context_today(self),
+        }
+
+    # ------------------------------------------------------------------
+    # RPCs: Compose Context, Search Candidates, Preview, Save, Publish
+    # ------------------------------------------------------------------
+    @api.model
+    def tp_announcement_compose_context(self):
+        user = self.env.user
+        company = self.env.company
+        auth = effective_publish_authority(self.env, user, company=company, lock=False)
+        emp = employee_for_user_in_company(self.env, user, company)
+
+        Dept = self.env['hr.department'].sudo()
+        dept_domain = [('company_id', '=', company.id), ('active', '=', True)]
+        if auth['depts_limit_by_department'] and not auth['is_admin']:
+            dept_domain.append(('id', 'in', auth['allowed_dept_scope_ids'] or [0]))
+
+        depts = Dept.search(dept_domain, order='name asc')
+        child_map = defaultdict(list)
+        all_company_depts = Dept.search([('company_id', '=', company.id), ('active', '=', True)], order='name asc')
+        for d in all_company_depts:
+            if d.parent_id:
+                child_map[d.parent_id.id].append({'id': d.id, 'name': d.name})
+
+        return {
+            'authority': auth,
+            'company': {'id': company.id, 'name': company.name},
+            'issuer': {
+                'user_id': user.id,
+                'name': user.name,
+                'employee_code': getattr(emp, 'tp_employee_code', False) or '',
+                'department_id': emp.department_id.id if emp and emp.department_id else False,
+                'department_name': emp.department_id.name if emp and emp.department_id else 'Ban điều hành / Chung',
+            },
+            'departments': [
+                {
+                    'id': d.id,
+                    'name': d.name,
+                    'has_children': bool(child_map.get(d.id)),
+                    'child_names': [c['name'] for c in child_map.get(d.id, [])],
+                }
+                for d in depts
+            ],
+            'categories': [{'key': k, 'label': v} for k, v in CATEGORY_OPTIONS],
+            'priorities': [{'key': k, 'label': v} for k, v in PRIORITY_OPTIONS],
+        }
 
     @api.model
-    def tp_acknowledge_announcement(self, announcement_id, operation_token=''):
-        """Explicit user action 'Xác nhận đã đọc' — NEVER triggered merely by opening detail (Mandatory Case #9)."""
-        rec = self.browse(int(announcement_id or 0)).exists()
-        if not rec or not rec._tp_is_user_in_audience():
-            raise AccessError(_('Bạn không thuộc đối tượng nhận thông báo này.'))
-        if rec.state != 'published':
-            raise UserError(_('Chỉ xác nhận đã đọc đối với thông báo đang có hiệu lực.'))
+    def tp_search_recipient_candidates(self, query='', department_id=False, limit=40):
+        user = self.env.user
+        company = self.env.company
+        auth = effective_publish_authority(self.env, user, company=company, lock=False)
+        if not auth['can_publish'] or not auth['allow_users']:
+            return {'items': [], 'total': 0}
 
-        Ack = self.env['tp.announcement.ack'].sudo()
-        existing = Ack.search([
-            ('announcement_id', '=', rec.id),
-            ('user_id', '=', self.env.uid),
-            ('acked_version', '=', rec.version),
-        ], limit=1)
-        if existing:
+        q_fold = fold_text((query or '').strip())
+        dept_id = int(department_id or 0)
+        allowed_depts = set(auth['allowed_user_department_ids'] or [])
+        restrict = auth['users_limit_by_department'] and not auth['is_admin']
+
+        candidates = eligible_internal_users_in_company(self.env, company)
+        items = []
+        for u in candidates:
+            emp = employee_for_user_in_company(self.env, u, company)
+            ed_id = emp.department_id.id if emp and emp.department_id else False
+            ed_name = emp.department_id.name if emp and emp.department_id else 'Chưa gắn phòng ban'
+            emp_code = getattr(emp, 'tp_employee_code', False) or ''
+            if restrict and (not ed_id or ed_id not in allowed_depts):
+                continue
+            if dept_id and ed_id != dept_id:
+                continue
+            if q_fold:
+                hay = fold_text(f'{u.name} {u.login} {emp_code} {ed_name}')
+                if q_fold not in hay:
+                    continue
+            items.append({
+                'user_id': u.id,
+                'name': u.name,
+                'login': u.login,
+                'employee_code': emp_code,
+                'department_id': ed_id,
+                'department_name': ed_name,
+            })
+            if len(items) >= int(limit or 40):
+                break
+        return {'items': items, 'total': len(items)}
+
+    @api.model
+    def tp_preview_recipients(self, payload):
+        payload = payload or {}
+        user = self.env.user
+        company = self.env.company
+        auth = effective_publish_authority(self.env, user, company=company, lock=False)
+        scope = payload.get('audience_scope') or 'users'
+        target_users = self.env['res.users'].sudo().browse(
+            [int(x) for x in (payload.get('target_user_ids') or []) if int(x)],
+        ).exists()
+        target_depts = self.env['hr.department'].sudo().browse(
+            [int(x) for x in (payload.get('target_department_ids') or []) if int(x)],
+        ).exists()
+        include_child = bool(payload.get('include_child_depts', False))
+
+        self._tp_assert_scope_authority(auth, company, scope, target_users, target_depts, include_child)
+        if scope == 'users' and not target_users:
+            raise ValidationError(_('Vui lòng chọn ít nhất 1 người nhận để xem trước.'))
+        if scope == 'departments' and not target_depts:
+            raise ValidationError(_('Vui lòng chọn ít nhất 1 phòng ban để xem trước.'))
+
+        return self._tp_resolve_recipients(company, scope, target_users, target_depts, include_child, user)
+
+    @api.model
+    def tp_save_announcement(self, vals, publish_now=False):
+        vals = vals or {}
+        user = self.env.user
+        company = self.env.company
+        ann_id = int(vals.get('id') or 0)
+
+        auth = effective_publish_authority(self.env, user, company=company, lock=True)
+        parsed = self._tp_validate_announcement_payload(vals, company, for_publish=bool(publish_now))
+
+        self._tp_assert_scope_authority(
+            auth, company, parsed['audience_scope'],
+            parsed['target_users'], parsed['target_depts'], parsed['include_child_depts'],
+        )
+
+        emp = employee_for_user_in_company(self.env, user, company)
+        write_vals = {
+            'name': parsed['name'],
+            'company_id': company.id,
+            'category': parsed['category'],
+            'priority': parsed['priority'],
+            'audience_scope': parsed['audience_scope'],
+            'target_user_ids': [Command.set(parsed['target_users'].ids)],
+            'target_department_ids': [Command.set(parsed['target_depts'].ids)],
+            'include_child_depts': parsed['include_child_depts'],
+            'body': parsed['body'],
+            'body_html': parsed['body_html'],
+            'require_ack': parsed['require_ack'],
+            'ack_deadline': parsed['ack_deadline'],
+            'effective_date': parsed['effective_date'],
+        }
+
+        if ann_id:
+            rec = self.sudo().browse(ann_id).exists()
+            if not rec or rec.company_id != company:
+                raise UserError(_('Không tìm thấy thông báo.'))
+            self.env.cr.execute('SELECT id FROM tp_announcement WHERE id = %s FOR UPDATE', [rec.id])
+            if rec.state != 'draft':
+                raise UserError(_('Thông báo đã phát hành hoặc đã thu hồi; hãy dùng Cập nhật phiên bản mới.'))
+            if not rec._tp_can_manage(user=user, lock=True):
+                raise AccessError(_('Bạn không có quyền chỉnh sửa bản nháp thông báo này.'))
+            internal_ctx(rec).write(write_vals)
+        else:
+            write_vals.update({
+                'issuer_user_id': user.id,
+                'issuing_department_id': emp.department_id.id if emp and emp.department_id else False,
+                'state': 'draft',
+            })
+            rec = internal_ctx(self.sudo()).create(write_vals)
+
+        if publish_now:
+            pub_res = rec.with_user(user).action_publish(
+                publish_token=vals.get('publish_token'),
+                expected_signature=vals.get('expected_signature'),
+                confirm_drift=bool(vals.get('confirm_drift', False)),
+            )
+            if not pub_res.get('ok'):
+                return {**pub_res, 'id': rec.id, 'code': rec.code, 'state': rec.state}
+
+        return {
+            'ok': True,
+            'id': rec.id,
+            'code': rec.code,
+            'state': rec.state,
+            'version': rec.version,
+            'published_at': fmt_dt(self.env, rec.published_at) if rec.published_at else '',
+        }
+
+    def action_publish(self, publish_token=None, expected_signature=None, confirm_drift=False):
+        self.ensure_one()
+        rec_su = self.sudo()
+        self.env.cr.execute('SELECT id FROM tp_announcement WHERE id = %s FOR UPDATE', [rec_su.id])
+
+        user = self.env.user
+        company = rec_su.company_id
+
+        # Idempotent double-submit check
+        if rec_su.state == 'published':
+            if publish_token and rec_su.publish_token == publish_token:
+                return {
+                    'ok': True,
+                    'already_published': True,
+                    'id': rec_su.id,
+                    'code': rec_su.code,
+                    'state': rec_su.state,
+                    'recipient_count': len(rec_su.recipient_ids),
+                    'summary_text': rec_su.scope_summary_snapshot or '',
+                }
+            raise UserError(_('Thông báo này đã được phát hành trước đó.'))
+
+        if rec_su.state != 'draft':
+            raise UserError(_('Chỉ thông báo ở trạng thái Nháp mới có thể phát hành.'))
+
+        auth = effective_publish_authority(self.env, user, company=company, lock=True)
+        if not auth['is_admin'] and rec_su.issuer_user_id.id != user.id:
+            raise AccessError(_('Bạn không có quyền phát hành bản nháp thông báo của người khác.'))
+
+        self._tp_assert_scope_authority(
+            auth, company, rec_su.audience_scope,
+            rec_su.target_user_ids, rec_su.target_department_ids, bool(rec_su.include_child_depts),
+        )
+
+        # Re-validate mandatory data at publish moment
+        if not (rec_su.name or '').strip() or not (rec_su.body or '').strip():
+            raise ValidationError(_('Tiêu đề và nội dung thông báo là bắt buộc trước khi phát hành.'))
+        if rec_su.audience_scope == 'users' and not rec_su.target_user_ids:
+            raise ValidationError(_('Phạm vi Cá nhân yêu cầu chọn ít nhất 1 người nhận.'))
+        if rec_su.audience_scope == 'departments' and not rec_su.target_department_ids:
+            raise ValidationError(_('Phạm vi Phòng ban yêu cầu chọn ít nhất 1 phòng ban.'))
+        if rec_su.require_ack and rec_su.ack_deadline and rec_su.ack_deadline <= fields.Datetime.now():
+            raise ValidationError(_('Hạn xác nhận phải sau thời điểm hiện tại.'))
+
+        resolved = self._tp_resolve_recipients(
+            company, rec_su.audience_scope,
+            rec_su.target_user_ids, rec_su.target_department_ids,
+            bool(rec_su.include_child_depts), rec_su.issuer_user_id,
+        )
+        if resolved['recipient_count'] <= 0:
+            raise ValidationError(_('Không có tài khoản người nhận hợp lệ trong phạm vi đã chọn. Không thể phát thông báo trống người nhận.'))
+
+        if expected_signature and expected_signature != resolved['signature'] and not confirm_drift:
             return {
-                'already_acked': True,
-                'acked_version': existing.acked_version,
-                'acked_at': format_dt_local(existing.acked_at),
+                'ok': False,
+                'drift_detected': True,
+                'message': 'Danh sách người nhận thực tế vừa thay đổi so với bản xem trước. Vui lòng kiểm tra lại và xác nhận phát.',
+                'preview': resolved,
             }
+
+        tok = (publish_token or '').strip() or uuid.uuid4().hex
+        if publish_token:
+            existing = self.sudo().search([('publish_token', '=', tok)], limit=1)
+            if existing:
+                return {
+                    'ok': True,
+                    'already_published': True,
+                    'id': existing.id,
+                    'code': existing.code,
+                    'state': existing.state,
+                }
+
+        now = fields.Datetime.now()
+        internal_ctx(rec_su).write({
+            'state': 'published',
+            'version': 1,
+            'required_ack_version': 1 if rec_su.require_ack else 0,
+            'published_at': now,
+            'published_by_id': user.id,
+            'publish_token': tok,
+            'scope_summary_snapshot': resolved['summary_text'],
+            'excluded_snapshot_json': json.dumps(resolved['excluded'], ensure_ascii=False),
+        })
+        rec_su._tp_write_recipient_rows(resolved['recipients'])
+        rec_su._tp_create_version_snapshot(
+            version_num=1,
+            actor=user,
+            reason='Phát hành thông báo',
+            major_reack=bool(rec_su.require_ack),
+        )
+        rec_su._tp_add_history('publish', actor=user, reason='Phát hành chính thức', summary=resolved['summary_text'])
+        rec_su._tp_emit_bus_update('announcement_published')
+
+        return {
+            'ok': True,
+            'id': rec_su.id,
+            'code': rec_su.code,
+            'state': rec_su.state,
+            'version': rec_su.version,
+            'recipient_count': resolved['recipient_count'],
+            'excluded_count': resolved['excluded_count'],
+            'summary_text': resolved['summary_text'],
+        }
+
+    # ------------------------------------------------------------------
+    # Revise published version & Revoke
+    # ------------------------------------------------------------------
+    def action_revise_published(self, vals=None, major_reack=False, reason=''):
+        self.ensure_one()
+        rec_su = self.sudo()
+        self.env.cr.execute('SELECT id FROM tp_announcement WHERE id = %s FOR UPDATE', [rec_su.id])
+
+        user = self.env.user
+        company = rec_su.company_id
+        clean_reason = (reason or '').strip()
+        if not clean_reason:
+            raise ValidationError(_('Vui lòng nhập lý do cập nhật phiên bản thông báo.'))
+        if rec_su.state != 'published':
+            raise UserError(_('Chỉ có thể cập nhật phiên bản cho thông báo đang phát hành.'))
+
+        auth = effective_publish_authority(self.env, user, company=company, lock=True)
+        if not auth['is_admin'] and (rec_su.issuer_user_id.id != user.id or not rec_su._tp_can_manage(user=user, lock=True)):
+            raise AccessError(_('Bạn không còn quyền cập nhật thông báo đã phát hành này.'))
+
+        vals = dict(vals or {})
+        for forbidden_audience_key in ('audience_scope', 'target_user_ids', 'target_department_ids', 'include_child_depts', 'company_id'):
+            if forbidden_audience_key in vals:
+                raise ValidationError(_('Không được thay đổi phạm vi người nhận của thông báo đã phát hành. Hãy thu hồi và phát thông báo mới nếu cần đổi đối tượng.'))
+
+        new_name = (vals.get('name') if 'name' in vals else rec_su.name or '').strip()
+        if not new_name:
+            raise ValidationError(_('Tiêu đề thông báo không được để trống.'))
+
+        plain_body, safe_html = sanitize_announcement_content(
+            vals.get('body') if ('body' in vals or 'body_html' in vals) else rec_su.body,
+            vals.get('body_html') if ('body_html' in vals or 'body' in vals) else rec_su.body_html,
+        )
+        if not plain_body:
+            raise ValidationError(_('Nội dung thông báo không được để trống.'))
+
+        new_require_ack = bool(vals.get('require_ack')) if 'require_ack' in vals else bool(rec_su.require_ack)
+        new_ack_deadline = (
+            self._tp_parse_dt_optional(vals.get('ack_deadline'), 'Hạn xác nhận')
+            if 'ack_deadline' in vals else rec_su.ack_deadline
+        )
+        if not new_require_ack:
+            new_ack_deadline = False
+        elif new_ack_deadline and new_ack_deadline <= fields.Datetime.now():
+            raise ValidationError(_('Hạn xác nhận phải sau thời điểm hiện tại.'))
+
+        # Handle controlled attachment additions (staged by user) / removals
+        att_commands = []
+        add_ids = [int(a) for a in (vals.get('attachment_add_ids') or []) if int(a)]
+        if add_ids:
+            staged = self.env['ir.attachment'].sudo().search([
+                ('id', 'in', add_ids),
+                ('res_model', '=', 'tp.announcement.version'),
+                ('res_id', '=', 0),
+                ('create_uid', '=', user.id),
+            ])
+            for s in staged:
+                s.write({'res_model': 'tp.announcement', 'res_id': rec_su.id})
+                att_commands.append(Command.link(s.id))
+        remove_ids = [int(a) for a in (vals.get('attachment_remove_ids') or []) if int(a)]
+        for rid in remove_ids:
+            if rid in rec_su.attachment_ids.ids:
+                att_commands.append(Command.unlink(rid))
+
+        # Backfill v1 snapshot if legacy record had none before updating
+        if not rec_su.version_ids:
+            rec_su._tp_create_version_snapshot(
+                version_num=rec_su.version,
+                actor=rec_su.published_by_id or rec_su.issuer_user_id,
+                reason='Phiên bản gốc',
+                major_reack=bool(rec_su.require_ack),
+            )
+
+        new_ver = rec_su.version + 1
+        old_req_ack_ver = rec_su.required_ack_version or 0
+        if new_require_ack and (bool(major_reack) or old_req_ack_ver == 0):
+            next_req_ack_ver = new_ver
+        elif not new_require_ack:
+            next_req_ack_ver = 0
+        else:
+            next_req_ack_ver = old_req_ack_ver
+
+        now = fields.Datetime.now()
+        write_vals = {
+            'name': new_name,
+            'category': vals.get('category') if vals.get('category') in CATEGORY_LABELS else rec_su.category,
+            'priority': vals.get('priority') if vals.get('priority') in PRIORITY_LABELS else rec_su.priority,
+            'body': plain_body,
+            'body_html': safe_html,
+            'require_ack': new_require_ack,
+            'ack_deadline': new_ack_deadline,
+            'version': new_ver,
+            'required_ack_version': next_req_ack_ver,
+            'last_revised_at': now,
+            'last_revised_by_id': user.id,
+        }
+        if att_commands:
+            write_vals['attachment_ids'] = att_commands
+
+        internal_ctx(rec_su).write(write_vals)
+        rec_su._tp_create_version_snapshot(
+            version_num=new_ver,
+            actor=user,
+            reason=clean_reason,
+            major_reack=bool(major_reack and new_require_ack),
+        )
+        action_kind = 'admin_intervene' if (auth['is_admin'] and rec_su.issuer_user_id.id != user.id) else 'revise'
+        rec_su._tp_add_history(
+            action_kind, actor=user, reason=clean_reason,
+            summary=f'Cập nhật lên phiên bản v{new_ver}' + (' (yêu cầu xác nhận lại)' if major_reack and new_require_ack else ''),
+        )
+        rec_su._tp_emit_bus_update('announcement_revised')
+
+        return {
+            'ok': True,
+            'id': rec_su.id,
+            'version': new_ver,
+            'required_ack_version': next_req_ack_ver,
+        }
+
+    def action_revoke(self, reason=''):
+        self.ensure_one()
+        rec_su = self.sudo()
+        self.env.cr.execute('SELECT id FROM tp_announcement WHERE id = %s FOR UPDATE', [rec_su.id])
+
+        user = self.env.user
+        company = rec_su.company_id
+        clean_reason = (reason or '').strip()
+        if not clean_reason:
+            raise ValidationError(_('Vui lòng nhập lý do thu hồi thông báo.'))
+        if rec_su.state != 'published':
+            raise UserError(_('Chỉ thông báo đang phát hành mới có thể thu hồi.'))
+
+        auth = effective_publish_authority(self.env, user, company=company, lock=True)
+        if not auth['is_admin'] and (rec_su.issuer_user_id.id != user.id or not rec_su._tp_can_manage(user=user, lock=True)):
+            raise AccessError(_('Bạn không còn quyền thu hồi thông báo này.'))
+
+        now = fields.Datetime.now()
+        internal_ctx(rec_su).write({
+            'state': 'revoked',
+            'revoked_at': now,
+            'revoked_by_id': user.id,
+            'revoke_reason': clean_reason,
+        })
+        rec_su._tp_add_history('revoke', actor=user, reason=clean_reason, summary='Đã thu hồi thông báo')
+        rec_su._tp_emit_bus_update('announcement_revoked')
+        return {'ok': True, 'id': rec_su.id, 'state': 'revoked'}
+
+    @api.model
+    def tp_delete_draft(self, ann_id):
+        rec = self.sudo().browse(int(ann_id or 0)).exists()
+        if not rec or rec.company_id != self.env.company:
+            raise UserError(_('Không tìm thấy bản nháp cần xóa.'))
+        rec.with_user(self.env.user).unlink()
+        return {'ok': True}
+
+    @api.model
+    def tp_remove_draft_attachment(self, ann_id, att_id):
+        rec = self.sudo().browse(int(ann_id or 0)).exists()
+        if not rec or rec.company_id != self.env.company:
+            raise UserError(_('Không tìm thấy thông báo.'))
+        if rec.state != 'draft':
+            raise UserError(_('Chỉ bản nháp mới được gỡ trực tiếp tài liệu đính kèm.'))
+        if not rec._tp_can_manage(user=self.env.user, lock=True):
+            raise AccessError(_('Bạn không có quyền chỉnh sửa tài liệu của bản nháp này.'))
+        internal_ctx(rec).write({'attachment_ids': [Command.unlink(int(att_id or 0))]})
+        return {'ok': True}
+
+    # ------------------------------------------------------------------
+    # Explicit Read & Acknowledgement Actions (strictly separated!)
+    # ------------------------------------------------------------------
+    @api.model
+    def tp_mark_announcement_seen(self, ann_id):
+        """Explicit POST RPC called ONLY after detail view finishes rendering."""
+        rec = self.sudo().browse(int(ann_id or 0)).exists()
+        user = self.env.user
+        if not rec or not rec._tp_can_read(user):
+            raise AccessError(_('Bạn không có quyền truy cập thông báo này.'))
+        if rec.state != 'published':
+            return {'ok': True, 'recipient': False, 'seen_version': 0}
+
+        rrow = self.env['tp.announcement.recipient'].sudo().search([
+            ('announcement_id', '=', rec.id),
+            ('user_id', '=', user.id),
+        ], limit=1)
+        if not rrow:
+            return {'ok': True, 'recipient': False, 'seen_version': 0}
+
+        self.env.cr.execute('SELECT id FROM tp_announcement_recipient WHERE id = %s FOR UPDATE', [rrow.id])
+        now = fields.Datetime.now()
+        changed = rrow.seen_version < rec.version
+        vals = {'last_seen_at': now}
+        if not rrow.first_seen_at:
+            vals['first_seen_at'] = now
+        if changed:
+            vals['seen_version'] = rec.version
+        internal_ctx(rrow).write(vals)
+
+        if changed:
+            rec._tp_emit_bus_update('announcement_seen', target_user_ids=[user.id], include_admins=False)
+
+        return {
+            'ok': True,
+            'recipient': True,
+            'seen_version': rrow.seen_version,
+            'first_seen_at': fmt_dt(self.env, rrow.first_seen_at),
+            'last_seen_at': fmt_dt(self.env, rrow.last_seen_at),
+        }
+
+    @api.model
+    def tp_acknowledge_announcement(self, ann_id, ack_token=None):
+        """Explicit user action to confirm reading the current required version."""
+        rec = self.sudo().browse(int(ann_id or 0)).exists()
+        user = self.env.user
+        if not rec or not rec._tp_can_read(user):
+            raise AccessError(_('Bạn không có quyền xác nhận thông báo này.'))
+        if rec.state != 'published':
+            raise UserError(_('Thông báo không còn ở trạng thái phát hành để xác nhận.'))
+        if not rec.require_ack:
+            raise UserError(_('Thông báo này không yêu cầu xác nhận đã đọc.'))
+
+        rrow = self.env['tp.announcement.recipient'].sudo().search([
+            ('announcement_id', '=', rec.id),
+            ('user_id', '=', user.id),
+        ], limit=1)
+        if not rrow:
+            raise AccessError(_('Bạn không nằm trong danh sách người nhận cần xác nhận thông báo này.'))
+
+        self.env.cr.execute('SELECT id FROM tp_announcement_recipient WHERE id = %s FOR UPDATE', [rrow.id])
+        token = (ack_token or '').strip() or uuid.uuid4().hex
+        Ack = self.env['tp.announcement.ack'].sudo()
+
+        existing_ver = Ack.search([
+            ('announcement_id', '=', rec.id),
+            ('user_id', '=', user.id),
+            ('version', '=', rec.version),
+        ], limit=1)
+        existing_tok = Ack.search([
+            ('announcement_id', '=', rec.id),
+            ('user_id', '=', user.id),
+            ('ack_token', '=', token),
+        ], limit=1)
+        if existing_ver or existing_tok:
+            ack_rec = existing_ver or existing_tok
+            return {
+                'ok': True,
+                'already_acked': True,
+                'acked_version': ack_rec.version,
+                'acked_at': fmt_dt(self.env, ack_rec.acked_at),
+            }
+
+        now = fields.Datetime.now()
         try:
             with self.env.cr.savepoint():
-                ack = Ack.create({
+                ack_rec = internal_ctx(Ack).create({
                     'announcement_id': rec.id,
-                    'user_id': self.env.uid,
-                    'acked_version': rec.version,
-                    'operation_token': (operation_token or '').strip() or False,
+                    'user_id': user.id,
+                    'version': rec.version,
+                    'acked_at': now,
+                    'ack_token': token,
+                    'employee_code_snap': rrow.employee_code_snap,
+                    'department_name_snap': rrow.department_name_snap,
                 })
         except IntegrityError:
-            existing = Ack.search([
+            ack_rec = Ack.search([
                 ('announcement_id', '=', rec.id),
-                ('user_id', '=', self.env.uid),
-                ('acked_version', '=', rec.version),
+                ('user_id', '=', user.id),
+                ('version', '=', rec.version),
             ], limit=1)
             return {
+                'ok': True,
                 'already_acked': True,
-                'acked_version': existing.acked_version if existing else rec.version,
-                'acked_at': format_dt_local(existing.acked_at) if existing else '',
+                'acked_version': ack_rec.version if ack_rec else rec.version,
+                'acked_at': fmt_dt(self.env, ack_rec.acked_at) if ack_rec else '',
             }
+
+        r_vals = {
+            'ack_version': rec.version,
+            'acked_at': now,
+            'last_seen_at': now,
+        }
+        if not rrow.first_seen_at:
+            r_vals['first_seen_at'] = now
+        if rrow.seen_version < rec.version:
+            r_vals['seen_version'] = rec.version
+        internal_ctx(rrow).write(r_vals)
+        rec._tp_emit_bus_update('announcement_acked', target_user_ids=[user.id], include_admins=True)
+
         return {
+            'ok': True,
             'already_acked': False,
-            'acked_version': ack.acked_version,
-            'acked_at': format_dt_local(ack.acked_at),
+            'acked_version': rec.version,
+            'acked_at': fmt_dt(self.env, now),
         }
 
+    # ------------------------------------------------------------------
+    # Read-only Data APIs: List, Detail, Tracking, Bell/Home KPI
+    # ------------------------------------------------------------------
     @api.model
-    def tp_get_ack_tracking(self, announcement_id):
-        rec = self.browse(int(announcement_id or 0)).exists()
-        if not rec:
-            raise UserError(_('Không tìm thấy thông báo.'))
-        if not rec._tp_can_manage():
-            raise AccessError(_('Chỉ người ban hành hoặc Quản trị viên mới xem được báo cáo chi tiết người chưa xác nhận.'))
-        recipients = rec._tp_target_recipient_users()
-        acks_current = {
-            a.user_id.id: a
-            for a in rec.ack_ids.sudo().filtered(lambda x: x.acked_version == rec.version)
-        }
-        acked_list = []
-        unacked_list = []
-        for u in recipients.sorted('name'):
-            if u.id in acks_current:
-                ack = acks_current[u.id]
-                acked_list.append({
-                    'user_id': u.id,
-                    'name': u.name,
-                    'acked_at': format_dt_local(ack.acked_at),
-                    'version': ack.acked_version,
-                })
-            else:
-                unacked_list.append({
-                    'user_id': u.id,
-                    'name': u.name,
-                })
+    def _tp_parse_date_filter(self, raw_val, end_of_day=False):
+        if not raw_val:
+            return False
+        text = str(raw_val).strip()
+        try:
+            d = datetime.date.fromisoformat(text[:10])
+        except ValueError:
+            return False
+        t = datetime.time(23, 59, 59) if end_of_day else datetime.time(0, 0, 0)
+        return datetime.datetime.combine(d, t)
+
+    @api.model
+    def _tp_compute_row_flags(self, rec, rrow):
+        is_revoked = rec.state == 'revoked'
+        is_recipient = bool(rrow)
+        is_unread = (rec.state == 'published') and is_recipient and (rrow.seen_version < rec.version)
+        req_ver = rec.required_ack_version or (rec.version if rec.require_ack else 0)
+        need_ack = (rec.state == 'published') and is_recipient and bool(rec.require_ack) and (rrow.ack_version < req_ver)
+        is_acked = is_recipient and bool(rec.require_ack) and (rrow.ack_version >= req_ver)
         return {
-            'version': rec.version,
-            'total_recipients': len(recipients),
-            'acked_count': len(acked_list),
-            'unacked_count': len(unacked_list),
-            'acked_users': acked_list,
-            'unacked_users': unacked_list,
+            'is_revoked': is_revoked,
+            'is_recipient': is_recipient,
+            'is_unread': is_unread,
+            'need_ack': need_ack,
+            'is_acked': is_acked,
         }
 
-    # ------------------------------------------------------------------ OWL Workspace RPCs
     @api.model
-    def tp_announcement_list_data(self, params=None):
-        params = params or {}
-        uid = self.env.uid
-        all_candidates = self.search([('company_id', '=', self.env.company.id)], order='published_at desc, id desc')
-        visible = all_candidates.filtered(lambda r: r._tp_is_user_in_audience())
-
-        cat = (params.get('category') or '').strip()
-        if cat in dict(ANNOUNCEMENT_CATEGORIES):
-            visible = visible.filtered(lambda r: r.category == cat)
-        st = (params.get('state') or '').strip()
-        if st in dict(ANNOUNCEMENT_STATES):
-            visible = visible.filtered(lambda r: r.state == st)
-        dept_id = int(params.get('department_id') or 0)
-        if dept_id > 0:
-            visible = visible.filtered(lambda r: r.issuing_department_id.id == dept_id)
-
-        ack_filter = (params.get('ack_filter') or '').strip()
-        if ack_filter in ('unacked', 'acked'):
-            def _matches_ack(r):
-                has_ack = any(a.user_id.id == uid and a.acked_version == r.version for a in r.ack_ids.sudo())
-                return has_ack if ack_filter == 'acked' else (r.require_ack and r.state == 'published' and not has_ack)
-            visible = visible.filtered(_matches_ack)
-
-        search_q = (params.get('search') or '').strip()
-        if search_q:
-            needle = fold_text(search_q)
-            visible = visible.filtered(lambda r: any(needle in fold_text(v) for v in (r.code, r.name, r.body)))
-
-        total = len(visible)
-        page_size = int(params.get('page_size') or 20)
-        if page_size not in (10, 20, 50, 100):
-            page_size = 20
-        page = max(int(params.get('page') or 1), 1)
-        max_page = max((total + page_size - 1) // page_size, 1)
-        if page > max_page:
-            page = max_page
-        offset = (page - 1) * page_size
-
-        rows = []
-        for r in visible[offset:offset + page_size]:
-            my_ack = r.ack_ids.sudo().filtered(lambda a: a.user_id.id == uid and a.acked_version == r.version)[:1]
-            rows.append({
-                'id': r.id,
-                'code': r.code,
-                'name': r.name,
-                'category': r.category,
-                'category_label': dict(ANNOUNCEMENT_CATEGORIES).get(r.category, r.category),
-                'issuing_department': r.issuing_department_id.sudo().name if r.issuing_department_id else 'Ban Giám đốc',
-                'issuer_name': r.issuer_user_id.sudo().name,
-                'audience_label': dict(AUDIENCE_SCOPES).get(r.audience_scope, r.audience_scope),
-                'effective_date': format_date_vn(r.effective_date),
-                'published_at': format_dt_local(r.published_at),
-                'state': r.state,
-                'state_label': dict(ANNOUNCEMENT_STATES).get(r.state, r.state),
-                'version': r.version,
-                'require_ack': r.require_ack,
-                'is_acked': bool(my_ack),
-                'acked_at': format_dt_local(my_ack.acked_at) if my_ack else '',
-            })
-
-        depts = self.env['hr.department'].search([('company_id', '=', self.env.company.id)], order='name')
-        users = active_internal_users(
-            self.env['res.users'].sudo().search([('active', '=', True), ('share', '=', False)]),
-            company=self.env.company,
+    def _tp_serialize_list_card(self, rec, rrow=None, is_admin=False, user=None):
+        u = user or self.env.user
+        flags = self._tp_compute_row_flags(rec, rrow)
+        is_revoked_tombstone = flags['is_revoked'] and (not is_admin) and (rec.issuer_user_id.id != u.id)
+        plain_excerpt = (
+            f'Thông báo này đã được thu hồi. Lý do: {rec.revoke_reason or "Không còn hiệu lực"}.'
+            if is_revoked_tombstone else re.sub(r'\s+', ' ', rec.body or '').strip()[:180]
         )
-        return {
-            'rows': rows,
-            'total': total,
-            'page': page,
-            'page_size': page_size,
-            'max_page': max_page,
-            'can_create': self._tp_can_user_publish(self.env.user, scope='users'),
-            'can_publish_company': self._tp_can_user_publish(self.env.user, scope='company'),
-            'filter_options': {
-                'categories': [{'key': k, 'label': v} for k, v in ANNOUNCEMENT_CATEGORIES],
-                'states': [{'key': k, 'label': v} for k, v in ANNOUNCEMENT_STATES],
-                'scopes': [{'key': k, 'label': v} for k, v in AUDIENCE_SCOPES],
-                'departments': [{'id': d.id, 'name': d.name} for d in depts],
-                'users': [{'id': u.id, 'name': u.name} for u in users],
-            },
-        }
 
-    @api.model
-    def tp_announcement_detail_data(self, announcement_id):
-        """Read-only fetch — NEVER writes an acknowledgement row automatically!"""
-        rec = self.browse(int(announcement_id or 0)).exists()
-        if not rec or not rec._tp_is_user_in_audience():
-            raise AccessError(_('Không tìm thấy thông báo hoặc bạn không thuộc phạm vi nhận.'))
+        recip_rows = rec.recipient_ids.sudo()
+        total_recips = len(recip_rows)
+        seen_count = sum(1 for r in recip_rows if r.seen_version >= rec.version)
+        req_ver = rec.required_ack_version or (rec.version if rec.require_ack else 0)
+        acked_count = sum(1 for r in recip_rows if rec.require_ack and r.ack_version >= req_ver)
 
-        uid = self.env.uid
-        my_ack = rec.ack_ids.sudo().filtered(lambda a: a.user_id.id == uid and a.acked_version == rec.version)[:1]
-        prev_acks = rec.ack_ids.sudo().filtered(lambda a: a.user_id.id == uid and a.acked_version < rec.version)
-        atts = [{
-            'id': a.id,
-            'name': a.name,
-            'file_size': a.file_size or 0,
-            'download_url': f'/tp_digital_office/attachment/tp.announcement/{rec.id}/{a.id}',
-        } for a in rec.attachment_ids.sudo() if a.res_model == 'tp.announcement' and a.res_id == rec.id]
         return {
             'id': rec.id,
             'code': rec.code,
             'name': rec.name,
             'category': rec.category,
-            'category_label': dict(ANNOUNCEMENT_CATEGORIES).get(rec.category, rec.category),
-            'issuing_department_id': rec.issuing_department_id.id or 0,
-            'issuing_department_name': rec.issuing_department_id.sudo().name if rec.issuing_department_id else 'Ban Giám đốc',
-            'issuer_name': rec.issuer_user_id.sudo().name,
+            'category_label': CATEGORY_LABELS.get(rec.category, rec.category),
+            'priority': rec.priority,
+            'priority_label': PRIORITY_LABELS.get(rec.priority, rec.priority),
             'audience_scope': rec.audience_scope,
-            'audience_label': dict(AUDIENCE_SCOPES).get(rec.audience_scope, rec.audience_scope),
-            'target_department_ids': rec.target_department_ids.ids,
-            'target_department_names': [d.name for d in rec.target_department_ids.sudo()],
-            'target_user_ids': rec.target_user_ids.ids,
-            'target_user_names': [u.name for u in rec.target_user_ids.sudo()],
-            'body': rec.body or '',
-            'effective_date': rec.effective_date.isoformat() if rec.effective_date else '',
-            'effective_date_display': format_date_vn(rec.effective_date),
-            'require_ack': rec.require_ack,
-            'ack_deadline': rec.ack_deadline.isoformat() if rec.ack_deadline else '',
-            'ack_deadline_display': format_date_vn(rec.ack_deadline),
+            'audience_scope_label': SCOPE_LABELS.get(rec.audience_scope, rec.audience_scope),
+            'issuer_user_id': rec.issuer_user_id.id,
+            'issuer_name': rec.issuer_user_id.name,
+            'issuing_department_name': rec.issuing_department_id.name if rec.issuing_department_id else 'Ban điều hành / Chung',
             'state': rec.state,
-            'state_label': dict(ANNOUNCEMENT_STATES).get(rec.state, rec.state),
+            'state_label': STATE_LABELS.get(rec.state, rec.state),
             'version': rec.version,
-            'published_at': format_dt_local(rec.published_at),
-            'revoked_reason': rec.revoked_reason or '',
-            'is_acked': bool(my_ack),
-            'acked_at': format_dt_local(my_ack.acked_at) if my_ack else '',
-            'had_previous_version_ack': bool(prev_acks and not my_ack),
-            'attachments': atts,
-            'can_manage': rec._tp_can_manage(),
+            'require_ack': bool(rec.require_ack),
+            'ack_deadline': fmt_dt(self.env, rec.ack_deadline) if rec.ack_deadline else '',
+            'published_at': fmt_dt(self.env, rec.published_at) if rec.published_at else '',
+            'revoked_at': fmt_dt(self.env, rec.revoked_at) if rec.revoked_at else '',
+            'revoke_reason': rec.revoke_reason or '',
+            'excerpt': plain_excerpt,
+            'attachment_count': 0 if is_revoked_tombstone else len(rec.attachment_ids.sudo()),
+            'is_recipient': flags['is_recipient'],
+            'is_unread': flags['is_unread'],
+            'is_seen': flags['is_recipient'] and (not flags['is_unread']) and rec.state == 'published',
+            'need_ack': flags['need_ack'],
+            'is_acked': flags['is_acked'],
+            'total_recipients': total_recips,
+            'seen_count': seen_count,
+            'acked_count': acked_count,
+            'scope_summary': rec.scope_summary_snapshot or '',
+            'can_manage': rec._tp_can_manage(user=u, lock=False),
         }
 
     @api.model
-    def tp_save_announcement(self, payload, publish_now=False):
-        payload = payload or {}
-        field_errors = []
-        name = (payload.get('name') or '').strip()
-        body = (payload.get('body') or '').strip()
-        scope = payload.get('audience_scope') or 'company'
-        dept_ids = [int(x) for x in (payload.get('target_department_ids') or []) if int(x or 0) > 0]
-        user_ids = [int(x) for x in (payload.get('target_user_ids') or []) if int(x or 0) > 0]
+    def tp_announcement_list_data(self, filters=None):
+        """Unified workspace data for tabs: my / sent / all."""
+        filters = filters or {}
+        user = self.env.user
+        company = self.env.company
+        ok_acct, _c, reason = check_eligible_internal_account(self.env, user, company)
+        if not ok_acct:
+            raise AccessError(_('Tài khoản hiện tại không đủ điều kiện truy cập: %s.', reason))
 
-        if not name:
-            field_errors.append({
-                'id': 'ann_name',
-                'label': 'Tiêu đề thông báo',
-                'location': 'Nội dung thông báo',
-                'message': 'Vui lòng nhập Tiêu đề thông báo.',
-            })
-        if not body:
-            field_errors.append({
-                'id': 'ann_body',
-                'label': 'Nội dung chính thức',
-                'location': 'Nội dung thông báo',
-                'message': 'Vui lòng nhập Nội dung chính thức của thông báo.',
-            })
-        if scope == 'departments' and not dept_ids:
-            field_errors.append({
-                'id': 'ann_depts',
-                'label': 'Phòng ban nhận',
-                'location': 'Đối tượng nhận',
-                'message': 'Vui lòng chọn ít nhất một Phòng ban nhận.',
-            })
-        if scope == 'users' and not user_ids:
-            field_errors.append({
-                'id': 'ann_users',
-                'label': 'Người nhận cụ thể',
-                'location': 'Đối tượng nhận',
-                'message': 'Vui lòng chọn ít nhất một Người nhận.',
-            })
-        if field_errors:
-            return {'ok': False, 'field_errors': field_errors}
+        auth = effective_publish_authority(self.env, user, company=company, lock=False)
+        mode = (filters.get('mode') or 'my').strip()
+        if mode == 'all' and not auth['is_admin']:
+            raise AccessError(_('Chỉ Quản trị viên mới được xem danh sách Quản lý toàn bộ thông báo.'))
+        if mode not in ('my', 'sent', 'all'):
+            mode = 'my'
 
-        vals = {
-            'name': name,
-            'category': payload.get('category') or 'general',
-            'issuing_department_id': int(payload['issuing_department_id']) if int(payload.get('issuing_department_id') or 0) > 0 else False,
-            'audience_scope': scope,
-            'target_department_ids': [Command.set(dept_ids)],
-            'target_user_ids': [Command.set(user_ids)],
-            'body': body,
-            'effective_date': payload.get('effective_date') or fields.Date.context_today(self),
-            'require_ack': bool(payload.get('require_ack', True)),
-            'ack_deadline': payload.get('ack_deadline') or False,
-        }
-        ann_id = int(payload.get('id') or 0)
-        if ann_id > 0:
-            rec = self.browse(ann_id).exists()
-            if not rec:
-                raise UserError(_('Không tìm thấy thông báo.'))
-            rec.write(vals)
+        Ann = self.env['tp.announcement'].sudo()
+        Recip = self.env['tp.announcement.recipient'].sudo()
+
+        sent_count = Ann.search_count([
+            ('company_id', '=', company.id),
+            ('issuer_user_id', '=', user.id),
+        ])
+
+        # Build recipient lookup for logged-in user in this company
+        my_rrows = Recip.search([
+            ('company_id', '=', company.id),
+            ('user_id', '=', user.id),
+        ])
+        rrow_by_ann_id = {r.announcement_id.id: r for r in my_rrows}
+
+        if mode == 'my':
+            domain = [
+                ('company_id', '=', company.id),
+                ('state', 'in', ('published', 'revoked')),
+                ('id', 'in', list(rrow_by_ann_id.keys()) or [0]),
+            ]
+        elif mode == 'sent':
+            domain = [
+                ('company_id', '=', company.id),
+                ('issuer_user_id', '=', user.id),
+            ]
+        else:  # 'all' (admin)
+            domain = [('company_id', '=', company.id)]
+
+        candidates = Ann.search(domain, order='published_at desc, id desc')
+
+        # Compute base unread/need_ack badge counts from 'my' scope regardless of current tab
+        unread_total = 0
+        need_ack_total = 0
+        for ann_id, rr in rrow_by_ann_id.items():
+            a = rr.announcement_id
+            if a.state == 'published':
+                if rr.seen_version < a.version:
+                    unread_total += 1
+                req_ver = a.required_ack_version or (a.version if a.require_ack else 0)
+                if a.require_ack and rr.ack_version < req_ver:
+                    need_ack_total += 1
+
+        # Apply DEC-044 filters consistently before paginating
+        q_fold = fold_text((filters.get('search') or '').strip())
+        read_state = (filters.get('read_state') or 'all').strip()
+        ack_state = (filters.get('ack_state') or 'all').strip()
+        category_f = (filters.get('category') or 'all').strip()
+        priority_f = (filters.get('priority') or 'all').strip()
+        status_f = (filters.get('status') or 'all').strip()
+        issuer_id_f = int(filters.get('issuer_id') or 0)
+        dt_from = self._tp_parse_date_filter(filters.get('date_from'), end_of_day=False)
+        dt_to = self._tp_parse_date_filter(filters.get('date_to'), end_of_day=True)
+        page = max(1, int(filters.get('page') or 1))
+        page_size = min(50, max(5, int(filters.get('page_size') or 15)))
+
+        issuers_seen = {}
+        matched = []
+        for rec in candidates:
+            issuers_seen[rec.issuer_user_id.id] = rec.issuer_user_id.name
+            rrow = rrow_by_ann_id.get(rec.id)
+            flags = self._tp_compute_row_flags(rec, rrow)
+
+            if status_f != 'all' and rec.state != status_f:
+                continue
+            if category_f != 'all' and rec.category != category_f:
+                continue
+            if priority_f != 'all' and rec.priority != priority_f:
+                continue
+            if issuer_id_f and rec.issuer_user_id.id != issuer_id_f:
+                continue
+            if (read_state == 'unread' and not flags['is_unread']) or (read_state == 'read' and (flags['is_unread'] or rec.state != 'published')):
+                continue
+            if (ack_state == 'need_ack' and not flags['need_ack']) or (ack_state == 'acked' and not flags['is_acked']):
+                continue
+            if ack_state == 'no_ack' and rec.require_ack:
+                continue
+
+            cmp_dt = rec.published_at or rec.create_date
+            if dt_from and cmp_dt and cmp_dt < dt_from:
+                continue
+            if dt_to and cmp_dt and cmp_dt > dt_to:
+                continue
+
+            item = self._tp_serialize_list_card(rec, rrow=rrow, is_admin=auth['is_admin'], user=user)
+            if q_fold:
+                hay = fold_text(f"{item['code']} {item['name']} {item['issuer_name']} {item['issuing_department_name']} {item['excerpt']}")
+                if q_fold not in hay:
+                    continue
+            matched.append((flags['is_unread'], rec.published_at or rec.create_date, rec.id, item))
+
+        # My tab: unread first, then newest; Sent/All: draft first or newest published
+        if mode == 'my':
+            matched.sort(key=lambda t: (0 if t[0] else 1, -(t[1].timestamp() if t[1] else 0), -t[2]))
         else:
-            rec = self.create(vals)
+            matched.sort(key=lambda t: (-(t[1].timestamp() if t[1] else 0), -t[2]))
 
-        if publish_now:
-            rec.action_publish()
-        return {'ok': True, 'id': rec.id, 'code': rec.code, 'state': rec.state}
+        total = len(matched)
+        start = (page - 1) * page_size
+        page_items = [t[3] for t in matched[start:start + page_size]]
+
+        return {
+            'mode': mode,
+            'items': page_items,
+            'total': total,
+            'page': page,
+            'page_size': page_size,
+            'unread_count': unread_total,
+            'need_ack_count': need_ack_total,
+            'can_show_sent_tab': bool(auth['can_publish'] or sent_count > 0),
+            'authority': auth,
+            'filter_options': {
+                'categories': [{'key': k, 'label': v} for k, v in CATEGORY_OPTIONS],
+                'priorities': [{'key': k, 'label': v} for k, v in PRIORITY_OPTIONS],
+                'issuers': sorted(
+                    [{'id': k, 'name': v} for k, v in issuers_seen.items()],
+                    key=lambda x: fold_text(x['name']),
+                ),
+            },
+        }
+
+    @api.model
+    def tp_announcement_detail_data(self, ann_id):
+        """Pure READ-ONLY detail payload (NEVER mutates seen or ack state!)."""
+        rec = self.sudo().browse(int(ann_id or 0)).exists()
+        if not rec:
+            raise UserError(_('Không tìm thấy thông báo.'))
+
+        user = self.env.user
+        if not rec._tp_can_read(user):
+            raise AccessError(_('Bạn không có quyền đọc thông báo này.'))
+
+        auth = effective_publish_authority(self.env, user, company=rec.company_id, lock=False)
+        is_admin = auth['is_admin']
+        is_issuer = rec.issuer_user_id.id == user.id
+        can_see_full_when_revoked = is_admin or is_issuer
+        is_revoked_tombstone = (rec.state == 'revoked') and (not can_see_full_when_revoked)
+
+        rrow = self.env['tp.announcement.recipient'].sudo().search([
+            ('announcement_id', '=', rec.id),
+            ('user_id', '=', user.id),
+        ], limit=1)
+        flags = self._tp_compute_row_flags(rec, rrow)
+
+        req_ver = rec.required_ack_version or (rec.version if rec.require_ack else 0)
+        had_prev_ack = bool(self.env['tp.announcement.ack'].sudo().search_count([
+            ('announcement_id', '=', rec.id),
+            ('user_id', '=', user.id),
+            ('version', '<', rec.version),
+        ]))
+
+        if is_revoked_tombstone:
+            safe_html = f'<p><strong>Thông báo này đã được thu hồi</strong> vào {fmt_dt(self.env, rec.revoked_at)}.</p>'
+            if rec.revoke_reason:
+                plain_r, html_r = sanitize_announcement_content(f'Lý do thu hồi: {rec.revoke_reason}')
+                safe_html += html_r
+                plain_body = f'Thông báo này đã được thu hồi. {plain_r}'
+            else:
+                plain_body = 'Thông báo này đã được thu hồi.'
+            attachments = []
+            versions = []
+        else:
+            plain_body = rec.body or ''
+            _p, safe_html = sanitize_announcement_content(rec.body or '', rec.body_html or '')
+            attachments = [
+                {
+                    'id': a.id,
+                    'name': a.name,
+                    'mimetype': a.mimetype or 'application/octet-stream',
+                    'file_size': a.file_size or (a.raw.size if hasattr(a.raw, 'size') else len(a.raw or b'')),
+                    'download_url': f'/tp_digital_office/attachment/tp.announcement/{rec.id}/{a.id}',
+                }
+                for a in rec.attachment_ids.sudo()
+                if a.res_model == 'tp.announcement' and a.res_id == rec.id
+            ]
+            versions = [
+                {
+                    'id': v.id,
+                    'version': v.version,
+                    'name': v.name,
+                    'priority': v.priority,
+                    'priority_label': PRIORITY_LABELS.get(v.priority, v.priority),
+                    'body': v.body or '',
+                    'body_html': sanitize_announcement_content(v.body or '', v.body_html or '')[1],
+                    'change_reason': v.change_reason or '',
+                    'major_reack': bool(v.major_reack),
+                    'actor_name': v.actor_id.name if v.actor_id else '',
+                    'created_at': fmt_dt(self.env, v.created_at),
+                    'attachments': [
+                        {
+                            'id': va.id,
+                            'name': va.name,
+                            'mimetype': va.mimetype or 'application/octet-stream',
+                            'file_size': va.file_size or 0,
+                            'download_url': f'/tp_digital_office/attachment/tp.announcement.version/{v.id}/{va.id}',
+                        }
+                        for va in v.attachment_ids.sudo()
+                    ],
+                }
+                for v in rec.version_ids.sudo().sorted('version', reverse=True)
+            ]
+
+        can_view_tracking = rec._tp_is_tracking_allowed(user)
+        history_items = []
+        if can_view_tracking:
+            history_items = [
+                {
+                    'id': h.id,
+                    'action_type': h.action_type,
+                    'version': h.version,
+                    'actor_name': h.actor_name_snap or (h.actor_id.name if h.actor_id else ''),
+                    'created_at': fmt_dt(self.env, h.created_at),
+                    'reason': h.reason or '',
+                    'summary': h.summary or '',
+                }
+                for h in rec.history_ids.sudo().sorted('id', reverse=True)
+            ]
+
+        my_ack = self.env['tp.announcement.ack'].sudo().search([
+            ('announcement_id', '=', rec.id),
+            ('user_id', '=', user.id),
+            ('version', '=', rec.version),
+        ], limit=1)
+
+        excluded_info = []
+        if can_view_tracking and rec.excluded_snapshot_json:
+            try:
+                excluded_info = json.loads(rec.excluded_snapshot_json)
+            except (json.JSONDecodeError, TypeError, ValueError):
+                excluded_info = []
+
+        return {
+            'id': rec.id,
+            'code': rec.code,
+            'name': rec.name,
+            'company_id': rec.company_id.id,
+            'company_name': rec.company_id.name,
+            'category': rec.category,
+            'category_label': CATEGORY_LABELS.get(rec.category, rec.category),
+            'priority': rec.priority,
+            'priority_label': PRIORITY_LABELS.get(rec.priority, rec.priority),
+            'audience_scope': rec.audience_scope,
+            'audience_scope_label': SCOPE_LABELS.get(rec.audience_scope, rec.audience_scope),
+            'target_user_ids': rec.target_user_ids.ids if can_view_tracking else [],
+            'target_department_ids': rec.target_department_ids.ids if can_view_tracking else [],
+            'include_child_depts': bool(rec.include_child_depts),
+            'issuer_user_id': rec.issuer_user_id.id,
+            'issuer_name': rec.issuer_user_id.name,
+            'issuing_department_name': rec.issuing_department_id.name if rec.issuing_department_id else 'Ban điều hành / Chung',
+            'state': rec.state,
+            'state_label': STATE_LABELS.get(rec.state, rec.state),
+            'version': rec.version,
+            'required_ack_version': req_ver,
+            'require_ack': bool(rec.require_ack),
+            'ack_deadline': fmt_dt(self.env, rec.ack_deadline) if rec.ack_deadline else '',
+            'ack_deadline_iso': fmt_dt_iso(self.env, rec.ack_deadline),
+            'effective_date': rec.effective_date.strftime('%d/%m/%Y') if rec.effective_date else '',
+            'published_at': fmt_dt(self.env, rec.published_at) if rec.published_at else '',
+            'last_revised_at': fmt_dt(self.env, rec.last_revised_at) if rec.last_revised_at else '',
+            'last_revised_by_name': rec.last_revised_by_id.name if rec.last_revised_by_id else '',
+            'revoked_at': fmt_dt(self.env, rec.revoked_at) if rec.revoked_at else '',
+            'revoked_by_name': rec.revoked_by_id.name if rec.revoked_by_id else '',
+            'revoke_reason': rec.revoke_reason or '',
+            'is_revoked_tombstone': is_revoked_tombstone,
+            'body': plain_body,
+            'body_html': safe_html,
+            'attachments': attachments,
+            'versions': versions,
+            'history': history_items,
+            'excluded_recipients': excluded_info,
+            'scope_summary': rec.scope_summary_snapshot or '',
+            'is_recipient': flags['is_recipient'],
+            'is_unread': flags['is_unread'],
+            'is_seen': bool(rrow and rrow.seen_version >= rec.version),
+            'seen_at': fmt_dt(self.env, rrow.last_seen_at) if rrow and rrow.last_seen_at and rrow.seen_version >= rec.version else '',
+            'need_ack': flags['need_ack'],
+            'is_acked': flags['is_acked'],
+            'acked_at': fmt_dt(self.env, my_ack.acked_at) if my_ack else (fmt_dt(self.env, rrow.acked_at) if flags['is_acked'] and rrow and rrow.acked_at else ''),
+            'had_previous_version_ack': had_prev_ack,
+            'can_manage': rec._tp_can_manage(user=user, lock=False),
+            'can_view_tracking': can_view_tracking,
+            'authority': auth,
+        }
+
+    @api.model
+    def tp_get_recipient_tracking(self, ann_id, filters=None):
+        """Paginated & filtered recipient seen/ack tracking (Sender/Admin ONLY!)."""
+        rec = self.sudo().browse(int(ann_id or 0)).exists()
+        if not rec:
+            raise UserError(_('Không tìm thấy thông báo.'))
+        if not rec._tp_is_tracking_allowed(self.env.user):
+            raise AccessError(_('Chỉ người phát hành hoặc Quản trị viên mới được xem báo cáo tiếp nhận của người nhận.'))
+
+        filters = filters or {}
+        q_fold = fold_text((filters.get('search') or '').strip())
+        dept_filter = (filters.get('department') or 'all').strip()
+        seen_filter = (filters.get('seen_status') or 'all').strip()
+        ack_filter = (filters.get('ack_status') or 'all').strip()
+        page = max(1, int(filters.get('page') or 1))
+        page_size = min(100, max(5, int(filters.get('page_size') or 20)))
+
+        rrows = self.env['tp.announcement.recipient'].sudo().search([
+            ('announcement_id', '=', rec.id),
+        ], order='user_name_snap asc, id asc')
+
+        req_ver = rec.required_ack_version or (rec.version if rec.require_ack else 0)
+        depts = sorted({r.department_name_snap for r in rrows if r.department_name_snap})
+
+        total_recips = len(rrows)
+        seen_count = 0
+        acked_count = 0
+        unacked_users_compat = []
+        matched = []
+
+        for r in rrows:
+            is_seen = r.seen_version >= rec.version
+            is_acked = bool(rec.require_ack) and (r.ack_version >= req_ver)
+            if is_seen:
+                seen_count += 1
+            if is_acked:
+                acked_count += 1
+            elif rec.require_ack:
+                unacked_users_compat.append({
+                    'user_id': r.user_id.id,
+                    'name': r.user_name_snap,
+                    'employee_code': r.employee_code_snap or '',
+                    'department_name': r.department_name_snap or '',
+                })
+
+            if dept_filter != 'all' and r.department_name_snap != dept_filter:
+                continue
+            if (seen_filter == 'seen' and not is_seen) or (seen_filter == 'unseen' and is_seen):
+                continue
+            if (ack_filter == 'acked' and not is_acked) or (ack_filter == 'unacked' and (is_acked or not rec.require_ack)):
+                continue
+
+            if q_fold:
+                hay = fold_text(f'{r.user_name_snap} {r.employee_code_snap or ""} {r.department_name_snap or ""}')
+                if q_fold not in hay:
+                    continue
+
+            matched.append({
+                'id': r.id,
+                'user_id': r.user_id.id,
+                'user_name': r.user_name_snap,
+                'employee_code': r.employee_code_snap or '',
+                'department_name': r.department_name_snap or '',
+                'seen': is_seen,
+                'seen_version': r.seen_version,
+                'seen_at': fmt_dt(self.env, r.last_seen_at) if r.last_seen_at else '',
+                'first_seen_at': fmt_dt(self.env, r.first_seen_at) if r.first_seen_at else '',
+                'require_ack': bool(rec.require_ack),
+                'acked': is_acked,
+                'ack_version': r.ack_version,
+                'acked_at': fmt_dt(self.env, r.acked_at) if is_acked and r.acked_at else '',
+            })
+
+        total_filtered = len(matched)
+        start = (page - 1) * page_size
+        return {
+            'announcement_id': rec.id,
+            'version': rec.version,
+            'require_ack': bool(rec.require_ack),
+            'total_recipients': total_recips,
+            'seen_count': seen_count,
+            'unseen_count': max(0, total_recips - seen_count),
+            'acked_count': acked_count,
+            'unacked_count': max(0, total_recips - acked_count) if rec.require_ack else 0,
+            'total': total_filtered,
+            'page': page,
+            'page_size': page_size,
+            'items': matched[start:start + page_size],
+            'department_options': depts,
+            'unacked_users': unacked_users_compat,
+        }
+
+    @api.model
+    def tp_get_ack_tracking(self, ann_id):
+        """Backward-compatible wrapper around tp_get_recipient_tracking."""
+        return self.tp_get_recipient_tracking(ann_id, filters={'page_size': 100})
+
+    @api.model
+    def tp_announcement_bell_data(self, limit=8):
+        """Lightweight summary for Home KPI card & Common Notification Bell."""
+        user = self.env.user
+        company = self.env.company
+        ok_acct, _c, _r = check_eligible_internal_account(self.env, user, company)
+        if not ok_acct:
+            return {
+                'unread_count': 0,
+                'need_ack_count': 0,
+                'total_received': 0,
+                'items': [],
+                'can_publish': False,
+            }
+
+        auth = effective_publish_authority(self.env, user, company=company, lock=False)
+        rrows = self.env['tp.announcement.recipient'].sudo().search([
+            ('company_id', '=', company.id),
+            ('user_id', '=', user.id),
+        ])
+
+        unread_count = 0
+        need_ack_count = 0
+        pub_rows = []
+        for rr in rrows:
+            ann = rr.announcement_id
+            if ann.state != 'published':
+                continue
+            flags = self._tp_compute_row_flags(ann, rr)
+            if flags['is_unread']:
+                unread_count += 1
+            if flags['need_ack']:
+                need_ack_count += 1
+            pub_rows.append((flags['is_unread'], ann.published_at or ann.create_date, ann.id, ann, flags))
+
+        pub_rows.sort(key=lambda t: (0 if t[0] else 1, -(t[1].timestamp() if t[1] else 0), -t[2]))
+        items = []
+        for _u, _dt, _id, ann, flags in pub_rows[:max(1, min(20, int(limit or 8)))]:
+            items.append({
+                'id': ann.id,
+                'code': ann.code,
+                'name': ann.name,
+                'priority': ann.priority,
+                'priority_label': PRIORITY_LABELS.get(ann.priority, ann.priority),
+                'issuer_name': ann.issuer_user_id.name,
+                'issuing_department_name': ann.issuing_department_id.name if ann.issuing_department_id else '',
+                'published_at': fmt_dt(self.env, ann.published_at) if ann.published_at else '',
+                'is_unread': flags['is_unread'],
+                'need_ack': flags['need_ack'],
+                'url': f'/app/van-phong-so/thong-bao/{ann.id}',
+            })
+
+        return {
+            'unread_count': unread_count,
+            'need_ack_count': need_ack_count,
+            'total_received': len(pub_rows),
+            'items': items,
+            'can_publish': auth['can_publish'],
+        }
+
+    @api.model
+    def tp_announcement_kpi_summary(self, company_id=None):
+        """Company-scoped KPI summary consumed dynamically by tp_web_home without circular dependency."""
+        company = self.env['res.company'].sudo().browse(int(company_id)).exists() if company_id else self.env.company
+        user = self.env.user
+        ok_acct, _c, _r = check_eligible_internal_account(self.env, user, company)
+        if not ok_acct:
+            return {'unread_count': 0, 'need_ack_count': 0, 'total_received': 0}
+
+        rrows = self.env['tp.announcement.recipient'].sudo().search([
+            ('company_id', '=', company.id),
+            ('user_id', '=', user.id),
+        ])
+        unread = 0
+        need_ack = 0
+        total = 0
+        for rr in rrows:
+            ann = rr.announcement_id
+            if ann.state != 'published':
+                continue
+            total += 1
+            if rr.seen_version < ann.version:
+                unread += 1
+            req_ver = ann.required_ack_version or (ann.version if ann.require_ack else 0)
+            if ann.require_ack and rr.ack_version < req_ver:
+                need_ack += 1
+
+        return {
+            'unread_count': unread,
+            'need_ack_count': need_ack,
+            'total_received': total,
+        }
+
+
+class TpAnnouncementRecipient(models.Model):
+    """Snapshot danh sách người nhận tại thời điểm phát hành."""
+
+    _name = 'tp.announcement.recipient'
+    _description = 'Người nhận thông báo (Snapshot)'
+    _order = 'id asc'
+
+    announcement_id = fields.Many2one('tp.announcement', required=True, ondelete='cascade', index=True)
+    company_id = fields.Many2one(related='announcement_id.company_id', store=True, index=True)
+    user_id = fields.Many2one('res.users', string='Tài khoản nhận', required=True, index=True)
+    user_name_snap = fields.Char(string='Họ tên khi phát', required=True)
+    employee_id = fields.Many2one('hr.employee', string='Nhân viên')
+    employee_code_snap = fields.Char(string='Mã nhân viên khi phát')
+    employee_name_snap = fields.Char(string='Tên nhân viên khi phát')
+    department_id = fields.Many2one('hr.department', string='Phòng ban khi phát')
+    department_name_snap = fields.Char(string='Tên phòng ban khi phát', required=True)
+    seen_version = fields.Integer(string='Phiên bản đã xem', default=0, index=True)
+    first_seen_at = fields.Datetime(string='Xem lần đầu lúc')
+    last_seen_at = fields.Datetime(string='Đã xem lúc')
+    ack_version = fields.Integer(string='Phiên bản đã xác nhận', default=0, index=True)
+    acked_at = fields.Datetime(string='Xác nhận lúc')
+    migration_note = fields.Char(string='Ghi chú migration')
+
+    _ann_user_uniq = models.Constraint(
+        'UNIQUE(announcement_id, user_id)',
+        'Mỗi tài khoản chỉ nằm một lần trong danh sách người nhận của thông báo.',
+    )
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        if not is_internal_env(self.env):
+            raise AccessError(_('Không thể tạo trực tiếp bản ghi người nhận thông báo.'))
+        return super().create(vals_list)
+
+    def write(self, vals):
+        if not is_internal_env(self.env):
+            raise AccessError(_('Không thể sửa trực tiếp trạng thái người nhận thông báo.'))
+        return super().write(vals)
+
+    def unlink(self):
+        if not is_internal_env(self.env):
+            raise UserError(_('Không thể xóa danh sách người nhận đã chốt của thông báo.'))
+        return super().unlink()
 
 
 class TpAnnouncementAck(models.Model):
+    """Lịch sử xác nhận đã đọc theo từng phiên bản (bất biến)."""
+
     _name = 'tp.announcement.ack'
-    _description = 'Xác nhận đã đọc Thông báo nội bộ'
+    _description = 'Xác nhận đã đọc thông báo theo phiên bản'
     _order = 'acked_at desc, id desc'
 
     announcement_id = fields.Many2one('tp.announcement', required=True, ondelete='cascade', index=True)
-    user_id = fields.Many2one('res.users', required=True, ondelete='cascade', index=True)
-    acked_version = fields.Integer(string='Phiên bản đã xác nhận', required=True, default=1)
-    acked_at = fields.Datetime(string='Thời điểm xác nhận', required=True, default=fields.Datetime.now)
-    operation_token = fields.Char(index=True)
+    user_id = fields.Many2one('res.users', required=True, index=True)
+    version = fields.Integer(required=True)
+    acked_at = fields.Datetime(required=True)
+    ack_token = fields.Char(index=True)
+    employee_code_snap = fields.Char(string='Mã nhân viên lúc xác nhận')
+    department_name_snap = fields.Char(string='Phòng ban lúc xác nhận')
 
     _user_version_uniq = models.Constraint(
-        'UNIQUE(announcement_id, user_id, acked_version)',
-        'Mỗi người nhận chỉ xác nhận một lần cho cùng một phiên bản thông báo.',
+        'UNIQUE(announcement_id, user_id, version)',
+        'Mỗi nhân sự chỉ xác nhận một lần cho mỗi phiên bản thông báo.',
     )
+    _ack_token_uniq = models.Constraint(
+        'UNIQUE(announcement_id, user_id, ack_token)',
+        'Thao tác xác nhận đã đọc đã được ghi nhận.',
+    )
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        if not is_internal_env(self.env):
+            raise AccessError(_('Vui lòng xác nhận đã đọc qua nút Xác nhận trên thông báo.'))
+        return super().create(vals_list)
+
+    def write(self, vals):
+        if not is_internal_env(self.env):
+            raise AccessError(_('Lịch sử xác nhận đã đọc không được phép chỉnh sửa.'))
+        return super().write(vals)
+
+    def unlink(self):
+        if not is_internal_env(self.env):
+            raise UserError(_('Không được phép xóa lịch sử xác nhận đã đọc.'))
+        return super().unlink()
+
+
+class TpAnnouncementVersion(models.Model):
+    """Bản chụp bất biến từng phiên bản nội dung & tài liệu của thông báo."""
+
+    _name = 'tp.announcement.version'
+    _description = 'Phiên bản thông báo nội bộ'
+    _order = 'version desc, id desc'
+
+    announcement_id = fields.Many2one('tp.announcement', required=True, ondelete='cascade', index=True)
+    version = fields.Integer(required=True)
+    name = fields.Char(required=True)
+    category = fields.Selection(CATEGORY_OPTIONS, required=True)
+    priority = fields.Selection(PRIORITY_OPTIONS, default='normal', required=True)
+    body = fields.Text(required=True)
+    body_html = fields.Text()
+    require_ack = fields.Boolean(default=False)
+    ack_deadline = fields.Datetime()
+    major_reack = fields.Boolean(default=False)
+    change_reason = fields.Text()
+    actor_id = fields.Many2one('res.users', string='Người thực hiện')
+    created_at = fields.Datetime(required=True, default=fields.Datetime.now)
+    is_legacy_snapshot = fields.Boolean(default=False)
+    attachment_meta_json = fields.Text()
+    attachment_ids = fields.Many2many(
+        'ir.attachment', 'tp_announcement_version_att_rel', 'version_id', 'attachment_id',
+        string='Tệp đính kèm phiên bản',
+    )
+
+    _ann_ver_uniq = models.Constraint(
+        'UNIQUE(announcement_id, version)',
+        'Số phiên bản của thông báo phải là duy nhất.',
+    )
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        if not is_internal_env(self.env):
+            raise AccessError(_('Phiên bản thông báo chỉ được tạo qua quy trình phát hành/cập nhật.'))
+        return super().create(vals_list)
+
+    def write(self, vals):
+        if not is_internal_env(self.env):
+            raise AccessError(_('Không thể sửa lịch sử phiên bản thông báo.'))
+        return super().write(vals)
+
+    def unlink(self):
+        if not is_internal_env(self.env):
+            raise UserError(_('Không thể xóa lịch sử phiên bản thông báo.'))
+        return super().unlink()
+
+
+class TpAnnouncementHistory(models.Model):
+    """Nhật ký phát hành, cập nhật, thu hồi và can thiệp quản trị."""
+
+    _name = 'tp.announcement.history'
+    _description = 'Lịch sử thao tác thông báo'
+    _order = 'id desc'
+
+    announcement_id = fields.Many2one('tp.announcement', required=True, ondelete='cascade', index=True)
+    action_type = fields.Selection([
+        ('publish', 'Phát hành'),
+        ('revise', 'Cập nhật phiên bản'),
+        ('revoke', 'Thu hồi'),
+        ('admin_intervene', 'Quản trị can thiệp'),
+        ('migration', 'Chốt dữ liệu nâng cấp'),
+    ], required=True)
+    version = fields.Integer(default=1)
+    actor_id = fields.Many2one('res.users', string='Người thực hiện')
+    actor_name_snap = fields.Char(string='Tên người thực hiện')
+    created_at = fields.Datetime(required=True, default=fields.Datetime.now)
+    reason = fields.Text()
+    summary = fields.Char()
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        if not is_internal_env(self.env):
+            raise AccessError(_('Nhật ký thao tác thông báo không thể tạo thủ công.'))
+        return super().create(vals_list)
+
+    def write(self, vals):
+        if not is_internal_env(self.env):
+            raise AccessError(_('Nhật ký thao tác thông báo không được phép chỉnh sửa.'))
+        return super().write(vals)
+
+    def unlink(self):
+        if not is_internal_env(self.env):
+            raise UserError(_('Không được phép xóa nhật ký thao tác thông báo.'))
+        return super().unlink()

@@ -399,6 +399,91 @@ class ResUsersHomeDashboard(models.Model):
             }
 
     @api.model
+    def _tp_home_kpi_announcements(self, company):
+        if "tp.announcement" not in self.env:
+            return {
+                "key": "announcements",
+                "card_kind": "metric",
+                "label": "Thông báo",
+                "status": "unconfigured",
+                "status_text": "Chưa cấu hình",
+                "count": None,
+                "badge_text": "Chưa cấu hình",
+                "tooltip": "Phân hệ Thông báo nội bộ chưa được cài đặt trên môi trường này.",
+                "can_open": False,
+                "drilldown": None,
+            }
+        try:
+            summary = self.env["tp.announcement"].sudo(False).tp_announcement_kpi_summary(
+                company_id=company.id,
+            )
+            unread_count = int(summary.get("unread_count") or 0)
+            need_ack_count = int(summary.get("need_ack_count") or 0)
+            badge = (
+                f"Chưa đọc · {need_ack_count} xác nhận"
+                if need_ack_count > 0
+                else "Chưa đọc"
+            )
+            return {
+                "key": "announcements",
+                "card_kind": "metric",
+                "label": "Thông báo",
+                "status": "ok",
+                "count": unread_count,
+                "badge_text": badge,
+                "badge_kind": "amber" if need_ack_count > 0 else "neutral",
+                "need_ack_count": need_ack_count,
+                "tooltip": (
+                    f"{unread_count} thông báo chưa đọc"
+                    + (f" · {need_ack_count} cần xác nhận" if need_ack_count > 0 else "")
+                ),
+                "can_open": True,
+                "drilldown": {
+                    "type": "rpc_action",
+                    "method": "get_tp_home_announcements_drilldown_action",
+                },
+            }
+        except AccessError:
+            return {
+                "key": "announcements",
+                "card_kind": "metric",
+                "label": "Thông báo",
+                "status": "no_access",
+                "status_text": "Không có quyền",
+                "count": None,
+                "badge_text": "Không có quyền",
+                "tooltip": "Tài khoản không đủ quyền đọc thông báo nội bộ.",
+                "can_open": False,
+                "drilldown": None,
+            }
+        except Exception:
+            _logger.exception("TP Home: failed to compute announcements KPI")
+            return {
+                "key": "announcements",
+                "card_kind": "metric",
+                "label": "Thông báo",
+                "status": "error",
+                "status_text": "Không tải được",
+                "count": None,
+                "badge_text": "Lỗi tải dữ liệu",
+                "tooltip": "Không tải được số lượng thông báo. Vui lòng thử làm mới.",
+                "can_open": False,
+                "drilldown": None,
+            }
+
+    @api.model
+    def get_tp_home_announcements_drilldown_action(self):
+        user = self._tp_home_require_internal()
+        company = self._tp_home_allowed_company()
+        if not self._tp_home_is_full_admin(user=user, company=company):
+            raise AccessError(self.env._("Thẻ Thông báo quản trị chỉ khả dụng ở Trang chủ Quản trị."))
+        if "tp.announcement" not in self.env:
+            raise AccessError(self.env._("Phân hệ Thông báo nội bộ chưa được cài đặt."))
+        action = self.env["ir.actions.actions"]._for_xml_id("tp_digital_office.action_announcements")
+        action["context"] = {"tp_preset_filter": {"subtab": "my", "read_state": "unread"}}
+        return action
+
+    @api.model
     def _tp_home_kpi_stock(self, company):
         if "maintenance.equipment" not in self.env:
             return {
@@ -2006,18 +2091,18 @@ class ResUsersHomeDashboard(models.Model):
             task_kpi, charts = self._tp_home_build_tasks_and_charts(
                 params=clean_params, home_mode="admin", company=company,
             )
-            stock_kpi = self._tp_home_kpi_stock(company)
+            ann_kpi = self._tp_home_kpi_announcements(company)
             cards = [
                 {**hr_kpi, "theme": "blue", "icon_name": "kpi-hr"},
                 {**req_kpi, "theme": "purple", "icon_name": "kpi-requests"},
                 {**task_kpi, "theme": "green", "icon_name": "kpi-tasks"},
-                {**stock_kpi, "theme": "amber", "icon_name": "kpi-stock"},
+                {**ann_kpi, "theme": "amber", "icon_name": "kpi-bell"},
             ]
             kpis_map = {
                 "hr": hr_kpi,
                 "requests": req_kpi,
                 "tasks": task_kpi,
-                "stock": stock_kpi,
+                "announcements": ann_kpi,
             }
             apps_title = "Ứng dụng theo phòng ban"
         else:

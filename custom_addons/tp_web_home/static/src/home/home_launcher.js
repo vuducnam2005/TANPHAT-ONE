@@ -64,7 +64,7 @@ function buildInitialEmptyDashboard(isAdminHint = false) {
                 { key: "hr", card_kind: "metric", label: "Nhân sự", status: "loading", count: null, can_open: false, theme: "blue", icon_name: "kpi-hr" },
                 { key: "requests", card_kind: "metric", label: "Yêu cầu phê duyệt", status: "loading", count: null, can_open: false, theme: "purple", icon_name: "kpi-requests" },
                 { key: "tasks", card_kind: "metric", label: "Công việc", status: "loading", count: null, can_open: false, theme: "green", icon_name: "kpi-tasks" },
-                { key: "stock", card_kind: "metric", label: "Tồn kho", status: "loading", count: null, can_open: false, theme: "amber", icon_name: "kpi-stock" },
+                { key: "announcements", card_kind: "metric", label: "Thông báo", status: "loading", count: null, can_open: false, theme: "amber", icon_name: "kpi-bell" },
             ],
             kpis: {},
             agenda: { status: "loading", items: [], total_today: 0, has_more: false },
@@ -348,7 +348,7 @@ export class HomeLauncher extends Component {
             { ...k.hr, theme: "blue", iconName: "kpi-hr" },
             { ...k.requests, theme: "purple", iconName: "kpi-requests" },
             { ...k.tasks, theme: "green", iconName: "kpi-tasks" },
-            { ...k.stock, theme: "amber", iconName: "kpi-stock" },
+            { ...(k.announcements || { key: "announcements", label: "Thông báo", status: "error", status_text: "Không tải được", count: null, can_open: false }), theme: "amber", iconName: "kpi-bell" },
         ];
     });
 
@@ -490,12 +490,16 @@ export class HomeLauncher extends Component {
         };
         const unsub1 = bus.subscribe("tp_request/updated", scheduleRefresh);
         const unsub2 = bus.subscribe("tp_hr_attendance/correction_updated", scheduleRefresh);
+        const unsub3 = bus.subscribe("tp_digital_office/announcement_updated", scheduleRefresh);
         this._unsubscribeBus = () => {
             if (typeof unsub1 === "function") {
                 unsub1();
             }
             if (typeof unsub2 === "function") {
                 unsub2();
+            }
+            if (typeof unsub3 === "function") {
+                unsub3();
             }
         };
     }
@@ -509,7 +513,11 @@ export class HomeLauncher extends Component {
 
     get bellUnreadCount() {
         try {
-            return Number(this.mailStore?.messagingMenu?.globalCounter || 0);
+            const mailCount = Number(this.mailStore?.messagingMenu?.globalCounter || 0);
+            if (this.mailStore?.messagingMenu) {
+                return mailCount;
+            }
+            return Number(this.env.services?.tp_announcement_bell?.state()?.unreadCount || 0);
         } catch {
             return 0;
         }
@@ -1069,6 +1077,15 @@ export class HomeLauncher extends Component {
                             "tp_hr_workspace.menu_hr",
                             ctx.tp_hr_leaf || "tp_hr_workspace.menu_employees"
                         );
+                    } else if (card.key === "announcements") {
+                        try {
+                            browser.sessionStorage.setItem(
+                                "tp_do_ann_preset_v1",
+                                JSON.stringify({ subtab: "my", read_state: "unread" })
+                            );
+                        } catch {
+                            // ignore storage failure
+                        }
                     } else if (card.key === "stock") {
                         this._activateModuleContext(
                             "tp_equipment.menu_root",

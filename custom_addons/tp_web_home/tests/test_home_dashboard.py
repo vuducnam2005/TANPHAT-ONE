@@ -166,26 +166,32 @@ class TestHomeDashboard(TransactionCase):
                 model.get_tp_home_calendar_drilldown_action()
 
     def test_02_admin_original_delegated_and_grant_revoke_mode_switch(self):
-        """Scenarios 1, 2, 7, 10: Original Admin & Delegated Admin get Admin Home; Employee never gets Stock; revoke switches mode."""
+        """Scenarios 1, 2, 7, 10: Original Admin & Delegated Admin get Admin Home; Employee never gets Announcements admin KPI; revoke switches mode."""
         admin_dash = self.env["res.users"].with_user(self.admin_user).get_tp_home_dashboard({})
         self.assertEqual(admin_dash["home_mode"], "admin")
         self.assertEqual(admin_dash["apps_title"], "Ứng dụng theo phòng ban")
-        self.assertEqual([c["key"] for c in admin_dash["cards"]], ["hr", "requests", "tasks", "stock"])
+        self.assertEqual([c["key"] for c in admin_dash["cards"]], ["hr", "requests", "tasks", "announcements"])
         self.assertEqual(admin_dash["charts"]["bar"]["kind"], "department")
         self.assertEqual(admin_dash["charts"]["period_key"], "this_month")
 
-        if "maintenance.equipment" in self.env and hasattr(self.env["maintenance.equipment"], "tp_main_summary"):
-            expected_stock = self.env["maintenance.equipment"].with_user(self.admin_user).tp_main_summary()["stock"]
-            self.assertEqual(admin_dash["kpis"]["stock"]["status"], "ok")
-            self.assertEqual(admin_dash["kpis"]["stock"]["count"], expected_stock)
+        if "tp.announcement" in self.env:
+            expected_unread = self.env["tp.announcement"].with_user(self.admin_user).tp_announcement_kpi_summary(
+                company_id=self.company.id,
+            )["unread_count"]
+            self.assertEqual(admin_dash["kpis"]["announcements"]["status"], "ok")
+            self.assertEqual(admin_dash["kpis"]["announcements"]["count"], expected_unread)
+            self.assertEqual(admin_dash["kpis"]["announcements"]["label"], "Thông báo")
+            action = self.env["res.users"].with_user(self.admin_user).get_tp_home_announcements_drilldown_action()
+            self.assertEqual(action["xml_id"], "tp_digital_office.action_announcements")
 
-        # Employee & Manager: home_mode == 'employee', NEVER receives Stock KPI, direct Stock drilldown blocked
+        # Employee & Manager: home_mode == 'employee', NEVER receives Admin Announcements KPI or Stock KPI, drilldown blocked
         for non_admin in (self.emp_a, self.manager_user, self.emp_zero):
             dash = self.env["res.users"].with_user(non_admin).get_tp_home_dashboard(
                 {"home_mode": "admin", "user_id": self.admin_user.id, "task_scope": "managed"},
             )
             self.assertEqual(dash["home_mode"], "employee", non_admin.login)
             self.assertEqual(dash["apps_title"], "Ứng dụng của bạn", non_admin.login)
+            self.assertNotIn("announcements", dash["kpis"], non_admin.login)
             self.assertNotIn("stock", dash["kpis"], non_admin.login)
             self.assertEqual(
                 [c["key"] for c in dash["cards"]],
@@ -198,12 +204,15 @@ class TestHomeDashboard(TransactionCase):
             if "maintenance.equipment" in self.env:
                 with self.assertRaises(AccessError):
                     self.env["res.users"].with_user(non_admin).get_tp_home_stock_drilldown_action()
+            if "tp.announcement" in self.env:
+                with self.assertRaises(AccessError):
+                    self.env["res.users"].with_user(non_admin).get_tp_home_announcements_drilldown_action()
 
         # Delegated Admin live grant -> Admin mode; after revoke -> immediately Employee mode!
         if "tp.admin.delegation" in self.env and self.env.ref("tp_admin_delegation.group_full_admin", raise_if_not_found=False):
             del_dash = self.env["res.users"].with_user(self.delegated_user).get_tp_home_dashboard({})
             self.assertEqual(del_dash["home_mode"], "admin")
-            self.assertIn("stock", del_dash["kpis"])
+            self.assertIn("announcements", del_dash["kpis"])
 
             self.env["tp.admin.delegation"].with_user(self.admin_user)._change(
                 self.delegated_user,
@@ -215,7 +224,7 @@ class TestHomeDashboard(TransactionCase):
                 {"home_mode": "admin", "task_scope": "managed"},
             )
             self.assertEqual(revoked_dash["home_mode"], "employee")
-            self.assertNotIn("stock", revoked_dash["kpis"])
+            self.assertNotIn("announcements", revoked_dash["kpis"])
             self.assertEqual(revoked_dash["charts"]["scope_key"], "my_work")
 
     def test_03_employee_zero_data_and_unlinked_employee_attendance(self):

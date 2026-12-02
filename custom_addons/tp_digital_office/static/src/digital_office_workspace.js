@@ -685,5 +685,5 @@ export class TpMeetingMinutesWorkspace extends TpDigitalOfficeBase {
     initialTab = "minutes";
 }
 
-registry.category("actions").add("tp_digital_office.announcements", TpAnnouncementsWorkspace);
+// Notification Center ("tp_digital_office.announcements") is now registered by announcement_workspace.js.
 registry.category("actions").add("tp_digital_office.meeting_minutes", TpMeetingMinutesWorkspace);

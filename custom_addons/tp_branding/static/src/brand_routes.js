@@ -1434,7 +1434,7 @@ export const ROUTE_DEFINITIONS = [
         native_slug: "thong-bao-noi-bo",
         name: "Thông báo nội bộ",
         module: "tp_digital_office",
-        has_detail: false,
+        has_detail: true,
         aliases: ["/app/van-phong-so", "/app/thong-bao-noi-bo"],
     },
     {

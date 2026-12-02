@@ -142,17 +142,17 @@ function sampleAdminDashboard(overrides = {}) {
                 drilldown: { type: "rpc_action", method: "get_tp_home_task_drilldown_action", params: {} },
             },
             {
-                key: "stock",
+                key: "announcements",
                 card_kind: "metric",
-                label: "Tồn kho",
+                label: "Thông báo",
                 status: "ok",
                 count: 7,
-                badge_text: "Sẵn sàng: 7",
+                badge_text: "Chưa đọc",
                 badge_kind: "amber",
                 can_open: true,
                 theme: "amber",
-                icon_name: "kpi-stock",
-                drilldown: { type: "rpc_action", method: "get_tp_home_stock_drilldown_action" },
+                icon_name: "kpi-bell",
+                drilldown: { type: "rpc_action", method: "get_tp_home_announcements_drilldown_action" },
             },
         ],
         kpis: {},
@@ -594,9 +594,9 @@ describe("5-tier HomeLauncher (Admin & Employee Modes)", () => {
             "Nhân sự",
             "Yêu cầu phê duyệt",
             "Công việc",
-            "Tồn kho",
+            "Thông báo",
         ]);
-        expect('[data-kpi="stock"] .tp-kpi-value').toHaveText("7");
+        expect('[data-kpi="announcements"] .tp-kpi-value').toHaveText("7");
         expect(".tp-bar-panel .tp-panel-title").toHaveText("Tình hình công việc");
         expect(".tp-donut-panel .tp-panel-title").toHaveText("Tỷ lệ công việc");
 
@@ -654,7 +654,7 @@ describe("5-tier HomeLauncher (Admin & Employee Modes)", () => {
         expect(menuService.getCurrentApp()?.xmlid).toBe("tp_hr_workspace.menu_hr");
     });
 
-    test("Employee mode renders 4 personal cards (including Attendance status), Ứng dụng của bạn, and daily personal charts without Stock", async () => {
+    test("Employee mode renders 4 personal cards (including Attendance status), Ứng dụng của bạn, and daily personal charts without Admin KPIs", async () => {
         asEmployee();
         defineMenus([HOME, HR, ATT, REQ, REP, TODO, CALENDAR, DISCUSS]);
         patchWithCleanup(session, { tp_home_dashboard: true });
@@ -680,6 +680,7 @@ describe("5-tier HomeLauncher (Admin & Employee Modes)", () => {
 
         expect(".o_tp_web_home").toHaveAttribute("data-home-mode", "employee");
         expect('[data-kpi="stock"]').toHaveCount(0);
+        expect('[data-kpi="announcements"]').toHaveCount(0);
         expect(queryAllTexts(".tp-kpi-label")).toEqual([
             "Việc chưa hoàn thành",
             "Yêu cầu của tôi chờ duyệt",

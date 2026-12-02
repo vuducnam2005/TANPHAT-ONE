@@ -1,5 +1,14 @@
 # TANPHAT ONE — Nhật ký thay đổi
 
+## CHG-20261202-011 — 2026-12-02 — SYS-ANNOUNCE-001: hoàn thiện hệ thống Thông báo nội bộ (`tp_digital_office 20.0.2.0.0`, `tp_web_home`, `tp_branding`, `tp_enterprise_ops`)
+
+- **Phạm vi:** `custom_addons/tp_digital_office` (`20.0.2.0.0`: `models/announcement_grant.py`, `models/announcement.py`, `models/__init__.py`, `controllers/attachment_controller.py`, `security/ir.access.csv`, `data/sequences.xml`, `migrations/20.0.2.0.0/post-migrate.py`, `static/src/announcement_workspace.*`, `static/src/announcement_bell.*`, `static/src/digital_office_workspace.js`, `tests/test_digital_office.py`, `__manifest__.py`), `custom_addons/tp_web_home` (`models/home_dashboard.py`, `static/src/home/home_launcher.*`, `tests/test_home_dashboard.py`, `static/tests/home/home_launcher.test.js`), `custom_addons/tp_branding` (`brand_routes.py`, `static/src/brand_routes.js`), `custom_addons/tp_enterprise_ops/models/ai_tools.py`, tài liệu (`docs/DECISIONS.md`, `docs/ui/TP_TABLE_FILTER_INVENTORY.md`, `docs/ui/TP_FORM_VALIDATION_STANDARD.md`).
+- **Thay đổi chính:**
+  - Kế thừa `tp_digital_office` làm nguồn dữ liệu duy nhất, không tạo vòng phụ thuộc `tp_web_home` -> `tp_digital_office`, thay thẻ KPI thứ 4 Trang chủ Admin (`"Tồn kho"` -> `"Thông báo"`) và giữ nguyên 4 thẻ cá nhân của nhân viên; tích hợp mục `"Thông báo nội bộ"` + badge vào chuông chung (`MessagingMenu`) với `tp_announcement_bell` + realtime `bus.bus`.
+  - Xây dựng sổ cấp quyền `tp.announcement.grant` (`CAP-TB-`) với `_INTERNAL_SENTINEL` + kiểm tra hiệu lực tại thời điểm thao tác dưới SQL row lock, gỡ tự động phát từ HR Manager / `hr.department.manager_id` (`0` user ngoài admin bị ảnh hưởng trên `tp_tanphat_dev`, không tự cấp quyền cho người dùng thật), bảo vệ Admin ủy quyền (`DEC-062`).
+  - Hỗ trợ 3 phạm vi phát (`personal`, `department` opt-in `include_child_depts`, `company`), kiểm tra tài khoản hợp lệ & báo rõ nhân viên không thể nhận web, khóa `publish_token` chống lệch người nhận, chốt snapshot `tp.announcement.recipient` bất biến, phiên bản `tp.announcement.version`, nhật ký `tp.announcement.history`, tách rõ `tp_mark_announcement_seen` và `tp_acknowledge_announcement`, và chặn đính kèm/XSS/AI scope rò nháp hoặc bản thu hồi.
+- **Kiểm chứng:** `ruff check` `0` lỗi, XML/JS/CSV hợp lệ; Odoo trên `tp_tanphat_test` đạt `0 failed, 0 error(s) of 60 tests` (`tp_digital_office`: 10, `tp_web_home`: 26, `tp_branding`: 34, `web`: 6); Playwright Chromium E2E đạt `23/23 PASS` (đã khôi phục sạch DB test).
+
 ## CHG-20261202-010 — 2026-12-02 — DB-SLIM-001 đợt 1: biên nhận áp PC server (`599ea03b`)
 
 - **Backup:** `C:\TANPHAT-backups\db-slim-001\20261202T150914` (dump `16.759.332` B, `18.317` dòng TOC, SHA256 `3595C463…DFD07`; filestore tar; `docker.odoo.conf`).

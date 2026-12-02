@@ -1,7 +1,7 @@
 # Part of TANPHAT ONE. License LGPL-3 (see LICENSE of the Odoo distribution).
 {
     'name': 'TANPHAT ONE — Văn phòng số (Thông báo & Biên bản họp)',
-    'version': '20.0.1.0.3',
+    'version': '20.0.2.0.0',
     'category': 'Productivity',
     'summary': 'Thông báo nội bộ có xác nhận đã đọc, Biên bản họp sinh đầu việc, và cầu nối Kế hoạch - Báo cáo',
     'author': 'TANPHAT ONE',
@@ -29,8 +29,14 @@
     'assets': {
         'web.assets_backend': [
             'tp_digital_office/static/src/digital_office.scss',
+            'tp_digital_office/static/src/announcement_workspace.scss',
+            'tp_digital_office/static/src/announcement_bell.scss',
             'tp_digital_office/static/src/digital_office_workspace.js',
             'tp_digital_office/static/src/digital_office_workspace.xml',
+            'tp_digital_office/static/src/announcement_workspace.js',
+            'tp_digital_office/static/src/announcement_workspace.xml',
+            'tp_digital_office/static/src/announcement_bell.js',
+            'tp_digital_office/static/src/announcement_bell.xml',
             'tp_digital_office/static/src/calendar_minute_patch.js',
             'tp_digital_office/static/src/calendar_minute_patch.xml',
         ],

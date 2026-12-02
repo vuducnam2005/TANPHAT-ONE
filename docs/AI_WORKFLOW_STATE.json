@@ -1,18 +1,18 @@
 {
   "schema_version": 1,
   "scope_version": 1,
-  "updated_at": "2026-12-02T08:27:58.324226+00:00",
-  "last_change_id": "CHG-20261202-010",
-  "code_digest": "fefdc7149b9a4256afb030e10b46b4af8cb412a5f89604749ea0d07db225888b",
-  "code_file_count": 908,
+  "updated_at": "2026-12-02T09:52:29.358669+00:00",
+  "last_change_id": "CHG-20261202-011",
+  "code_digest": "023807830419cce3fd7ede7cfc06529548d36d16c561fe05df4aae3b265df7d3",
+  "code_file_count": 914,
   "documentation": {
-    "docs/PROJECT_STATUS.md": "9c52cd08eb3966b0911fc593d8170c4b633090a2892cffbb8a1bdc011da76e39",
-    "docs/CHANGELOG.md": "e34ceb99fb334221cf78bb9eb2124a6677aae9b7250b1b2740f4070f70f8fc5e",
+    "docs/PROJECT_STATUS.md": "d0e540bde9dbc7f2006e3184b923543a93bc22217be1055036428a84998a95b8",
+    "docs/CHANGELOG.md": "0d17615ca845215023874228f024c74b19bbf0ac1aa7234c463cbd09114a1c80",
     "AGENTS.md": "72c31b7b0d24828d2313203ad211348f916aec386e61ad31b478fb3f80ad4448",
     "README_TANPHAT.md": "405fa341eb32b5cfa3d590f5ba8c68dc181026c7cfc2a851dbfd37fb27bc9bf2",
     "docs/AI_CHANGE_WORKFLOW.md": "e5d8b8b7b0cd5f3f652c9214f3cdbc8d05232aac9c714fef544e09ff9785d5e1",
     "docs/ROADMAP.md": "eb762826b3aa52ff6c476bcf4a61100e2b1a1ff2c685680a9f0b5771b4b8aeca",
-    "docs/DECISIONS.md": "94fde4e3e61947972683bca5ce869fc9d395aa6e9463e16f97d5fa722734441e",
+    "docs/DECISIONS.md": "03325034cfcd3babc3f385a1afdc265d230d00120f38439f5ec7a917bb5f4614",
     "docs/HANDOFF_TEMPLATE.md": "c7f2182efec0f0f66ac133dc7926f619b5935db5ba65d477b88830a3b2346471",
     "docs/architecture/TP_BUSINESS_WORKFLOW.md": "60ca5fbb7fb46bc57b85686953b7b48efea821e3493948d218c3bb1e7fc12097",
     "docs/architecture/TP_DATABASE_DESIGN.md": "a5f098aa502f1cac3e0e9465c692c6cfed643dce869753eecea3b4d0ed99526a",
@@ -20,6 +20,6 @@
     "docs/architecture/TP_PRODUCT_NAMING.md": "008b98f50c87a5a441f7da5c6c2c30072a99ac4d103cfeecadcd3a310d43d105"
   },
   "reported_checks": [
-    "server: backup dump+TOC+SHA256, -u tp_hr_workspace rc=0 0 real ERROR, uninstall 30 modules extra=[] not_uninstalled=[], 4 orphan embedded actions removed, PRE/POST snapshots, /web/health 200, ENTI cron fail=0, 0 ERROR after start, asset bundles compile css_errors=[] (rollback), public /app/* 303; verify_public_urls.py stops on outdated /app/nhan-su/cham-cong expectation"
+    "ruff check 0 errors; XML/JS/CSV valid; Odoo tp_tanphat_test 60/60 (tp_digital_office 10, tp_web_home 26, tp_branding 34, web 6); Playwright Chromium 23/23 PASS"
   ]
 }

@@ -17,4 +17,13 @@
             <field name="company_id" eval="False"/>
         </record>
     </data>
+    <data noupdate="1">
+        <record id="seq_tp_announcement_grant" model="ir.sequence">
+            <field name="name">Cấp quyền phát thông báo</field>
+            <field name="code">tp.announcement.grant</field>
+            <field name="prefix">CAP-TB-</field>
+            <field name="padding">4</field>
+            <field name="company_id" eval="False"/>
+        </record>
+    </data>
 </odoo>

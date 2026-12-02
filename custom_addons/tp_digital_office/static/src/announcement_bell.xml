@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+    <t t-inherit="mail.MessagingMenu" t-inherit-mode="extension">
+        <xpath expr="//t[@name='messagingMenuExtraItems']" position="after">
+            <div t-if="this.showTpAnnouncementsSection" class="tp-bell-ann-section" data-available-offline="">
+                <div class="tp-bell-ann-head">
+                    <div class="tp-bell-ann-title-wrap">
+                        <svg class="tp-bell-ann-ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
+                        <span class="tp-bell-ann-title">Thông báo nội bộ</span>
+                        <span t-if="this.tpAnnouncementState.unreadCount &gt; 0" class="tp-bell-ann-count">
+                            <t t-esc="this.tpAnnouncementState.unreadCount"/> chưa đọc
+                        </span>
+                    </div>
+                    <button type="button" class="tp-bell-ann-all-btn" t-on-click.stop="this.onClickTpViewAllAnnouncements">
+                        Xem tất cả
+                    </button>
+                </div>
+                <div t-if="!this.tpAnnouncementItems.length" class="tp-bell-ann-empty">
+                    Chưa có thông báo nội bộ mới.
+                </div>
+                <div t-else="" class="tp-bell-ann-list">
+                    <button t-foreach="this.tpAnnouncementItems" t-as="ann" t-key="ann.id"
+                            type="button" class="tp-bell-ann-item"
+                            t-att-class="{'is-unread': ann.is_unread}"
+                            t-on-click.stop="() => this.onClickTpAnnouncement(ann)">
+                        <span t-if="ann.is_unread" class="tp-bell-ann-dot" title="Chưa đọc"/>
+                        <div class="tp-bell-ann-body">
+                            <div class="tp-bell-ann-item-title">
+                                <span t-if="ann.priority === 'important'" class="tp-bell-ann-prio">Quan trọng</span>
+                                <t t-esc="ann.name"/>
+                            </div>
+                            <div class="tp-bell-ann-meta">
+                                <span><t t-esc="ann.issuer_name"/></span>
+                                <span t-if="ann.published_at"> · <t t-esc="ann.published_at"/></span>
+                                <span t-if="ann.need_ack" class="tp-bell-ann-ack"> · Cần xác nhận</span>
+                            </div>
+                        </div>
+                    </button>
+                </div>
+            </div>
+        </xpath>
+    </t>
+</templates>

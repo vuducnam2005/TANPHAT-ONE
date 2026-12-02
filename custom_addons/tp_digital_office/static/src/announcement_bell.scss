@@ -1,0 +1,135 @@
+/* TANPHAT ONE — Internal Announcements inside Common Notification Bell */
+.tp-bell-ann-section {
+    border-bottom: 1px solid #E2E8F0;
+    padding: 8px 6px 10px;
+    margin-bottom: 6px;
+    background: #F8FAFF;
+    border-radius: 10px;
+}
+
+.tp-bell-ann-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 2px 6px 8px;
+}
+
+.tp-bell-ann-title-wrap {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+}
+
+.tp-bell-ann-ico {
+    color: #1D4ED8;
+    font-size: 13px;
+}
+
+.tp-bell-ann-title {
+    font-size: 12.5px;
+    font-weight: 700;
+    color: #0F172A;
+}
+
+.tp-bell-ann-count {
+    background: #DBEAFE;
+    color: #1E40AF;
+    font-size: 11px;
+    font-weight: 700;
+    padding: 1px 7px;
+    border-radius: 999px;
+}
+
+.tp-bell-ann-all-btn {
+    border: 0;
+    background: transparent;
+    color: #1D4ED8;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    padding: 2px 4px;
+}
+
+.tp-bell-ann-all-btn:hover {
+    text-decoration: underline;
+}
+
+.tp-bell-ann-empty {
+    padding: 8px;
+    font-size: 12.5px;
+    color: #64748B;
+}
+
+.tp-bell-ann-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.tp-bell-ann-item {
+    width: 100%;
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    text-align: left;
+    padding: 7px 8px;
+    border-radius: 8px;
+    border: 1px solid transparent;
+    background: #FFFFFF;
+    cursor: pointer;
+}
+
+.tp-bell-ann-item:hover {
+    border-color: #BFDBFE;
+    background: #F1F5FF;
+}
+
+.tp-bell-ann-item.is-unread {
+    border-color: #DBEAFE;
+    background: #EFF6FF;
+}
+
+.tp-bell-ann-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #1D4ED8;
+    margin-top: 5px;
+    flex: 0 0 auto;
+}
+
+.tp-bell-ann-body {
+    min-width: 0;
+    flex: 1 1 auto;
+}
+
+.tp-bell-ann-item-title {
+    font-size: 13px;
+    font-weight: 600;
+    color: #0F172A;
+    line-height: 1.35;
+}
+
+.tp-bell-ann-prio {
+    display: inline-block;
+    margin-right: 5px;
+    padding: 0 5px;
+    border-radius: 4px;
+    background: #FEF3C7;
+    color: #9A3412;
+    font-size: 10.5px;
+    font-weight: 700;
+}
+
+.tp-bell-ann-meta {
+    font-size: 11.5px;
+    color: #64748B;
+    margin-top: 2px;
+}
+
+.tp-bell-ann-ack {
+    color: #B45309;
+    font-weight: 600;
+}

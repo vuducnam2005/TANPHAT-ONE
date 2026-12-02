@@ -3,7 +3,7 @@
 from datetime import date, datetime, timedelta
 
 from odoo import Command, fields
-from odoo.exceptions import AccessError, UserError
+from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.tests import TransactionCase, tagged
 
 
@@ -147,19 +147,38 @@ class TestDigitalOffice(TransactionCase):
 
     def test_02_mandatory_case_09_announcement_explicit_ack_and_version_reack(self):
         """Case #9: Opening announcement never auto-acks; explicit button records ack; major v2 revision requires re-ack."""
-        # Regular staff cannot publish company-wide announcement
+        # Regular staff AND dept manager WITHOUT grant MUST BE BLOCKED from creating/publishing announcements!
         with self.assertRaises(AccessError):
             self.env['tp.announcement'].with_user(self.user_eng).create({
                 'name': 'Thông báo trái thẩm quyền',
                 'audience_scope': 'company',
                 'body': 'Nội dung',
             })
+        with self.assertRaises(AccessError):
+            self.env['tp.announcement'].with_user(self.user_mgr).tp_save_announcement({
+                'name': 'Trưởng phòng chưa có grant',
+                'audience_scope': 'departments',
+                'target_department_ids': [self.dept_eng.id],
+                'body': 'Không được tự phát khi chưa được cấp quyền.',
+            }, publish_now=True)
 
-        # Department manager creates & publishes to own department
+        # Admin grants scoped permission for dept_eng to user_mgr
+        grant_res = self.env['tp.announcement.grant'].with_user(self.admin).tp_save_announcement_grant({
+            'user_id': self.user_mgr.id,
+            'allow_users': True,
+            'allow_departments': True,
+            'allow_company': False,
+            'limit_by_department': True,
+            'department_ids': [self.dept_eng.id],
+            'grant_reason': 'Cấp quyền phát thông báo phòng Thiết kế Cầu',
+        })
+        self.assertTrue(grant_res['ok'])
+
+        # Granted department manager creates & publishes to own department
         res = self.env['tp.announcement'].with_user(self.user_mgr).tp_save_announcement({
             'name': 'Quy định kiểm soát chất lượng bản vẽ Q4/2026',
             'category': 'policy',
-            'issuing_department_id': self.dept_eng.id,
+            'priority': 'important',
             'audience_scope': 'departments',
             'target_department_ids': [self.dept_eng.id],
             'body': 'Áp dụng checklist kiểm tra chéo 2 bước trước khi trình ký.',
@@ -178,10 +197,20 @@ class TestDigitalOffice(TransactionCase):
             0,
         )
 
-        # Recipient opens detail -> MUST NOT auto-acknowledge!
+        # Pure read detail_data MUST NOT mark seen OR ack!
         detail_v1 = self.env['tp.announcement'].with_user(self.user_eng).tp_announcement_detail_data(ann_id)
+        self.assertTrue(detail_v1['is_unread'])
+        self.assertFalse(detail_v1['is_seen'])
         self.assertFalse(detail_v1['is_acked'])
+
+        # Explicit seen RPC marks seen without marking ack
+        seen_res = self.env['tp.announcement'].with_user(self.user_eng).tp_mark_announcement_seen(ann_id)
+        self.assertTrue(seen_res['recipient'])
+        self.assertEqual(seen_res['seen_version'], 1)
+
         track_before = self.env['tp.announcement'].with_user(self.user_mgr).tp_get_ack_tracking(ann_id)
+        self.assertEqual(track_before['seen_count'], 1)
+        self.assertEqual(track_before['acked_count'], 0)
         self.assertIn(self.user_eng.id, [u['user_id'] for u in track_before['unacked_users']])
 
         # Recipient explicitly clicks "Xác nhận đã đọc"
@@ -196,7 +225,7 @@ class TestDigitalOffice(TransactionCase):
             0,
         )
 
-        # Major revision bumps to v2 -> recipient must re-acknowledge v2 while v1 ack audit remains intact!
+        # Major revision bumps to v2 -> resets unread AND requires re-ack while v1 ack audit remains intact!
         ann = self.env['tp.announcement'].browse(ann_id)
         ann.with_user(self.user_mgr).action_revise_published(
             {'body': 'Bổ sung phụ lục biểu mẫu kiểm tra cầu dây văng.'},
@@ -205,8 +234,11 @@ class TestDigitalOffice(TransactionCase):
         )
         detail_v2 = self.env['tp.announcement'].with_user(self.user_eng).tp_announcement_detail_data(ann_id)
         self.assertEqual(detail_v2['version'], 2)
+        self.assertTrue(detail_v2['is_unread'])
+        self.assertFalse(detail_v2['is_seen'])
         self.assertFalse(detail_v2['is_acked'])
         self.assertTrue(detail_v2['had_previous_version_ack'])
+        self.assertEqual(len(detail_v2['versions']), 2)
 
     def test_03_mandatory_cases_07_08_year_plan_task_pull_and_frozen_snapshot_immutability(self):
         """Cases #7 & #8: Year->Quarter->Month->Week plan hierarchy, task pull into draft report, and 100% immutable snapshot."""
@@ -326,3 +358,291 @@ class TestDigitalOffice(TransactionCase):
         detail = self.env['tp.meeting.minute'].with_user(self.user_mgr).tp_minute_detail_data(minute.id)
         self.assertEqual(detail['meeting_date_iso'], '2026-11-27T09:00')
         self.assertIn('27/11/2026 09:00', detail['meeting_date_display'])
+
+    def test_05_grant_policies_delegated_admin_and_immediate_revocation(self):
+        """Delegated admin protections, immediate recalculation on admin revoke, and immediate block on grant revoke."""
+        base_group = self.env.ref('base.group_user')
+        user_del1 = self._make_user('do.del1', 'Admin Ủy Quyền 1', [base_group.id])
+        user_del2 = self._make_user('do.del2', 'Admin Ủy Quyền 2', [base_group.id])
+        self._make_employee(user_del1, self.dept_other)
+        self._make_employee(user_del2, self.dept_other)
+
+        self.env['tp.admin.delegation'].with_user(self.admin)._change(user_del1, self.company, 'grant', 'Test del1')
+        self.env['tp.admin.delegation'].with_user(self.admin)._change(user_del2, self.company, 'grant', 'Test del2')
+
+        # Delegated admin can grant a regular user
+        g_eng = self.env['tp.announcement.grant'].with_user(user_del1).tp_save_announcement_grant({
+            'user_id': self.user_eng.id,
+            'allow_users': True,
+            'allow_departments': False,
+            'allow_company': False,
+            'limit_by_department': True,
+            'department_ids': [self.dept_eng.id],
+            'grant_reason': 'Ủy quyền gửi cá nhân trong phòng',
+        })
+        self.assertTrue(g_eng['ok'])
+
+        # Delegated admin CANNOT create/modify grants targeting Original Admin or Peer Delegated Admin
+        with self.assertRaises(AccessError):
+            self.env['tp.announcement.grant'].with_user(user_del1).tp_save_announcement_grant({
+                'user_id': self.admin.id,
+                'allow_company': True,
+                'limit_by_department': False,
+                'grant_reason': 'Không hợp lệ trên admin gốc',
+            })
+        with self.assertRaises(AccessError):
+            self.env['tp.announcement.grant'].with_user(user_del1).tp_save_announcement_grant({
+                'user_id': user_del2.id,
+                'allow_company': True,
+                'limit_by_department': False,
+                'grant_reason': 'Không hợp lệ trên admin đồng cấp',
+            })
+
+        # Grant user_del1 a separate users-only announcement grant before revoking admin delegation
+        self.env['tp.announcement.grant'].with_user(self.admin).tp_save_announcement_grant({
+            'user_id': user_del1.id,
+            'allow_users': True,
+            'allow_departments': False,
+            'allow_company': False,
+            'limit_by_department': True,
+            'department_ids': [self.dept_other.id],
+            'grant_reason': 'Quyền riêng phòng khác',
+        })
+        # Also test non-admin delegated grant cannot access All tab or Grant table or sub-grant
+        with self.assertRaises(AccessError):
+            self.env['tp.announcement.grant'].with_user(self.user_eng).tp_announcement_grant_list_data({})
+
+        # Revoke admin delegation on user_del1 -> loses admin announcement rights immediately, keeps ONLY separate users-scope grant
+        self.env['tp.admin.delegation'].with_user(self.admin)._change(user_del1, self.company, 'revoke', 'Thu hồi quyền admin')
+        with self.assertRaises(AccessError):
+            self.env['tp.announcement'].with_user(user_del1).tp_announcement_list_data({'mode': 'all'})
+        with self.assertRaises(AccessError):
+            self.env['tp.announcement.grant'].with_user(user_del1).tp_announcement_grant_list_data({})
+        # Cannot publish to company anymore using separate users-only grant
+        with self.assertRaises(AccessError):
+            self.env['tp.announcement'].with_user(user_del1).tp_save_announcement({
+                'name': 'Vượt phạm vi sau thu hồi admin',
+                'audience_scope': 'company',
+                'body': 'Không được phép',
+            }, publish_now=True)
+
+        # Grant -> save draft -> revoke grant with mandatory reason -> draft/publish blocked immediately & history kept
+        draft = self.env['tp.announcement'].with_user(self.user_eng).tp_save_announcement({
+            'name': 'Bản nháp trước khi bị thu hồi quyền',
+            'audience_scope': 'users',
+            'target_user_ids': [self.user_mgr.id],
+            'body': 'Nội dung nháp',
+        }, publish_now=False)
+        pub = self.env['tp.announcement'].with_user(self.user_eng).tp_save_announcement({
+            'name': 'Thông báo đã phát trước thu hồi quyền',
+            'audience_scope': 'users',
+            'target_user_ids': [self.user_mgr.id],
+            'body': 'Nội dung đã gửi',
+        }, publish_now=True)
+        with self.assertRaises(ValidationError):
+            self.env['tp.announcement.grant'].with_user(self.admin).tp_revoke_announcement_grant(g_eng['grant']['id'], '')
+        self.env['tp.announcement.grant'].with_user(self.admin).tp_revoke_announcement_grant(
+            g_eng['grant']['id'], 'Nhân sự chuyển công tác',
+        )
+        # Grant history cannot be unlinked
+        with self.assertRaises(UserError):
+            self.env['tp.announcement.grant'].sudo().browse(g_eng['grant']['id']).unlink()
+        # Revoked user blocked immediately from publishing pre-opened draft or editing/revoking published
+        with self.assertRaises(AccessError):
+            self.env['tp.announcement'].with_user(self.user_eng).browse(draft['id']).action_publish()
+        with self.assertRaises(AccessError):
+            self.env['tp.announcement'].with_user(self.user_eng).browse(pub['id']).action_revoke(reason='Hết quyền vẫn thử thu hồi')
+        # Still sees sent history, while admin can manage/revoke that announcement
+        sent_list = self.env['tp.announcement'].with_user(self.user_eng).tp_announcement_list_data({'mode': 'sent'})
+        self.assertTrue(any(it['id'] == pub['id'] and not it['can_manage'] for it in sent_list['items']))
+        rev_by_admin = self.env['tp.announcement'].with_user(self.admin).browse(pub['id']).action_revoke(reason='Admin tiếp quản xử lý')
+        self.assertEqual(rev_by_admin['state'], 'revoked')
+
+    def test_06_scopes_child_dept_exclusions_company_isolation_and_drift(self):
+        """Child dept opt-in & grant limit, missing/locked account exclusions, cross-company isolation, and preview drift."""
+        dept_child = self.env['hr.department'].create({
+            'name': 'Tổ Thiết kế Móng (Con)',
+            'parent_id': self.dept_eng.id,
+            'company_id': self.company.id,
+        })
+        base_group = self.env.ref('base.group_user')
+        user_child = self._make_user('do.child', 'Kỹ sư Tổ Móng', [base_group.id])
+        self._make_employee(user_child, dept_child)
+
+        # Employee without user_id & employee with locked user in dept_eng
+        self.env['hr.employee'].create({
+            'name': 'Nhân viên Chưa Có TK',
+            'company_id': self.company.id,
+            'department_id': self.dept_eng.id,
+            'date_version': date.today(),
+        })
+        user_locked = self._make_user('do.locked', 'Tài khoản Bị Khóa', [base_group.id])
+        self._make_employee(user_locked, self.dept_eng)
+        user_locked.sudo().write({'tp_hr_locked': True})
+
+        # Grant dept_eng ONLY (without dept_child) to user_mgr
+        self.env['tp.announcement.grant'].with_user(self.admin).tp_save_announcement_grant({
+            'user_id': self.user_mgr.id,
+            'allow_departments': True,
+            'allow_users': True,
+            'allow_company': False,
+            'limit_by_department': True,
+            'department_ids': [self.dept_eng.id],
+            'grant_reason': 'Chỉ cho phép phòng cha',
+        })
+        # Cannot expand include_child_depts if child dept exceeds granted dept_ids
+        with self.assertRaises(AccessError):
+            self.env['tp.announcement'].with_user(self.user_mgr).tp_preview_recipients({
+                'audience_scope': 'departments',
+                'target_department_ids': [self.dept_eng.id],
+                'include_child_depts': True,
+            })
+
+        # Default include_child_depts=False excludes user_child and reports locked/missing-account exclusions
+        prev_no_child = self.env['tp.announcement'].with_user(self.user_mgr).tp_preview_recipients({
+            'audience_scope': 'departments',
+            'target_department_ids': [self.dept_eng.id],
+            'include_child_depts': False,
+        })
+        prev_uids = {r['user_id'] for r in prev_no_child['recipients']}
+        self.assertIn(self.user_eng.id, prev_uids)
+        self.assertNotIn(user_child.id, prev_uids)
+        self.assertNotIn(user_locked.id, prev_uids)
+        self.assertGreaterEqual(prev_no_child['excluded_count'], 2)
+
+        # Admin publishes with drift detection when audience shifts between preview and publish
+        user_new = self._make_user('do.newemp', 'Nhân viên Mới Vào', [base_group.id])
+        self._make_employee(user_new, self.dept_eng)
+        drift_res = self.env['tp.announcement'].with_user(self.admin).tp_save_announcement({
+            'name': 'Thông báo kiểm tra drift',
+            'audience_scope': 'departments',
+            'target_department_ids': [self.dept_eng.id],
+            'include_child_depts': False,
+            'body': 'Nội dung thử nghiệm drift',
+            'expected_signature': prev_no_child['signature'],
+            'confirm_drift': False,
+        }, publish_now=True)
+        self.assertFalse(drift_res['ok'])
+        self.assertTrue(drift_res['drift_detected'])
+
+        # Confirming drift succeeds
+        pub_ok = self.env['tp.announcement'].with_user(self.admin).tp_save_announcement({
+            'id': drift_res['id'],
+            'name': 'Thông báo kiểm tra drift',
+            'audience_scope': 'departments',
+            'target_department_ids': [self.dept_eng.id],
+            'include_child_depts': False,
+            'body': 'Nội dung thử nghiệm drift',
+            'expected_signature': prev_no_child['signature'],
+            'confirm_drift': True,
+        }, publish_now=True)
+        self.assertTrue(pub_ok['ok'])
+
+        # Cross-company isolation
+        comp_b = self.env['res.company'].sudo().create({'name': 'Công ty B (Test)'})
+        user_comp_b = self.env['res.users'].with_context(no_reset_password=True).sudo().create({
+            'name': 'Nhân sự Công ty B',
+            'login': 'do.compb',
+            'company_id': comp_b.id,
+            'company_ids': [Command.set([comp_b.id])],
+            'group_ids': [Command.set([base_group.id])],
+        })
+        comp_prev = self.env['tp.announcement'].with_user(self.admin).tp_preview_recipients({
+            'audience_scope': 'company',
+        })
+        self.assertNotIn(user_comp_b.id, {r['user_id'] for r in comp_prev['recipients']})
+
+    def test_07_snapshot_immutability_revocation_tracking_privacy_and_kpi(self):
+        """Dept transfer does not alter published tracking snapshot; tracking private; revoke clears unread & blocks download."""
+        base_group = self.env.ref('base.group_user')
+        user_mover = self._make_user('do.mover', 'Nhân viên Chuyển Phòng', [base_group.id])
+        emp_mover = self._make_employee(user_mover, self.dept_eng)
+
+        pub = self.env['tp.announcement'].with_user(self.admin).tp_save_announcement({
+            'name': 'Thông báo cố định snapshot phòng ban',
+            'audience_scope': 'departments',
+            'target_department_ids': [self.dept_eng.id],
+            'body': 'Kiểm tra lịch sử phòng ban',
+            'require_ack': True,
+        }, publish_now=True)
+        ann_id = pub['id']
+
+        kpi_before = self.env['tp.announcement'].with_user(user_mover).tp_announcement_kpi_summary(self.company.id)
+        self.assertEqual(kpi_before['unread_count'], 1)
+        self.assertEqual(kpi_before['need_ack_count'], 1)
+
+        # Transfer emp_mover to dept_other AFTER publish via official tp.hr.role.wizard
+        wiz = self.env['tp.hr.role.wizard'].with_user(self.admin).create({
+            'employee_id': emp_mover.id,
+            'change_kind': 'transfer',
+            'target_department_id': self.dept_other.id,
+            'target_role': 'staff',
+            'reason': 'Điều động sang phòng khác sau khi phát thông báo',
+        })
+        wiz.action_preview()
+        wiz.action_apply()
+        self.assertEqual(emp_mover.department_id.id, self.dept_other.id)
+
+        tracking = self.env['tp.announcement'].with_user(self.admin).tp_get_recipient_tracking(ann_id, {})
+        mover_rows = [r for r in tracking['items'] if r['user_id'] == user_mover.id]
+        self.assertEqual(len(mover_rows), 1)
+        self.assertEqual(mover_rows[0]['department_name'], self.dept_eng.name)
+        # user_out in dept_other still NOT in audience
+        self.assertFalse(self.env['tp.announcement'].with_user(self.user_out).browse(ann_id)._tp_can_read(self.user_out))
+        # Normal recipient CANNOT view tracking table of others
+        with self.assertRaises(AccessError):
+            self.env['tp.announcement'].with_user(user_mover).tp_get_recipient_tracking(ann_id, {})
+
+        # Revoke announcement -> clears unread/need_ack KPI immediately, hides content/attachments from regular recipients
+        ann = self.env['tp.announcement'].sudo().browse(ann_id)
+        self.env['tp.announcement'].with_user(self.admin).browse(ann_id).action_revoke(reason='Thay đổi kế hoạch công ty')
+        kpi_after = self.env['tp.announcement'].with_user(user_mover).tp_announcement_kpi_summary(self.company.id)
+        self.assertEqual(kpi_after['unread_count'], 0)
+        self.assertEqual(kpi_after['need_ack_count'], 0)
+
+        tombstone = self.env['tp.announcement'].with_user(user_mover).tp_announcement_detail_data(ann_id)
+        self.assertTrue(tombstone['is_revoked_tombstone'])
+        self.assertNotIn('Kiểm tra lịch sử phòng ban', tombstone['body'])
+        self.assertFalse(ann._tp_can_download_attachment(user_mover))
+
+    def test_08_security_anti_xss_context_spoof_idempotency_and_no_hard_delete(self):
+        """Sanitize XSS payloads, block context spoofing, ignore spoofed issuer, prevent duplicate publish & hard delete."""
+        # Raw ORM write with spoofed _tp_announcement_internal string must fail!
+        with self.assertRaises(AccessError):
+            self.env['tp.announcement'].with_user(self.user_eng).with_context(
+                _tp_announcement_internal=True,
+                _tp_ann_internal_guard=True,
+            ).create({
+                'name': 'Giả mạo internal context',
+                'audience_scope': 'company',
+                'body': 'Không được phép',
+            })
+
+        # XSS payload neutralized cleanly; issuer forced to caller (admin) even if vals tries spoofing
+        token = 'idem-pub-001'
+        res = self.env['tp.announcement'].with_user(self.admin).tp_save_announcement({
+            'name': 'Kiểm tra XSS & Anti-double-send',
+            'issuer_user_id': self.user_eng.id,
+            'issuing_department_id': self.dept_eng.id,
+            'audience_scope': 'users',
+            'target_user_ids': [self.user_eng.id],
+            'body': 'Xin chào',
+            'body_html': '<p>Xin chào <b>nhân viên</b></p><script>window.__xss=1</script><img src=x onerror="alert(1)"><a href="javascript:alert(2)">Click</a>',
+            'publish_token': token,
+        }, publish_now=True)
+        self.assertTrue(res['ok'])
+        ann = self.env['tp.announcement'].sudo().browse(res['id'])
+        self.assertEqual(ann.issuer_user_id.id, self.admin.id)
+        self.assertNotIn('<script', ann.body_html)
+        self.assertNotIn('onerror', ann.body_html)
+        self.assertNotIn('javascript:', ann.body_html)
+        self.assertIn('<b>nhân viên</b>', ann.body_html)
+
+        # Idempotent retry with same publish_token succeeds cleanly without duplicating recipients
+        dup = ann.with_user(self.admin).action_publish(publish_token=token)
+        self.assertTrue(dup['already_published'])
+        self.assertEqual(len(ann.recipient_ids), 1)
+
+        # Cannot unlink published announcement even as Admin
+        with self.assertRaises(UserError):
+            ann.with_user(self.admin).unlink()
