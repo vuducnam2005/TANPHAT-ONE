@@ -1,5 +1,11 @@
 # TANPHAT ONE — Nhật ký thay đổi
 
+## CHG-20261202-009 — 2026-12-02 — DB-SLIM-001 đợt 1: gỡ 2 bảng wizard mồ côi, chuẩn bị gỡ 30 module tùy chọn trên server
+
+- **Mã:** `tp_hr_workspace` `20.0.1.24.8 → 20.0.1.24.9`, migration `post-migrate.py` DROP `hr_employee_tp_hr_employee_delete_wizard_rel` rồi `tp_hr_employee_delete_wizard` (không CASCADE, có điều kiện model đã hết đăng ký).
+- **Kiểm:** chỉ đọc trên `tp_tanphat_dev`, `tp_tanphat_test`, server; dry-run `downstream_dependencies()` của 30 module trên server = rỗng; migration chạy thử trên `tp_tanphat_test` (rollback, commit, chạy lại idempotent).
+- **Chưa làm:** áp lên PC server (biên nhận ở mục kế tiếp); nhóm kế toán/chi phí.
+
 ## CHG-20261202-008 — 2026-12-02 — REQ-COMPLETE-001: biên nhận deploy PC server và kiểm tra public (`99262f30`)
 
 - **Phạm vi:** tài liệu biên nhận triển khai cho `99262f30` (`tp_request 20.0.2.5.0`, `tp_branding 20.0.2.7.3`); không sửa mã ứng dụng.
