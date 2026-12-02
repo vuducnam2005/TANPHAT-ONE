@@ -1,13 +1,13 @@
 {
   "schema_version": 1,
   "scope_version": 1,
-  "updated_at": "2026-12-02T15:32:48.735845+00:00",
-  "last_change_id": "CHG-20261202-013",
+  "updated_at": "2026-12-02T15:41:12.915152+00:00",
+  "last_change_id": "CHG-20261202-014",
   "code_digest": "9be8418e711f6d160a545f59ded3029fbccbf09544fbdb771ac155e53850a731",
   "code_file_count": 920,
   "documentation": {
-    "docs/PROJECT_STATUS.md": "d26bb5cb23bfb75fa051b8567b572ec52f0ee56a4d0a41f4a1b3dd0a57463972",
-    "docs/CHANGELOG.md": "db930ea0962cd59abb4c51fd58d556eb1b5409a83bc9940ceda3646fba80867e",
+    "docs/PROJECT_STATUS.md": "336b38b872f508915dc7fd55294ee7013d9470adb4de0a79d38a9ef10d8af4db",
+    "docs/CHANGELOG.md": "cd311f2b3bf50f831be73881e3d5caa8f9238fdc40e0f89b383c6adb9a179213",
     "AGENTS.md": "72c31b7b0d24828d2313203ad211348f916aec386e61ad31b478fb3f80ad4448",
     "README_TANPHAT.md": "405fa341eb32b5cfa3d590f5ba8c68dc181026c7cfc2a851dbfd37fb27bc9bf2",
     "docs/AI_CHANGE_WORKFLOW.md": "e5d8b8b7b0cd5f3f652c9214f3cdbc8d05232aac9c714fef544e09ff9785d5e1",
@@ -20,6 +20,6 @@
     "docs/architecture/TP_PRODUCT_NAMING.md": "008b98f50c87a5a441f7da5c6c2c30072a99ac4d103cfeecadcd3a310d43d105"
   },
   "reported_checks": [
-    "ruff check + node --check + git diff --check clean; Odoo -u tp_digital_office,tp_web_home,tp_branding --test-tags /tp_digital_office,/tp_web_home,/tp_branding on restored tp_tanphat_test: 0 failed, 0 error(s) of 67 tests; Playwright Chromium A-Q 17/17 PASS (synthetic accounts/files, logs/e2e7.log); rollback-only ORM deploy verification dry-run on test DB OK; tp_tanphat_test restored to pre-task dump"
+    "Server backup C:\\TANPHAT-backups\\ann-ui-002\\20261202T223332 (dump SHA256 C89DF588...23B7, filestore); git merge --ff-only f8047311; -u tp_digital_office UPGRADE_RC=0, 0 error lines; assets css_errors=[]; health 200, 0 post-restart errors; rollback-only ORM verify on deployed code: 4 files, publish once, 4/4 SHA-256, outsider denied, counts unchanged; public https://tpone.tadic.vn routes 200/303 and new bundle markers verified"
   ]
 }
