@@ -46,23 +46,26 @@
                 </div>
 
                 <nav class="o_tp_req_sb_nav" aria-label="Danh mục Yêu cầu phê duyệt">
-                    <ul class="o_tp_req_sb_list">
-                        <li t-foreach="this.leaves()" t-as="leaf" t-key="leaf.id">
-                            <a class="o_tp_req_sb_leaf"
-                               t-att-class="{'is-active': leaf.id === this.state.active}"
-                               t-att-href="this.href(leaf)"
-                               t-att-title="this.rail() ? leaf.name : null"
-                               t-att-aria-current="leaf.id === this.state.active ? 'page' : null"
-                               t-on-click="(ev) => this.onLeafClick(ev, leaf)">
-                                <i class="oi o_tp_req_sb_ico" t-att-data-icon="leaf.icon" aria-hidden="true"/>
-                                <span class="o_tp_req_sb_label" t-out="leaf.name"/>
-                                <span t-if="this.badgeFor(leaf) > 0 and !this.rail()"
-                                      class="o_tp_req_sb_badge"
-                                      t-att-class="this.badgeKind(leaf)"
-                                      t-out="this.badgeFor(leaf)"/>
-                            </a>
-                        </li>
-                    </ul>
+                    <div t-foreach="this.sections()" t-as="sec" t-key="sec.key" class="o_tp_req_sb_section">
+                        <div class="o_tp_req_sb_section_lbl" t-out="sec.label"/>
+                        <ul class="o_tp_req_sb_list">
+                            <li t-foreach="sec.items" t-as="leaf" t-key="leaf.id">
+                                <a class="o_tp_req_sb_leaf"
+                                   t-att-class="{'is-active': leaf.id === this.state.active}"
+                                   t-att-href="this.href(leaf)"
+                                   t-att-title="this.rail() ? leaf.name : null"
+                                   t-att-aria-current="leaf.id === this.state.active ? 'page' : null"
+                                   t-on-click="(ev) => this.onLeafClick(ev, leaf)">
+                                    <i class="oi o_tp_req_sb_ico" t-att-data-icon="leaf.icon" aria-hidden="true"/>
+                                    <span class="o_tp_req_sb_label" t-out="leaf.name"/>
+                                    <span t-if="this.badgeFor(leaf) > 0 and !this.rail()"
+                                          class="o_tp_req_sb_badge"
+                                          t-att-class="this.badgeKind(leaf)"
+                                          t-out="this.badgeFor(leaf)"/>
+                                </a>
+                            </li>
+                        </ul>
+                    </div>
                 </nav>
 
                 <div class="o_tp_req_sb_foot">

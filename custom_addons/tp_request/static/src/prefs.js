@@ -146,6 +146,10 @@ export const MODE_TO_ACTION = {
     handled: "tp_request.action_to_approve",
     monitor: "tp_request.action_watching",
     intervene: "tp_request.action_watching",
+    catalog: "tp_request.action_catalog",
+    history: "tp_request.action_history",
+    reports: "tp_request.action_reports",
+    delegations: "tp_request.action_delegations",
     admin: "tp_request.action_admin",
 };
 
@@ -156,6 +160,7 @@ export const APPROVAL_BADGE = {
     approved: { cls: "is-approved", icon: "check_circle", label: "Đã duyệt" },
     rejected: { cls: "is-rejected", icon: "cancel", label: "Từ chối" },
     withdrawn: { cls: "is-withdrawn", icon: "remove_circle_outline", label: "Đã thu hồi" },
+    invalidated: { cls: "is-invalidated", icon: "gpp_bad", label: "Đã vô hiệu lực" },
 };
 
 export const EXEC_BADGE = {

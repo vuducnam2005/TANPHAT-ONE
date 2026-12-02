@@ -47,7 +47,31 @@
         <field name="path">de-nghi-ho-so</field>
     </record>
 
-    <!-- Root app menu + exactly 6 clean sidebar items -->
+    <record id="action_catalog" model="ir.actions.client">
+        <field name="name">Mẫu yêu cầu</field>
+        <field name="tag">tp_request.catalog</field>
+        <field name="path">de-nghi-mau</field>
+    </record>
+
+    <record id="action_history" model="ir.actions.client">
+        <field name="name">Lịch sử hoạt động</field>
+        <field name="tag">tp_request.history</field>
+        <field name="path">de-nghi-lich-su</field>
+    </record>
+
+    <record id="action_reports" model="ir.actions.client">
+        <field name="name">Báo cáo và phân tích</field>
+        <field name="tag">tp_request.reports</field>
+        <field name="path">de-nghi-bao-cao</field>
+    </record>
+
+    <record id="action_delegations" model="ir.actions.client">
+        <field name="name">Ủy quyền duyệt</field>
+        <field name="tag">tp_request.delegations</field>
+        <field name="path">de-nghi-uy-quyen</field>
+    </record>
+
+    <!-- Root app menu + hierarchical sidebar leaves -->
     <menuitem id="menu_root"
               name="Yêu cầu phê duyệt"
               sequence="35"
@@ -62,7 +86,7 @@
               groups="base.group_user"/>
 
     <menuitem id="menu_mine"
-              name="Đề nghị của tôi"
+              name="Yêu cầu của tôi"
               parent="menu_root"
               action="action_mine"
               sequence="20"
@@ -87,6 +111,34 @@
               parent="menu_root"
               action="action_watching"
               sequence="50"
+              groups="base.group_user"/>
+
+    <menuitem id="menu_catalog"
+              name="Mẫu yêu cầu"
+              parent="menu_root"
+              action="action_catalog"
+              sequence="52"
+              groups="base.group_user"/>
+
+    <menuitem id="menu_history"
+              name="Lịch sử hoạt động"
+              parent="menu_root"
+              action="action_history"
+              sequence="54"
+              groups="base.group_user"/>
+
+    <menuitem id="menu_reports"
+              name="Báo cáo và phân tích"
+              parent="menu_root"
+              action="action_reports"
+              sequence="56"
+              groups="base.group_user"/>
+
+    <menuitem id="menu_delegations"
+              name="Ủy quyền duyệt"
+              parent="menu_root"
+              action="action_delegations"
+              sequence="58"
               groups="base.group_user"/>
 
     <menuitem id="menu_admin"

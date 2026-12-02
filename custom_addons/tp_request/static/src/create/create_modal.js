@@ -216,6 +216,12 @@ export class TpRequestCreateModal extends Component {
         }
     }
 
+    get requesterSchema() {
+        return (this.state.selectedType?.schema || []).filter(
+            (f) => (f.filled_by || "requester") === "requester"
+        );
+    }
+
     async selectType(typeCard) {
         this.state.selectedType = typeCard;
         this.state.step = "form";
@@ -227,7 +233,10 @@ export class TpRequestCreateModal extends Component {
         this.state.fieldErrors = [];
         this.state.serverError = null;
         this.state.clientSubmitKey = makeSubmitKey();
-        this.state.customValues = defaultCustomValues(typeCard.schema || []);
+        const reqFields = (typeCard.schema || []).filter(
+            (f) => (f.filled_by || "requester") === "requester"
+        );
+        this.state.customValues = defaultCustomValues(reqFields);
 
         if (typeCard.handler_kind === "attendance_correction") {
             const today = todayLocalIso();
@@ -508,7 +517,7 @@ export class TpRequestCreateModal extends Component {
         if (submit) {
             const routeErrors = this.routeChoiceErrors();
             const customErrors = collectCustomFieldErrors(
-                this.state.selectedType.schema || [],
+                this.requesterSchema,
                 this.state.customValues
             );
             const preErrors = [...routeErrors, ...customErrors];

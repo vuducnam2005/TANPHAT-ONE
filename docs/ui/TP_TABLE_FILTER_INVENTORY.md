@@ -428,6 +428,16 @@ TP-REQUEST 20.0.2.2.0 & `REQ-BASE-PARITY-001` Wave 1 (`20.0.2.3.0`, 01/12/2026):
 `REQ-DASH-UI-001` (`tp_request 20.0.2.4.0`, 02/12/2026):
 - Thiết kế lại Dashboard `TpRequestDashboard` kèm thanh lọc thống kê theo kỳ (`7 ngày` / `30 ngày` / `Tháng này` / `Tùy chọn` + `Nhóm` + `Loại` + `Xóa lọc`), bảng số liệu `Xem dữ liệu` trực tiếp trên 2 biểu đồ, và 3 mode drilldown chuẩn backend (`my_overdue` đồng bộ KPI Quá hạn, `my_work` đồng bộ hàng đợi top 5 → `Xem tất cả`, `submitted_scope` đồng bộ phạm vi không tính nháp + bộ lọc loại trừ `exclude_*` cho nhóm `Khác` & `Chưa gắn phòng ban`) đồng nhất tới danh sách và `/tp_request/export.xlsx`. Coverage: Odoo `/tp_request,/tp_web_home,/tp_branding` `96/96` PASS + Playwright `capture_dash.cjs` & `verify_after_dash.cjs` PASS (`errors=0`, `overflows=[]`).
 
+TP-REQUEST `20.0.2.5.0` (`REQ-COMPLETE-001`, 02/12/2026):
+
+| ID | Màn / action / URL | Tiêu chí lọc & phạm vi bắt buộc | Count / phân trang / xuất Excel | Coverage |
+| --- | --- | --- | --- | --- |
+| REQ-T11 | Danh mục Mẫu yêu cầu / `tp_request.action_catalog` (`/app/de-nghi/mau`) | Lọc theo nhóm danh mục, tìm không dấu tên/mã/mô tả, tab Đã ghim; giữ `submitter_scope` & trạng thái phát hành từ backend | Tập hữu hạn các loại hiệu lực (grid + modal xem trước tuyến) | Odoo + Playwright `02_catalog_preview_desktop.png` PASS |
+| REQ-T12 | Lịch sử hoạt động / `tp_request.action_history` (`/app/de-nghi/lich-su`) | Truy vấn qua `ir.rule` của `tp.request` (**không** `.sudo()` vượt scope); lọc từ khóa, hành động, người thao tác, loại đề nghị, khoảng ngày, nút Xem bảng / Dòng thời gian | Server total + phân trang + modal diff + `/tp_request/history/export_xlsx` khớp bộ lọc | `TestTpRequestReportsPdfSla` + Playwright (`05_history_diff_inspect_desktop.png`) PASS |
+| REQ-T13 | Báo cáo & Phân tích / `tp_request.action_reports` (`/app/de-nghi/bao-cao`) | Truy vấn giữ `ir.rule`; kỳ nhanh (`7d`/`30d`/`month`/`quarter`/`year`/`custom`), trục ngày gửi vs hoàn tất, nhóm, loại, phòng ban; bảng tài chính tách riêng theo `currency_id` | KPI + Chart.js + bảng tiền tệ + quá hạn + `/tp_request/reports/export_xlsx` | `TestTpRequestReportsPdfSla` + Playwright (`06_reports_desktop.png`, `12_mobile_reports_390.png`) PASS |
+| REQ-T14 | Ủy quyền duyệt / `tp_request.action_delegations` (`/app/de-nghi/uy-quyen`) | Tách tab `Tôi ủy quyền cho người khác` vs `Ủy quyền gửi đến tôi`, lọc hiệu lực theo backend | Tập bản ghi ủy quyền cá nhân/nhận được; modal tạo/thu hồi | `TestTpRequestLifecycleDelegation` + Playwright (`10_delegations_desktop.png`) PASS |
+| REQ-T15 | Mở rộng tab `TpRequestList` & Quản trị 7 tab (`request_list.js`, `request_admin.js`) | Giữ DEC-044 trên các tab mới (`exec_done`, `exec_cancelled`, `delegated`, `watching_only`, `participated`, `invalidated`, `archived`) & Admin 7 tab (`monitor`/`intervene` chỉ Admin gốc) | Đồng bộ đếm tab backend + phân trang + `/tp_request/export.xlsx` | Odoo `/tp_request,/tp_branding` `82/82` + Playwright PASS |
+
 
 ## ACCOUNT-SECURITY-001 — Phiên của tôi
 

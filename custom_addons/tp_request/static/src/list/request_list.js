@@ -21,7 +21,7 @@ import {
 
 const MODE_META = {
     mine: {
-        title: "Đề nghị của tôi",
+        title: "Yêu cầu của tôi",
         subtitle: "Theo dõi các bản nháp, hồ sơ đang chờ duyệt, bị trả lại và kết quả thực hiện của bạn.",
         tabs: [
             { key: "all", label: "Tất cả" },
@@ -29,8 +29,10 @@ const MODE_META = {
             { key: "pending", label: "Chờ duyệt" },
             { key: "returned", label: "Cần bổ sung" },
             { key: "approved", label: "Đã duyệt" },
+            { key: "exec_done", label: "Đã hoàn thành thực hiện" },
             { key: "rejected", label: "Từ chối" },
             { key: "withdrawn", label: "Đã thu hồi" },
+            { key: "archived", label: "Lưu trữ" },
             { key: "bookmarked", label: "★ Đã đánh dấu" },
         ],
     },
@@ -39,6 +41,7 @@ const MODE_META = {
         subtitle: "Hàng đợi hồ sơ đang đến lượt bạn phê duyệt; hỗ trợ lọc nhanh và kiểm soát quá hạn.",
         tabs: [
             { key: "all", label: "Đến lượt tôi duyệt" },
+            { key: "delegated", label: "Được ủy quyền xử lý" },
             { key: "overdue", label: "Quá hạn" },
             { key: "bookmarked", label: "★ Đã đánh dấu" },
         ],
@@ -50,6 +53,8 @@ const MODE_META = {
             { key: "all", label: "Tất cả cần làm" },
             { key: "exec_pending", label: "Chờ nhận việc" },
             { key: "exec_in_progress", label: "Đang thực hiện" },
+            { key: "exec_done", label: "Hoàn thành" },
+            { key: "exec_cancelled", label: "Không thể thực hiện" },
             { key: "overdue", label: "Quá hạn" },
             { key: "bookmarked", label: "★ Đã đánh dấu" },
         ],
@@ -59,6 +64,8 @@ const MODE_META = {
         subtitle: "Hồ sơ bạn theo dõi hoặc đã từng tham gia phê duyệt / thực hiện.",
         tabs: [
             { key: "all", label: "Tất cả" },
+            { key: "watching_only", label: "Đang theo dõi" },
+            { key: "participated", label: "Đã tham gia" },
             { key: "wait_manager", label: "Chờ trưởng phòng" },
             { key: "wait_admin", label: "Chờ admin" },
             { key: "returned", label: "Cần bổ sung" },
@@ -145,7 +152,9 @@ const MODE_META = {
             { key: "returned", label: "Cần bổ sung" },
             { key: "approved", label: "Đã duyệt" },
             { key: "rejected", label: "Từ chối" },
+            { key: "invalidated", label: "Đã vô hiệu lực" },
             { key: "overdue", label: "Quá hạn" },
+            { key: "archived", label: "Lưu trữ" },
             { key: "bookmarked", label: "★ Đã đánh dấu" },
         ],
     },

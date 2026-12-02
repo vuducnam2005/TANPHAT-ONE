@@ -98,6 +98,7 @@ APPROVAL_STATES = [
     ('approved', 'Đã duyệt'),
     ('rejected', 'Từ chối'),
     ('withdrawn', 'Đã rút / hủy'),
+    ('invalidated', 'Đã vô hiệu lực'),
 ]
 
 EXECUTION_STATES = [
@@ -198,6 +199,7 @@ STEP_STATES = [
 
 STEP_DECISION_MODES = [
     ('assignee', 'Người được giao xử lý'),
+    ('delegated', 'Ủy quyền duyệt thay mặt'),
     ('intervention', 'Admin hệ thống can thiệp'),
     ('forward', 'Chuyển lên admin'),
     ('forward_peer', 'Chuyển tiếp xử lý'),
@@ -206,6 +208,9 @@ STEP_DECISION_MODES = [
 HISTORY_ACTIONS = [
     ('create', 'Tạo đề nghị'),
     ('update', 'Cập nhật nội dung'),
+    ('attachment_add', 'Thêm tệp đính kèm'),
+    ('attachment_remove', 'Gỡ tệp đính kèm'),
+    ('follower_update', 'Cập nhật người theo dõi'),
     ('reopen_draft', 'Mở lại bản nháp'),
     ('submit', 'Gửi phê duyệt'),
     ('resubmit', 'Gửi lại sau bổ sung'),
@@ -221,6 +226,9 @@ HISTORY_ACTIONS = [
     ('duplicate', 'Nhân bản đề nghị'),
     ('recall_to_draft', 'Rút về sửa'),
     ('invalidate', 'Vô hiệu lực sau duyệt'),
+    ('archive', 'Lưu trữ hồ sơ'),
+    ('unarchive', 'Khôi phục lưu trữ'),
+    ('nudge', 'Nhắc xử lý'),
     ('admin_intervene', 'Admin hệ thống can thiệp'),
     ('reroute', 'Điều chỉnh tuyến xử lý'),
     ('assign_executor', 'Nhận / phân công thực hiện'),
@@ -543,8 +551,35 @@ def _parse_reference_hours(raw_str):
     return start_f, end_f
 
 
+def _resolve_company_holidays(env, company, calendar, tz_name, ref_day, horizon_days=120):
+    """Fetch confirmed company-wide non-working leaves/holidays (resource_id=False)."""
+    if 'resource.calendar.leaves' not in env:
+        return []
+    tz = ZoneInfo(tz_name or DEFAULT_TZ)
+    start_bound = datetime.combine(ref_day - timedelta(days=1), time(0, 0), tzinfo=tz).astimezone(UTC).replace(tzinfo=None)
+    end_bound = datetime.combine(ref_day + timedelta(days=horizon_days), time(23, 59), tzinfo=tz).astimezone(UTC).replace(tzinfo=None)
+    dom = [
+        ('resource_id', '=', False),
+        ('date_to', '>=', start_bound),
+        ('date_from', '<=', end_bound),
+    ]
+    if company:
+        dom += ['|', ('company_id', '=', False), ('company_id', '=', company.id)]
+    if calendar:
+        dom += ['|', ('calendar_id', '=', False), ('calendar_id', '=', calendar.id)]
+    leaves = env['resource.calendar.leaves'].sudo().search(dom, order='date_from asc')
+    ranges = []
+    for lv in leaves:
+        if lv.date_from and lv.date_to and lv.date_to > lv.date_from:
+            ranges.append((
+                lv.date_from.replace(tzinfo=UTC).astimezone(tz),
+                lv.date_to.replace(tzinfo=UTC).astimezone(tz),
+            ))
+    return ranges
+
+
 def resolve_company_working_schedule(env, company=None, department=None, ref_date=None):
-    """Resolve verified working hours & timezone strictly from company config (never inventing unverified days).
+    """Resolve verified working hours, holidays & timezone strictly from company config (never inventing unverified days).
 
     Priority:
       1. Confirmed ``tp.hr.attendance.rule`` for the company/department & reference date.
@@ -559,6 +594,8 @@ def resolve_company_working_schedule(env, company=None, department=None, ref_dat
     except (ZoneInfoNotFoundError, ValueError):
         tz_name = DEFAULT_TZ
     ref_day = ref_date or fields.Date.context_today(env.user)
+    cal = company.sudo().resource_calendar_id if company else None
+    holidays = _resolve_company_holidays(env, company, cal, tz_name, ref_day)
 
     # 1) Confirmed HR Attendance Rule
     if 'tp.hr.attendance.rule' in env and company:
@@ -576,10 +613,14 @@ def resolve_company_working_schedule(env, company=None, department=None, ref_dat
             windows = _split_day_windows(chosen.start_hour, chosen.end_hour, chosen.break_start, chosen.break_end)
             day_windows = {idx: list(windows) for idx, f in enumerate(day_flags) if chosen[f] and windows}
             if day_windows:
-                return {'source': 'tp.hr.attendance.rule', 'tz_name': tz_name, 'day_windows': day_windows}
+                return {
+                    'source': 'tp.hr.attendance.rule',
+                    'tz_name': tz_name,
+                    'day_windows': day_windows,
+                    'holiday_ranges': holidays,
+                }
 
     # 2) Non-zero resource.calendar intervals on company calendar
-    cal = company.sudo().resource_calendar_id if company else None
     if cal and cal.attendance_ids:
         valid_lines = cal.attendance_ids.filtered(lambda a: (a.hour_to or 0.0) > (a.hour_from or 0.0))
         if valid_lines:
@@ -587,7 +628,12 @@ def resolve_company_working_schedule(env, company=None, department=None, ref_dat
             for line in valid_lines.sorted(lambda a: (int(a.dayofweek), a.hour_from)):
                 wd = int(line.dayofweek)
                 day_windows.setdefault(wd, []).append((_float_to_time(line.hour_from), _float_to_time(line.hour_to)))
-            return {'source': 'resource.calendar', 'tz_name': tz_name, 'day_windows': day_windows}
+            return {
+                'source': 'resource.calendar',
+                'tz_name': tz_name,
+                'day_windows': day_windows,
+                'holiday_ranges': holidays,
+            }
 
     # 3) Verified reference_hours parameter (server baseline '08:30-17:00', Mon-Fri)
     Param = env['ir.config_parameter'].sudo()
@@ -600,11 +646,12 @@ def resolve_company_working_schedule(env, company=None, department=None, ref_dat
         'source': 'tp_hr_attendance.reference_hours',
         'tz_name': tz_name,
         'day_windows': {wd: list(windows) for wd in range(5)},
+        'holiday_ranges': holidays,
     }
 
 
 def add_working_hours(start_dt, hours, tz_name=DEFAULT_TZ, schedule=None):
-    """Compute a deadline by adding working hours within verified working windows.
+    """Compute a deadline by adding working hours within verified working windows, skipping holidays.
 
     Defaults to Mon-Fri 08:30-17:00 with 12:00-13:00 lunch (7.5h/day) when no schedule is passed,
     and returns naive UTC datetime always >= start_dt.
@@ -620,24 +667,48 @@ def add_working_hours(start_dt, hours, tz_name=DEFAULT_TZ, schedule=None):
     if not day_windows:
         default_win = _split_day_windows(8.5, 17.0, 12.0, 13.0)
         day_windows = {wd: list(default_win) for wd in range(5)}
+    holiday_ranges = list((schedule or {}).get('holiday_ranges') or [])
 
     current = start_dt.replace(tzinfo=UTC).astimezone(tz)
     remaining = float(hours) * 60.0  # minutes
 
+    def _effective_day_slots(day, wins):
+        slots = [
+            (datetime.combine(day, ws, tzinfo=tz), datetime.combine(day, we, tzinfo=tz))
+            for ws, we in wins
+        ]
+        if not holiday_ranges:
+            return slots
+        for hol_s, hol_e in holiday_ranges:
+            next_slots = []
+            for s_dt, e_dt in slots:
+                if hol_e <= s_dt or hol_s >= e_dt:
+                    next_slots.append((s_dt, e_dt))
+                else:
+                    if s_dt < hol_s:
+                        next_slots.append((s_dt, hol_s))
+                    if hol_e < e_dt:
+                        next_slots.append((hol_e, e_dt))
+            slots = next_slots
+            if not slots:
+                break
+        return slots
+
     def next_window(dt_local):
         cur_day = dt_local.date()
-        cur_time = dt_local.time()
-        for offset in range(31):
+        for offset in range(120):
             day = cur_day + timedelta(days=offset)
             wins = day_windows.get(day.weekday()) or []
-            for w_start, w_end in wins:
-                if offset > 0 or cur_time < w_start:
-                    return datetime.combine(day, w_start, tzinfo=tz), datetime.combine(day, w_end, tzinfo=tz)
-                if w_start <= cur_time < w_end:
-                    return datetime.combine(day, cur_time, tzinfo=tz), datetime.combine(day, w_end, tzinfo=tz)
+            if not wins:
+                continue
+            for s_dt, e_dt in _effective_day_slots(day, wins):
+                if dt_local < s_dt:
+                    return s_dt, e_dt
+                if s_dt <= dt_local < e_dt:
+                    return dt_local, e_dt
         return dt_local, dt_local + timedelta(hours=1)
 
-    for _step in range(2500):
+    for _step in range(5000):
         if remaining <= 0.001:
             break
         win_cur, win_end = next_window(current)

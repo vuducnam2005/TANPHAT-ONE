@@ -9,7 +9,7 @@ import { askUnsavedChoice } from "@tp_web_home/back/back_navigation";
 import { TpTime24Field } from "@tp_web_home/inputs/time24";
 import { InlineErrors } from "@tp_web_home/validation/inline_errors";
 import { saveError } from "@tp_web_home/validation/validation";
-import { TpRequestCustomFields, collectCustomFieldErrors } from "../custom_fields/custom_fields";
+import { TpRequestCustomFields, collectCustomFieldErrors, defaultCustomValues } from "../custom_fields/custom_fields";
 import {
     APPROVAL_BADGE,
     EXEC_BADGE,
@@ -80,7 +80,16 @@ export class TpRequestDetail extends Component {
             previewAtt: null,
             // Immutable history filters
             historyActionFilter: "all",
+            historyGroupFilter: "all",
             historyQuery: "",
+            // Version comparison & snapshot viewer
+            compareLeftKey: "",
+            compareRightKey: "live",
+            compareResult: null,
+            compareBusy: false,
+            compareError: "",
+            compareOnlyChanges: false,
+            snapshotPreview: null,
             // Approval panel
             decisionNote: "",
             decisionError: "",
@@ -88,6 +97,13 @@ export class TpRequestDetail extends Component {
             // Withdraw panel
             showWithdraw: false,
             withdrawReason: "",
+            // Recall to draft, Duplicate, Invalidate, Archive panels
+            showRecall: false,
+            recallReason: "",
+            showDuplicate: false,
+            duplicateCopyAtts: false,
+            showInvalidate: false,
+            invalidateReason: "",
             // REQ-ROUTE-001: admin choice when the requester is a head (draft / returned)
             draftChoice: { admin_user_ids: [], system_admin: false },
             draftPreview: null,
@@ -117,6 +133,15 @@ export class TpRequestDetail extends Component {
             execFulfilledEquipId: "",
             execOldCondition: "",
             execError: "",
+            assignExecutorUserId: "",
+            assignExecutorNote: "",
+            assignExecutorError: "",
+            stepValues: {},
+            stepFieldErrors: [],
+            execStepValues: {},
+            execStepFieldErrors: [],
+            approvedAmountInput: "",
+            approvedAmountNote: "",
             // Financial settlement verification panel
             voucherRef: "",
             settlementNote: "",
@@ -132,7 +157,10 @@ export class TpRequestDetail extends Component {
 
         this._onKeyDown = (ev) => {
             if (ev.key === "Escape") {
-                if (this.state.previewAtt) {
+                if (this.state.snapshotPreview) {
+                    ev.preventDefault();
+                    this.state.snapshotPreview = null;
+                } else if (this.state.previewAtt) {
                     ev.preventDefault();
                     this.closeAttachmentPreview();
                 } else if (this.state.showProgressModal) {
@@ -215,6 +243,15 @@ export class TpRequestDetail extends Component {
             ]);
             this.state.data = data;
             this.state.error = "";
+            const vers = data.versions || [];
+            if (vers.length) {
+                if (!this.state.compareLeftKey || !vers.some((v) => v.key === this.state.compareLeftKey)) {
+                    this.state.compareLeftKey = vers.length >= 2 ? vers[1].key : vers[0].key;
+                }
+                if (!this.state.compareRightKey || (this.state.compareRightKey !== "live" && !vers.some((v) => v.key === this.state.compareRightKey))) {
+                    this.state.compareRightKey = vers.length >= 2 ? vers[0].key : "live";
+                }
+            }
             if (!data.permissions?.can_edit) {
                 this.state.draftPreview = null;
                 this.state.draftChoice = { admin_user_ids: [], system_admin: false };
@@ -223,6 +260,21 @@ export class TpRequestDetail extends Component {
             // Pre-select first eligible stock machine if only 1 matches or none selected
             if (!this.state.execFulfilledEquipId && data.equipment?.eligible_stock?.length === 1) {
                 this.state.execFulfilledEquipId = String(data.equipment.eligible_stock[0].id);
+            }
+            if (!silent) {
+                this.state.stepValues = defaultCustomValues(data.active_step_fields_schema || []);
+                this.state.stepFieldErrors = [];
+                this.state.execStepValues = defaultCustomValues(data.exec_fields_schema || []);
+                this.state.execStepFieldErrors = [];
+                this.state.approvedAmountInput = data.expense?.approved_amount_set
+                    ? String(data.expense.approved_amount)
+                    : "";
+                this.state.approvedAmountNote = data.expense?.approved_amount_note || "";
+                this.state.assignExecutorUserId = data.assigned_executor_id
+                    ? String(data.assigned_executor_id)
+                    : "";
+                this.state.assignExecutorNote = "";
+                this.state.assignExecutorError = "";
             }
         } catch (err) {
             if (!silent) {
@@ -296,14 +348,91 @@ export class TpRequestDetail extends Component {
     get filteredHistory() {
         const list = this.state.data?.history || [];
         const af = this.state.historyActionFilter || "all";
+        const gf = this.state.historyGroupFilter || "all";
         const q = (this.state.historyQuery || "").trim().toLowerCase();
+        const groups = {
+            edits: new Set(["create", "update", "reopen_draft", "recall_to_draft", "duplicate"]),
+            approvals: new Set([
+                "submit", "resubmit", "approve_step", "approve_final", "return", "reject",
+                "withdraw", "transfer_approver", "escalate", "forward", "approve_forward",
+                "admin_intervene", "reroute", "invalidate", "nudge",
+            ]),
+            attachments: new Set(["attachment_add", "attachment_remove", "follower_update"]),
+            execution: new Set([
+                "assign_executor", "start_execution", "update_progress",
+                "complete_execution", "cancel_execution", "confirm_settlement", "link_result",
+                "archive", "unarchive",
+            ]),
+        };
         return list.filter((h) => {
+            if (gf !== "all" && groups[gf] && !groups[gf].has(h.action)) return false;
             if (af !== "all" && h.action !== af) return false;
             if (!q) return true;
-            return `${h.action_label} ${h.actor_name} ${h.step_name || ""} ${h.note || ""} ${h.result_ref || ""}`
+            const changesTxt = (h.changes || [])
+                .map((c) => `${c.field_label} ${c.old_display || ""} ${c.new_display || ""}`)
+                .join(" ");
+            return `${h.action_label} ${h.actor_name} ${h.actor_role_context || ""} ${h.step_name || ""} ${h.note || ""} ${h.result_ref || ""} ${h.changes_summary || ""} ${changesTxt}`
                 .toLowerCase()
                 .includes(q);
         });
+    }
+
+    get compareOptions() {
+        const vers = this.state.data?.versions || [];
+        const opts = vers.map((v) => ({
+            key: v.key,
+            label: `${v.label}${v.created_at ? " · " + v.created_at : ""}`,
+        }));
+        opts.unshift({
+            key: "live",
+            label: `Bản hiện tại trên hệ thống (v${this.state.data?.content_version || 1})`,
+        });
+        return opts;
+    }
+
+    get visibleCompareDiffs() {
+        const list = this.state.compareResult?.diffs || [];
+        if (!this.state.compareOnlyChanges) return list;
+        return list.filter((d) => d.status !== "unchanged");
+    }
+
+    async openVersionsTab() {
+        this.state.activeBottomTab = "versions";
+        if (!this.state.compareResult && this.state.compareLeftKey) {
+            await this.runVersionCompare();
+        }
+    }
+
+    async runVersionCompare() {
+        const d = this.state.data;
+        if (!d || !this.state.compareLeftKey || this.state.compareBusy) return;
+        this.state.compareBusy = true;
+        this.state.compareError = "";
+        try {
+            this.state.compareResult = await this.orm.call("tp.request", "tp_compare_versions", [
+                d.id,
+                this.state.compareLeftKey,
+                this.state.compareRightKey || "live",
+            ]);
+        } catch (err) {
+            this.state.compareError = extractErrorMessage(err, "Không thể so sánh phiên bản.");
+        } finally {
+            this.state.compareBusy = false;
+        }
+    }
+
+    async openVersionSnapshot(verKey) {
+        const d = this.state.data;
+        if (!d || this.state.compareBusy) return;
+        this.state.compareBusy = true;
+        try {
+            const cmp = await this.orm.call("tp.request", "tp_compare_versions", [d.id, verKey, verKey]);
+            this.state.snapshotPreview = cmp?.left || null;
+        } catch (err) {
+            this.notification.add(extractErrorMessage(err, "Không thể tải bản chụp phiên bản."), { type: "danger" });
+        } finally {
+            this.state.compareBusy = false;
+        }
     }
 
     get historyActionOptions() {
@@ -542,20 +671,168 @@ export class TpRequestDetail extends Component {
     }
 
     async cloneFromRejected() {
+        return this.confirmDuplicate(false);
+    }
+
+    async confirmDuplicate(copyAtts = null) {
         const d = this.state.data;
         if (!d || this.state.busy) return;
+        const copyFiles = copyAtts === null ? Boolean(this.state.duplicateCopyAtts) : Boolean(copyAtts);
         this.state.busy = true;
+        this.state.decisionError = "";
         try {
-            const newId = await this.orm.call("tp.request", "action_clone_from_rejected", [[d.id]]);
-            this.notification.add("Đã tạo bản nháp mới từ hồ sơ cũ.", { type: "success" });
+            const newId = await this.orm.call("tp.request", "action_duplicate_request", [[d.id]], {
+                copy_attachments: copyFiles,
+            });
+            this.state.showDuplicate = false;
+            this.notification.add("Đã nhân bản thành bản nháp mới.", { type: "success" });
             if (newId) {
                 openRequestDetail(this.action, newId);
             }
         } catch (err) {
-            this.state.decisionError = extractErrorMessage(err, "Không thể tạo bản đề nghị mới.");
+            this.state.decisionError = extractErrorMessage(err, "Không thể nhân bản đề nghị.");
         } finally {
             this.state.busy = false;
         }
+    }
+
+    async confirmRecall() {
+        const d = this.state.data;
+        if (!d || this.state.busy) return;
+        this.state.busy = true;
+        this.state.decisionError = "";
+        try {
+            await this.orm.call("tp.request", "action_recall_to_draft", [[d.id]], {
+                reason: this.state.recallReason,
+                expected_version: d.version,
+            });
+            this.state.showRecall = false;
+            this.state.recallReason = "";
+            this.state.bannerMessage = "Đã rút hồ sơ về Nháp; bạn có thể chỉnh sửa và gửi lại.";
+            this.notification.add(this.state.bannerMessage, { type: "info" });
+            await this.load();
+            this.env.bus.trigger("TP_REQUEST:LIVE_UPDATED", { request_id: this.state.requestId });
+            this.env.bus.trigger("TP_REQUEST:REFRESH_COUNTS");
+        } catch (err) {
+            this.state.decisionError = extractErrorMessage(err, "Không thể rút hồ sơ về sửa.");
+        } finally {
+            this.state.busy = false;
+        }
+    }
+
+    async confirmInvalidate() {
+        const d = this.state.data;
+        if (!d || this.state.busy) return;
+        if (!(this.state.invalidateReason || "").trim()) {
+            this.state.decisionError = "Bắt buộc nhập lý do vô hiệu lực hồ sơ đã duyệt.";
+            return;
+        }
+        this.state.busy = true;
+        this.state.decisionError = "";
+        try {
+            await this.orm.call("tp.request", "action_invalidate", [[d.id]], {
+                reason: this.state.invalidateReason,
+                expected_version: d.version,
+            });
+            this.state.showInvalidate = false;
+            this.state.invalidateReason = "";
+            this.state.bannerMessage = "Đã vô hiệu lực hồ sơ sau phê duyệt.";
+            this.notification.add(this.state.bannerMessage, { type: "warning" });
+            await this.load();
+            this.env.bus.trigger("TP_REQUEST:LIVE_UPDATED", { request_id: this.state.requestId });
+            this.env.bus.trigger("TP_REQUEST:REFRESH_COUNTS");
+        } catch (err) {
+            this.state.decisionError = extractErrorMessage(err, "Không thể vô hiệu lực hồ sơ.");
+        } finally {
+            this.state.busy = false;
+        }
+    }
+
+    async toggleArchive(archive) {
+        const d = this.state.data;
+        if (!d || this.state.busy) return;
+        this.state.busy = true;
+        this.state.decisionError = "";
+        try {
+            const method = archive ? "action_archive_request" : "action_unarchive_request";
+            await this.orm.call("tp.request", method, [[d.id]], {});
+            this.state.bannerMessage = archive ? "Đã chuyển hồ sơ vào Lưu trữ." : "Đã khôi phục hồ sơ khỏi Lưu trữ.";
+            this.notification.add(this.state.bannerMessage, { type: "info" });
+            await this.load();
+            this.env.bus.trigger("TP_REQUEST:LIVE_UPDATED", { request_id: this.state.requestId });
+        } catch (err) {
+            this.state.decisionError = extractErrorMessage(err, "Không thể cập nhật trạng thái lưu trữ.");
+        } finally {
+            this.state.busy = false;
+        }
+    }
+
+    async nudgeApprover() {
+        const d = this.state.data;
+        if (!d || this.state.busy) return;
+        this.state.busy = true;
+        this.state.decisionError = "";
+        try {
+            const res = await this.orm.call("tp.request", "action_nudge_approver", [[d.id]], {
+                note: "",
+                expected_version: d.version,
+            });
+            this.state.bannerMessage = `Đã gửi thông báo nhắc phê duyệt lúc ${res?.last_nudged_at || "vừa xong"}.`;
+            this.notification.add(this.state.bannerMessage, { type: "success" });
+            await this.load();
+        } catch (err) {
+            this.state.decisionError = extractErrorMessage(err, "Không thể gửi nhắc duyệt lúc này.");
+        } finally {
+            this.state.busy = false;
+        }
+    }
+
+    get stepErrorIds() {
+        return new Set((this.state.stepFieldErrors || []).map((e) => e.id));
+    }
+
+    get execStepErrorIds() {
+        return new Set((this.state.execStepFieldErrors || []).map((e) => e.id));
+    }
+
+    onStepFieldChange(code, val) {
+        this.state.stepValues[code] = val;
+        this.state.stepFieldErrors = [];
+        this.state.decisionError = "";
+    }
+
+    onExecStepFieldChange(code, val) {
+        this.state.execStepValues[code] = val;
+        this.state.execStepFieldErrors = [];
+        this.state.execError = "";
+    }
+
+    _collectApproverPayload({ skipRequiredStepFields = false } = {}) {
+        const d = this.state.data;
+        const stepSchema = d?.active_step_fields_schema || [];
+        this.state.stepFieldErrors = [];
+        if (stepSchema.length && !skipRequiredStepFields) {
+            const stepErrs = collectCustomFieldErrors(stepSchema, this.state.stepValues || {});
+            if (stepErrs.length) {
+                this.state.stepFieldErrors = stepErrs;
+                this.state.decisionError = stepErrs[0].message;
+                return null;
+            }
+        }
+        const out = {};
+        if (stepSchema.length) {
+            out.step_values = this.state.stepValues || {};
+        }
+        if (d?.expense?.allow_approved_amount && this.state.approvedAmountInput !== "") {
+            const num = Number(this.state.approvedAmountInput);
+            if (Number.isNaN(num) || !Number.isFinite(num) || num < 0) {
+                this.state.decisionError = "Số tiền được duyệt phải là số không âm hợp lệ.";
+                return null;
+            }
+            out.approved_amount = num;
+            out.approved_amount_note = this.state.approvedAmountNote || "";
+        }
+        return out;
     }
 
     // --------------------------------------------------------- Approval Actions
@@ -566,6 +843,8 @@ export class TpRequestDetail extends Component {
             this.state.decisionError = "Loại đề nghị này bắt buộc nhập ý kiến phê duyệt khi chấp thuận.";
             return;
         }
+        const extraArgs = this._collectApproverPayload();
+        if (extraArgs === null) return;
         if (d.permissions?.approve_needs_admin_choice) {
             this.openRouteDialog("approve");
             return;
@@ -577,6 +856,7 @@ export class TpRequestDetail extends Component {
             const res = await this.orm.call("tp.request", "action_approve_step", [[d.id]], {
                 note: this.state.decisionNote,
                 expected_version: d.version,
+                ...extraArgs,
             });
             this.state.decisionNote = "";
             this.state.bannerMessage = res?.next_label || "Đã phê duyệt bước hiện tại thành công.";
@@ -773,6 +1053,34 @@ export class TpRequestDetail extends Component {
         }
     }
 
+    async assignExecutor() {
+        const d = this.state.data;
+        if (!d || this.state.busy) return;
+        const targetUid = Number(this.state.assignExecutorUserId || 0);
+        if (!targetUid) {
+            this.state.assignExecutorError = "Vui lòng chọn người phụ trách thực hiện.";
+            return;
+        }
+        this.state.busy = true;
+        this.state.assignExecutorError = "";
+        try {
+            const res = await this.orm.call("tp.request", "action_assign_executor", [[d.id]], {
+                executor_user_id: targetUid,
+                note: this.state.assignExecutorNote || "",
+                expected_version: d.version,
+            });
+            this.state.assignExecutorNote = "";
+            this.state.bannerMessage = `Đã phân công ${res?.assigned_executor_name || "người thực hiện"} xử lý hồ sơ.`;
+            this.notification.add(this.state.bannerMessage, { type: "success" });
+            await this.load();
+            this.env.bus.trigger("TP_REQUEST:LIVE_UPDATED", { request_id: this.state.requestId });
+        } catch (err) {
+            this.state.assignExecutorError = extractErrorMessage(err, "Không thể phân công người thực hiện.");
+        } finally {
+            this.state.busy = false;
+        }
+    }
+
     async completeExecution() {
         const d = this.state.data;
         if (!d || this.state.busy) return;
@@ -800,6 +1108,17 @@ export class TpRequestDetail extends Component {
             extra.old_equipment_condition = this.state.execOldCondition;
         }
 
+        this.state.execStepFieldErrors = [];
+        const execSchema = d.exec_fields_schema || [];
+        if (execSchema.length) {
+            const execErrs = collectCustomFieldErrors(execSchema, this.state.execStepValues || {});
+            if (execErrs.length) {
+                this.state.execStepFieldErrors = execErrs;
+                this.state.execError = execErrs[0].message;
+                return;
+            }
+        }
+
         this.state.busy = true;
         this.state.execError = "";
         try {
@@ -807,6 +1126,7 @@ export class TpRequestDetail extends Component {
                 result_note: this.state.execResultNote,
                 expected_version: d.version,
                 extra_payload: extra,
+                step_values: execSchema.length ? (this.state.execStepValues || {}) : null,
             });
             this.state.execResultNote = "";
             this.state.bannerMessage = res?.result_ref
@@ -1109,12 +1429,18 @@ export class TpRequestDetail extends Component {
                     expected_version: d.version,
                 });
             } else {
+                const extraArgs = this._collectApproverPayload({ skipRequiredStepFields: dlg.mode === "intervene_approve" });
+                if (extraArgs === null) {
+                    dlg.error = this.state.decisionError || "Kiểm tra lại thông tin trường tại bước duyệt.";
+                    return;
+                }
                 res = await this.orm.call("tp.request", "action_approve_step", [[d.id]], {
                     note: dlg.note,
                     expected_version: d.version,
                     admin_user_ids: c.admin_user_ids,
                     system_admin: c.system_admin,
                     intervene: dlg.mode === "intervene_approve",
+                    ...extraArgs,
                 });
             }
             this.state.routeDialog = null;

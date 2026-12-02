@@ -30,18 +30,43 @@
             </div>
 
             <t t-elif="this.state.data">
-                <!-- Admin Top Tabs -->
-                <div class="tp_req_tabs">
+                <!-- Admin Top Tabs (7 Console Workspaces) -->
+                <div class="tp_req_tabs tp_req_admin_tabs">
                     <button type="button"
                             t-attf-class="tp_req_tab #{this.state.activeTab === 'types' ? 'is-active' : ''}"
                             t-on-click="() => { this.state.activeTab = 'types'; }">
-                        <span>Danh mục loại đề nghị &amp; tuyến duyệt</span>
+                        <span>Mẫu &amp; biểu mẫu</span>
                         <span class="tp_req_tab_cnt"><t t-out="this.state.data.types.length"/></span>
+                    </button>
+                    <button type="button"
+                            t-attf-class="tp_req_tab #{this.state.activeTab === 'routes' ? 'is-active' : ''}"
+                            t-on-click="() => { this.state.activeTab = 'routes'; }">
+                        <span>Quy trình &amp; Tuyến duyệt</span>
+                    </button>
+                    <button type="button"
+                            t-attf-class="tp_req_tab #{this.state.activeTab === 'participants' ? 'is-active' : ''}"
+                            t-on-click="() => { this.state.activeTab = 'participants'; }">
+                        <span>Người tham gia &amp; Phạm vi</span>
+                    </button>
+                    <button type="button"
+                            t-attf-class="tp_req_tab #{this.state.activeTab === 'sla' ? 'is-active' : ''}"
+                            t-on-click="() => { this.state.activeTab = 'sla'; }">
+                        <span>SLA &amp; Thông báo</span>
                     </button>
                     <button type="button"
                             t-attf-class="tp_req_tab #{this.state.activeTab === 'all_requests' ? 'is-active' : ''}"
                             t-on-click="() => { this.state.activeTab = 'all_requests'; }">
-                        <span>Toàn bộ hồ sơ công ty</span>
+                        <span>Toàn bộ hồ sơ</span>
+                    </button>
+                    <button type="button" t-if="this.state.data.is_original_admin"
+                            t-attf-class="tp_req_tab #{this.state.activeTab === 'monitor' ? 'is-active' : ''}"
+                            t-on-click="() => { this.state.activeTab = 'monitor'; }">
+                        <span>Giám sát hệ thống</span>
+                    </button>
+                    <button type="button" t-if="this.state.data.is_original_admin"
+                            t-attf-class="tp_req_tab #{this.state.activeTab === 'intervene' ? 'is-active' : ''}"
+                            t-on-click="() => { this.state.activeTab = 'intervene'; }">
+                        <span>Cần can thiệp</span>
                     </button>
                 </div>
 
@@ -185,6 +210,10 @@
                                                     Cấu hình
                                                 </button>
                                                 <button type="button" class="tp_req_btn tp_req_btn_ghost tp_req_btn_sm"
+                                                        t-on-click="() => this.openTypeHistory(t)">
+                                                    Lịch sử<t t-if="t.history_count"> (<t t-out="t.history_count"/>)</t>
+                                                </button>
+                                                <button type="button" class="tp_req_btn tp_req_btn_ghost tp_req_btn_sm"
                                                         t-on-click="() => this.toggleActive(t)">
                                                     <t t-out="t.active ? 'Ngừng dùng' : 'Kích hoạt'"/>
                                                 </button>
@@ -200,9 +229,164 @@
                     </div>
                 </t>
 
-                <!-- TAB 2: ALL COMPANY REQUESTS (REUSES TpRequestList) -->
-                <t t-else="">
+                <!-- TAB 2: ROUTES & APPROVAL MATRIX -->
+                <t t-elif="this.state.activeTab === 'routes'">
+                    <div class="tp_req_card tp_req_table_card">
+                        <div class="tp_req_table_scroll">
+                            <table class="tp_req_table tp_req_admin_types_table">
+                                <thead>
+                                    <tr>
+                                        <th>Mẫu đề nghị</th>
+                                        <th>Số bước</th>
+                                        <th>Chi tiết tuyến duyệt tuần tự</th>
+                                        <th>Trường theo bước</th>
+                                        <th>Trạng thái cấu hình</th>
+                                        <th class="is-right">Thao tác</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr t-foreach="this.filteredTypes" t-as="t" t-key="'rt_' + t.id">
+                                        <td>
+                                            <strong><t t-out="t.name"/></strong>
+                                            <div class="tp_req_muted tp_req_note_small"><t t-out="t.code"/> · <t t-out="t.category_label"/></div>
+                                        </td>
+                                        <td><t t-out="(t.steps || []).length"/> bước</td>
+                                        <td>
+                                            <div class="tp_req_route_chips">
+                                                <span t-foreach="t.steps || []" t-as="st" t-key="st.id" class="tp_req_route_chip">
+                                                    <strong>B<t t-out="st_index + 1"/>:</strong> <t t-out="st.name"/>
+                                                    (<t t-out="this.formatApproverRuleLabel(st.approver_rule)"/><t t-if="st.approver_user_ids?.length">: <t t-out="this.userNamesFromIds(st.approver_user_ids)"/></t>)
+                                                </span>
+                                            </div>
+                                        </td>
+                                        <td>
+                                            <t t-set="stepCount" t-value="this.countFieldsByPhase(t, 'approver_step')"/>
+                                            <t t-set="execCount" t-value="this.countFieldsByPhase(t, 'executor')"/>
+                                            <span class="tp_req_muted tp_req_note_small">
+                                                Duyệt: <strong t-out="stepCount"/> · Thực hiện: <strong t-out="execCount"/>
+                                            </span>
+                                        </td>
+                                        <td>
+                                            <span t-attf-class="tp_req_badge is-wrap #{t.is_config_ready ? 'is-approved' : 'is-returned'}">
+                                                <t t-out="t.is_config_ready ? 'Sẵn sàng' : 'Thiếu cấu hình'"/>
+                                            </span>
+                                        </td>
+                                        <td class="is-right">
+                                            <button type="button" class="tp_req_btn tp_req_btn_secondary tp_req_btn_sm" t-on-click="() => this.openEditType(t)">Sửa tuyến</button>
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </t>
+
+                <!-- TAB 3: PARTICIPANTS & SCOPE -->
+                <t t-elif="this.state.activeTab === 'participants'">
+                    <div class="tp_req_card tp_req_table_card">
+                        <div class="tp_req_table_scroll">
+                            <table class="tp_req_table tp_req_admin_types_table">
+                                <thead>
+                                    <tr>
+                                        <th>Mẫu đề nghị</th>
+                                        <th>Phạm vi người gửi</th>
+                                        <th>Bộ phận thực hiện sau duyệt</th>
+                                        <th>Người theo dõi mặc định &amp; theo phòng</th>
+                                        <th>Quyền sửa theo dõi</th>
+                                        <th class="is-right">Thao tác</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr t-foreach="this.filteredTypes" t-as="t" t-key="'pt_' + t.id">
+                                        <td>
+                                            <strong><t t-out="t.name"/></strong>
+                                            <div class="tp_req_muted tp_req_note_small"><t t-out="t.code"/></div>
+                                        </td>
+                                        <td><t t-out="this.formatScopeLabel(t)"/></td>
+                                        <td><t t-out="this.formatExecutorLabel(t)"/></td>
+                                        <td>
+                                            <div class="tp_req_note_small">
+                                                <span t-if="(t.default_follower_user_ids || []).length">Mặc định: <strong t-out="this.userNamesFromIds(t.default_follower_user_ids)"/></span>
+                                                <span t-else="" class="tp_req_muted">Không có mặc định</span>
+                                                <t t-if="(t.follower_rules || []).length"> · <t t-out="t.follower_rules.length"/> quy tắc phòng ban</t>
+                                            </div>
+                                        </td>
+                                        <td><t t-out="(this.state.data.follower_edit_policies || []).find((p) => p.key === t.follower_edit_policy)?.label || t.follower_edit_policy"/></td>
+                                        <td class="is-right">
+                                            <button type="button" class="tp_req_btn tp_req_btn_secondary tp_req_btn_sm" t-on-click="() => this.openEditType(t)">Cấu hình</button>
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </t>
+
+                <!-- TAB 4: SLA & POLICY MATRIX -->
+                <t t-elif="this.state.activeTab === 'sla'">
+                    <div class="tp_req_card tp_req_table_card">
+                        <div class="tp_req_table_scroll">
+                            <table class="tp_req_table tp_req_admin_types_table">
+                                <thead>
+                                    <tr>
+                                        <th>Mẫu đề nghị</th>
+                                        <th>SLA tổng</th>
+                                        <th>SLA từng bước</th>
+                                        <th>Chính sách thao tác &amp; chứng từ</th>
+                                        <th>Cảnh báo vận hành</th>
+                                        <th class="is-right">Thao tác</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr t-foreach="this.filteredTypes" t-as="t" t-key="'sl_' + t.id">
+                                        <td>
+                                            <strong><t t-out="t.name"/></strong>
+                                            <div class="tp_req_muted tp_req_note_small"><t t-out="t.code"/></div>
+                                        </td>
+                                        <td><strong><t t-out="t.sla_hours"/> giờ</strong></td>
+                                        <td>
+                                            <div class="tp_req_note_small">
+                                                <span t-foreach="t.steps || []" t-as="st" t-key="st.id" class="tp_req_route_chip">
+                                                    B<t t-out="st_index + 1"/>: <t t-out="st.sla_hours"/>h
+                                                </span>
+                                            </div>
+                                        </td>
+                                        <td>
+                                            <div class="tp_req_note_small">
+                                                <span t-if="t.allow_recall_to_draft">Rút về sửa · </span>
+                                                <span t-if="t.allow_duplicate">Nhân bản · </span>
+                                                <span t-if="t.allow_forward">Chuyển tiếp · </span>
+                                                <span t-if="t.allow_approved_amount" class="tp_req_badge is-info">Chốt tiền duyệt</span>
+                                                <span t-if="t.require_attachment" class="tp_req_badge is-warning">Bắt buộc đính kèm</span>
+                                            </div>
+                                        </td>
+                                        <td>
+                                            <span t-if="(t.warnings || []).length" class="tp_req_text_danger tp_req_note_small"><t t-out="t.warnings.join('; ')"/></span>
+                                            <span t-else="" class="tp_req_muted tp_req_note_small">Ổn định</span>
+                                        </td>
+                                        <td class="is-right">
+                                            <button type="button" class="tp_req_btn tp_req_btn_secondary tp_req_btn_sm" t-on-click="() => this.openEditType(t)">Sửa</button>
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </t>
+
+                <!-- TAB 5: ALL COMPANY REQUESTS (REUSES TpRequestList) -->
+                <t t-elif="this.state.activeTab === 'all_requests'">
                     <TpRequestList mode="'admin_all'" embedded="true"/>
+                </t>
+
+                <!-- TAB 6: SYSTEM MONITOR (ORIGINAL ADMIN ONLY) -->
+                <t t-elif="this.state.activeTab === 'monitor' and this.state.data.is_original_admin">
+                    <TpRequestList mode="'admin_monitor'" embedded="true"/>
+                </t>
+
+                <!-- TAB 7: NEEDS INTERVENTION (ORIGINAL ADMIN ONLY) -->
+                <t t-elif="this.state.activeTab === 'intervene' and this.state.data.is_original_admin">
+                    <TpRequestList mode="'admin_intervention'" embedded="true"/>
                 </t>
             </t>
 
@@ -378,6 +562,18 @@
                                 <label class="tp_req_check_item" t-if="this.state.form.handler_kind !== 'attendance_correction'">
                                     <input type="checkbox" t-att-checked="this.state.form.require_note_on_forward" t-on-change="(ev) => this.onFormInput('require_note_on_forward', ev)"/>
                                     <span>Bắt buộc ý kiến khi chuyển tiếp</span>
+                                </label>
+                                <label class="tp_req_check_item">
+                                    <input type="checkbox" t-att-checked="this.state.form.allow_recall_to_draft" t-on-change="(ev) => this.onFormInput('allow_recall_to_draft', ev)"/>
+                                    <span>Cho phép rút về sửa (khi chưa ai duyệt)</span>
+                                </label>
+                                <label class="tp_req_check_item" t-if="this.state.form.handler_kind !== 'attendance_correction'">
+                                    <input type="checkbox" t-att-checked="this.state.form.allow_duplicate" t-on-change="(ev) => this.onFormInput('allow_duplicate', ev)"/>
+                                    <span>Cho phép nhân bản tạo phiếu mới</span>
+                                </label>
+                                <label class="tp_req_check_item">
+                                    <input type="checkbox" t-att-checked="this.state.form.allow_approved_amount" t-on-change="(ev) => this.onFormInput('allow_approved_amount', ev)"/>
+                                    <span>Cho người duyệt chốt số tiền được duyệt</span>
                                 </label>
                             </div>
                         </div>
@@ -651,6 +847,27 @@
                                                     t-att-value="srm.key" t-att-selected="cf.relation_model === srm.key" t-out="srm.label"/>
                                         </select>
                                     </div>
+                                    <div class="tp_req_field">
+                                        <label class="tp_req_label">Giai đoạn điền thông tin</label>
+                                        <select class="tp_req_select" t-att-value="cf.filled_by || 'requester'"
+                                                t-on-change="(ev) => this.onCustomFieldInput(cf_index, 'filled_by', ev)">
+                                            <option value="requester" t-att-selected="(cf.filled_by || 'requester') === 'requester'">Người gửi (khi tạo/gửi)</option>
+                                            <option value="approver_step" t-att-selected="cf.filled_by === 'approver_step'">Người phê duyệt (theo bước)</option>
+                                            <option value="executor" t-att-selected="cf.filled_by === 'executor'">Bộ phận thực hiện sau duyệt</option>
+                                        </select>
+                                    </div>
+                                    <div class="tp_req_field" t-if="cf.filled_by === 'approver_step'">
+                                        <label class="tp_req_label">Áp dụng tại bước duyệt</label>
+                                        <select class="tp_req_select" t-att-value="cf.step_sequence || 0"
+                                                t-on-change="(ev) => this.onCustomFieldInput(cf_index, 'step_sequence', ev)">
+                                            <option value="0" t-att-selected="this.isStepSeqMatch(cf, 0)">Mọi bước phê duyệt</option>
+                                            <t t-foreach="this.state.form.steps || []" t-as="stopt" t-key="stopt_index">
+                                                <option t-att-value="stopt.sequence" t-att-selected="this.isStepSeqMatch(cf, stopt.sequence)">
+                                                    Bước <t t-out="stopt_index + 1"/>: <t t-out="stopt.name"/>
+                                                </option>
+                                            </t>
+                                        </select>
+                                    </div>
                                     <div class="tp_req_field tp_req_toggles">
                                         <label class="tp_req_check_item">
                                             <input type="checkbox" t-att-checked="cf.required"
@@ -690,7 +907,18 @@
                     </div>
 
                     <div class="tp_req_modal_foot">
-                        <button type="button" class="tp_req_btn tp_req_btn_ghost" t-on-click="this.closeEditor" t-att-disabled="this.state.saving">Hủy</button>
+                        <div class="tp_req_row_actions">
+                            <button type="button" class="tp_req_btn tp_req_btn_ghost" t-on-click="this.closeEditor" t-att-disabled="this.state.saving">Hủy</button>
+                            <button type="button" class="tp_req_btn tp_req_btn_secondary tp_req_btn_sm" t-on-click="this.openFormPreview">
+                                <i class="oi" data-icon="visibility" aria-hidden="true"/>
+                                <span>Xem trước biểu mẫu</span>
+                            </button>
+                            <button t-if="this.state.form.id" type="button" class="tp_req_btn tp_req_btn_ghost tp_req_btn_sm"
+                                    t-on-click="() => this.openTypeHistory(this.state.form)">
+                                <i class="oi" data-icon="history" aria-hidden="true"/>
+                                <span>Lịch sử cấu hình</span>
+                            </button>
+                        </div>
                         <div class="tp_req_modal_foot_right">
                             <button type="button" class="tp_req_btn tp_req_btn_outline" t-on-click="() => this.saveType(false)" t-att-disabled="this.state.saving">
                                 <span>Lưu nháp cấu hình</span>
@@ -700,6 +928,189 @@
                                 <span><t t-out="this.state.saving ? 'Đang phát hành...' : 'Lưu &amp; Phát hành'"/></span>
                             </button>
                         </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- FORM PREVIEW MODAL (DESKTOP / MOBILE) -->
+            <div class="tp_req_modal_backdrop" t-if="this.state.previewModal" t-on-click.self="this.closeFormPreview">
+                <div t-attf-class="tp_req_modal #{this.state.previewModal.viewport === 'mobile' ? 'is-preview-mobile' : 'is-wide'}" role="dialog" aria-modal="true">
+                    <div class="tp_req_modal_head">
+                        <div>
+                            <h3>Xem trước biểu mẫu: <t t-out="this.state.previewModal.title"/></h3>
+                            <p class="tp_req_muted tp_req_note_small">Kiểm tra điều kiện ẩn/hiện trường và bố cục Desktop / Mobile trước khi phát hành.</p>
+                        </div>
+                        <div class="tp_req_row_actions">
+                            <button type="button"
+                                    t-attf-class="tp_req_btn tp_req_btn_sm #{this.state.previewModal.viewport === 'desktop' ? 'tp_req_btn_primary' : 'tp_req_btn_secondary'}"
+                                    t-on-click="() => { this.state.previewModal.viewport = 'desktop'; }">
+                                Desktop
+                            </button>
+                            <button type="button"
+                                    t-attf-class="tp_req_btn tp_req_btn_sm #{this.state.previewModal.viewport === 'mobile' ? 'tp_req_btn_primary' : 'tp_req_btn_secondary'}"
+                                    t-on-click="() => { this.state.previewModal.viewport = 'mobile'; }">
+                                Mobile (390px)
+                            </button>
+                            <button type="button" class="tp_req_icon_btn" t-on-click="this.closeFormPreview" title="Đóng">
+                                <i class="oi" data-icon="close" aria-hidden="true"/>
+                            </button>
+                        </div>
+                    </div>
+                    <div class="tp_req_modal_body">
+                        <div class="tp_req_preview_section">
+                            <div class="tp_req_subcard_title">Phần 1: Người gửi nhập khi tạo/gửi hồ sơ</div>
+                            <div class="tp_req_form_grid">
+                                <div class="tp_req_field">
+                                    <label class="tp_req_label">Tiêu đề đề nghị <span class="tp_req_star">*</span></label>
+                                    <input type="text" class="tp_req_input" disabled="disabled" value="(Người gửi nhập tiêu đề)"/>
+                                </div>
+                                <div class="tp_req_field" t-if="this.state.previewModal.showProject">
+                                    <label class="tp_req_label">Dự án liên quan</label>
+                                    <input type="text" class="tp_req_input" disabled="disabled" value="(Chọn dự án được phân công)"/>
+                                </div>
+                            </div>
+                            <TpRequestCustomFields t-if="this.state.previewModal.requesterFields.length"
+                                                   schema="this.state.previewModal.requesterFields"
+                                                   values="this.state.previewModal.values"
+                                                   relationOptions="this.state.previewModal.relationOptions"
+                                                   errorIds="this.emptyErrorIds"
+                                                   onChange="(code, val) => { this.state.previewModal.values[code] = val; }"/>
+                            <div t-else="" class="tp_req_muted tp_req_note_small">Không có trường động riêng cho người gửi.</div>
+                        </div>
+
+                        <div class="tp_req_preview_section" t-if="this.state.previewModal.approverFields.length or this.state.previewModal.allowApprovedAmount">
+                            <div class="tp_req_subcard_title">Phần 2: Người phê duyệt nhập tại bước duyệt</div>
+                            <div class="tp_req_field" t-if="this.state.previewModal.allowApprovedAmount">
+                                <label class="tp_req_label">Số tiền được duyệt (VNĐ)</label>
+                                <input type="number" class="tp_req_input" disabled="disabled" placeholder="Người duyệt nhập số tiền duyệt thực tế..."/>
+                            </div>
+                            <TpRequestCustomFields t-if="this.state.previewModal.approverFields.length"
+                                                   schema="this.state.previewModal.approverFields"
+                                                   values="this.state.previewModal.stepValues"
+                                                   relationOptions="this.state.previewModal.relationOptions"
+                                                   errorIds="this.emptyErrorIds"
+                                                   onChange="(code, val) => { this.state.previewModal.stepValues[code] = val; }"/>
+                        </div>
+
+                        <div class="tp_req_preview_section" t-if="this.state.previewModal.executorFields.length">
+                            <div class="tp_req_subcard_title">Phần 3: Bộ phận thực hiện nhập sau phê duyệt</div>
+                            <TpRequestCustomFields schema="this.state.previewModal.executorFields"
+                                                   values="this.state.previewModal.execValues"
+                                                   relationOptions="this.state.previewModal.relationOptions"
+                                                   errorIds="this.emptyErrorIds"
+                                                   onChange="(code, val) => { this.state.previewModal.execValues[code] = val; }"/>
+                        </div>
+                    </div>
+                    <div class="tp_req_modal_foot">
+                        <span class="tp_req_muted tp_req_note_small">Lưu ý: Bản xem trước không tạo dữ liệu thật trong hệ thống.</span>
+                        <button type="button" class="tp_req_btn tp_req_btn_secondary" t-on-click="this.closeFormPreview">Đóng xem trước</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TYPE CONFIGURATION HISTORY & COMPARE MODAL -->
+            <div class="tp_req_modal_backdrop" t-if="this.state.historyModal" t-on-click.self="this.closeTypeHistory">
+                <div class="tp_req_modal is-wide" role="dialog" aria-modal="true">
+                    <div class="tp_req_modal_head">
+                        <div>
+                            <h3>Lịch sử thay đổi cấu hình: <t t-out="this.state.historyModal.typeName"/></h3>
+                            <p class="tp_req_muted tp_req_note_small">Mã mẫu: <t t-out="this.state.historyModal.typeCode"/></p>
+                        </div>
+                        <button type="button" class="tp_req_icon_btn" t-on-click="this.closeTypeHistory" title="Đóng">
+                            <i class="oi" data-icon="close" aria-hidden="true"/>
+                        </button>
+                    </div>
+                    <div class="tp_req_modal_body">
+                        <div class="tp_req_alert is-danger" t-if="this.state.historyModal.error"><t t-out="this.state.historyModal.error"/></div>
+                        <div class="tp_req_muted" t-if="this.state.historyModal.loading">Đang tải lịch sử thay đổi...</div>
+                        <t t-else="">
+                            <div class="tp_req_version_bar" t-if="(this.state.historyModal.entries || []).length">
+                                <div class="tp_req_field">
+                                    <label class="tp_req_label">Mốc cũ</label>
+                                    <select class="tp_req_select" t-att-value="this.state.historyModal.leftId"
+                                            t-on-change="(ev) => { this.state.historyModal.leftId = ev.target.value; }">
+                                        <option t-foreach="this.state.historyModal.entries" t-as="he" t-key="he.id"
+                                                t-att-value="he.id" t-att-selected="this.isSameId(he.id, this.state.historyModal.leftId)">
+                                            v<t t-out="he.config_version"/> · <t t-out="he.action_label"/> (<t t-out="he.created_at_display"/>)
+                                        </option>
+                                    </select>
+                                </div>
+                                <div class="tp_req_field">
+                                    <label class="tp_req_label">Mốc đối chiếu</label>
+                                    <select class="tp_req_select" t-att-value="this.state.historyModal.rightId"
+                                            t-on-change="(ev) => { this.state.historyModal.rightId = ev.target.value; }">
+                                        <option value="current" t-att-selected="this.state.historyModal.rightId === 'current'">Cấu hình hiện tại</option>
+                                        <option t-foreach="this.state.historyModal.entries" t-as="he2" t-key="he2.id"
+                                                t-att-value="he2.id" t-att-selected="this.isSameId(he2.id, this.state.historyModal.rightId)">
+                                            v<t t-out="he2.config_version"/> · <t t-out="he2.action_label"/> (<t t-out="he2.created_at_display"/>)
+                                        </option>
+                                    </select>
+                                </div>
+                                <button type="button" class="tp_req_btn tp_req_btn_primary tp_req_btn_sm"
+                                        t-on-click="this.compareTypeHistory" t-att-disabled="this.state.historyModal.compareLoading">
+                                    <t t-out="this.state.historyModal.compareLoading ? 'Đang so sánh...' : 'So sánh cấu hình'"/>
+                                </button>
+                            </div>
+
+                            <div class="tp_req_diff_panel" t-if="this.state.historyModal.compareResult">
+                                <div class="tp_req_subcard_title">
+                                    Đối chiếu: <t t-out="this.state.historyModal.compareResult.left_label"/> vs <t t-out="this.state.historyModal.compareResult.right_label"/>
+                                </div>
+                                <div t-if="this.state.historyModal.compareResult.identical" class="tp_req_muted tp_req_note_small">
+                                    Hai mốc cấu hình hoàn toàn giống nhau.
+                                </div>
+                                <table t-else="" class="tp_req_table tp_req_diff_table">
+                                    <thead>
+                                        <tr>
+                                            <th>Nhóm</th>
+                                            <th>Hạng mục</th>
+                                            <th>Trước</th>
+                                            <th>Sau</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <tr t-foreach="this.state.historyModal.compareResult.diffs" t-as="df" t-key="df_index">
+                                            <td><t t-out="df.section"/></td>
+                                            <td><strong t-out="df.label"/></td>
+                                            <td class="tp_req_diff_old"><pre class="tp_req_pre_compact"><t t-out="df.before"/></pre></td>
+                                            <td class="tp_req_diff_new"><pre class="tp_req_pre_compact"><t t-out="df.after"/></pre></td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+
+                            <div class="tp_req_table_scroll">
+                                <table class="tp_req_table">
+                                    <thead>
+                                        <tr>
+                                            <th>Thời điểm</th>
+                                            <th>Phiên bản</th>
+                                            <th>Thao tác</th>
+                                            <th>Người sửa</th>
+                                            <th>Tóm tắt thay đổi</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <tr t-if="!(this.state.historyModal.entries || []).length">
+                                            <td colspan="5" class="tp_req_muted">Chưa có lịch sử sửa cấu hình nào sau lần nâng cấp này.</td>
+                                        </tr>
+                                        <tr t-foreach="this.state.historyModal.entries || []" t-as="h" t-key="h.id">
+                                            <td><t t-out="h.created_at_display"/></td>
+                                            <td>v<t t-out="h.config_version"/> (PH v<t t-out="h.published_version"/>)</td>
+                                            <td><strong><t t-out="h.action_label"/></strong></td>
+                                            <td><t t-out="h.actor_name"/></td>
+                                            <td>
+                                                <div><t t-out="h.changes_summary"/></div>
+                                                <div t-if="h.note" class="tp_req_muted tp_req_note_small"><t t-out="h.note"/></div>
+                                            </td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </t>
+                    </div>
+                    <div class="tp_req_modal_foot">
+                        <button type="button" class="tp_req_btn tp_req_btn_secondary" t-on-click="this.closeTypeHistory">Đóng</button>
                     </div>
                 </div>
             </div>

@@ -1,0 +1,250 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+    <t t-name="tp_request.Reports">
+        <div class="tp_req_page tp_req_reports_page">
+            <header class="tp_req_header">
+                <div>
+                    <h1 class="tp_req_title">Báo cáo &amp; Phân tích yêu cầu</h1>
+                    <p class="tp_req_subtitle">Số liệu tổng hợp đúng theo phạm vi quyền xem, tách rõ kỳ gửi / kỳ hoàn tất và đơn vị tiền tệ.</p>
+                </div>
+                <div class="tp_req_header_actions">
+                    <a class="tp_req_btn tp_req_btn_secondary" t-att-href="this.exportUrl">
+                        <i class="oi" data-icon="download" aria-hidden="true"/>
+                        <span>Xuất báo cáo Excel</span>
+                    </a>
+                </div>
+            </header>
+
+            <!-- Report Controls Bar -->
+            <div class="tp_req_card tp_req_report_controls">
+                <div class="tp_req_history_filter_row">
+                    <div class="tp_req_seg">
+                        <button t-foreach="this.PRESETS" t-as="p" t-key="p.key" type="button"
+                                t-attf-class="tp_req_seg_btn #{this.state.preset === p.key ? 'is-active' : ''}"
+                                t-on-click="() => this.setPreset(p.key)" t-out="p.label"/>
+                    </div>
+                    <t t-if="this.state.preset === 'custom'">
+                        <input type="date" class="tp_req_input" t-att-value="this.state.dateFrom"
+                               t-on-change="(ev) => this.onFilterChange('dateFrom', ev)"/>
+                        <span>→</span>
+                        <input type="date" class="tp_req_input" t-att-value="this.state.dateTo"
+                               t-on-change="(ev) => this.onFilterChange('dateTo', ev)"/>
+                    </t>
+                    <select class="tp_req_select" t-att-value="this.state.periodBasis"
+                            t-on-change="(ev) => this.onFilterChange('periodBasis', ev)">
+                        <option value="submitted" t-att-selected="this.state.periodBasis === 'submitted'">Theo ngày gửi đề nghị</option>
+                        <option value="completed" t-att-selected="this.state.periodBasis === 'completed'">Theo ngày hoàn tất</option>
+                    </select>
+                </div>
+                <div class="tp_req_history_filter_row">
+                    <select class="tp_req_select" t-att-value="this.state.category"
+                            t-on-change="(ev) => this.onFilterChange('category', ev)">
+                        <option value="">Tất cả nhóm đề nghị</option>
+                        <option t-foreach="this.state.data?.filter_options?.categories || []" t-as="c" t-key="c.key"
+                                t-att-value="c.key" t-att-selected="this.state.category === c.key" t-out="c.label"/>
+                    </select>
+                    <select class="tp_req_select" t-att-value="this.state.typeId"
+                            t-on-change="(ev) => this.onFilterChange('typeId', ev)">
+                        <option value="">Tất cả loại đề nghị</option>
+                        <option t-foreach="this.state.data?.filter_options?.types || []" t-as="tp" t-key="tp.id"
+                                t-att-value="tp.id" t-att-selected="'' + this.state.typeId === '' + tp.id" t-out="tp.name"/>
+                    </select>
+                    <select class="tp_req_select" t-att-value="this.state.departmentId"
+                            t-on-change="(ev) => this.onFilterChange('departmentId', ev)">
+                        <option value="">Tất cả phòng ban</option>
+                        <option t-foreach="this.state.data?.filter_options?.departments || []" t-as="d" t-key="d.id"
+                                t-att-value="d.id" t-att-selected="'' + this.state.departmentId === '' + d.id" t-out="d.name"/>
+                    </select>
+                </div>
+            </div>
+
+            <div class="tp_req_alert is-danger" t-if="this.state.error">
+                <i class="oi" data-icon="error" aria-hidden="true"/>
+                <span><t t-out="this.state.error"/></span>
+            </div>
+
+            <div t-if="this.state.loading" class="tp_req_loading">
+                <span class="tp_req_spinner"/> Đang tổng hợp báo cáo...
+            </div>
+
+            <t t-elif="this.state.data">
+                <t t-set="k" t-value="this.state.data.kpis"/>
+                <t t-set="per" t-value="this.state.data.period"/>
+
+                <!-- KPI Strip -->
+                <div class="tp_req_report_kpi_grid">
+                    <div class="tp_req_card tp_req_kpi_tile" t-on-click="() => this.drilldownList({})">
+                        <div class="tp_req_kpi_lbl">Tổng hồ sơ (<t t-out="per.basis_label"/>)</div>
+                        <div class="tp_req_kpi_val"><t t-out="k.total"/></div>
+                        <div class="tp_req_kpi_sub"><t t-out="per.date_from"/> → <t t-out="per.date_to"/></div>
+                    </div>
+                    <div class="tp_req_card tp_req_kpi_tile is-success" t-on-click="() => this.drilldownList({ approval_state: 'approved' })">
+                        <div class="tp_req_kpi_lbl">Đã phê duyệt</div>
+                        <div class="tp_req_kpi_val"><t t-out="k.approved"/></div>
+                        <div class="tp_req_kpi_sub">Tỷ lệ chấp thuận: <strong t-out="k.approval_rate_pct"/>%</div>
+                    </div>
+                    <div class="tp_req_card tp_req_kpi_tile is-warn" t-on-click="() => this.drilldownList({ approval_state: 'pending' })">
+                        <div class="tp_req_kpi_lbl">Đang chờ / Bổ sung</div>
+                        <div class="tp_req_kpi_val"><t t-out="k.pending + k.returned"/></div>
+                        <div class="tp_req_kpi_sub">Chờ duyệt: <t t-out="k.pending"/> · Bổ sung: <t t-out="k.returned"/></div>
+                    </div>
+                    <div class="tp_req_card tp_req_kpi_tile is-info">
+                        <div class="tp_req_kpi_lbl">Tuân thủ SLA</div>
+                        <div class="tp_req_kpi_val"><t t-out="k.sla_on_time_rate_pct"/>%</div>
+                        <div class="tp_req_kpi_sub">Đúng hạn: <t t-out="k.sla_on_time_count"/> · Trễ/Quá hạn: <t t-out="k.sla_late_count + k.sla_overdue_open_count"/></div>
+                    </div>
+                    <div class="tp_req_card tp_req_kpi_tile">
+                        <div class="tp_req_kpi_lbl">Thời gian xử lý TB</div>
+                        <div class="tp_req_kpi_val"><t t-out="k.avg_approval_hours"/>h</div>
+                        <div class="tp_req_kpi_sub">Thực hiện sau duyệt: <t t-out="k.avg_exec_hours"/>h</div>
+                    </div>
+                </div>
+
+                <!-- Trend & Breakdown Charts Grid -->
+                <div class="tp_req_report_charts_grid">
+                    <div class="tp_req_card tp_req_report_chart_card is-wide">
+                        <div class="tp_req_card_head">
+                            <h3>Xu hướng tiếp nhận &amp; kết quả (<t t-out="per.basis_label"/>)</h3>
+                        </div>
+                        <div class="tp_req_dash_canvas_box is-timeline" t-if="(this.state.data.trend_series || []).length">
+                            <canvas t-ref="this.trendChart.ref" role="img" aria-label="Biểu đồ xu hướng yêu cầu theo thời gian"/>
+                        </div>
+                        <div t-else="" class="tp_req_muted tp_req_note_small">Chưa có hồ sơ phát sinh trong khoảng thời gian đã chọn.</div>
+                    </div>
+
+                    <div class="tp_req_card tp_req_report_chart_card">
+                        <div class="tp_req_card_head">
+                            <h3>Phân bố theo loại đề nghị</h3>
+                            <span class="tp_req_muted tp_req_note_small">Nhấn vào thanh để xem danh sách</span>
+                        </div>
+                        <div t-if="this.topTypes.length" class="tp_req_dash_canvas_box" t-attf-style="height: #{this.typeChartHeight}px">
+                            <canvas t-ref="this.typeChart.ref" role="img" aria-label="Biểu đồ phân bố theo loại đề nghị"/>
+                        </div>
+                        <div t-else="" class="tp_req_muted tp_req_note_small">Chưa có dữ liệu theo loại đề nghị.</div>
+                    </div>
+
+                    <div class="tp_req_card tp_req_report_chart_card">
+                        <div class="tp_req_card_head">
+                            <h3>Phân bố theo phòng ban</h3>
+                            <span class="tp_req_muted tp_req_note_small">Nhấn vào thanh để lọc</span>
+                        </div>
+                        <div t-if="this.topDepts.length" class="tp_req_dash_canvas_box" t-attf-style="height: #{this.deptChartHeight}px">
+                            <canvas t-ref="this.deptChart.ref" role="img" aria-label="Biểu đồ phân bố theo phòng ban"/>
+                        </div>
+                        <div t-else="" class="tp_req_muted tp_req_note_small">Chưa có dữ liệu phòng ban.</div>
+                    </div>
+                </div>
+
+                <!-- Multi-currency Financial Summary (Never mixing currencies) -->
+                <div class="tp_req_card" t-if="(this.state.data.financial_by_currency || []).length">
+                    <div class="tp_req_card_head">
+                        <h3>Thống kê tài chính 3 lớp (Tách riêng theo từng tiền tệ)</h3>
+                    </div>
+                    <div class="tp_req_table_scroll">
+                        <table class="tp_req_table">
+                            <thead>
+                                <tr>
+                                    <th>Tiền tệ</th>
+                                    <th class="is-num">Số hồ sơ</th>
+                                    <th class="is-num">Tổng đề xuất</th>
+                                    <th class="is-num">Tổng đã duyệt hiệu lực</th>
+                                    <th class="is-num">Chốt tiền duyệt tường minh</th>
+                                    <th class="is-num">Đã đối chiếu thực chi</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr t-foreach="this.state.data.financial_by_currency" t-as="fc" t-key="fc.currency_id">
+                                    <td><strong t-out="fc.currency_name"/> (<t t-out="fc.currency_symbol"/>)</td>
+                                    <td class="is-num"><t t-out="fc.request_count"/></td>
+                                    <td class="is-num"><strong t-out="this.formatMoney(fc.requested_total, fc.currency_symbol)"/></td>
+                                    <td class="is-num"><strong t-out="this.formatMoney(fc.approved_total, fc.currency_symbol)"/></td>
+                                    <td class="is-num">
+                                        <span t-out="this.formatMoney(fc.explicit_approved_total, fc.currency_symbol)"/>
+                                        <small class="tp_req_muted"> (<t t-out="fc.explicit_approved_count"/>)</small>
+                                    </td>
+                                    <td class="is-num">
+                                        <span t-out="this.formatMoney(fc.settled_total, fc.currency_symbol)"/>
+                                        <small class="tp_req_muted"> (<t t-out="fc.settled_count"/> đã chi · <t t-out="fc.pending_disbursement_count"/> chờ chi)</small>
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Open Overdue Action Queue & Detailed Breakdowns -->
+                <div class="tp_req_card" t-if="(this.state.data.top_overdue || []).length">
+                    <div class="tp_req_card_head">
+                        <h3>Hồ sơ đang quá hạn SLA (<t t-out="this.state.data.top_overdue.length"/>)</h3>
+                    </div>
+                    <div class="tp_req_table_scroll">
+                        <table class="tp_req_table">
+                            <thead>
+                                <tr>
+                                    <th>Mã hồ sơ</th>
+                                    <th>Tiêu đề &amp; Loại</th>
+                                    <th>Bước hiện tại</th>
+                                    <th>Người xử lý</th>
+                                    <th>Hạn SLA</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr t-foreach="this.state.data.top_overdue" t-as="ov" t-key="ov.id">
+                                    <td>
+                                        <button type="button" class="tp_req_link_btn" t-on-click="() => this.openRequest(ov.id)">
+                                            <strong t-out="ov.code"/>
+                                        </button>
+                                    </td>
+                                    <td>
+                                        <div t-out="ov.title"/>
+                                        <div class="tp_req_muted tp_req_note_small"><t t-out="ov.type_name"/></div>
+                                    </td>
+                                    <td><t t-out="ov.current_step_name || '—'"/></td>
+                                    <td><t t-out="ov.current_approvers"/></td>
+                                    <td class="tp_req_text_danger"><t t-out="ov.due_at_display"/></td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div class="tp_req_card" t-if="(this.state.data.by_type || []).length">
+                    <div class="tp_req_card_head">
+                        <h3>Bảng chi tiết theo loại đề nghị</h3>
+                    </div>
+                    <div class="tp_req_table_scroll">
+                        <table class="tp_req_table">
+                            <thead>
+                                <tr>
+                                    <th>Loại đề nghị</th>
+                                    <th class="is-num">Tổng</th>
+                                    <th class="is-num">Đã duyệt</th>
+                                    <th class="is-num">Từ chối</th>
+                                    <th class="is-num">Chờ duyệt</th>
+                                    <th class="is-num">Trễ / Quá hạn</th>
+                                    <th class="is-num">Giờ duyệt TB</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr t-foreach="this.state.data.by_type" t-as="bt" t-key="bt.type_id">
+                                    <td>
+                                        <button type="button" class="tp_req_link_btn"
+                                                t-on-click="() => this.drilldownList({ type_id: '' + bt.type_id })">
+                                            <strong t-out="bt.type_name"/>
+                                        </button>
+                                    </td>
+                                    <td class="is-num"><strong t-out="bt.total"/></td>
+                                    <td class="is-num"><t t-out="bt.approved"/></td>
+                                    <td class="is-num"><t t-out="bt.rejected"/></td>
+                                    <td class="is-num"><t t-out="bt.pending"/></td>
+                                    <td class="is-num"><t t-out="bt.overdue"/></td>
+                                    <td class="is-num"><t t-out="bt.avg_hours"/>h</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </t>
+        </div>
+    </t>
+</templates>

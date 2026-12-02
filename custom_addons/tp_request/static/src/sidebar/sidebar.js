@@ -29,8 +29,43 @@ const LEAF_ICONS = {
     "tp_request.menu_to_approve": "fact_check",
     "tp_request.menu_to_execute": "engineering",
     "tp_request.menu_watching": "visibility",
+    "tp_request.menu_catalog": "apps",
+    "tp_request.menu_history": "history",
+    "tp_request.menu_reports": "bar_chart",
+    "tp_request.menu_delegations": "supervisor_account",
     "tp_request.menu_admin": "tune",
 };
+
+const SIDEBAR_SECTIONS = [
+    { key: "overview", label: "Tổng quan", xmlids: ["tp_request.menu_overview"] },
+    {
+        key: "work",
+        label: "Hồ sơ và công việc",
+        xmlids: [
+            "tp_request.menu_mine",
+            "tp_request.menu_to_approve",
+            "tp_request.menu_to_execute",
+            "tp_request.menu_watching",
+        ],
+    },
+    {
+        key: "lookup",
+        label: "Tra cứu",
+        xmlids: [
+            "tp_request.menu_catalog",
+            "tp_request.menu_history",
+            "tp_request.menu_reports",
+        ],
+    },
+    {
+        key: "governance",
+        label: "Điều phối và cấu hình",
+        xmlids: [
+            "tp_request.menu_delegations",
+            "tp_request.menu_admin",
+        ],
+    },
+];
 
 const BODY_CLASSES = [
     "o_tp_req_shell",
@@ -94,6 +129,33 @@ export class TpRequestSidebar extends Component {
                 ...node,
                 icon: LEAF_ICONS[node.xmlid] || "description",
             }));
+    });
+
+    sections = computed(() => {
+        const byXml = new Map();
+        const assigned = new Set();
+        for (const leaf of this.leaves()) {
+            byXml.set(leaf.xmlid, leaf);
+        }
+        const out = [];
+        for (const sec of SIDEBAR_SECTIONS) {
+            const items = [];
+            for (const xid of sec.xmlids) {
+                const leaf = byXml.get(xid);
+                if (leaf) {
+                    items.push(leaf);
+                    assigned.add(leaf.id);
+                }
+            }
+            if (items.length) {
+                out.push({ key: sec.key, label: sec.label, items });
+            }
+        }
+        const extra = this.leaves().filter((l) => !assigned.has(l.id));
+        if (extra.length) {
+            out.push({ key: "other", label: "Khác", items: extra });
+        }
+        return out;
     });
 
     setup() {

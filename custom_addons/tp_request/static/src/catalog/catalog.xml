@@ -1,0 +1,172 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+    <t t-name="tp_request.Catalog">
+        <div class="tp_req_page tp_req_catalog_page">
+            <header class="tp_req_header">
+                <div>
+                    <h1 class="tp_req_title">Mẫu yêu cầu</h1>
+                    <p class="tp_req_subtitle">
+                        Tra cứu biểu mẫu được phép gửi, kiểm tra hồ sơ cần chuẩn bị, tuyến phê duyệt dự kiến và SLA xử lý trước khi lập đề nghị.
+                    </p>
+                </div>
+                <div class="tp_req_header_actions">
+                    <button type="button" class="tp_req_btn_outline" t-on-click="() => this.load()" t-att-disabled="this.state.loading">
+                        <i class="oi" data-icon="refresh" aria-hidden="true"/>
+                        <span>Làm mới</span>
+                    </button>
+                </div>
+            </header>
+
+            <div class="tp_req_card tp_req_filter_card">
+                <div class="tp_req_filter_row">
+                    <div class="tp_req_search_box is-grow">
+                        <i class="oi" data-icon="search" aria-hidden="true"/>
+                        <input type="text" class="tp_req_input"
+                               placeholder="Tìm theo tên mẫu, mã loại, mục đích hoặc hướng dẫn..."
+                               aria-label="Tìm mẫu yêu cầu"
+                               t-att-value="this.state.search"
+                               t-on-input="(ev) => { this.state.search = ev.target.value; }"/>
+                    </div>
+                    <select class="tp_req_select"
+                            aria-label="Lọc theo nhóm nghiệp vụ"
+                            t-att-value="this.state.category"
+                            t-on-change="(ev) => { this.state.category = ev.target.value; }">
+                        <option value="all">Tất cả nhóm (<t t-out="(this.state.data?.types || []).length"/>)</option>
+                        <option t-foreach="this.state.data?.categories || []" t-as="c" t-key="c.key"
+                                t-att-value="c.key" t-out="c.label"/>
+                    </select>
+                    <button type="button" class="tp_req_btn_outline"
+                            t-att-class="{'is-active-pill': this.state.favoritesOnly}"
+                            t-on-click="() => { this.state.favoritesOnly = !this.state.favoritesOnly; }">
+                        <span t-out="this.state.favoritesOnly ? '★ Đã đánh dấu (' + this.favoriteCount + ')' : '☆ Mẫu yêu thích (' + this.favoriteCount + ')'"/>
+                    </button>
+                </div>
+            </div>
+
+            <div class="tp_req_loading" t-if="this.state.loading">
+                <span class="tp_req_spinner"/> Đang tải danh mục mẫu yêu cầu...
+            </div>
+
+            <div class="tp_req_error_wrap" t-elif="this.state.error">
+                <InlineErrors server="this.state.error" attempt="1"/>
+            </div>
+
+            <t t-elif="this.state.data">
+                <div t-if="!this.filteredTypes.length" class="tp_req_empty">
+                    <i class="oi" data-icon="manage_search" aria-hidden="true"/>
+                    <strong>Không có mẫu yêu cầu phù hợp</strong>
+                    <p>Thử xóa từ khóa tìm kiếm hoặc chọn nhóm nghiệp vụ khác.</p>
+                </div>
+
+                <div t-else="" class="tp_req_catalog_grid">
+                    <article t-foreach="this.filteredTypes" t-as="t" t-key="t.id" class="tp_req_card tp_req_catalog_card">
+                        <div class="tp_req_catalog_top">
+                            <div class="tp_req_catalog_icon" t-attf-style="background: #{t.color}18; color: #{t.color}; border-color: #{t.color}30">
+                                <i class="oi" t-att-data-icon="t.icon || 'assignment'" aria-hidden="true"/>
+                            </div>
+                            <div class="tp_req_catalog_head_info">
+                                <div class="tp_req_catalog_badges">
+                                    <span class="tp_req_code_pill" t-out="t.code"/>
+                                    <span class="tp_req_badge is-draft" t-out="t.category_label"/>
+                                </div>
+                                <h2 class="tp_req_catalog_name" t-out="t.name"/>
+                            </div>
+                            <button type="button" class="tp_req_star_btn"
+                                    t-att-class="{'is-starred': t.is_favorite}"
+                                    t-att-title="t.is_favorite ? 'Bỏ mẫu yêu thích' : 'Đánh dấu mẫu hay dùng'"
+                                    t-on-click="(ev) => this.toggleFavorite(ev, t)">
+                                <span t-out="t.is_favorite ? '★' : '☆'"/>
+                            </button>
+                        </div>
+
+                        <p class="tp_req_catalog_desc" t-out="t.description || t.guidance || 'Biểu mẫu phê duyệt nội bộ theo tuyến quy định.'"/>
+
+                        <div class="tp_req_catalog_meta">
+                            <span><i class="oi" data-icon="account_tree" aria-hidden="true"/> <t t-out="t.step_count"/> bước duyệt</span>
+                            <span><i class="oi" data-icon="schedule" aria-hidden="true"/> SLA ~<t t-out="t.sla_hours"/>h</span>
+                            <span t-if="t.custom_field_count"><i class="oi" data-icon="list_alt" aria-hidden="true"/> <t t-out="t.custom_field_count"/> trường động</span>
+                            <span><i class="oi" data-icon="groups" aria-hidden="true"/> <t t-out="t.submitter_scope_label"/></span>
+                        </div>
+
+                        <div class="tp_req_catalog_warn" t-if="!t.can_submit_now and t.missing_reasons?.length">
+                            <i class="oi" data-icon="info" aria-hidden="true"/>
+                            <span t-out="t.missing_reasons[0]"/>
+                        </div>
+
+                        <div class="tp_req_catalog_actions">
+                            <button type="button" class="tp_req_btn_outline tp_req_btn_sm"
+                                    t-on-click="() => { this.state.previewType = t; }">
+                                Xem tuyến &amp; hướng dẫn
+                            </button>
+                            <button type="button" class="tp_req_btn_primary tp_req_btn_sm"
+                                    t-on-click="() => this.openCreateFromType(t)">
+                                <i class="oi" data-icon="add" aria-hidden="true"/>
+                                <span>Chọn mẫu &amp; tạo</span>
+                            </button>
+                        </div>
+                    </article>
+                </div>
+            </t>
+
+            <!-- Template Route & Preparation Preview Dialog -->
+            <div t-if="this.state.previewType" class="tp_req_modal_backdrop" t-on-click="() => { this.state.previewType = null; }">
+                <div class="tp_req_modal tp_req_modal_md" role="dialog" aria-modal="true" t-on-click.stop="">
+                    <t t-set="pt" t-value="this.state.previewType"/>
+                    <div class="tp_req_modal_head">
+                        <div>
+                            <span class="tp_req_code_pill" t-out="pt.code"/>
+                            <h3 class="mt-1 mb-0" t-out="pt.name"/>
+                        </div>
+                        <button type="button" class="tp_req_btn_ghost tp_req_btn_sm" aria-label="Đóng"
+                                t-on-click="() => { this.state.previewType = null; }">
+                            <i class="oi" data-icon="close" aria-hidden="true"/>
+                        </button>
+                    </div>
+                    <div class="tp_req_modal_body">
+                        <div t-if="pt.guidance || pt.description" class="tp_req_alert is-info mb-3">
+                            <i class="oi" data-icon="menu_book" aria-hidden="true"/>
+                            <div>
+                                <strong>Hướng dẫn chuẩn bị &amp; nội dung mẫu</strong>
+                                <div t-out="pt.guidance || pt.description"/>
+                            </div>
+                        </div>
+
+                        <div class="mb-3" t-if="pt.preparation_checklist?.length">
+                            <div class="tp_req_k_label mb-1">Yêu cầu bắt buộc &amp; quy trình</div>
+                            <ul class="tp_req_plain_list">
+                                <li t-foreach="pt.preparation_checklist" t-as="item" t-key="item_index" t-out="item"/>
+                            </ul>
+                        </div>
+
+                        <div class="tp_req_k_label mb-1">Tuyến phê duyệt dự kiến cho bạn (<t t-out="pt.step_count"/> bước · SLA mặc định <t t-out="pt.sla_hours"/>h)</div>
+                        <div class="tp_req_preview_steps" t-if="pt.route_steps?.length">
+                            <div t-foreach="pt.route_steps" t-as="st" t-key="st.order" class="tp_req_preview_step">
+                                <div class="tp_req_preview_step_num" t-out="st.order"/>
+                                <div class="tp_req_preview_step_body">
+                                    <strong t-out="st.name"/>
+                                    <div class="tp_req_muted">
+                                        <span t-out="st.rule_label"/> · SLA <t t-out="st.sla_hours"/>h
+                                        <t t-if="st.approvers.length"> · Dự kiến: <t t-out="st.approvers.join(', ')"/></t>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <div t-else="" class="tp_req_muted">Chưa cấu hình bước duyệt dự kiến.</div>
+                    </div>
+                    <div class="tp_req_modal_foot">
+                        <button type="button" class="tp_req_btn_outline" t-on-click="() => { this.state.previewType = null; }">Đóng</button>
+                        <button type="button" class="tp_req_btn_primary" t-on-click="() => this.openCreateFromType(pt)">
+                            <i class="oi" data-icon="add" aria-hidden="true"/>
+                            <span>Dùng mẫu này để tạo đề nghị</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <TpRequestCreateModal t-if="this.state.createTypeId"
+                                  initialTypeId="this.state.createTypeId"
+                                  onClose="() => { this.state.createTypeId = 0; }"
+                                  onCreated="(res) => this.onCreated(res)"/>
+        </div>
+    </t>
+</templates>

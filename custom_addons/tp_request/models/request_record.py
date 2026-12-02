@@ -155,6 +155,20 @@ SYSTEM_GUARDED_FIELDS = frozenset({
     'route_snapshot_json',
     'completed_at',
     'client_submit_key',
+    'content_version',
+    'submission_cycle',
+    'is_archived',
+    'archived_at',
+    'archived_by_id',
+    'invalidated_at',
+    'invalidated_by_id',
+    'invalidated_reason',
+    'approved_amount',
+    'approved_amount_set',
+    'approved_amount_by_id',
+    'approved_amount_at',
+    'approved_amount_note',
+    'last_nudged_at',
 })
 
 APPROVAL_DISPLAY = {
@@ -163,6 +177,7 @@ APPROVAL_DISPLAY = {
     'approved': 'Đã duyệt',
     'rejected': 'Từ chối',
     'withdrawn': 'Đã thu hồi',
+    'invalidated': 'Đã vô hiệu lực',
 }
 DECISION_HISTORY_ACTIONS = ('approve_step', 'approve_final', 'return', 'reject', 'escalate', 'admin_intervene', 'transfer_approver')
 
@@ -2067,10 +2082,10 @@ class TpRequest(models.Model):
             'follower_user_ids': [Command.set(valid.ids)],
             'follower_meta_json': json.dumps(new_meta, ensure_ascii=False),
         })
-        if self.approval_state != 'draft' and old_ids != new_ids:
+        if self.approval_state != 'draft' and old_ids != new_ids and not self.env.context.get('_tp_audit_handles_followers'):
             names = ', '.join(valid.sudo().mapped('name')) or 'Không có'
             self._tp_record_history(
-                'update', state_before=self.approval_state, state_after=self.approval_state,
+                'follower_update', state_before=self.approval_state, state_after=self.approval_state,
                 note=_('Cập nhật danh sách người theo dõi: %s.', names),
             )
         return {
@@ -4977,6 +4992,9 @@ class TpRequest(models.Model):
                 'allow_return': t.allow_return,
                 'allow_withdraw': t.allow_withdraw,
                 'allow_forward': bool(t.allow_forward and t.handler_kind != 'attendance_correction'),
+                'allow_recall_to_draft': bool(t.allow_recall_to_draft),
+                'allow_duplicate': bool(t.allow_duplicate),
+                'allow_approved_amount': bool(t.allow_approved_amount),
                 'require_note_on_approve': t.require_note_on_approve,
                 'require_note_on_forward': t.require_note_on_forward,
                 'default_follower_user_ids': t.default_follower_user_ids.ids,
@@ -5091,6 +5109,9 @@ class TpRequest(models.Model):
             'allow_return': bool(payload.get('allow_return', True)),
             'allow_withdraw': bool(payload.get('allow_withdraw', True)),
             'allow_forward': bool(payload.get('allow_forward', True)) and h_kind != 'attendance_correction',
+            'allow_recall_to_draft': bool(payload.get('allow_recall_to_draft', True)),
+            'allow_duplicate': bool(payload.get('allow_duplicate', True)),
+            'allow_approved_amount': bool(payload.get('allow_approved_amount', False)),
             'require_note_on_approve': bool(payload.get('require_note_on_approve', False)),
             'require_note_on_forward': bool(payload.get('require_note_on_forward', False)),
             'default_follower_user_ids': [Command.set(def_fids)],
@@ -5175,6 +5196,8 @@ class TpRequest(models.Model):
                 'selection_options_json': opts_json,
                 'default_value': (fdata.get('default_value') or '').strip() or False,
                 'required': bool(fdata.get('required', False)),
+                'filled_by': fdata.get('filled_by') if fdata.get('filled_by') in ('requester', 'approver_step', 'executor') else 'requester',
+                'step_sequence': max(0, int(fdata.get('step_sequence') or 0)),
                 'visible_condition_json': cond_json,
                 'active': bool(fdata.get('active', True)),
             }

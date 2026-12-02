@@ -125,6 +125,8 @@ class TpRequestController(http.Controller):
         })
         if rec:
             internal(rec).write({'attachment_ids': [(4, att.id)]})
+            if hasattr(rec, '_tp_record_attachment_audit'):
+                rec._tp_record_attachment_audit('attachment_add', att.name, att.file_size or len(raw), mimetype)
             if (
                 rec.handler_kind == 'attendance_correction'
                 and rec.attendance_correction_id
@@ -165,11 +167,18 @@ class TpRequestController(http.Controller):
             if rec.handler_kind == 'attendance_correction' and rec.attendance_correction_id:
                 corr_id = rec.attendance_correction_id.id
             internal(rec).write({'attachment_ids': [(3, att.id)]})
+            removed_name = att.name
+            removed_size = att.file_size or 0
+            removed_mime = att.mimetype or ''
         elif not att.res_model and not att.res_id and att.create_uid.id == request.env.uid:
-            pass
+            removed_name = att.name
+            removed_size = 0
+            removed_mime = ''
         else:
             return request.make_json_response({'ok': False, 'error': 'Không có quyền gỡ tệp đính kèm này.'}, status=403)
         att.sudo().unlink()
+        if rec and hasattr(rec, '_tp_record_attachment_audit'):
+            rec._tp_record_attachment_audit('attachment_remove', removed_name, removed_size, removed_mime)
         if was_corr_evidence and corr_id and rec:
             corr_user = request.env['tp.hr.attendance.correction'].browse(corr_id)
             remaining = rec.sudo().attachment_ids.filtered(
@@ -326,3 +335,196 @@ class TpRequestController(http.Controller):
             ('Cache-Control', 'private, no-store'),
         ]
         return request.make_response(data, headers=headers_http)
+
+    @http.route('/tp_request/print/<int:request_id>', type='http', auth='user', methods=['GET'])
+    def print_request_pdf(self, request_id, download='', **kw):
+        try:
+            base_url = (request.httprequest.url_root or '').rstrip('/')
+            pdf_bytes, filename = request.env['tp.request.pdf.renderer'].render_request_pdf(
+                request_id, base_url=base_url,
+            )
+        except AccessError as exc:
+            raise Forbidden() from exc
+        except ValueError as exc:
+            raise NotFound() from exc
+        safe_name = ''.join(ch if (ch.isalnum() or ch in '._-') else '_' for ch in (filename or 'phieu_de_nghi.pdf'))
+        disp = content_disposition(safe_name) if str(download) == '1' else f'inline; filename="{safe_name}"'
+        return request.make_response(pdf_bytes, headers=[
+            ('Content-Type', 'application/pdf'),
+            ('Content-Disposition', disp),
+            ('Content-Length', str(len(pdf_bytes))),
+            ('X-Content-Type-Options', 'nosniff'),
+            ('Cache-Control', 'private, no-store'),
+        ])
+
+    @http.route('/tp_request/history/export_xlsx', type='http', auth='user', methods=['GET'])
+    def export_history_xlsx(self, params='{}', **kw):
+        import openpyxl  # noqa: PLC0415
+        from openpyxl.styles import Alignment, Font, PatternFill  # noqa: PLC0415
+
+        try:
+            parsed = json.loads(params or '{}')
+            if not isinstance(parsed, dict):
+                parsed = {}
+        except ValueError:
+            parsed = {}
+        parsed['page'] = 1
+        parsed['page_size'] = 5000
+        res = request.env['tp.request'].tp_global_history_data(parsed)
+        rows = res.get('rows') or []
+
+        wb = openpyxl.Workbook()
+        ws = wb.active
+        ws.title = 'Lich su hoat dong'
+        headers = [
+            'Thời điểm', 'Mã hồ sơ', 'Tiêu đề đề nghị', 'Loại đề nghị',
+            'Người thao tác', 'Vai trò', 'Thay mặt cho', 'Hành động',
+            'Bước duyệt', 'Trạng thái trước', 'Trạng thái sau',
+            'Phiên bản', 'Chu kỳ', 'Nguồn', 'Tóm tắt thay đổi', 'Ý kiến / lý do',
+        ]
+        ws.append(headers)
+        fill_hdr = PatternFill('solid', fgColor='17324D')
+        font_hdr = Font(bold=True, color='FFFFFF', size=11)
+        for col_idx in range(1, len(headers) + 1):
+            c = ws.cell(row=1, column=col_idx)
+            c.fill = fill_hdr
+            c.font = font_hdr
+            c.alignment = Alignment(horizontal='center', vertical='center', wrap_text=True)
+
+        for r in rows:
+            ws.append([
+                _safe_excel_cell(r.get('created_at_display') or '—'),
+                _safe_excel_cell(r.get('request_code') or ''),
+                _safe_excel_cell(r.get('request_title') or ''),
+                _safe_excel_cell(r.get('type_name') or ''),
+                _safe_excel_cell(r.get('actor_name') or ''),
+                _safe_excel_cell(r.get('actor_role_context') or '—'),
+                _safe_excel_cell(r.get('represented_user_name') or '—'),
+                _safe_excel_cell(r.get('action_label') or r.get('action') or ''),
+                _safe_excel_cell(r.get('step_name') or '—'),
+                _safe_excel_cell(r.get('state_before') or '—'),
+                _safe_excel_cell(r.get('state_after') or '—'),
+                f"v{r.get('content_version') or 1}",
+                int(r.get('submission_cycle') or 0),
+                _safe_excel_cell(r.get('source_label') or ''),
+                _safe_excel_cell(r.get('changes_summary') or '—'),
+                _safe_excel_cell(r.get('note') or '—'),
+            ])
+
+        ws.freeze_panes = 'A2'
+        widths = [18, 16, 34, 24, 22, 18, 22, 22, 22, 16, 16, 10, 8, 16, 32, 36]
+        for idx, width in enumerate(widths, start=1):
+            ws.column_dimensions[openpyxl.utils.get_column_letter(idx)].width = width
+
+        ws_meta = wb.create_sheet('Thong tin bo loc')
+        ws_meta.append([_safe_excel_cell(f'TANPHAT ONE — NHẬT KÝ HOẠT ĐỘNG ({request.env.company.name})')])
+        ws_meta.append(['Người xuất', _safe_excel_cell(request.env.user.name)])
+        ws_meta.append(['Tổng số dòng xuất', len(rows)])
+        ws_meta.append(['Tìm kiếm', _safe_excel_cell(parsed.get('search') or 'Không')])
+        ws_meta.column_dimensions['A'].width = 24
+        ws_meta.column_dimensions['B'].width = 60
+
+        buf = io.BytesIO()
+        wb.save(buf)
+        data = buf.getvalue()
+        return request.make_response(data, headers=[
+            ('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'),
+            ('Content-Disposition', content_disposition('lich_su_yeu_cau.xlsx')),
+            ('Content-Length', str(len(data))),
+            ('Cache-Control', 'private, no-store'),
+        ])
+
+    @http.route('/tp_request/reports/export_xlsx', type='http', auth='user', methods=['GET'])
+    def export_reports_xlsx(self, params='{}', **kw):
+        import openpyxl  # noqa: PLC0415
+        from openpyxl.styles import Alignment, Font, PatternFill  # noqa: PLC0415
+
+        try:
+            parsed = json.loads(params or '{}')
+            if not isinstance(parsed, dict):
+                parsed = {}
+        except ValueError:
+            parsed = {}
+        data = request.env['tp.request'].tp_reports_data(parsed)
+        kpis = data.get('kpis') or {}
+        period = data.get('period') or {}
+
+        wb = openpyxl.Workbook()
+        ws = wb.active
+        ws.title = 'Tong quan & SLA'
+        fill_hdr = PatternFill('solid', fgColor='17324D')
+        font_hdr = Font(bold=True, color='FFFFFF', size=11)
+
+        def _style_head(sheet, headers_list, widths_list):
+            sheet.append(headers_list)
+            for idx, w in enumerate(widths_list, start=1):
+                c = sheet.cell(row=1, column=idx)
+                c.fill = fill_hdr
+                c.font = font_hdr
+                c.alignment = Alignment(horizontal='center', vertical='center', wrap_text=True)
+                sheet.column_dimensions[openpyxl.utils.get_column_letter(idx)].width = w
+            sheet.freeze_panes = 'A2'
+
+        _style_head(ws, ['Chỉ số', 'Giá trị', 'Ghi chú'], [36, 22, 48])
+        summary_rows = [
+            ('Kỳ phân tích', f"{period.get('date_from')} -> {period.get('date_to')}", period.get('basis_label') or ''),
+            ('Tổng số hồ sơ trong kỳ', kpis.get('total', 0), 'Chỉ tính hồ sơ trong phạm vi quyền xem'),
+            ('Đang chờ duyệt', kpis.get('pending', 0), ''),
+            ('Cần bổ sung', kpis.get('returned', 0), ''),
+            ('Đã duyệt', kpis.get('approved', 0), f"Tỷ lệ duyệt: {kpis.get('approval_rate_pct', 0)}%"),
+            ('Từ chối', kpis.get('rejected', 0), ''),
+            ('Đã thu hồi / rút', kpis.get('withdrawn', 0), ''),
+            ('Vô hiệu lực sau duyệt', kpis.get('invalidated', 0), ''),
+            ('Đúng hạn SLA', kpis.get('sla_on_time_count', 0), f"Tỷ lệ đúng hạn: {kpis.get('sla_on_time_rate_pct', 0)}%"),
+            ('Đã xử lý · Trễ SLA', kpis.get('sla_late_count', 0), ''),
+            ('Quá hạn đang mở', kpis.get('sla_overdue_open_count', 0), ''),
+            ('Thời gian duyệt trung bình (giờ)', kpis.get('avg_approval_hours', 0), ''),
+            ('Thời gian thực hiện trung bình (giờ)', kpis.get('avg_exec_hours', 0), ''),
+        ]
+        for label, val, note in summary_rows:
+            ws.append([_safe_excel_cell(label), _safe_excel_cell(val) if isinstance(val, str) else val, _safe_excel_cell(note)])
+
+        ws_fin = wb.create_sheet('Tai chinh theo tien te')
+        _style_head(
+            ws_fin,
+            ['Tiền tệ', 'Số hồ sơ', 'Tổng đề xuất', 'Tổng đã duyệt hiệu lực', 'Đã chốt duyệt tường minh (SL)', 'Tổng thực chi đã đối chiếu (SL)'],
+            [14, 12, 22, 24, 28, 30],
+        )
+        for fc in (data.get('financial_by_currency') or []):
+            ws_fin.append([
+                _safe_excel_cell(f"{fc.get('currency_name')} ({fc.get('currency_symbol')})"),
+                fc.get('request_count', 0),
+                fc.get('requested_total', 0.0),
+                fc.get('approved_total', 0.0),
+                f"{fc.get('explicit_approved_total', 0.0):,.0f} ({fc.get('explicit_approved_count', 0)})",
+                f"{fc.get('settled_total', 0.0):,.0f} ({fc.get('settled_count', 0)})",
+            ])
+
+        ws_type = wb.create_sheet('Theo loai de nghi')
+        _style_head(ws_type, ['Mã loại', 'Tên loại đề nghị', 'Tổng', 'Đã duyệt', 'Từ chối', 'Chờ duyệt', 'Quá hạn', 'Giờ duyệt TB'], [20, 34, 10, 12, 12, 12, 12, 14])
+        for t in (data.get('by_type') or []):
+            ws_type.append([
+                _safe_excel_cell(t.get('type_code')),
+                _safe_excel_cell(t.get('type_name')),
+                t.get('total', 0), t.get('approved', 0), t.get('rejected', 0),
+                t.get('pending', 0), t.get('overdue', 0), t.get('avg_hours', 0.0),
+            ])
+
+        ws_dept = wb.create_sheet('Theo phong ban')
+        _style_head(ws_dept, ['Phòng ban', 'Tổng', 'Đã duyệt', 'Từ chối', 'Chờ duyệt', 'Quá hạn'], [34, 12, 12, 12, 12, 12])
+        for dp in (data.get('by_department') or []):
+            ws_dept.append([
+                _safe_excel_cell(dp.get('department_name')),
+                dp.get('total', 0), dp.get('approved', 0), dp.get('rejected', 0),
+                dp.get('pending', 0), dp.get('overdue', 0),
+            ])
+
+        buf = io.BytesIO()
+        wb.save(buf)
+        xlsx_bytes = buf.getvalue()
+        return request.make_response(xlsx_bytes, headers=[
+            ('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'),
+            ('Content-Disposition', content_disposition('bao_cao_yeu_cau.xlsx')),
+            ('Content-Length', str(len(xlsx_bytes))),
+            ('Cache-Control', 'private, no-store'),
+        ])

@@ -125,6 +125,24 @@ body.o_tp_req_shell {
         padding: 10px 8px;
     }
 
+    .o_tp_req_sb_section {
+        & + .o_tp_req_sb_section {
+            margin-top: 10px;
+            padding-top: 8px;
+            border-top: 1px solid rgba(255, 255, 255, 0.07);
+        }
+    }
+
+    .o_tp_req_sb_section_lbl {
+        padding: 2px 12px 6px;
+        font-size: 10.5px;
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: rgba(203, 213, 225, 0.65);
+        user-select: none;
+    }
+
     .o_tp_req_sb_list {
         list-style: none;
         margin: 0;
@@ -214,8 +232,13 @@ body.o_tp_req_shell {
         }
         .o_tp_req_sb_title,
         .o_tp_req_sb_label,
-        .o_tp_req_sb_badge {
+        .o_tp_req_sb_badge,
+        .o_tp_req_sb_section_lbl {
             display: none;
+        }
+        .o_tp_req_sb_section + .o_tp_req_sb_section {
+            margin-top: 6px;
+            padding-top: 6px;
         }
         .o_tp_req_sb_leaf {
             justify-content: center;

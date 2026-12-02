@@ -1,10 +1,11 @@
 /** @odoo-module **/
-import { Component, onWillStart, proxy, useProps } from "@odoo/owl";
+import { Component, onMounted, onWillStart, onWillUnmount, proxy, useProps } from "@odoo/owl";
 import { registry } from "@web/core/registry";
 import { useService } from "@web/core/utils/hooks";
 import { askUnsavedChoice } from "@tp_web_home/back/back_navigation";
 import { InlineErrors } from "@tp_web_home/validation/inline_errors";
 import { saveError } from "@tp_web_home/validation/validation";
+import { TpRequestCustomFields, defaultCustomValues } from "../custom_fields/custom_fields";
 import { TpRequestList } from "../list/request_list";
 import { extractErrorMessage, foldText } from "../prefs";
 
@@ -64,6 +65,8 @@ function mapCustomFieldForForm(f, idx) {
         relation_model: f.relation_model || "hr.department",
         optionsText: optionsToLines(f.options || []),
         required: Boolean(f.required),
+        filled_by: f.filled_by || "requester",
+        step_sequence: Number(f.step_sequence || 0),
         active: f.active !== false,
         condField: cond.field || "",
         condOp: cond.op || "eq",
@@ -96,13 +99,14 @@ function emptyTypeForm() {
         allow_return: true,
         allow_withdraw: true,
         allow_forward: true,
+        allow_recall_to_draft: true,
+        allow_duplicate: true,
+        allow_approved_amount: false,
         require_note_on_approve: false,
         require_note_on_forward: false,
         default_follower_user_ids: [],
         follower_edit_policy: "requester_and_approvers",
         follower_rules: [],
-        allow_return: true,
-        allow_withdraw: true,
         sla_hours: 24,
         default_priority: "normal",
         requires_execution: false,
@@ -126,7 +130,7 @@ function emptyTypeForm() {
 
 export class TpRequestAdmin extends Component {
     static template = "tp_request.Admin";
-    static components = { TpRequestList, InlineErrors };
+    static components = { TpRequestList, InlineErrors, TpRequestCustomFields };
     props = useProps();
 
     setup() {
@@ -136,9 +140,10 @@ export class TpRequestAdmin extends Component {
         this.dialog = useService("dialog");
         this.ICON_CHOICES = ICON_CHOICES;
         this.COLOR_CHOICES = COLOR_CHOICES;
+        this.emptyErrorIds = new Set();
 
         this.state = proxy({
-            activeTab: "types", // 'types' | 'all_requests'
+            activeTab: "types", // 'types' | 'routes' | 'participants' | 'sla' | 'all_requests' | 'monitor' | 'intervene'
             loading: true,
             error: "",
             data: null,
@@ -155,7 +160,23 @@ export class TpRequestAdmin extends Component {
             form: null,
             initialFormSnapshot: "",
             dragFieldIdx: -1,
+            previewModal: null,
+            historyModal: null,
         });
+
+        this._onKeyDown = (ev) => {
+            if (ev.key === "Escape") {
+                if (this.state.previewModal) {
+                    ev.preventDefault();
+                    this.state.previewModal = null;
+                } else if (this.state.historyModal) {
+                    ev.preventDefault();
+                    this.state.historyModal = null;
+                }
+            }
+        };
+        onMounted(() => window.addEventListener("keydown", this._onKeyDown));
+        onWillUnmount(() => window.removeEventListener("keydown", this._onKeyDown));
 
         onWillStart(() => this.load());
     }
@@ -252,6 +273,9 @@ export class TpRequestAdmin extends Component {
             allow_return: Boolean(t.allow_return),
             allow_withdraw: Boolean(t.allow_withdraw),
             allow_forward: Boolean(t.allow_forward !== false && t.handler_kind !== "attendance_correction"),
+            allow_recall_to_draft: t.allow_recall_to_draft !== false,
+            allow_duplicate: t.allow_duplicate !== false,
+            allow_approved_amount: Boolean(t.allow_approved_amount),
             require_note_on_approve: Boolean(t.require_note_on_approve),
             require_note_on_forward: Boolean(t.require_note_on_forward),
             default_follower_user_ids: [...(t.default_follower_user_ids || [])],
@@ -416,6 +440,8 @@ export class TpRequestAdmin extends Component {
             relation_model: "hr.department",
             optionsText: "opt_1=Lựa chọn 1\nopt_2=Lựa chọn 2",
             required: false,
+            filled_by: "requester",
+            step_sequence: 0,
             active: true,
             condField: "",
             condOp: "eq",
@@ -498,6 +524,8 @@ export class TpRequestAdmin extends Component {
                     ? linesToOptions(cf.optionsText)
                     : [],
                 required: Boolean(cf.required),
+                filled_by: cf.filled_by || "requester",
+                step_sequence: Math.max(0, Number(cf.step_sequence || 0)),
                 active: cf.active !== false,
                 visible_condition: visibleCond,
             };
@@ -635,6 +663,142 @@ export class TpRequestAdmin extends Component {
         const users = this.state.data?.users || [];
         const map = new Map(users.map((u) => [u.id, u.name]));
         return (ids || []).map((id) => map.get(id)).filter(Boolean).join(", ");
+    }
+
+    isSameId(a, b) {
+        return String(a ?? "") === String(b ?? "");
+    }
+
+    isStepSeqMatch(cf, seq) {
+        return Number(cf?.step_sequence || 0) === Number(seq || 0);
+    }
+
+    countFieldsByPhase(t, phase) {
+        return (t?.fields || []).filter((f) => (f.filled_by || "requester") === phase).length;
+    }
+
+    departmentNamesFromIds(ids) {
+        const depts = this.state.data?.departments || [];
+        const map = new Map(depts.map((d) => [d.id, d.name]));
+        return (ids || []).map((id) => map.get(id)).filter(Boolean).join(", ");
+    }
+
+    formatScopeLabel(t) {
+        if (!t) return "—";
+        const map = new Map((this.state.data?.submitter_scopes || []).map((s) => [s.key, s.label]));
+        const base = map.get(t.submitter_scope) || t.submitter_scope || "—";
+        if (t.submitter_scope === "specific_departments") {
+            return `${base}: ${this.departmentNamesFromIds(t.allowed_department_ids) || "Chưa chọn"}`;
+        }
+        if (t.submitter_scope === "specific_users") {
+            return `${base}: ${this.userNamesFromIds(t.allowed_user_ids) || "Chưa chọn"}`;
+        }
+        return base;
+    }
+
+    formatExecutorLabel(t) {
+        if (!t?.requires_execution) return "Không có bước thực hiện";
+        const map = new Map((this.state.data?.executor_modes || []).map((e) => [e.key, e.label]));
+        const base = map.get(t.executor_mode) || t.executor_mode || "—";
+        if (t.executor_mode === "specific_users") {
+            return `${base}: ${this.userNamesFromIds(t.executor_user_ids) || "Chưa chọn"}`;
+        }
+        if (t.executor_mode === "department_head" && t.executor_department_id) {
+            return `${base}: ${this.departmentNamesFromIds([t.executor_department_id]) || ""}`;
+        }
+        return base;
+    }
+
+    formatApproverRuleLabel(rule) {
+        const map = new Map((this.state.data?.approver_rules || []).map((r) => [r.key, r.label]));
+        return map.get(rule) || rule || "—";
+    }
+
+    openFormPreview() {
+        const serialized = this._serializeCustomFieldsForSave();
+        const requesterFields = serialized.filter((f) => f.active !== false && (f.filled_by || "requester") === "requester");
+        const approverFields = serialized.filter((f) => f.active !== false && f.filled_by === "approver_step");
+        const executorFields = serialized.filter((f) => f.active !== false && f.filled_by === "executor");
+        const depts = (this.state.data?.departments || []).map((d) => ({ id: d.id, name: d.name }));
+        const users = (this.state.data?.users || []).map((u) => ({ id: u.id, name: u.name, department: "" }));
+        this.state.previewModal = {
+            viewport: "desktop",
+            title: this.state.form?.name || "Biểu mẫu xem trước",
+            showProject: Boolean(this.state.form?.show_project_field),
+            allowApprovedAmount: Boolean(this.state.form?.allow_approved_amount),
+            requireAttachment: Boolean(this.state.form?.require_attachment),
+            requesterFields,
+            approverFields,
+            executorFields,
+            values: defaultCustomValues(requesterFields),
+            stepValues: defaultCustomValues(approverFields),
+            execValues: defaultCustomValues(executorFields),
+            relationOptions: {
+                "hr.department": depts,
+                tp_safe_colleagues: users,
+                "project.project": [],
+                own_equipment: [],
+            },
+        };
+    }
+
+    closeFormPreview() {
+        this.state.previewModal = null;
+    }
+
+    async openTypeHistory(t) {
+        if (!t?.id) return;
+        this.state.historyModal = {
+            typeId: t.id,
+            typeName: t.name,
+            typeCode: t.code,
+            loading: true,
+            entries: [],
+            leftId: "",
+            rightId: "current",
+            compareResult: null,
+            compareLoading: false,
+            error: "",
+        };
+        try {
+            const res = await this.orm.call("tp.request", "tp_admin_type_history", [t.id]);
+            if (this.state.historyModal?.typeId === t.id) {
+                const entries = res?.entries || [];
+                this.state.historyModal.entries = entries;
+                this.state.historyModal.leftId = entries.length ? String(entries[Math.min(1, entries.length - 1)].id) : "";
+                this.state.historyModal.rightId = entries.length > 1 ? String(entries[0].id) : "current";
+            }
+        } catch (err) {
+            if (this.state.historyModal) {
+                this.state.historyModal.error = extractErrorMessage(err, "Không thể tải lịch sử thay đổi mẫu đề nghị.");
+            }
+        } finally {
+            if (this.state.historyModal) {
+                this.state.historyModal.loading = false;
+            }
+        }
+    }
+
+    closeTypeHistory() {
+        this.state.historyModal = null;
+    }
+
+    async compareTypeHistory() {
+        const m = this.state.historyModal;
+        if (!m || !m.leftId) return;
+        m.compareLoading = true;
+        m.error = "";
+        try {
+            m.compareResult = await this.orm.call("tp.request", "tp_admin_compare_type_history", [
+                m.typeId,
+                Number(m.leftId),
+                m.rightId || "current",
+            ]);
+        } catch (err) {
+            m.error = extractErrorMessage(err, "Không thể so sánh 2 mốc cấu hình.");
+        } finally {
+            m.compareLoading = false;
+        }
     }
 }
 

@@ -1,25 +1,25 @@
 {
   "schema_version": 1,
   "scope_version": 1,
-  "updated_at": "2026-12-02T05:53:23.007784+00:00",
-  "last_change_id": "CHG-20261202-006",
-  "code_digest": "a4831729f5f81b732ffbd3fbb25ba132c7e8e01a58f585772c9956ce96c45891",
-  "code_file_count": 887,
+  "updated_at": "2026-12-02T07:47:20.161368+00:00",
+  "last_change_id": "CHG-20261202-007",
+  "code_digest": "acdbdb32ddf0249d6170f9033b042778393aa88c196522438a388632f48edc13",
+  "code_file_count": 907,
   "documentation": {
-    "docs/PROJECT_STATUS.md": "46fadd530217ce8c7d548f8bccaf20c59d56b83ecc56f4556ae71728655a5be8",
-    "docs/CHANGELOG.md": "9d898d7db31bf42965f34383e5168022d30a0b03e0dee7feeaec52e1fb7671d6",
+    "docs/PROJECT_STATUS.md": "3d4125cc79928034a03f70ba6b743ac8a636f5b2b5f843cef2e7b3ff1b5699c3",
+    "docs/CHANGELOG.md": "7e786d9bad7467129539a3847503724d3334f5931b05249973a3d5b4e1a9fd34",
     "AGENTS.md": "72c31b7b0d24828d2313203ad211348f916aec386e61ad31b478fb3f80ad4448",
     "README_TANPHAT.md": "405fa341eb32b5cfa3d590f5ba8c68dc181026c7cfc2a851dbfd37fb27bc9bf2",
     "docs/AI_CHANGE_WORKFLOW.md": "e5d8b8b7b0cd5f3f652c9214f3cdbc8d05232aac9c714fef544e09ff9785d5e1",
     "docs/ROADMAP.md": "eb762826b3aa52ff6c476bcf4a61100e2b1a1ff2c685680a9f0b5771b4b8aeca",
     "docs/DECISIONS.md": "94fde4e3e61947972683bca5ce869fc9d395aa6e9463e16f97d5fa722734441e",
     "docs/HANDOFF_TEMPLATE.md": "c7f2182efec0f0f66ac133dc7926f619b5935db5ba65d477b88830a3b2346471",
-    "docs/architecture/TP_BUSINESS_WORKFLOW.md": "f8c4a09638a69615171befe9a6ac43fb953ee851995e178bf929cdda6e945ffa",
+    "docs/architecture/TP_BUSINESS_WORKFLOW.md": "60ca5fbb7fb46bc57b85686953b7b48efea821e3493948d218c3bb1e7fc12097",
     "docs/architecture/TP_DATABASE_DESIGN.md": "a5f098aa502f1cac3e0e9465c692c6cfed643dce869753eecea3b4d0ed99526a",
     "docs/architecture/TP_PLATFORM_SOURCE_STRUCTURE.md": "ab116137fac640d5bb583a8a3eb931dde703b0343c6a70ddfa927715e515792b",
     "docs/architecture/TP_PRODUCT_NAMING.md": "008b98f50c87a5a441f7da5c6c2c30072a99ac4d103cfeecadcd3a310d43d105"
   },
   "reported_checks": [
-    "PC server backup, -u tp_request 20.0.2.4.0, restart tp-odoo, public assets verified"
+    "py_compile/XML/JS syntax OK (43/23/24); Odoo /tp_request,/tp_branding 82/82 PASS (0 failed, 0 error); Playwright E2E PLAYWRIGHT_ALL_PASSED + RESTORED_CLEAN_TEST_DB_OK"
   ]
 }

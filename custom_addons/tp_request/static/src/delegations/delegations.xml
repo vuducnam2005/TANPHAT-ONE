@@ -1,0 +1,277 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+    <t t-name="tp_request.Delegations">
+        <div class="tp_req_page tp_req_delegations_page">
+            <header class="tp_req_header">
+                <div>
+                    <h1 class="tp_req_title">Ủy quyền duyệt</h1>
+                    <p class="tp_req_subtitle">
+                        Ủy quyền xử lý bước duyệt tạm thời khi vắng mặt. Chỉ thay mặt trong đúng phạm vi và thời hạn; không cấp nhóm quyền hệ thống hay tự duyệt hồ sơ của chính mình.
+                    </p>
+                </div>
+                <div class="tp_req_header_actions">
+                    <button type="button" class="tp_req_btn_outline" t-on-click="() => this.load()" t-att-disabled="this.state.loading">
+                        <i class="oi" data-icon="refresh" aria-hidden="true"/>
+                        <span>Làm mới</span>
+                    </button>
+                    <button type="button" class="tp_req_btn_primary" t-on-click="this.openCreateModal" t-if="this.state.data">
+                        <i class="oi" data-icon="add" aria-hidden="true"/>
+                        <span>Tạo ủy quyền</span>
+                    </button>
+                </div>
+            </header>
+
+            <div class="tp_req_alert is-info mb-3">
+                <i class="oi" data-icon="shield" aria-hidden="true"/>
+                <div>
+                    <strong>Nguyên tắc an toàn ủy quyền:</strong> Người được ủy quyền không vượt quá phạm vi quyền gốc, không nhận bước duyệt cấp Admin nếu chưa có quyền Admin hợp lệ, không được ủy quyền nối tiếp và không thay mặt xử lý giám sát/can thiệp của Admin hệ thống.
+                </div>
+            </div>
+
+            <div t-if="this.state.loading" class="tp_req_loading">
+                <span class="tp_req_spinner"/> Đang tải danh sách ủy quyền...
+            </div>
+            <div t-elif="this.state.error" class="tp_req_error_wrap">
+                <InlineErrors server="this.state.error" attempt="1"/>
+            </div>
+
+            <t t-elif="this.state.data">
+                <div class="tp_req_tabs">
+                    <button type="button" t-attf-class="tp_req_tab #{this.state.activeTab === 'outgoing' ? 'is-active' : ''}"
+                            t-on-click="() => { this.state.activeTab = 'outgoing'; }">
+                        <span>Tôi ủy quyền cho người khác</span>
+                        <span class="tp_req_tab_cnt" t-out="(this.state.data.outgoing || []).length"/>
+                    </button>
+                    <button type="button" t-attf-class="tp_req_tab #{this.state.activeTab === 'incoming' ? 'is-active' : ''}"
+                            t-on-click="() => { this.state.activeTab = 'incoming'; }">
+                        <span>Ủy quyền gửi đến tôi</span>
+                        <span class="tp_req_tab_cnt" t-out="(this.state.data.incoming || []).length"/>
+                    </button>
+                    <button t-if="this.state.data.is_original_admin" type="button"
+                            t-attf-class="tp_req_tab #{this.state.activeTab === 'company_all' ? 'is-active' : ''}"
+                            t-on-click="() => { this.state.activeTab = 'company_all'; }">
+                        <span>Giám sát toàn công ty</span>
+                        <span class="tp_req_tab_cnt" t-out="(this.state.data.company_all || []).length"/>
+                    </button>
+                </div>
+
+                <div class="tp_req_card tp_req_list_card">
+                    <div t-if="!this.currentRows.length" class="tp_req_empty">
+                        <i class="oi" data-icon="supervisor_account" aria-hidden="true"/>
+                        <strong>Chưa có bản ghi ủy quyền nào</strong>
+                        <p>Bấm “Tạo ủy quyền” khi bạn cần giao tạm thời lượt phê duyệt trong thời gian nghỉ phép hoặc công tác.</p>
+                    </div>
+                    <div t-else="" class="tp_req_table_scroll">
+                        <table class="tp_req_table">
+                            <thead>
+                                <tr>
+                                    <th>Người ủy quyền</th>
+                                    <th>Người được ủy quyền</th>
+                                    <th>Phạm vi áp dụng</th>
+                                    <th>Thời gian hiệu lực</th>
+                                    <th>Trạng thái</th>
+                                    <th>Đã xử lý thay mặt</th>
+                                    <th>Lý do</th>
+                                    <th>Thao tác</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr t-foreach="this.currentRows" t-as="row" t-key="row.id">
+                                    <td><strong t-out="row.delegator_name"/></td>
+                                    <td><strong t-out="row.delegate_name"/></td>
+                                    <td>
+                                        <div t-out="row.scope_label"/>
+                                        <small class="tp_req_muted" t-if="row.category_names.length" t-out="row.category_names.join(', ')"/>
+                                        <small class="tp_req_muted" t-if="row.type_names.length" t-out="row.type_names.join(', ')"/>
+                                        <div class="tp_req_muted" t-if="row.department_names.length">
+                                            Phòng: <t t-out="row.department_names.join(', ')"/>
+                                        </div>
+                                    </td>
+                                    <td class="tp_req_nowrap">
+                                        <div><t t-out="row.date_from_display"/></div>
+                                        <div class="tp_req_muted">→ <t t-out="row.date_to_display"/></div>
+                                    </td>
+                                    <td>
+                                        <span class="tp_req_badge"
+                                              t-att-class="row.effective_status === 'active' ? 'is-approved' : (row.effective_status === 'revoked' ? 'is-rejected' : (row.effective_status === 'upcoming' ? 'is-pending' : 'is-draft'))"
+                                              t-out="row.effective_label"/>
+                                        <div t-if="row.revoked_at" class="tp_req_muted">Thu hồi: <t t-out="row.revoked_at"/></div>
+                                    </td>
+                                    <td>
+                                        <button t-if="row.acted_count" type="button" class="tp_req_link_btn"
+                                                t-on-click="() => { this.state.actedPreview = row; }">
+                                            <t t-out="row.acted_count"/> hồ sơ
+                                        </button>
+                                        <span t-else="" class="tp_req_muted">0 hồ sơ</span>
+                                    </td>
+                                    <td t-out="row.reason"/>
+                                    <td>
+                                        <button t-if="row.can_revoke" type="button" class="tp_req_btn tp_req_btn_outline tp_req_btn_sm is-danger-text"
+                                                t-on-click="() => { this.state.revokeTarget = row; this.state.revokeReason = ''; this.state.revokeError = ''; }">
+                                            Thu hồi
+                                        </button>
+                                        <span t-else="" class="tp_req_muted">—</span>
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </t>
+
+            <!-- Create Delegation Modal -->
+            <div t-if="this.state.showCreate" class="tp_req_modal_backdrop" t-on-click="() => { this.state.showCreate = false; }">
+                <div class="tp_req_modal tp_req_modal_md" role="dialog" aria-modal="true" t-on-click.stop="">
+                    <div class="tp_req_modal_head">
+                        <h3 class="mb-0">Tạo ủy quyền phê duyệt tạm thời</h3>
+                        <button type="button" class="tp_req_btn_ghost tp_req_btn_sm" aria-label="Đóng"
+                                t-on-click="() => { this.state.showCreate = false; }">
+                            <i class="oi" data-icon="close" aria-hidden="true"/>
+                        </button>
+                    </div>
+                    <div class="tp_req_modal_body">
+                        <InlineErrors errors="this.state.fieldErrors" server="this.state.serverError" attempt="this.state.attempt"/>
+
+                        <div class="tp_req_form_group">
+                            <label class="tp_req_label" for="del_delegate">Người nhận ủy quyền *</label>
+                            <select id="del_delegate" class="tp_req_select" t-att-value="this.state.form.delegate_id"
+                                    t-on-change="(ev) => { this.state.form.delegate_id = ev.target.value; }">
+                                <option value="">-- Chọn đồng nghiệp cùng công ty --</option>
+                                <option t-foreach="this.state.data.options.colleagues" t-as="u" t-key="u.id"
+                                        t-att-value="u.id"
+                                        t-out="u.name + (u.is_admin ? ' (Admin hợp lệ)' : '')"/>
+                            </select>
+                        </div>
+
+                        <div class="tp_req_form_row_2">
+                            <div class="tp_req_form_group">
+                                <label class="tp_req_label" for="del_date_from">Hiệu lực từ *</label>
+                                <input id="del_date_from" type="datetime-local" class="tp_req_input"
+                                       t-att-value="this.state.form.date_from"
+                                       t-on-input="(ev) => { this.state.form.date_from = ev.target.value; }"/>
+                            </div>
+                            <div class="tp_req_form_group">
+                                <label class="tp_req_label" for="del_date_to">Hiệu lực đến *</label>
+                                <input id="del_date_to" type="datetime-local" class="tp_req_input"
+                                       t-att-value="this.state.form.date_to"
+                                       t-on-input="(ev) => { this.state.form.date_to = ev.target.value; }"/>
+                            </div>
+                        </div>
+
+                        <div class="tp_req_form_group">
+                            <label class="tp_req_label" for="del_scope">Phạm vi loại yêu cầu *</label>
+                            <select id="del_scope" class="tp_req_select" t-att-value="this.state.form.scope_mode"
+                                    t-on-change="(ev) => { this.state.form.scope_mode = ev.target.value; }">
+                                <option t-foreach="this.state.data.options.scope_modes" t-as="sm" t-key="sm.key"
+                                        t-att-value="sm.key" t-out="sm.label"/>
+                            </select>
+                        </div>
+
+                        <div t-if="this.state.form.scope_mode === 'categories'" class="tp_req_form_group">
+                            <label class="tp_req_label">Chọn nhóm danh mục áp dụng *</label>
+                            <div class="tp_req_chk_grid">
+                                <label t-foreach="this.state.data.options.categories" t-as="cat" t-key="cat.key" class="tp_req_chk_inline">
+                                    <input type="checkbox"
+                                           t-att-checked="this.state.form.category_keys.includes(cat.key)"
+                                           t-on-change="() => this.toggleMulti('category_keys', cat.key)"/>
+                                    <span t-out="cat.label"/>
+                                </label>
+                            </div>
+                        </div>
+
+                        <div t-if="this.state.form.scope_mode === 'types'" class="tp_req_form_group">
+                            <label class="tp_req_label">Chọn loại đề nghị áp dụng *</label>
+                            <div class="tp_req_chk_grid is-scroll">
+                                <label t-foreach="this.state.data.options.types" t-as="tp" t-key="tp.id" class="tp_req_chk_inline">
+                                    <input type="checkbox"
+                                           t-att-checked="this.state.form.type_ids.includes(tp.id)"
+                                           t-on-change="() => this.toggleMulti('type_ids', tp.id)"/>
+                                    <span t-out="tp.name"/>
+                                </label>
+                            </div>
+                        </div>
+
+                        <div class="tp_req_form_group">
+                            <label class="tp_req_label">Giới hạn theo phòng ban (bỏ trống = mọi phòng bạn quản lý)</label>
+                            <div class="tp_req_chk_grid is-scroll">
+                                <label t-foreach="this.state.data.options.departments" t-as="dp" t-key="dp.id" class="tp_req_chk_inline">
+                                    <input type="checkbox"
+                                           t-att-checked="this.state.form.department_ids.includes(dp.id)"
+                                           t-on-change="() => this.toggleMulti('department_ids', dp.id)"/>
+                                    <span t-out="dp.name"/>
+                                </label>
+                            </div>
+                        </div>
+
+                        <div class="tp_req_form_group">
+                            <label class="tp_req_label" for="del_reason">Lý do ủy quyền *</label>
+                            <textarea id="del_reason" rows="2" class="tp_req_textarea"
+                                      placeholder="Ví dụ: Đi công tác hiện trường từ 03/12 đến 05/12..."
+                                      t-att-value="this.state.form.reason"
+                                      t-on-input="(ev) => { this.state.form.reason = ev.target.value; }"/>
+                        </div>
+                    </div>
+                    <div class="tp_req_modal_foot">
+                        <button type="button" class="tp_req_btn_outline" t-on-click="() => { this.state.showCreate = false; }">Hủy</button>
+                        <button type="button" class="tp_req_btn_primary" t-on-click="this.saveDelegation" t-att-disabled="this.state.saving">
+                            Xác nhận tạo ủy quyền
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Revoke Modal -->
+            <div t-if="this.state.revokeTarget" class="tp_req_modal_backdrop" t-on-click="() => { this.state.revokeTarget = null; }">
+                <div class="tp_req_modal tp_req_modal_sm" role="dialog" aria-modal="true" t-on-click.stop="">
+                    <div class="tp_req_modal_head">
+                        <h3 class="mb-0">Thu hồi ủy quyền</h3>
+                        <button type="button" class="tp_req_btn_ghost tp_req_btn_sm" aria-label="Đóng"
+                                t-on-click="() => { this.state.revokeTarget = null; }">
+                            <i class="oi" data-icon="close" aria-hidden="true"/>
+                        </button>
+                    </div>
+                    <div class="tp_req_modal_body">
+                        <p class="tp_req_muted">
+                            Thu hồi ủy quyền cho <strong><t t-out="this.state.revokeTarget.delegate_name"/></strong> sẽ chặn quyền duyệt thay mặt ngay lập tức nhưng giữ nguyên các quyết định đã xử lý trước đó.
+                        </p>
+                        <div t-if="this.state.revokeError" class="tp_req_alert is-danger mb-2" t-out="this.state.revokeError"/>
+                        <textarea rows="2" class="tp_req_textarea" placeholder="Nhập lý do thu hồi (bắt buộc)..."
+                                  t-att-value="this.state.revokeReason"
+                                  t-on-input="(ev) => { this.state.revokeReason = ev.target.value; }"/>
+                    </div>
+                    <div class="tp_req_modal_foot">
+                        <button type="button" class="tp_req_btn_outline" t-on-click="() => { this.state.revokeTarget = null; }">Đóng</button>
+                        <button type="button" class="tp_req_btn_danger" t-on-click="this.confirmRevoke" t-att-disabled="this.state.saving">
+                            Xác nhận thu hồi
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Acted Requests Modal -->
+            <div t-if="this.state.actedPreview" class="tp_req_modal_backdrop" t-on-click="() => { this.state.actedPreview = null; }">
+                <div class="tp_req_modal tp_req_modal_md" role="dialog" aria-modal="true" t-on-click.stop="">
+                    <div class="tp_req_modal_head">
+                        <h3 class="mb-0">Hồ sơ đã xử lý thay mặt</h3>
+                        <button type="button" class="tp_req_btn_ghost tp_req_btn_sm" aria-label="Đóng"
+                                t-on-click="() => { this.state.actedPreview = null; }">
+                            <i class="oi" data-icon="close" aria-hidden="true"/>
+                        </button>
+                    </div>
+                    <div class="tp_req_modal_body">
+                        <ul class="tp_req_plain_list">
+                            <li t-foreach="this.state.actedPreview.acted_requests" t-as="ar" t-key="ar_index">
+                                <button t-if="ar.can_open" type="button" class="tp_req_link_btn"
+                                        t-on-click="() => this.openRequest(ar.request_id)">
+                                    <strong t-out="ar.code"/> — <t t-out="ar.title"/>
+                                </button>
+                                <span t-else=""><strong t-out="ar.code"/> — <t t-out="ar.title"/></span>
+                                <span class="tp_req_muted"> · <t t-out="ar.decided_at"/></span>
+                            </li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </t>
+</templates>

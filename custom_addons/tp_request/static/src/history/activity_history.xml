@@ -1,0 +1,271 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+    <t t-name="tp_request.ActivityHistory">
+        <div class="tp_req_page tp_req_history_page">
+            <header class="tp_req_header">
+                <div>
+                    <h1 class="tp_req_title">Lịch sử hoạt động &amp; Kiểm toán</h1>
+                    <p class="tp_req_subtitle">Tra cứu nhật ký thao tác, phê duyệt, ủy quyền và thay đổi từng trường dữ liệu trong phạm vi quyền truy cập.</p>
+                </div>
+                <div class="tp_req_header_actions">
+                    <div class="tp_req_seg">
+                        <button type="button"
+                                t-attf-class="tp_req_seg_btn #{this.state.viewMode === 'table' ? 'is-active' : ''}"
+                                t-on-click="() => { this.state.viewMode = 'table'; }">
+                            Bảng
+                        </button>
+                        <button type="button"
+                                t-attf-class="tp_req_seg_btn #{this.state.viewMode === 'timeline' ? 'is-active' : ''}"
+                                t-on-click="() => { this.state.viewMode = 'timeline'; }">
+                            Dòng thời gian
+                        </button>
+                    </div>
+                    <a class="tp_req_btn tp_req_btn_secondary" t-att-href="this.exportUrl">
+                        <i class="oi" data-icon="download" aria-hidden="true"/>
+                        <span>Xuất Excel</span>
+                    </a>
+                </div>
+            </header>
+
+            <!-- Multi-criteria Filter Bar (DEC-044 compatible) -->
+            <div class="tp_req_card tp_req_history_filters">
+                <div class="tp_req_history_filter_row">
+                    <input type="text" class="tp_req_input tp_req_search_input"
+                           placeholder="Tìm mã hồ sơ, tiêu đề, người thao tác, nội dung thay đổi..."
+                           t-att-value="this.state.search"
+                           t-on-input="this.onSearchInput"/>
+                    <select class="tp_req_select" t-att-value="this.state.category"
+                            t-on-change="(ev) => this.onFilterChange('category', ev)">
+                        <option value="">Tất cả nhóm đề nghị</option>
+                        <option t-foreach="this.state.filterOptions.categories || []" t-as="c" t-key="c.key"
+                                t-att-value="c.key" t-att-selected="this.state.category === c.key" t-out="c.label"/>
+                    </select>
+                    <select class="tp_req_select" t-att-value="this.state.typeId"
+                            t-on-change="(ev) => this.onFilterChange('typeId', ev)">
+                        <option value="">Tất cả loại đề nghị</option>
+                        <option t-foreach="this.state.filterOptions.types || []" t-as="tp" t-key="tp.id"
+                                t-att-value="tp.id" t-att-selected="'' + this.state.typeId === '' + tp.id" t-out="tp.name"/>
+                    </select>
+                    <select class="tp_req_select" t-att-value="this.state.actionFilter"
+                            t-on-change="(ev) => this.onFilterChange('actionFilter', ev)">
+                        <option value="">Tất cả hành động</option>
+                        <option t-foreach="this.state.filterOptions.actions || []" t-as="act" t-key="act.key"
+                                t-att-value="act.key" t-att-selected="this.state.actionFilter === act.key" t-out="act.label"/>
+                    </select>
+                    <select class="tp_req_select" t-att-value="this.state.actorId"
+                            t-on-change="(ev) => this.onFilterChange('actorId', ev)">
+                        <option value="">Tất cả người thao tác</option>
+                        <option t-foreach="this.state.filterOptions.actors || []" t-as="u" t-key="u.id"
+                                t-att-value="u.id" t-att-selected="'' + this.state.actorId === '' + u.id" t-out="u.name"/>
+                    </select>
+                </div>
+                <div class="tp_req_history_filter_row">
+                    <select class="tp_req_select" t-att-value="this.state.sourceFilter"
+                            t-on-change="(ev) => this.onFilterChange('sourceFilter', ev)">
+                        <option value="">Mọi nguồn</option>
+                        <option t-foreach="this.state.filterOptions.sources || []" t-as="src" t-key="src.key"
+                                t-att-value="src.key" t-att-selected="this.state.sourceFilter === src.key" t-out="src.label"/>
+                    </select>
+                    <div class="tp_req_date_pair">
+                        <span class="tp_req_muted tp_req_note_small">Từ ngày</span>
+                        <input type="date" class="tp_req_input" t-att-value="this.state.dateFrom"
+                               t-on-change="(ev) => this.onFilterChange('dateFrom', ev)"/>
+                    </div>
+                    <div class="tp_req_date_pair">
+                        <span class="tp_req_muted tp_req_note_small">Đến ngày</span>
+                        <input type="date" class="tp_req_input" t-att-value="this.state.dateTo"
+                               t-on-change="(ev) => this.onFilterChange('dateTo', ev)"/>
+                    </div>
+                    <label class="tp_req_check_item">
+                        <input type="checkbox" t-att-checked="this.state.hasFieldChanges"
+                               t-on-change="(ev) => this.onFilterChange('hasFieldChanges', ev)"/>
+                        <span>Chỉ hiện dòng có sửa trường dữ liệu</span>
+                    </label>
+                    <label class="tp_req_check_item">
+                        <input type="checkbox" t-att-checked="this.state.includeArchived"
+                               t-on-change="(ev) => this.onFilterChange('includeArchived', ev)"/>
+                        <span>Gồm hồ sơ đã lưu trữ</span>
+                    </label>
+                    <button type="button" class="tp_req_btn tp_req_btn_ghost tp_req_btn_sm" t-on-click="this.resetFilters">
+                        Xóa lọc
+                    </button>
+                </div>
+            </div>
+
+            <div class="tp_req_alert is-danger" t-if="this.state.error">
+                <i class="oi" data-icon="error" aria-hidden="true"/>
+                <span><t t-out="this.state.error"/></span>
+            </div>
+
+            <div t-if="this.state.loading" class="tp_req_loading">
+                <span class="tp_req_spinner"/> Đang tải nhật ký hoạt động...
+            </div>
+            <div t-elif="!this.state.rows.length" class="tp_req_card">
+                <div class="tp_req_empty">
+                    <i class="oi" data-icon="history" aria-hidden="true"/>
+                    <strong>Không có nhật ký nào khớp điều kiện lọc</strong>
+                </div>
+            </div>
+
+            <t t-else="">
+                <!-- TABLE MODE -->
+                <div class="tp_req_card tp_req_table_card" t-if="this.state.viewMode === 'table'">
+                    <div class="tp_req_table_scroll">
+                        <table class="tp_req_table">
+                            <thead>
+                                <tr>
+                                    <th>Thời điểm</th>
+                                    <th>Hồ sơ</th>
+                                    <th>Người thao tác</th>
+                                    <th>Hành động / Bước</th>
+                                    <th>Biến động &amp; Chi tiết</th>
+                                    <th class="is-right">Phiên bản</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr t-foreach="this.state.rows" t-as="r" t-key="r.id">
+                                    <td class="is-nowrap">
+                                        <div><t t-out="r.created_at_display"/></div>
+                                        <div class="tp_req_muted tp_req_note_small"><t t-out="r.source_label"/></div>
+                                    </td>
+                                    <td>
+                                        <button type="button" class="tp_req_link_btn"
+                                                t-on-click="() => this.openRequest(r.request_id)">
+                                            <strong t-out="r.request_code"/>
+                                        </button>
+                                        <div class="tp_req_note_small"><t t-out="r.request_title"/></div>
+                                        <div class="tp_req_muted tp_req_note_small"><t t-out="r.type_name"/></div>
+                                    </td>
+                                    <td>
+                                        <strong t-out="r.actor_name"/>
+                                        <div class="tp_req_muted tp_req_note_small" t-if="r.actor_role_context"><t t-out="r.actor_role_context"/></div>
+                                        <div class="tp_req_badge is-info" t-if="r.represented_user_name">
+                                            Thay mặt: <t t-out="r.represented_user_name"/>
+                                        </div>
+                                    </td>
+                                    <td>
+                                        <strong><t t-out="r.action_label"/></strong>
+                                        <div class="tp_req_muted tp_req_note_small" t-if="r.step_name"><t t-out="r.step_name"/></div>
+                                        <div class="tp_req_muted tp_req_note_small" t-if="r.state_before or r.state_after">
+                                            <t t-out="r.state_before || '—'"/> → <t t-out="r.state_after || '—'"/>
+                                        </div>
+                                    </td>
+                                    <td>
+                                        <div t-if="r.changes_summary"><strong><t t-out="r.changes_summary"/></strong></div>
+                                        <div t-if="r.note" class="tp_req_note_small"><t t-out="r.note"/></div>
+                                        <button t-if="(r.changes || []).length" type="button"
+                                                class="tp_req_link_btn tp_req_note_small"
+                                                t-on-click="() => this.openInspect(r)">
+                                            Xem chi tiết <t t-out="r.changes.length"/> trường thay đổi
+                                        </button>
+                                    </td>
+                                    <td class="is-right is-nowrap">
+                                        <span class="tp_req_badge is-neutral">v<t t-out="r.content_version"/></span>
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- TIMELINE MODE -->
+                <div class="tp_req_card tp_req_history_timeline" t-else="">
+                    <div class="tp_req_tl_item" t-foreach="this.state.rows" t-as="r" t-key="r.id">
+                        <div class="tp_req_tl_dot"/>
+                        <div class="tp_req_tl_body">
+                            <div class="tp_req_tl_head">
+                                <div>
+                                    <button type="button" class="tp_req_link_btn" t-on-click="() => this.openRequest(r.request_id)">
+                                        <strong t-out="r.request_code"/>
+                                    </button>
+                                    <span> · <t t-out="r.action_label"/></span>
+                                    <span t-if="r.step_name" class="tp_req_muted"> (<t t-out="r.step_name"/>)</span>
+                                </div>
+                                <span class="tp_req_muted tp_req_note_small">
+                                    <t t-out="r.created_at_display"/> · v<t t-out="r.content_version"/> · <t t-out="r.source_label"/>
+                                </span>
+                            </div>
+                            <div class="tp_req_note_small">
+                                <strong><t t-out="r.actor_name"/></strong>
+                                <span t-if="r.actor_role_context" class="tp_req_muted"> (<t t-out="r.actor_role_context"/>)</span>
+                                — <t t-out="r.request_title"/>
+                            </div>
+                            <div t-if="r.note" class="tp_req_note_small mt-1"><t t-out="r.note"/></div>
+                            <div t-if="(r.changes || []).length" class="tp_req_mt6">
+                                <table class="tp_req_table tp_req_diff_table">
+                                    <thead>
+                                        <tr><th>Trường</th><th>Trước</th><th>Sau</th></tr>
+                                    </thead>
+                                    <tbody>
+                                        <tr t-foreach="r.changes" t-as="ch" t-key="ch_index">
+                                            <td><strong t-out="ch.field_label"/></td>
+                                            <td class="tp_req_diff_old"><t t-out="ch.old_display"/></td>
+                                            <td class="tp_req_diff_new"><t t-out="ch.new_display"/></td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Pagination -->
+                <div class="tp_req_pagination">
+                    <span class="tp_req_muted tp_req_note_small">
+                        Tổng <strong t-out="this.state.total"/> bản ghi · Trang <t t-out="this.state.page"/> / <t t-out="this.totalPages"/>
+                    </span>
+                    <div class="tp_req_row_actions">
+                        <button type="button" class="tp_req_btn tp_req_btn_secondary tp_req_btn_sm"
+                                t-on-click="() => this.goPage(this.state.page - 1)"
+                                t-att-disabled="this.state.page &lt;= 1">Trước</button>
+                        <button type="button" class="tp_req_btn tp_req_btn_secondary tp_req_btn_sm"
+                                t-on-click="() => this.goPage(this.state.page + 1)"
+                                t-att-disabled="this.state.page &gt;= this.totalPages">Sau</button>
+                    </div>
+                </div>
+            </t>
+
+            <!-- Inspect Field Changes Modal -->
+            <div class="tp_req_modal_backdrop" t-if="this.state.inspectRow" t-on-click.self="this.closeInspect">
+                <div class="tp_req_modal is-wide" role="dialog" aria-modal="true">
+                    <div class="tp_req_modal_head">
+                        <div>
+                            <h3>Chi tiết thay đổi: <t t-out="this.state.inspectRow.request_code"/></h3>
+                            <p class="tp_req_muted tp_req_note_small">
+                                <t t-out="this.state.inspectRow.actor_name"/> · <t t-out="this.state.inspectRow.created_at_display"/> · v<t t-out="this.state.inspectRow.content_version"/>
+                            </p>
+                        </div>
+                        <button type="button" class="tp_req_icon_btn" t-on-click="this.closeInspect" title="Đóng">
+                            <i class="oi" data-icon="close" aria-hidden="true"/>
+                        </button>
+                    </div>
+                    <div class="tp_req_modal_body">
+                        <table class="tp_req_table tp_req_diff_table">
+                            <thead>
+                                <tr>
+                                    <th>Trường dữ liệu</th>
+                                    <th>Giá trị trước</th>
+                                    <th>Giá trị sau</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr t-foreach="this.state.inspectRow.changes || []" t-as="ch" t-key="ch_index">
+                                    <td><strong t-out="ch.field_label"/></td>
+                                    <td class="tp_req_diff_old"><t t-out="ch.old_display"/></td>
+                                    <td class="tp_req_diff_new"><t t-out="ch.new_display"/></td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    <div class="tp_req_modal_foot">
+                        <button type="button" class="tp_req_btn tp_req_btn_primary"
+                                t-on-click="() => this.openRequest(this.state.inspectRow.request_id)">
+                            Mở hồ sơ này
+                        </button>
+                        <button type="button" class="tp_req_btn tp_req_btn_secondary" t-on-click="this.closeInspect">Đóng</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </t>
+</templates>

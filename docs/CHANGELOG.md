@@ -1,5 +1,13 @@
 # TANPHAT ONE — Nhật ký thay đổi
 
+## CHG-20261202-007 — 2026-12-02 — REQ-COMPLETE-001: hoàn thiện xuyên suốt module Yêu cầu phê duyệt (`tp_request 20.0.2.5.0` + `tp_branding`)
+
+- **Phạm vi:** `custom_addons/tp_request` (`20.0.2.5.0`, cần `-u tp_branding,tp_request` khi deploy): `models/` (`request_catalog.py`, `request_version_audit.py`, `request_lifecycle.py`, `request_delegation.py`, `request_step_fields.py`, `request_analytics.py`, `request_pdf.py`, cập nhật `request_common.py`, `request_history.py`, `request_record.py`, `__init__.py`), `migrations/20.0.2.5.0/post-migrate.py`, `security/ir.access.csv`, `controllers/main.py`, `views/request_menus.xml`, `static/src/` (`catalog/*`, `delegations/*`, `history/*`, `reports/*`, `sidebar/*`, `create/*`, `detail/*`, `admin/*`, `list/request_list.js`, `prefs.js`, `styles/request.scss`), `custom_addons/tp_branding/` (`brand_routes.py`, `static/src/brand_routes.js`), tests (`test_request_audit_versions.py`, `test_request_lifecycle_delegation.py`, `test_request_step_fields_exec.py`, `test_request_reports_pdf_sla.py`), tài liệu (`docs/demo/REQ_COMPLETE_SUITE_ACCEPTANCE.md`, `docs/ui/TP_TABLE_FILTER_INVENTORY.md`, `docs/ui/TP_FORM_VALIDATION_STANDARD.md`, `docs/architecture/TP_BUSINESS_WORKFLOW.md`).
+- **Thay đổi & kiểm chứng:**
+  - Tổ chức Sidebar 4 nhóm, bổ sung Danh mục mẫu (`/app/de-nghi/mau`), Lịch sử hoạt động toàn cục (`/app/de-nghi/lich-su`), Báo cáo & Phân tích đa chiều (`/app/de-nghi/bao-cao`) và Ủy quyền duyệt tạm thời (`/app/de-nghi/uy-quyen`); mở rộng `TpRequestList` và `TpRequestAdmin` 7 tab (kèm Xem trước biểu mẫu Desktop/Mobile và Lịch sử/So sánh cấu hình).
+  - Bổ sung bản chụp `tp.request.version` & lịch sử diff từng trường dữ liệu + so sánh phiên bản, các action vòng đời thiếu (`recall_to_draft`, `duplicate`, `invalidate`, `archive`, `action_assign_executor`, `action_nudge_approver` cooldown 60 phút), trường nhập theo pha bước duyệt/thực hiện (`tp.request.step.field.value`) + `approved_amount`, SLA trừ ngày nghỉ công ty (`resource.calendar.leaves`), xuất XLSX Lịch sử/Báo cáo chống injection, và xuất PDF A4 có QR + watermark (`tp.request.pdf.renderer`).
+  - Bảo toàn `REQ-LIST-UI-001` & `REQ-DASH-UI-001`; kiểm tra cú pháp (`SYNTAX_OK py=43 xml=23 js=24`), Odoo `/tp_request,/tp_branding` **`0 failed, 0 error(s) of 82 tests`**, và Playwright E2E trên `tp_tanphat_test:18079` (`PLAYWRIGHT_ALL_PASSED`, `RESTORED_CLEAN_TEST_DB_OK`).
+
 ## CHG-20261202-006 — 2026-12-02 — REQ-DASH-UI-001: biên nhận deploy PC server và kiểm tra public (`f3190400`)
 
 - **Phạm vi:** tài liệu biên nhận triển khai cho `f3190400` (`tp_request 20.0.2.4.0`); không sửa mã ứng dụng, không restart thêm.

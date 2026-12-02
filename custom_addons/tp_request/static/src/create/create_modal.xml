@@ -460,9 +460,9 @@
                                 </select>
                             </div>
 
-                            <!-- Dynamic configured schema fields -->
-                            <TpRequestCustomFields t-if="(this.state.selectedType?.schema || []).length"
-                                                   schema="this.state.selectedType.schema"
+                            <!-- Dynamic configured schema fields (Requester phase only) -->
+                            <TpRequestCustomFields t-if="this.requesterSchema.length"
+                                                   schema="this.requesterSchema"
                                                    values="this.state.customValues"
                                                    relationOptions="this.state.bootstrap"
                                                    errorIds="this.customErrorIds"

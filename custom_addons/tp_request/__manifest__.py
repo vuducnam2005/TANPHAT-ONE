@@ -1,7 +1,7 @@
 # Part of TANPHAT ONE. License LGPL-3 (see LICENSE of the Odoo distribution).
 {
     'name': 'TANPHAT ONE — Yêu cầu phê duyệt',
-    'version': '20.0.2.4.0',
+    'version': '20.0.2.5.0',
     'summary': 'Nền tảng lập đề nghị, phê duyệt tuần tự và thực hiện sau duyệt dùng chung cho TANPHAT ONE',
     'category': 'Operations',
     'author': 'TANPHAT ONE',
@@ -50,6 +50,14 @@
             'tp_request/static/src/create/create_modal.xml',
             'tp_request/static/src/dashboard/dashboard.js',
             'tp_request/static/src/dashboard/dashboard.xml',
+            'tp_request/static/src/catalog/catalog.js',
+            'tp_request/static/src/catalog/catalog.xml',
+            'tp_request/static/src/history/activity_history.js',
+            'tp_request/static/src/history/activity_history.xml',
+            'tp_request/static/src/reports/reports.js',
+            'tp_request/static/src/reports/reports.xml',
+            'tp_request/static/src/delegations/delegations.js',
+            'tp_request/static/src/delegations/delegations.xml',
             'tp_request/static/src/list/request_list.js',
             'tp_request/static/src/list/request_list.xml',
             'tp_request/static/src/detail/request_detail.js',
