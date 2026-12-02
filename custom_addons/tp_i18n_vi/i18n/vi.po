@@ -189,13 +189,6 @@ msgid "Tests"
 msgstr "Kiểm thử"
 
 #. module: tp_i18n_vi
-#: model:ir.actions.act_window,name:iap.iap_account_action
-#: model:ir.ui.menu,name:iap.iap_account_menu
-#: model_terms:ir.ui.view,arch_db:iap.iap_account_view_tree
-msgid "In-App Purchase Accounts"
-msgstr "Tài khoản mua trong ứng dụng (IAP)"
-
-#. module: tp_i18n_vi
 #: model:ir.actions.act_window,name:mail.ir_ui_view_action_usage_mail_post
 #: model:ir.ui.menu,name:mail.ir_ui_view_menu_usage_mail_post
 msgid "System Notifications"
@@ -455,7 +448,6 @@ msgstr "Chọn"
 
 #. module: tp_i18n_vi
 #. odoo-javascript
-#: code:addons/api_doc/static/src/components/doc_model.xml:0
 #: code:addons/web/static/src/webclient/switch_company_menu/switch_company_men:0
 #: code:addons/web/static/src/webclient/switch_company_menu/switch_company_menu.js:0
 msgid "Deselect all"
@@ -1271,21 +1263,6 @@ msgid "Accessible to anyone with the link"
 msgstr "Bất kỳ ai có liên kết đều có thể truy cập"
 
 #. module: tp_i18n_vi
-#: model_terms:ir.ui.view,arch_db:payment.no_pms_available_warning
-msgid "Account"
-msgstr "Tài khoản"
-
-#. module: tp_i18n_vi
-#: model_terms:ir.ui.view,arch_db:iap.iap_account_view_form
-msgid "Account Name"
-msgstr "Tên tài khoản kế toán"
-
-#. module: tp_i18n_vi
-#: model_terms:ir.ui.view,arch_db:account_payment.payment_transaction_form
-msgid "Accounting"
-msgstr "Kế toán"
-
-#. module: tp_i18n_vi
 #: model_terms:ir.ui.view,arch_db:hr_expense.hr_expense_view_search
 msgid "Action Required"
 msgstr "Cần xử lý"
@@ -1366,15 +1343,6 @@ msgid "Add Sub-task"
 msgstr "Thêm công việc con"
 
 #. module: tp_i18n_vi
-#: model_terms:ir.ui.view,arch_db:l10n_vn.res_config_settings_view_form
-msgid ""
-"Add a QR-code to your invoices so that your customers can pay instantly with"
-" their mobile banking application."
-msgstr ""
-"Thêm mã QR vào hóa đơn của bạn để khách hàng của bạn có thể thanh toán ngay "
-"lập tức bằng ứng dụng ngân hàng di động của họ."
-
-#. module: tp_i18n_vi
 #. odoo-javascript
 #: code:addons/web/static/src/views/fields/properties/property_definition_selection.xml:0
 msgid "Add a Value"
@@ -1397,12 +1365,6 @@ msgstr "Thêm vào Danh sách yêu thích"
 #: code:addons/mail/static/src/discuss/core/common/thread_actions.js:0
 msgid "Added %(name)s to Favorites"
 msgstr "Đã thêm %(name)s vào mục yêu thích"
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields.selection,name:sms.selection__sms_composer__sms_type__alert
-#: model:ir.model.fields.selection,name:sms.selection__sms_sms__sms_type__alert
-msgid "Alert"
-msgstr "Cảnh báo"
 
 #. module: tp_i18n_vi
 #. odoo-javascript
@@ -1493,7 +1455,6 @@ msgstr "Và"
 
 #. module: tp_i18n_vi
 #. odoo-javascript
-#: code:addons/mysubscription/static/src/components/subscription_dialog.xml:0
 #: model_terms:ir.ui.view,arch_db:product.product_pricelist_item_form_view
 msgid "Apply"
 msgstr "Áp dụng"
@@ -1777,10 +1738,7 @@ msgstr "Không thể xóa tìm kiếm này"
 
 #. module: tp_i18n_vi
 #. odoo-javascript
-#: code:addons/api_doc/static/src/components/doc_modal_api_key.xml:0
 #: code:addons/hr/static/src/views/form/multi_version_update_confirmation_dialog.xml:0
-#: code:addons/mysubscription/static/src/components/database_dialog.xml:0
-#: code:addons/mysubscription/static/src/components/subscription_dialog.xml:0
 #: code:addons/spreadsheet/static/src/o_spreadsheet/o_spreadsheet.xml:0
 #: code:addons/web/static/src/views/calendar/quick_create/calendar_quick_create.xml:0
 #: code:addons/web/static/src/webclient/share_target/share_target_dialog.xml:0
@@ -2065,11 +2023,6 @@ msgid "Confirmed"
 msgstr "Đã xác nhận"
 
 #. module: tp_i18n_vi
-#: model_terms:ir.ui.view,arch_db:payment.no_pms_available_warning
-msgid "Connect"
-msgstr "Kết nối"
-
-#. module: tp_i18n_vi
 #. odoo-javascript
 #: code:addons/mail/static/src/views/fields/mail_server_configurator_selection/mail_server_configurator_selection.js:0
 msgid "Connection failed: %s"
@@ -2208,7 +2161,6 @@ msgstr "Quốc gia"
 
 #. module: tp_i18n_vi
 #: model_terms:ir.ui.view,arch_db:hr.hr_employee_create_version_wizard_view_form
-#: model_terms:ir.ui.view,arch_db:payment.no_pms_available_warning
 msgid "Create"
 msgstr "Tạo"
 
@@ -2263,12 +2215,6 @@ msgid "Created"
 msgstr "Đã tạo"
 
 #. module: tp_i18n_vi
-#: model_terms:ir.ui.view,arch_db:payment.payment_data_form
-#: model_terms:ir.ui.view,arch_db:payment.payment_data_list
-msgid "Created On"
-msgstr "Được tạo vào"
-
-#. module: tp_i18n_vi
 #. odoo-javascript
 #: code:addons/mail/static/src/core/web/activity.xml:0
 msgid "Created by:"
@@ -2279,12 +2225,6 @@ msgstr "Tạo bởi:"
 #: code:addons/mail/static/src/core/web/activity.xml:0
 msgid "Created on:"
 msgstr "Được tạo vào:"
-
-#. module: tp_i18n_vi
-#. odoo-javascript
-#: code:addons/spreadsheet_account/static/src/accounting_functions.js:0
-msgid "Currency not available for this company."
-msgstr "Tiền tệ không có sẵn cho công ty này."
 
 #. module: tp_i18n_vi
 #. odoo-javascript
@@ -2327,12 +2267,6 @@ msgstr "Dữ liệu"
 #: code:addons/mail/static/src/discuss/call/common/call_context_menu.xml:0
 msgid "Data channel:"
 msgstr "Kênh dữ liệu:"
-
-#. module: tp_i18n_vi
-#. odoo-javascript
-#: code:addons/mysubscription/static/src/database_section.xml:0
-msgid "Database"
-msgstr "Cơ sở dữ liệu"
 
 #. module: tp_i18n_vi
 #. odoo-javascript
@@ -2402,7 +2336,6 @@ msgstr "Độ trễ:"
 
 #. module: tp_i18n_vi
 #. odoo-javascript
-#: code:addons/mysubscription/static/src/database_section.xml:0
 #: code:addons/resource/static/src/components/resource_calendar_attendance_popover/resource_calendar_attendance_popover.xml:0
 #: model:ir.actions.server,name:hr_timesheet.unlink_employee_action
 #: model_terms:ir.ui.view,arch_db:hr_calendar.homework_location_wizard_view_form
@@ -2567,24 +2500,9 @@ msgstr "Đóng cảnh báo"
 #: model:ir.model.fields,field_description:hr_calendar.field_homework_location_wizard__display_name
 #: model:ir.model.fields,field_description:hr_calendar.field_hr_employee__display_name
 #: model:ir.model.fields,field_description:hr_calendar.field_res_partner__display_name
-#: model:ir.model.fields,field_description:iap_crm.field_crm_lead__display_name
-#: model:ir.model.fields,field_description:iap_mail.field_iap_account__display_name
-#: model:ir.model.fields,field_description:l10n_vn.field_account_chart_template__display_name
-#: model:ir.model.fields,field_description:l10n_vn.field_account_move__display_name
-#: model:ir.model.fields,field_description:l10n_vn.field_res_partner_bank__display_name
-#: model:ir.model.fields,field_description:mysubscription.field_mysubscription_mysubscription__display_name
-#: model:ir.model.fields,field_description:portal_discuss.field_discuss_channel__display_name
-#: model:ir.model.fields,field_description:portal_discuss.field_portal_entry__display_name
-#: model:ir.model.fields,field_description:project_account.field_project_project__display_name
-#: model:ir.model.fields,field_description:project_hr_expense.field_hr_expense__display_name
-#: model:ir.model.fields,field_description:project_hr_expense.field_project_project__display_name
 #: model:ir.model.fields,field_description:project_hr_skills.field_project_task__display_name
 #: model:ir.model.fields,field_description:project_hr_skills.field_report_project_task_user__display_name
 #: model:ir.model.fields,field_description:project_hr_skills.field_res_users__display_name
-#: model:ir.model.fields,field_description:project_sms.field_project_project__display_name
-#: model:ir.model.fields,field_description:project_sms.field_project_project_stage__display_name
-#: model:ir.model.fields,field_description:project_sms.field_project_task__display_name
-#: model:ir.model.fields,field_description:project_sms.field_project_task_type__display_name
 msgid "Display Name"
 msgstr "Tên hiển thị"
 
@@ -2674,7 +2592,6 @@ msgstr "Ngày đến hạn:"
 
 #. module: tp_i18n_vi
 #. odoo-javascript
-#: code:addons/mysubscription/static/src/database_section.xml:0
 #: code:addons/spreadsheet/static/src/o_spreadsheet/o_spreadsheet.js:0
 msgid "Duplicate"
 msgstr "Nhân bản"
@@ -2693,11 +2610,6 @@ msgstr "Phát hiện chi phí trùng"
 #: model_terms:ir.ui.view,arch_db:resource.view_resource_calendar_multi_create_form
 msgid "Duration"
 msgstr "Thời hạn"
-
-#. module: tp_i18n_vi
-#: model_terms:ir.ui.view,arch_db:l10n_vn.view_invoice_form_inherit_l10n_vn
-msgid "E-Invoice"
-msgstr "Hóa đơn điện tử"
 
 #. module: tp_i18n_vi
 #. odoo-javascript
@@ -2811,11 +2723,6 @@ msgstr "Kết thúc hợp đồng?"
 #: code:addons/spreadsheet/static/src/o_spreadsheet/o_spreadsheet.js:0
 msgid "Engineering"
 msgstr "Kỹ thuật"
-
-#. module: tp_i18n_vi
-#: model:ir.actions.server,name:partner_autocomplete.model_res_partner_enrich
-msgid "Enrich"
-msgstr "Bổ sung thông tin"
 
 #. module: tp_i18n_vi
 #. odoo-javascript
@@ -3208,12 +3115,6 @@ msgstr "Cao"
 #: model:ir.model.fields,field_description:base.field_res_partner_bank__holder_name
 msgid "Holder Name"
 msgstr "Tên chủ tài khoản"
-
-#. module: tp_i18n_vi
-#. odoo-javascript
-#: code:addons/mysubscription/static/src/components/navbar.xml:0
-msgid "Home Menu"
-msgstr "Menu Chính"
 
 #. module: tp_i18n_vi
 #. odoo-javascript
@@ -3656,12 +3557,6 @@ msgid "List the members of this conversation"
 msgstr "Xem thành viên cuộc trò chuyện"
 
 #. module: tp_i18n_vi
-#: model:ir.model.fields,field_description:payment.field_payment_provider__is_live
-#: model_terms:ir.ui.view,arch_db:payment.payment_provider_kanban
-msgid "Live"
-msgstr "Trực tiếp"
-
-#. module: tp_i18n_vi
 #. odoo-javascript
 #: code:addons/hr/static/src/xml/contract_template_button.xml:0
 msgid "Load Contract Template"
@@ -3718,13 +3613,6 @@ msgid "Log in"
 msgstr "Đăng nhập"
 
 #. module: tp_i18n_vi
-#. odoo-javascript
-#: code:addons/mail_plugin/static/src/to_translate/translations_gmail.xml:0
-#: code:addons/mail_plugin/static/src/to_translate/translations_outlook.xml:0
-msgid "Log out"
-msgstr "Đăng xuất"
-
-#. module: tp_i18n_vi
 #: model:ir.model.fields,field_description:mail.field_res_users__login
 msgid "Login"
 msgstr "Đăng nhập"
@@ -3751,12 +3639,6 @@ msgstr "Bữa ăn"
 #: code:addons/crm/static/src/components/lead_generation_dropdown/lead_generation_dropdown.js:0
 msgid "Mail plugins"
 msgstr "Tiện ích email"
-
-#. module: tp_i18n_vi
-#. odoo-javascript
-#: code:addons/iap/static/src/action_buttons_widget/action_buttons_widget.xml:0
-msgid "Manage Service & Buy Credits"
-msgstr "Quản lý dịch vụ và mua lượt sử dụng"
 
 #. module: tp_i18n_vi
 #. odoo-javascript
@@ -3873,13 +3755,6 @@ msgid "Message unpinned"
 msgstr "Đã bỏ ghim tin nhắn"
 
 #. module: tp_i18n_vi
-#: model_terms:ir.ui.view,arch_db:payment.payment_token_form
-#: model_terms:ir.ui.view,arch_db:payment.payment_token_list
-#: model_terms:ir.ui.view,arch_db:payment.payment_transaction_list
-msgid "Method"
-msgstr "Phương thức"
-
-#. module: tp_i18n_vi
 #. odoo-javascript
 #: code:addons/mail/static/src/discuss/call/common/call_settings.xml:0
 #: code:addons/mail/static/src/discuss/call/common/quick_voice_settings.xml:0
@@ -3952,14 +3827,6 @@ msgid "My Opportunities"
 msgstr "Cơ hội của tôi"
 
 #. module: tp_i18n_vi
-#. odoo-javascript
-#: code:addons/mysubscription/static/src/components/navbar.js:0
-#: code:addons/mysubscription/static/src/user_menu.js:0
-#: model:ir.actions.client,name:mysubscription.action_mysubscription_dashboard
-msgid "My Subscription"
-msgstr "Gói dịch vụ của tôi"
-
-#. module: tp_i18n_vi
 #: model_terms:ir.ui.view,arch_db:spreadsheet_dashboard.spreadsheet_dashboard_favorite_filters_view_search
 msgid "My filters"
 msgstr "Bộ lọc của tôi"
@@ -3978,15 +3845,6 @@ msgstr "Tên"
 #: code:addons/mail/static/src/core/web/mention_list.xml:0
 msgid "Navigate"
 msgstr "Điều hướng"
-
-#. module: tp_i18n_vi
-#. odoo-javascript
-#: code:addons/crm_mail_plugin/static/src/to_translate/translations_gmail.xml:0
-#: code:addons/crm_mail_plugin/static/src/to_translate/translations_outlook.xml:0
-#: code:addons/project_mail_plugin/static/src/to_translate/translations_gmail.xml:0
-#: code:addons/project_mail_plugin/static/src/to_translate/translations_outlook.xml:0
-msgid "New"
-msgstr "Mới"
 
 #. module: tp_i18n_vi
 #. odoo-javascript
@@ -4244,11 +4102,6 @@ msgid "Number of Repetitions"
 msgstr "Số lần lặp lại"
 
 #. module: tp_i18n_vi
-#: model_terms:ir.ui.view,arch_db:iap.res_config_settings_view_form
-msgid "Odoo In-App Purchase"
-msgstr "Dịch vụ mua trong ứng dụng"
-
-#. module: tp_i18n_vi
 #. odoo-javascript
 #: code:addons/web/static/src/core/offline/offline_plugin.js:0
 msgid "Offline features not available in a non-secure context"
@@ -4322,7 +4175,6 @@ msgstr "Hoạt động"
 #. module: tp_i18n_vi
 #: model_terms:ir.ui.view,arch_db:base.ir_access_form_view
 #: model_terms:ir.ui.view,arch_db:base.ir_access_search_view
-#: model_terms:ir.ui.view,arch_db:payment.payment_transaction_form
 msgid "Operations"
 msgstr "Hoạt động"
 
@@ -4340,7 +4192,6 @@ msgstr "Khác"
 #. module: tp_i18n_vi
 #. odoo-javascript
 #: code:addons/mail/static/src/discuss/core/common/channel_member_list.js:0
-#: model_terms:ir.ui.view,arch_db:payment.payment_provider_form
 msgid "Others"
 msgstr "Khác"
 
@@ -4812,7 +4663,6 @@ msgstr "Đã bỏ %(name)s khỏi mục yêu thích"
 #. module: tp_i18n_vi
 #. odoo-javascript
 #: code:addons/account/static/src/components/product_catalog/search/section_row/section_row.xml:0
-#: code:addons/mysubscription/static/src/database_section.xml:0
 msgid "Rename"
 msgstr "Đổi tên"
 
@@ -4922,11 +4772,6 @@ msgid "Save Properties"
 msgstr "Lưu thuộc tính"
 
 #. module: tp_i18n_vi
-#: model_terms:ir.ui.view,arch_db:sms.sms_composer_view_form_template_save
-msgid "Save Template"
-msgstr "Lưu mẫu"
-
-#. module: tp_i18n_vi
 #. odoo-javascript
 #: code:addons/mail/static/src/core/web/mail_composer_template_selector.xml:0
 msgid "Save as Template"
@@ -4946,11 +4791,6 @@ msgid "Scan"
 msgstr "Quét"
 
 #. module: tp_i18n_vi
-#: model_terms:ir.ui.view,arch_db:sms.sms_composer_view_form
-msgid "Schedule"
-msgstr "Lịch trình"
-
-#. module: tp_i18n_vi
 #. odoo-javascript
 #: code:addons/mail/static/src/views/web/activity/activity_renderer.xml:0
 msgid "Schedule activity"
@@ -4961,16 +4801,6 @@ msgstr "Lên lịch hoạt động"
 #: code:addons/calendar/static/src/core/web/messaging_menu_model_patch.js:0
 msgid "Schedule for later"
 msgstr "Lên lịch sau"
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields,field_description:sms.field_sms_composer__scheduled_date
-msgid "Scheduled Date"
-msgstr "Ngày đã lên lịch"
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields,field_description:sms.field_sms_composer__mail_scheduled_message_id
-msgid "Scheduled Message"
-msgstr "Tin nhắn đã lên lịch"
 
 #. module: tp_i18n_vi
 #. odoo-javascript
@@ -4995,13 +4825,6 @@ msgstr "Tìm cuộc trò chuyện"
 #: code:addons/mail/static/src/discuss/gif_picker/common/gif_picker.xml:0
 msgid "Search Klipy"
 msgstr "Tìm trên Klipy"
-
-#. module: tp_i18n_vi
-#. odoo-javascript
-#: code:addons/crm_mail_plugin/static/src/to_translate/translations_gmail.xml:0
-#: code:addons/crm_mail_plugin/static/src/to_translate/translations_outlook.xml:0
-msgid "Search Opportunities"
-msgstr "Tìm kiếm cơ hội"
 
 #. module: tp_i18n_vi
 #: model_terms:ir.ui.view,arch_db:account.view_move_form
@@ -5087,12 +4910,6 @@ msgstr "Chọn nhãn"
 
 #. module: tp_i18n_vi
 #. odoo-javascript
-#: code:addons/sms/static/src/components/sms_widget/sms_composer_template_selector.js:0
-msgid "Select a Template"
-msgstr "Chọn một mẫu"
-
-#. module: tp_i18n_vi
-#. odoo-javascript
 #: code:addons/web/static/src/views/fields/reference/reference_field.js:0
 msgid "Select a model..."
 msgstr "Chọn đối tượng dữ liệu…"
@@ -5133,12 +4950,6 @@ msgstr "Chọn một hoặc nhiều đáp án"
 #: code:addons/hr_expense/static/src/js/tours/hr_expense.js:0
 msgid "Select the expense approver."
 msgstr "Chọn người duyệt chi phí."
-
-#. module: tp_i18n_vi
-#. odoo-javascript
-#: code:addons/mysubscription/static/src/database_section.xml:0
-msgid "Selection"
-msgstr "Lựa chọn"
 
 #. module: tp_i18n_vi
 #: model_terms:ir.ui.view,arch_db:base_install_request.base_module_install_request_view_form
@@ -5204,12 +5015,6 @@ msgstr "Gửi email và nhận đầu mối từ các phản hồi"
 #: code:addons/mail/static/src/views/web/fields/scheduled_date_field/scheduled_date_field.xml:0
 msgid "Sending"
 msgstr "Đang gửi"
-
-#. module: tp_i18n_vi
-#. odoo-javascript
-#: code:addons/mysubscription/static/src/iap_section.xml:0
-msgid "Services"
-msgstr "Dịch vụ"
 
 #. module: tp_i18n_vi
 #. odoo-javascript
@@ -5580,8 +5385,6 @@ msgstr "Đã chuyển công việc thành mẫu"
 
 #. module: tp_i18n_vi
 #. odoo-javascript
-#: code:addons/project_mail_plugin/static/src/to_translate/translations_gmail.xml:0
-#: code:addons/project_mail_plugin/static/src/to_translate/translations_outlook.xml:0
 #: code:addons/spreadsheet_dashboard_hr_timesheet/data/files/tasks_dashboard.json:0
 #: code:addons/spreadsheet_dashboard_hr_timesheet/data/files/tasks_sample_dashboard.json:0
 msgid "Tasks"
@@ -5621,16 +5424,6 @@ msgstr "Thành viên"
 #: model_terms:ir.ui.view,arch_db:digest.res_config_settings_view_form
 msgid "Template"
 msgstr "Mẫu"
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields,field_description:sms.field_sms_composer__template_name
-msgid "Template Name"
-msgstr "Tên mẫu"
-
-#. module: tp_i18n_vi
-#: model_terms:ir.ui.view,arch_db:payment.payment_provider_kanban
-msgid "Test"
-msgstr "Kiểm thử"
 
 #. module: tp_i18n_vi
 #. odoo-javascript
@@ -5908,16 +5701,6 @@ msgid "Track in chatter"
 msgstr "Theo dõi trong lịch sử trao đổi"
 
 #. module: tp_i18n_vi
-#: model:ir.model.fields,field_description:payment.field_payment_provider__transaction_count
-msgid "Transaction Count"
-msgstr "Số giao dịch"
-
-#. module: tp_i18n_vi
-#: model_terms:ir.ui.view,arch_db:payment.payment_provider_form
-msgid "Transactions"
-msgstr "Giao dịch"
-
-#. module: tp_i18n_vi
 #. odoo-javascript
 #: code:addons/mail/static/src/discuss/call/common/recording_dialog.xml:0
 msgid "Transcription in progress"
@@ -6122,12 +5905,6 @@ msgstr "Cập nhật chi phí"
 #: code:addons/mail/static/src/discuss/call/common/recording_dialog.xml:0
 msgid "Updating recording"
 msgstr "Đang cập nhật bản ghi"
-
-#. module: tp_i18n_vi
-#. odoo-javascript
-#: code:addons/mysubscription/static/src/database_section.xml:0
-msgid "Upgrade"
-msgstr "Nâng cấp"
 
 #. module: tp_i18n_vi
 #. odoo-javascript
@@ -6691,11 +6468,6 @@ msgstr ""
 "được hiển thị dưới dạng trang web."
 
 #. module: tp_i18n_vi
-#: model:ir.model.fields,field_description:payment.field_payment_transaction__partner_zip
-msgid "Zip Code"
-msgstr "Mã Zip"
-
-#. module: tp_i18n_vi
 #. odoo-javascript
 #: code:addons/calendar/models/calendar_event.py:0
 #: code:addons/calendar/static/src/views/attendee_calendar/attendee_calendar_model.js:0
@@ -6744,11 +6516,6 @@ msgstr "VD: Giám đốc sales"
 #: model_terms:ir.ui.view,arch_db:mail.mail_canned_response_view_tree
 msgid "e.g. hello"
 msgstr "Ví dụ: xin chào"
-
-#. module: tp_i18n_vi
-#: model_terms:ir.ui.view,arch_db:sms.sms_composer_view_form_template_save
-msgid "e.g: Send order confirmation"
-msgstr "VD: Gửi xác nhận đơn hàng"
 
 #. module: tp_i18n_vi
 #. odoo-javascript
@@ -6835,7 +6602,6 @@ msgstr "Trực tuyến"
 
 #. module: tp_i18n_vi
 #. odoo-javascript
-#: code:addons/spreadsheet_dashboard_account/data/files/invoicing_dashboard.json:0
 #: code:addons/web/static/src/views/fields/statusbar/statusbar_field.js:0
 msgid "Status"
 msgstr "Trạng thái"
@@ -7599,7 +7365,6 @@ msgstr ""
 "Hãy để khách hàng thanh toán hóa đơn của họ trên cổng thông tin của bạn"
 
 #. module: tp_i18n_vi
-#: model:ir.model.fields,field_description:payment.field_payment_provider__image_128
 #: model_terms:ir.ui.view,arch_db:account.bill_preview
 #: model_terms:ir.ui.view,arch_db:calendar.invitation_page_anonymous
 #: model_terms:ir.ui.view,arch_db:hr_skills.report_employee_cv_company
@@ -8784,8 +8549,6 @@ msgstr ""
 
 #. module: tp_i18n_vi
 #. odoo-javascript
-#: code:addons/project_mail_plugin/static/src/to_translate/translations_gmail.xml:0
-#: code:addons/project_mail_plugin/static/src/to_translate/translations_outlook.xml:0
 #: model:ir.actions.act_window,name:project.open_create_project
 msgid "Create Project"
 msgstr "Tạo dự án"
@@ -10119,7 +9882,6 @@ msgstr "Trạng thái người dùng"
 
 #. module: tp_i18n_vi
 #. odoo-javascript
-#: code:addons/mysubscription/static/src/database_section.xml:0
 #: model:ir.model.fields,field_description:hr.field_resource_calendar__version_ids
 msgid "Version"
 msgstr "Phiên bản"
@@ -11166,9 +10928,7 @@ msgid "Out-of-office Message"
 msgstr "Tin nhắn vắng mặt"
 
 #. module: tp_i18n_vi
-#: model:ir.model.fields,field_description:google_gmail.field_res_users__outgoing_mail_server_type
 #: model:ir.model.fields,field_description:mail.field_res_users__outgoing_mail_server_type
-#: model:ir.model.fields,field_description:microsoft_outlook.field_res_users__outgoing_mail_server_type
 msgid "Outgoing Mail Server Type"
 msgstr "Loại máy chủ thư đi"
 
@@ -11201,7 +10961,6 @@ msgstr "Các gói đã gửi:"
 
 #. module: tp_i18n_vi
 #: model:ir.model.fields,field_description:mail.field_mail_push__payload
-#: model:ir.model.fields,field_description:payment.field_payment_data__payload
 msgid "Payload"
 msgstr "Tải trọng"
 
@@ -11247,7 +11006,6 @@ msgstr ""
 
 #. module: tp_i18n_vi
 #: model:ir.model.fields,help:mail.field_mail_compose_message__use_exclusion_list
-#: model:ir.model.fields,help:sms.field_sms_composer__use_exclusion_list
 msgid ""
 "Prevent sending messages to blacklisted contacts. Disable only when "
 "absolutely necessary."
@@ -11526,7 +11284,6 @@ msgstr "Sử dụng gói SFU tùy chỉnh"
 
 #. module: tp_i18n_vi
 #: model:ir.model.fields,field_description:mail.field_mail_compose_message__use_exclusion_list
-#: model:ir.model.fields,field_description:sms.field_sms_composer__use_exclusion_list
 msgid "Use Exclusion List"
 msgstr "Sử dụng danh sách loại trừ"
 
@@ -12366,127 +12123,9 @@ msgstr "nếu được chọn, loại kỹ năng sẽ trở thành loại chứn
 
 #. module: tp_i18n_vi
 #. odoo-javascript
-#: code:addons/crm_mail_plugin/static/src/to_translate/translations_gmail.xml:0
-#: code:addons/crm_mail_plugin/static/src/to_translate/translations_outlook.xml:0
-msgid "Could not create the opportunity"
-msgstr "Không thể tạo ra cơ hội"
-
-#. module: tp_i18n_vi
-#. odoo-javascript
-#: code:addons/crm_mail_plugin/static/src/to_translate/translations_gmail.xml:0
-#: code:addons/crm_mail_plugin/static/src/to_translate/translations_outlook.xml:0
-msgid "Email already logged on the opportunity"
-msgstr "Email đã đăng nhập vào cơ hội"
-
-#. module: tp_i18n_vi
-#. odoo-javascript
-#: code:addons/crm_mail_plugin/static/src/to_translate/translations_gmail.xml:0
-#: code:addons/crm_mail_plugin/static/src/to_translate/translations_outlook.xml:0
-msgid "Log the email on the opportunity"
-msgstr "Đăng nhập email vào cơ hội"
-
-#. module: tp_i18n_vi
-#. odoo-javascript
-#: code:addons/crm_mail_plugin/static/src/to_translate/translations_gmail.xml:0
-#: code:addons/crm_mail_plugin/static/src/to_translate/translations_outlook.xml:0
-#: code:addons/mail_plugin/static/src/to_translate/translations_gmail.xml:0
-#: code:addons/mail_plugin/static/src/to_translate/translations_outlook.xml:0
-#: code:addons/project_mail_plugin/static/src/to_translate/translations_gmail.xml:0
-#: code:addons/project_mail_plugin/static/src/to_translate/translations_outlook.xml:0
-msgid "Show all"
-msgstr "Hiển thị tất cả"
-
-#. module: tp_i18n_vi
-#. odoo-javascript
-#: code:addons/mail_plugin/static/src/to_translate/translations_gmail.xml:0
-#: code:addons/mail_plugin/static/src/to_translate/translations_outlook.xml:0
-msgid "Add to Odoo"
-msgstr "Thêm vào Odoo"
-
-#. module: tp_i18n_vi
-#. odoo-javascript
-#: code:addons/mail_plugin/static/src/to_translate/translations_gmail.xml:0
-msgid "Email already logged"
-msgstr "Email đã được ghi lại"
-
-#. module: tp_i18n_vi
-#. odoo-javascript
-#: code:addons/mail_plugin/static/src/to_translate/translations_gmail.xml:0
-#: code:addons/mail_plugin/static/src/to_translate/translations_outlook.xml:0
-msgid "In this conversation"
-msgstr "Trong cuộc trò chuyện này"
-
-#. module: tp_i18n_vi
-#. odoo-javascript
-#: code:addons/mail_plugin/static/src/to_translate/translations_gmail.xml:0
-#: code:addons/mail_plugin/static/src/to_translate/translations_outlook.xml:0
-msgid "New Person"
-msgstr "Người mới"
-
-#. module: tp_i18n_vi
-#. odoo-javascript
-#: code:addons/mail_plugin/static/src/to_translate/translations_gmail.xml:0
-msgid "No contact found."
-msgstr "Không tìm thấy liên hệ nào."
-
-#. module: tp_i18n_vi
-#. odoo-javascript
-#: code:addons/mail_plugin/static/src/to_translate/translations_gmail.xml:0
-#: code:addons/mail_plugin/static/src/to_translate/translations_outlook.xml:0
-msgid "No record found."
-msgstr "Không tìm thấy bản ghi nào."
-
-#. module: tp_i18n_vi
-#. odoo-javascript
-#: code:addons/mail_plugin/static/src/to_translate/translations_gmail.xml:0
-msgid "Odoo for Gmail"
-msgstr "Odoo cho Gmail"
-
-#. module: tp_i18n_vi
-#. odoo-javascript
-#: code:addons/mail_plugin/static/src/to_translate/translations_outlook.xml:0
-msgid "Odoo for Outlook"
-msgstr "Odoo cho Outlook"
-
-#. module: tp_i18n_vi
-#. odoo-javascript
-#: code:addons/mail_plugin/static/src/to_translate/translations_gmail.xml:0
-#: code:addons/mail_plugin/static/src/to_translate/translations_outlook.xml:0
 #: code:addons/web/static/src/views/fields/domain/domain_field.xml:0
 msgid "Refresh"
 msgstr "Làm mới"
-
-#. module: tp_i18n_vi
-#. odoo-javascript
-#: code:addons/mail_plugin/static/src/to_translate/translations_gmail.xml:0
-msgid "Search %s"
-msgstr "Tìm kiếm %s"
-
-#. module: tp_i18n_vi
-#. odoo-javascript
-#: code:addons/mail_plugin/static/src/to_translate/translations_gmail.xml:0
-#: code:addons/mail_plugin/static/src/to_translate/translations_outlook.xml:0
-msgid "Try using different keywords."
-msgstr "Hãy thử sử dụng các từ khóa khác nhau."
-
-#. module: tp_i18n_vi
-#. odoo-javascript
-#: code:addons/mail_plugin/static/src/to_translate/translations_gmail.xml:0
-#: code:addons/mail_plugin/static/src/to_translate/translations_outlook.xml:0
-msgid "View in Odoo"
-msgstr "Xem trong Odoo"
-
-#. module: tp_i18n_vi
-#: model_terms:ir.ui.view,arch_db:mail_plugin.app_auth
-msgid "to access your Odoo database?"
-msgstr "để truy cập cơ sở dữ liệu Odoo của bạn?"
-
-#. module: tp_i18n_vi
-#. odoo-javascript
-#: code:addons/project_mail_plugin/static/src/to_translate/translations_gmail.xml:0
-#: code:addons/project_mail_plugin/static/src/to_translate/translations_outlook.xml:0
-msgid "Search Tasks"
-msgstr "Nhiệm vụ tìm kiếm"
 
 #. module: tp_i18n_vi
 #: model:ir.model.fields,field_description:base_address_extended.field_res_city__country_code
@@ -12656,630 +12295,10 @@ msgstr ""
 "                        <span class=\"fw-bold\">Nhiệm vụ phụ</span>)"
 
 #. module: tp_i18n_vi
-#: model:ir.actions.server,name:account_edi_ubl_cii.action_group_ungroup_lines_by_tax
-msgid "(Un)Group lines by tax"
-msgstr "(Un)Nhóm các dòng theo thuế"
-
-#. module: tp_i18n_vi
-#: model_terms:ir.ui.view,arch_db:account_edi_ubl_cii.layout_invoices_generated_by_odoo
-msgid ""
-"<span style=\"font-size: 16px; font-weight: bold; color: #ffffff; display: inline-block; vertical-align: middle; text-transform: uppercase; margin: 0px 8px; letter-spacing: 0.5px;\">\n"
-"                        Preview\n"
-"                    </span>"
-msgstr ""
-"<span style=\"font-size: 16px; font-weight: bold; color: #ffffff; display: inline-block; vertical-align: middle; text-transform: uppercase; margin: 0px 8px; letter-spacing: 0.5px;\">\n"
-"                        Xem trước\n"
-"                    </span>"
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields.selection,name:account_edi_ubl_cii.selection__account_tax__ubl_cii_tax_category_code__ae
-msgid "AE - Vat Reverse Charge"
-msgstr "AE - Phí ngược Vat"
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields.selection,name:account_edi_ubl_cii.selection__res_partner__routing_scheme__as
-msgid "AS2 exchange"
-msgstr "trao đổi AS2"
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields.selection,name:account_edi_ubl_cii.selection__res_partner__invoice_edi_format__ubl_a_nz
-msgid "Australia (BIS Billing 3.0 A-NZ)"
-msgstr "Úc (Thanh toán BIS 3.0 A-NZ)"
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields,field_description:account_edi_ubl_cii.field_res_partner__available_routing_schemes
-#: model:ir.model.fields,field_description:account_edi_ubl_cii.field_res_users__available_routing_schemes
-msgid "Available Routing Schemes"
-msgstr "Đề án định tuyến có sẵn"
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields,field_description:account_edi_ubl_cii.field_res_company__routing_identifier
-#: model:ir.model.fields,field_description:account_edi_ubl_cii.field_res_partner__routing_identifier
-#: model:ir.model.fields,field_description:account_edi_ubl_cii.field_res_users__routing_identifier
-msgid "EDI Routing Address"
-msgstr "Địa chỉ định tuyến EDI"
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields.selection,name:account_edi_ubl_cii.selection__res_partner__invoice_edi_format__ubl_bis3
-msgid "EU Standard (Peppol Bis 3.0)"
-msgstr "Tiêu chuẩn EU (Peppol Bis 3.0)"
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields.selection,name:account_edi_ubl_cii.selection__res_partner__routing_scheme__0225
-msgid "France FRCTC Electronic Address"
-msgstr "Địa chỉ điện tử FRCTC của Pháp"
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields.selection,name:account_edi_ubl_cii.selection__res_partner__routing_scheme__0240
-msgid "France Register of legal persons"
-msgstr "Pháp Sổ đăng ký pháp nhân"
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields.selection,name:account_edi_ubl_cii.selection__res_partner__routing_scheme__0246
-msgid "German Electronic Business Address"
-msgstr "Địa chỉ doanh nghiệp điện tử Đức"
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields.selection,name:account_edi_ubl_cii.selection__res_partner__invoice_edi_format__zugferd
-msgid "Germany (ZUGFeRD)"
-msgstr "Đức (ZUGFeRD)"
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields,field_description:account_edi_ubl_cii.field_account_bank_statement_line__has_grouped_lines
-#: model:ir.model.fields,field_description:account_edi_ubl_cii.field_account_move__has_grouped_lines
-msgid "Has Grouped Lines"
-msgstr "Có dòng được nhóm"
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields.selection,name:account_edi_ubl_cii.selection__res_partner__routing_scheme__0202
-msgid "Indirizzo di Posta Elettronica Certificata"
-msgstr "Giấy chứng nhận của Posta Elettronica"
-
-#. module: tp_i18n_vi
-#: model:ir.actions.report,name:account_edi_ubl_cii.action_report_account_invoices_generated_by_odoo
-msgid "Invoice report generated by Odoo"
-msgstr "Báo cáo hóa đơn được tạo bởi Odoo"
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields,field_description:account_edi_ubl_cii.field_uom_uom__is_unece_code_supported
-msgid "Is Unece Code Supported"
-msgstr "Mã Unece có được hỗ trợ không"
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields,help:account_edi_ubl_cii.field_account_bank_statement_line__has_grouped_lines
-#: model:ir.model.fields,help:account_edi_ubl_cii.field_account_move__has_grouped_lines
-msgid "Is move lines Grouped"
-msgstr "Các đường di chuyển có được nhóm lại không"
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields.selection,name:account_edi_ubl_cii.selection__res_partner__routing_scheme__9919
-msgid "Kennziffer des Unternehmensregisters"
-msgstr "Kennziffer des Unternehmensđăng ký"
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields.selection,name:account_edi_ubl_cii.selection__res_partner__routing_scheme__0218
-msgid "Latvia Unified registration number"
-msgstr "Số đăng ký thống nhất Latvia"
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields.selection,name:account_edi_ubl_cii.selection__res_partner__routing_scheme__0244
-msgid "Nigeria Tax Identification"
-msgstr "Mã số thuế Nigeria"
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields,field_description:account_edi_ubl_cii.field_res_company__routing_endpoint
-#: model:ir.model.fields,field_description:account_edi_ubl_cii.field_res_partner__routing_endpoint
-#: model:ir.model.fields,field_description:account_edi_ubl_cii.field_res_users__routing_endpoint
-msgid "Routing Endpoint"
-msgstr "Điểm cuối định tuyến"
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields,field_description:account_edi_ubl_cii.field_res_company__routing_scheme
-#: model:ir.model.fields,field_description:account_edi_ubl_cii.field_res_partner__routing_scheme
-#: model:ir.model.fields,field_description:account_edi_ubl_cii.field_res_users__routing_scheme
-#: model_terms:ir.ui.view,arch_db:account_edi_ubl_cii.view_partner_property_form
-msgid "Routing ID"
-msgstr "ID định tuyến"
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields.selection,name:account_edi_ubl_cii.selection__res_partner__routing_scheme__0245
-msgid "SK Tax identification number (DIČ)"
-msgstr "Mã số thuế SK (DIČ)"
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields.selection,name:account_edi_ubl_cii.selection__res_partner__invoice_edi_format__ubl_sg
-msgid "Singapore (BIS Billing 3.0 SG)"
-msgstr "Singapore (Thanh toán BIS 3.0 SG)"
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields,field_description:account_edi_ubl_cii.field_account_tax__ubl_cii_tax_exemption_reason
-msgid "Tax Exemption Reason"
-msgstr "Lý do miễn thuế"
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields,help:account_edi_ubl_cii.field_uom_uom__unece_code
-msgid "The code element for units of measurement (UoM) as specified by UN/ECE"
-msgstr "Phần tử mã cho đơn vị đo lường (UoM) do UN/ECE chỉ định"
-
-#. module: tp_i18n_vi
-#: model_terms:ir.ui.view,arch_db:account_edi_ubl_cii.layout_invoices_generated_by_odoo
-msgid ""
-"This is a visual representation of the xml content.<br/>\n"
-"                    <strong style=\"color: #495057;\">It is not an official document.</strong>"
-msgstr ""
-"Đây là hình ảnh thể hiện trực quan nội dung xml.<br/>\n"
-"                    <strong style=\"color: #495057;\">Đây không phải là tài liệu chính thức.</strong>"
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields.selection,name:account_edi_ubl_cii.selection__res_partner__routing_scheme__0235
-msgid "UAE Tax Identification Number (TIN)"
-msgstr "Mã số thuế của UAE (TIN)"
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields,field_description:account_edi_ubl_cii.field_account_bank_statement_line__ubl_cii_xml_filename
-#: model:ir.model.fields,field_description:account_edi_ubl_cii.field_account_move__ubl_cii_xml_filename
-msgid "UBL/CII Filename"
-msgstr "Tên tệp UBL/CII"
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields,field_description:account_edi_ubl_cii.field_uom_uom__unece_code
-msgid "UN/ECE Code"
-msgstr "Mã UN/ECE"
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields.selection,name:account_edi_ubl_cii.selection__account_tax__ubl_cii_tax_exemption_reason_code__vatex-eu-135-1
-msgid ""
-"VATEX-EU-135-1 - Exempt based on article 135, section 1 of Council Directive"
-" 2006/112/EC"
-msgstr ""
-"VATEX-EU-135-1 - Được miễn dựa trên điều 135, phần 1 của Chỉ thị Hội đồng "
-"2006/112/EC"
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields.selection,name:account_edi_ubl_cii.selection__account_tax__ubl_cii_tax_exemption_reason_code__vatex-eu-144
-msgid ""
-"VATEX-EU-144 - Exempt based on article 144 of Council Directive 2006/112/EC"
-msgstr ""
-"VATEX-EU-144 - Được miễn dựa trên điều 144 của Chỉ thị Hội đồng 2006/112/EC"
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields.selection,name:account_edi_ubl_cii.selection__account_tax__ubl_cii_tax_exemption_reason_code__vatex-eu-146-1e
-msgid ""
-"VATEX-EU-146-1E - Exempt based on article 146 section 1 (e) of Council "
-"Directive 2006/112/EC"
-msgstr ""
-"VATEX-EU-146-1E - Được miễn dựa trên điều 146 mục 1 (e) của Chỉ thị Hội đồng"
-" 2006/112/EC"
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields.selection,name:account_edi_ubl_cii.selection__account_tax__ubl_cii_tax_exemption_reason_code__vatex-eu-153
-msgid ""
-"VATEX-EU-153 - Exempt based on article 153 of Council Directive 2006/112/EC"
-msgstr ""
-"VATEX-EU-153 - Được miễn dựa trên điều 153 của Chỉ thị Hội đồng 2006/112/EC"
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields.selection,name:account_edi_ubl_cii.selection__account_tax__ubl_cii_tax_exemption_reason_code__vatex-eu-159
-msgid ""
-"VATEX-EU-159 - Exempt based on article 159 of Council Directive 2006/112/EC"
-msgstr ""
-"VATEX-EU-159 - Được miễn dựa trên điều 159 của Chỉ thị Hội đồng 2006/112/EC"
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields.selection,name:account_edi_ubl_cii.selection__account_tax__ubl_cii_tax_exemption_reason_code__vatex-fr-298sexdeciesa
-msgid ""
-"VATEX-FR-298SEXDECIESA - Exempt based on article 298 sexdecies A of the Code"
-" Général des Impôts (CGI ; General tax code)"
-msgstr ""
-"VATEX-FR-298SEXDECIESA - Được miễn dựa trên điều 298 sexdecies A của Bộ luật"
-" Général des Impôts (CGI ; mã số thuế chung)"
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields.selection,name:account_edi_ubl_cii.selection__account_tax__ubl_cii_tax_exemption_reason_code__vatex-fr-ae
-msgid ""
-"VATEX-FR-AE - Exempt based on 2 of article 283 of the Code Général des "
-"Impôts (CGI ; General tax code)"
-msgstr ""
-"VATEX-FR-AE - Được miễn thuế dựa trên điều 2 điều 283 của Bộ luật Général "
-"des Impôts (CGI ; Mã số thuế chung)"
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields.selection,name:account_edi_ubl_cii.selection__account_tax__ubl_cii_tax_exemption_reason_code__vatex-fr-cgi261-1
-msgid ""
-"VATEX-FR-CGI261-1 - Exempt based on 1 of article 261 of the Code Général des"
-" Impôts (CGI ; General tax code)"
-msgstr ""
-"VATEX-FR-CGI261-1 - Được miễn trừ căn cứ vào khoản 1 điều 261 Bộ luật "
-"Général des Impôts (CGI ; Mã số thuế chung)"
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields.selection,name:account_edi_ubl_cii.selection__account_tax__ubl_cii_tax_exemption_reason_code__vatex-fr-cgi261-2
-msgid ""
-"VATEX-FR-CGI261-2 - Exempt based on 2 of article 261 of the Code Général des"
-" Impôts (CGI ; General tax code)"
-msgstr ""
-"VATEX-FR-CGI261-2 - Được miễn trừ dựa trên điều 2 điều 261 của Bộ luật "
-"Général des Impôts (CGI ; Mã số thuế chung)"
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields.selection,name:account_edi_ubl_cii.selection__account_tax__ubl_cii_tax_exemption_reason_code__vatex-fr-cgi261-3
-msgid ""
-"VATEX-FR-CGI261-3 - Exempt based on 3 of article 261 of the Code Général des"
-" Impôts (CGI ; General tax code)"
-msgstr ""
-"VATEX-FR-CGI261-3 - Được miễn trừ dựa trên điều 3 điều 261 của Bộ luật "
-"Général des Impôts (CGI ; Mã số thuế chung)"
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields.selection,name:account_edi_ubl_cii.selection__account_tax__ubl_cii_tax_exemption_reason_code__vatex-fr-cgi261-4
-msgid ""
-"VATEX-FR-CGI261-4 - Exempt based on 4 of article 261 of the Code Général des"
-" Impôts (CGI ; General tax code)"
-msgstr ""
-"VATEX-FR-CGI261-4 - Được miễn trừ dựa trên điều 4 điều 261 của Bộ luật "
-"Général des Impôts (CGI ; Mã số thuế chung)"
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields.selection,name:account_edi_ubl_cii.selection__account_tax__ubl_cii_tax_exemption_reason_code__vatex-fr-cgi261-5
-msgid ""
-"VATEX-FR-CGI261-5 - Exempt based on 5 of article 261 of the Code Général des"
-" Impôts (CGI ; General tax code)"
-msgstr ""
-"VATEX-FR-CGI261-5 - Được miễn trừ dựa trên điều 5 điều 261 của Bộ luật "
-"Général des Impôts (CGI ; Mã số thuế chung)"
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields.selection,name:account_edi_ubl_cii.selection__account_tax__ubl_cii_tax_exemption_reason_code__vatex-fr-cgi261-7
-msgid ""
-"VATEX-FR-CGI261-7 - Exempt based on 7 of article 261 of the Code Général des"
-" Impôts (CGI ; General tax code)"
-msgstr ""
-"VATEX-FR-CGI261-7 - Được miễn trừ dựa trên điều 7 điều 261 của Bộ luật "
-"Général des Impôts (CGI ; Mã số thuế chung)"
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields.selection,name:account_edi_ubl_cii.selection__account_tax__ubl_cii_tax_exemption_reason_code__vatex-fr-cgi261-8
-msgid ""
-"VATEX-FR-CGI261-8 - Exempt based on 8 of article 261 of the Code Général des"
-" Impôts (CGI ; General tax code)"
-msgstr ""
-"VATEX-FR-CGI261-8 - Được miễn trừ dựa trên điều 8 điều 261 của Bộ luật "
-"Général des Impôts (CGI ; Mã số thuế chung)"
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields.selection,name:account_edi_ubl_cii.selection__account_tax__ubl_cii_tax_exemption_reason_code__vatex-fr-cgi261a
-msgid ""
-"VATEX-FR-CGI261A - Exempt based on article 261 A of the Code Général des "
-"Impôts (CGI ; General tax code)"
-msgstr ""
-"VATEX-FR-CGI261A - Được miễn trừ dựa trên điều 261 A của Bộ luật Général des"
-" Impôts (CGI ; Mã số thuế chung)"
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields.selection,name:account_edi_ubl_cii.selection__account_tax__ubl_cii_tax_exemption_reason_code__vatex-fr-cgi261b
-msgid ""
-"VATEX-FR-CGI261B - Exempt based on article 261 B of the Code Général des "
-"Impôts (CGI ; General tax code)"
-msgstr ""
-"VATEX-FR-CGI261B - Được miễn trừ dựa trên điều 261 B của Bộ luật Général des"
-" Impôts (CGI ; Mã số thuế chung)"
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields.selection,name:account_edi_ubl_cii.selection__account_tax__ubl_cii_tax_exemption_reason_code__vatex-fr-cgi261c-1
-msgid ""
-"VATEX-FR-CGI261C-1 - Exempt based on 1° of article 261 C of the Code Général"
-" des Impôts (CGI ; General tax code)"
-msgstr ""
-"VATEX-FR-CGI261C-1 - Được miễn dựa trên 1° điều 261 C của Bộ luật Général "
-"des Impôts (CGI ; mã số thuế chung)"
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields.selection,name:account_edi_ubl_cii.selection__account_tax__ubl_cii_tax_exemption_reason_code__vatex-fr-cgi261c-2
-msgid ""
-"VATEX-FR-CGI261C-2 - Exempt based on 2° of article 261 C of the Code Général"
-" des Impôts (CGI ; General tax code)"
-msgstr ""
-"VATEX-FR-CGI261C-2 - Được miễn dựa trên 2° điều 261 C của Bộ luật Général "
-"des Impôts (CGI ; mã số thuế chung)"
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields.selection,name:account_edi_ubl_cii.selection__account_tax__ubl_cii_tax_exemption_reason_code__vatex-fr-cgi261c-3
-msgid ""
-"VATEX-FR-CGI261C-3 - Exempt based on 3° of article 261 C of the Code Général"
-" des Impôts (CGI ; General tax code)"
-msgstr ""
-"VATEX-FR-CGI261C-3 - Được miễn dựa trên 3° điều 261 C của Bộ luật Général "
-"des Impôts (CGI ; mã số thuế chung)"
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields.selection,name:account_edi_ubl_cii.selection__account_tax__ubl_cii_tax_exemption_reason_code__vatex-fr-cgi261d-1
-msgid ""
-"VATEX-FR-CGI261D-1 - Exempt based on 1° of article 261 D of the Code Général"
-" des Impôts (CGI ; General tax code)"
-msgstr ""
-"VATEX-FR-CGI261D-1 - Được miễn dựa trên 1° điều 261 D của Bộ luật Général "
-"des Impôts (CGI ; mã số thuế chung)"
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields.selection,name:account_edi_ubl_cii.selection__account_tax__ubl_cii_tax_exemption_reason_code__vatex-fr-cgi261d-1bis
-msgid ""
-"VATEX-FR-CGI261D-1BIS - Exempt based on 1°bis of article 261 D of the Code "
-"Général des Impôts (CGI ; General tax code)"
-msgstr ""
-"VATEX-FR-CGI261D-1BIS - Được miễn dựa trên 1°bis của điều 261 D của Bộ luật "
-"Général des Impôts (CGI ; Mã số thuế chung)"
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields.selection,name:account_edi_ubl_cii.selection__account_tax__ubl_cii_tax_exemption_reason_code__vatex-fr-cgi261d-2
-msgid ""
-"VATEX-FR-CGI261D-2 - Exempt based on 2° of article 261 D of the Code Général"
-" des Impôts (CGI ; General tax code)"
-msgstr ""
-"VATEX-FR-CGI261D-2 - Được miễn dựa trên 2° điều 261 D của Bộ luật Général "
-"des Impôts (CGI ; mã số thuế chung)"
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields.selection,name:account_edi_ubl_cii.selection__account_tax__ubl_cii_tax_exemption_reason_code__vatex-fr-cgi261d-3
-msgid ""
-"VATEX-FR-CGI261D-3 - Exempt based on 3° of article 261 D of the Code Général"
-" des Impôts (CGI ; General tax code) Exonération de TVA - Article 261 D-3° "
-"du Code Général des Impôts"
-msgstr ""
-"VATEX-FR-CGI261D-3 - Được miễn trừ dựa trên 3° của điều 261 D của Bộ luật "
-"Général des Impôts (CGI ; mã số thuế chung) Exonération de TVA - Điều 261 "
-"D-3° du Code Général des Impôts"
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields.selection,name:account_edi_ubl_cii.selection__account_tax__ubl_cii_tax_exemption_reason_code__vatex-fr-cgi261d-4
-msgid ""
-"VATEX-FR-CGI261D-4 - Exempt based on 4° of article 261 D of the Code Général"
-" des Impôts (CGI ; General tax code)"
-msgstr ""
-"VATEX-FR-CGI261D-4 - Được miễn dựa trên 4° điều 261 D của Bộ luật Général "
-"des Impôts (CGI ; Mã số thuế chung)"
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields.selection,name:account_edi_ubl_cii.selection__account_tax__ubl_cii_tax_exemption_reason_code__vatex-fr-cgi261e-1
-msgid ""
-"VATEX-FR-CGI261E-1 - Exempt based on 1° of article 261 E of the Code Général"
-" des Impôts (CGI ; General tax code)"
-msgstr ""
-"VATEX-FR-CGI261E-1 - Được miễn dựa trên 1° điều 261 E của Bộ luật Général "
-"des Impôts (CGI ; mã số thuế chung)"
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields.selection,name:account_edi_ubl_cii.selection__account_tax__ubl_cii_tax_exemption_reason_code__vatex-fr-cgi261e-2
-msgid ""
-"VATEX-FR-CGI261E-2 - Exempt based on 2° of article 261 E of the Code Général"
-" des Impôts (CGI ; General tax code)"
-msgstr ""
-"VATEX-FR-CGI261E-2 - Được miễn dựa trên 2° điều 261 E của Bộ luật Général "
-"des Impôts (CGI ; Mã số thuế chung)"
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields.selection,name:account_edi_ubl_cii.selection__account_tax__ubl_cii_tax_exemption_reason_code__vatex-fr-cgi275
-msgid ""
-"VATEX-FR-CGI275 - Exempt based on article 275 of the Code Général des Impôts"
-" (CGI ; General tax code)"
-msgstr ""
-"VATEX-FR-CGI275 - Được miễn trừ dựa trên điều 275 của Bộ luật Général des "
-"Impôts (CGI ; Mã số thuế chung)"
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields.selection,name:account_edi_ubl_cii.selection__account_tax__ubl_cii_tax_exemption_reason_code__vatex-fr-cgi277a
-msgid ""
-"VATEX-FR-CGI277A - Exempt based on article 277 A of the Code Général des "
-"Impôts (CGI ; General tax code)"
-msgstr ""
-"VATEX-FR-CGI277A - Được miễn trừ dựa trên điều 277 A của Bộ luật Général des"
-" Impôts (CGI ; Mã số thuế chung)"
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields.selection,name:account_edi_ubl_cii.selection__account_tax__ubl_cii_tax_exemption_reason_code__vatex-fr-cgi295
-msgid ""
-"VATEX-FR-CGI295 - Exempt based on article 295 of the Code Général des Impôts"
-" (CGI ; General tax code)"
-msgstr ""
-"VATEX-FR-CGI295 - Được miễn trừ dựa trên điều 295 của Bộ luật Général des "
-"Impôts (CGI ; Mã số thuế chung)"
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields.selection,name:account_edi_ubl_cii.selection__account_tax__ubl_cii_tax_exemption_reason_code__vatex-fr-f
-msgid "VATEX-FR-F - Second-hand sales"
-msgstr "VATEX-FR-F - Bán hàng đã qua sử dụng"
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields.selection,name:account_edi_ubl_cii.selection__account_tax__ubl_cii_tax_exemption_reason_code__vatex-fr-i
-msgid "VATEX-FR-I - Sales of works of art"
-msgstr "VATEX-FR-I - Bán tác phẩm nghệ thuật"
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields.selection,name:account_edi_ubl_cii.selection__account_tax__ubl_cii_tax_exemption_reason_code__vatex-fr-j
-msgid "VATEX-FR-J - Sales of antiques"
-msgstr "VATEX-FR-J - Bán đồ cổ"
-
-#. module: tp_i18n_vi
-#: model_terms:ir.ui.view,arch_db:account_edi_ubl_cii.account_invoice_pdfa_3_facturx_metadata
-msgid "factur-x.xml"
-msgstr "Factur-x.xml"
-
-#. module: tp_i18n_vi
-#: model_terms:ir.ui.view,arch_db:account_payment.payment_provider_form
-msgid "All Pricelists"
-msgstr "Tất cả bảng giá"
-
-#. module: tp_i18n_vi
-#: model_terms:ir.ui.view,arch_db:account_payment.portal_invoice_payment
-msgid "Amount of"
-msgstr "Số lượng"
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields,field_description:account_payment.field_payment_link_wizard__display_open_installments
-msgid "Display Open Installments"
-msgstr "Hiển thị các khoản trả góp mở"
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields.selection,name:account_payment.selection__payment_refund_wizard__support_refund__full_only
-#: model:ir.model.fields.selection,name:payment.selection__payment_method__support_manual_capture__full_only
-#: model:ir.model.fields.selection,name:payment.selection__payment_method__support_refund__full_only
-#: model:ir.model.fields.selection,name:payment.selection__payment_provider__support_manual_capture__full_only
-#: model:ir.model.fields.selection,name:payment.selection__payment_provider__support_refund__full_only
-msgid "Full Only"
-msgstr "Chỉ đầy đủ"
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields,help:account_payment.field_payment_provider__available_pricelist_ids
-msgid ""
-"Only allow this payment provider when the partner's pricelist matches one of"
-" these."
-msgstr ""
-"Chỉ cho phép nhà cung cấp dịch vụ thanh toán này khi bảng giá của đối tác "
-"phù hợp với một trong những bảng giá này."
-
-#. module: tp_i18n_vi
-#: model_terms:ir.ui.view,arch_db:account_payment.payment_status
-msgid "Your order is being processed."
-msgstr "Đơn đặt hàng của bạn đang được xử lý."
-
-#. module: tp_i18n_vi
-#: model_terms:ir.ui.view,arch_db:account_payment.portal_invoice_payment
-msgid "is already paid on this invoice, please make sure to not pay twice."
-msgstr ""
-"đã được thanh toán trên hóa đơn này, vui lòng đảm bảo không thanh toán hai "
-"lần."
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields,field_description:account_qr_code_emv.field_account_setup_bank_manual_config__proxy_type
-#: model:ir.model.fields,field_description:account_qr_code_emv.field_res_partner_bank__proxy_type
-#: model:ir.model.fields,field_description:l10n_vn.field_account_setup_bank_manual_config__proxy_type
-#: model:ir.model.fields,field_description:l10n_vn.field_res_partner_bank__proxy_type
-msgid "Account Identifier Type"
-msgstr "Loại mã định danh tài khoản"
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields,field_description:account_qr_code_emv.field_account_setup_bank_manual_config__company_qr_code
-#: model:ir.model.fields,field_description:account_qr_code_emv.field_res_partner_bank__company_qr_code
-msgid "Company Qr Code"
-msgstr "Mã Qr của công ty"
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields,field_description:account_qr_code_emv.field_account_setup_bank_manual_config__country_proxy_keys
-#: model:ir.model.fields,field_description:account_qr_code_emv.field_res_partner_bank__country_proxy_keys
-msgid "Country Proxy Keys"
-msgstr "Khóa proxy quốc gia"
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields,field_description:account_qr_code_emv.field_account_setup_bank_manual_config__proxy_value
-#: model:ir.model.fields,field_description:account_qr_code_emv.field_res_partner_bank__proxy_value
-msgid "Identifier Value"
-msgstr "Giá trị nhận dạng"
-
-#. module: tp_i18n_vi
-#: model_terms:ir.ui.view,arch_db:account_qr_code_emv.view_partner_bank_form_inherit_account
-msgid "Payment QR Settings"
-msgstr "Cài đặt QR thanh toán"
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields,help:account_qr_code_emv.field_account_setup_bank_manual_config__proxy_type
-#: model:ir.model.fields,help:account_qr_code_emv.field_res_partner_bank__proxy_type
-#: model:ir.model.fields,help:l10n_vn.field_account_setup_bank_manual_config__proxy_type
-#: model:ir.model.fields,help:l10n_vn.field_res_partner_bank__proxy_type
-msgid ""
-"The identification method linked to this bank account (e.g., Mobile Number, "
-"Company ID) used to route QR payments to this account."
-msgstr ""
-"Phương thức nhận dạng được liên kết với tài khoản ngân hàng này (ví dụ: Số "
-"điện thoại di động, ID công ty) được sử dụng để định tuyến thanh toán QR đến"
-" tài khoản này."
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields,help:account_qr_code_emv.field_account_setup_bank_manual_config__proxy_value
-#: model:ir.model.fields,help:account_qr_code_emv.field_res_partner_bank__proxy_value
-msgid ""
-"The specific number or ID linked to this bank account that matches the "
-"chosen Identifier Type."
-msgstr ""
-"Số hoặc ID cụ thể được liên kết với tài khoản ngân hàng này khớp với Loại Mã"
-" định danh đã chọn."
-
-#. module: tp_i18n_vi
 #. odoo-javascript
 #: code:addons/analytic/static/src/components/analytic_distribution/analytic_distribution.js:0
 msgid "Multi edit"
 msgstr "Chỉnh sửa nhiều lần"
-
-#. module: tp_i18n_vi
-#. odoo-javascript
-#: code:addons/api_doc/static/src/components/doc_model.xml:0
-msgid "Error while loading model"
-msgstr "Lỗi khi tải mô hình"
-
-#. module: tp_i18n_vi
-#. odoo-javascript
-#: code:addons/api_doc/static/src/doc_client.xml:0
-msgid "Error while loading models"
-msgstr "Lỗi khi tải mô hình"
-
-#. module: tp_i18n_vi
-#. odoo-javascript
-#: code:addons/api_doc/static/src/components/doc_modal_search.xml:0
-#: code:addons/api_doc/static/src/doc_client.xml:0
-msgid "Find anything..."
-msgstr "Tìm bất cứ điều gì..."
-
-#. module: tp_i18n_vi
-#. odoo-javascript
-#: code:addons/api_doc/static/src/doc_client.xml:0
-msgid "Loading Models"
-msgstr "Đang tải mô hình"
-
-#. module: tp_i18n_vi
-#. odoo-javascript
-#: code:addons/api_doc/static/src/doc_client.xml:0
-#: model_terms:ir.ui.view,arch_db:api_doc.docclient
-msgid "Odoo Runtime Doc"
-msgstr "Tài liệu thời gian chạy Odoo"
-
-#. module: tp_i18n_vi
-#. odoo-javascript
-#: code:addons/api_doc/static/src/components/doc_model.xml:0
-msgid "On This Page"
-msgstr "Trên trang này"
-
-#. module: tp_i18n_vi
-#. odoo-javascript
-#: code:addons/api_doc/static/src/components/doc_request.xml:0
-msgid "Run to get a response"
-msgstr "Chạy để nhận được phản hồi"
-
-#. module: tp_i18n_vi
-#. odoo-javascript
-#: code:addons/api_doc/static/src/components/doc_sidebar.xml:0
-msgid "Search for models..."
-msgstr "Tìm kiếm mô hình..."
-
-#. module: tp_i18n_vi
-#: model:res.groups,name:api_doc.group_allow_doc
-msgid "Technical Documentation"
-msgstr "Tài liệu kỹ thuật"
-
-#. module: tp_i18n_vi
-#. odoo-javascript
-#: code:addons/api_doc/static/src/components/doc_method.xml:0
-msgid "There's no parameters for this method"
-msgstr "Không có tham số cho phương pháp này"
-
-#. module: tp_i18n_vi
-#. odoo-javascript
-#: code:addons/api_doc/static/src/components/doc_modal_api_key.xml:0
-msgid "To try the API, please insert your API key here"
-msgstr "Để dùng thử API, vui lòng chèn khóa API của bạn vào đây"
-
-#. module: tp_i18n_vi
-#. odoo-javascript
-#: code:addons/api_doc/static/src/components/doc_request.xml:0
-msgid "while executing request"
-msgstr "trong khi thực hiện yêu cầu"
 
 #. module: tp_i18n_vi
 #: model_terms:ir.ui.view,arch_db:auth_passkey.auth_passkey_users_form
@@ -13430,8 +12449,6 @@ msgstr "Quét mã vạch này trong ứng dụng Authenticator của bạn"
 
 #. module: tp_i18n_vi
 #: model:ir.model.fields,field_description:auth_totp.field_auth_totp_wizard__secret
-#: model_terms:ir.ui.view,arch_db:google_gmail.res_config_settings_view_form
-#: model_terms:ir.ui.view,arch_db:microsoft_outlook.res_config_settings_view_form
 msgid "Secret"
 msgstr "bí mật"
 
@@ -14904,101 +13921,6 @@ msgid "You're about to download the bus logs"
 msgstr "Bạn sắp tải xuống nhật ký xe buýt"
 
 #. module: tp_i18n_vi
-#: model_terms:ir.ui.view,arch_db:crm_iap_mine.enrich_company
-msgid ""
-"<i class=\"oi oi-fw me-2 text-primary\" data-icon=\"deployed_code\"/>\n"
-"                    <b>Industries</b>"
-msgstr ""
-"<i class=\"oi oi-fw me-2 text-primary\" data-icon=\"deployed_code\"/>\n"
-"                    <b>Các ngành</b>"
-
-#. module: tp_i18n_vi
-#: model_terms:ir.ui.view,arch_db:crm_iap_mine.enrich_company
-msgid ""
-"<i class=\"oi oi-fw me-2 text-primary\" data-icon=\"public\"/>\n"
-"                    <b>Website</b>"
-msgstr ""
-"<i class=\"oi oi-fw me-2 text-primary\" data-icon=\"public\"/>\n"
-"                    <b>Trang web</b>"
-
-#. module: tp_i18n_vi
-#: model_terms:ir.ui.view,arch_db:crm_iap_mine.enrich_company
-msgid ""
-"<i class=\"oi oi-fw oi-filled me-2 text-primary\" data-icon=\"badge\"/>\n"
-"                    <b>Tax ID</b>"
-msgstr ""
-"<i class=\"oi oi-fw oi-filled me-2 text-primary\" data-icon=\"badge\"/>\n"
-"                    <b>Thuế ID</b>"
-
-#. module: tp_i18n_vi
-#: model_terms:ir.ui.view,arch_db:crm_iap_mine.enrich_company
-msgid ""
-"<i class=\"oi oi-fw oi-filled me-2 text-primary\" data-icon=\"contact_page\"/>\n"
-"                    <b>Address</b>"
-msgstr ""
-"<i class=\"oi oi-fw oi-filled me-2 text-primary\" data-icon=\"contact_page\"/>\n"
-"                    <b>Địa chỉ</b>"
-
-#. module: tp_i18n_vi
-#: model_terms:ir.ui.view,arch_db:crm_iap_mine.crm_iap_lead_mining_request_view_form
-msgid "<span class=\"fw-normal o_stat_text o_translate_inline\">Leads</span>"
-msgstr "<span class=\"fw-normal o_stat_text o_translate_inline\">Dẫn đầu</span>"
-
-#. module: tp_i18n_vi
-#: model_terms:ir.ui.view,arch_db:crm_iap_mine.crm_iap_lead_mining_request_view_form
-msgid "<span class=\"o_form_label fw-normal\">employees</span>"
-msgstr "<span class=\"o_form_label fw-normal\">nhân viên</span>"
-
-#. module: tp_i18n_vi
-#. odoo-javascript
-#: code:addons/crm_iap_mine/static/src/js/tours/crm_iap_lead.js:0
-msgid "Click here to generate some leads."
-msgstr "Nhấn vào đây để tạo ra một số khách hàng tiềm năng."
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields,field_description:crm_iap_mine.field_crm_iap_lead_industry_division__code
-msgid "Division Code"
-msgstr "Mã phân chia"
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields,field_description:crm_iap_mine.field_crm_iap_lead_industry_division__name
-msgid "Division Name"
-msgstr "Tên bộ phận"
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields,help:crm_iap_mine.field_crm_iap_lead_industry_division__code
-msgid ""
-"Division code as per SIC indicating the higher-level industry "
-"classification."
-msgstr "Mã ngành theo SIC biểu thị phân loại ngành cấp cao hơn."
-
-#. module: tp_i18n_vi
-#: model_terms:ir.ui.view,arch_db:crm_iap_mine.crm_iap_lead_mining_request_view_form
-msgid "I want to order"
-msgstr "Tôi muốn đặt hàng"
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields,help:crm_iap_mine.field_crm_iap_lead_industry__sic_group
-msgid "Industry's Major Group Code as per SIC"
-msgstr "Mã nhóm chính của ngành theo SIC"
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields,help:crm_iap_mine.field_crm_iap_lead_industry__division_id
-msgid "SIC Division code to which Major Group belongs."
-msgstr "Mã Ban SIC mà Tập Đoàn Chính trực thuộc."
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields,field_description:crm_iap_mine.field_crm_iap_lead_industry__sic_group
-msgid "SIC Group"
-msgstr "Tập đoàn SIC"
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields,field_description:crm_iap_mine.field_crm_iap_lead_industry__division_id
-#: model_terms:ir.ui.view,arch_db:crm_iap_mine.crm_iap_lead_industry_view_search
-msgid "Sector"
-msgstr "ngành"
-
-#. module: tp_i18n_vi
 #: model_terms:ir.ui.view,arch_db:digest.digest_mail_main
 msgid "All Companies"
 msgstr "Tất cả các công ty"
@@ -15022,13 +13944,6 @@ msgstr "Gửi thông báo"
 #: model_terms:ir.ui.view,arch_db:digest.digest_test_view_form
 msgid "Send a Sample Digest"
 msgstr "Gửi một bản tóm tắt mẫu"
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields,field_description:google_gmail.field_fetchmail_server__google_gmail_refresh_token
-#: model:ir.model.fields,field_description:google_gmail.field_google_gmail_mixin__google_gmail_refresh_token
-#: model:ir.model.fields,field_description:google_gmail.field_ir_mail_server__google_gmail_refresh_token
-msgid "Refresh Token"
-msgstr "Làm mới mã thông báo"
 
 #. module: tp_i18n_vi
 #. odoo-javascript
@@ -16101,123 +15016,6 @@ msgid "you used is not recognized by this embedding feature."
 msgstr "tính năng nhúng này không nhận dạng được bạn đã sử dụng."
 
 #. module: tp_i18n_vi
-#: model:ir.model.fields,field_description:iap.field_iap_account__balance_amount
-msgid "Balance Amount"
-msgstr "Số dư"
-
-#. module: tp_i18n_vi
-#: model_terms:ir.ui.view,arch_db:iap.iap_account_view_tree
-msgid "Buy Credits"
-msgstr "Mua tín dụng"
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields,field_description:iap.field_iap_service_pack__iap_service_pack_identifier
-msgid "Iap Service Pack Identifier"
-msgstr "Mã nhận dạng gói dịch vụ Iap"
-
-#. module: tp_i18n_vi
-#: model_terms:ir.ui.view,arch_db:iap.iap_service_pack_view_tree
-msgid "In-App Purchase Service Packs"
-msgstr "Gói dịch vụ mua hàng trong ứng dụng"
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields,field_description:iap.field_iap_account__is_balance_below_warning_threshold
-msgid "Is Balance Below Warning Threshold"
-msgstr "Số dư ở dưới ngưỡng cảnh báo"
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields,field_description:iap.field_iap_account__service_price_description
-#: model:ir.model.fields,field_description:iap.field_iap_service__price_description
-msgid "Price Description"
-msgstr "Mô tả giá"
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields,field_description:iap.field_iap_service_pack__price
-msgid "Sales Price (EUR)"
-msgstr "Giá bán (EUR)"
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields,field_description:iap.field_iap_service__pack_ids
-msgid "Service Packs"
-msgstr "Gói dịch vụ"
-
-#. module: tp_i18n_vi
-#: model_terms:ir.ui.view,arch_db:iap_mail.enrich_company_by_dnb
-msgid ""
-"<i class=\"oi oi-fw me-2 mt-1 text-primary\" data-icon=\"payments\"/>\n"
-"                    <b>Estimated revenue</b>"
-msgstr ""
-"<i class=\"oi oi-fw me-2 mt-1 text-primary\" data-icon=\"payments\"/>\n"
-"                    <b>Doanh thu ước tính</b>"
-
-#. module: tp_i18n_vi
-#: model_terms:ir.ui.view,arch_db:iap_mail.enrich_company_by_dnb
-msgid ""
-"<i class=\"oi oi-fw me-2 mt-1 text-primary\" data-icon=\"public\"/>\n"
-"                    <b>Website</b>"
-msgstr ""
-"<i class=\"oi oi-fw me-2 mt-1 text-primary\" data-icon=\"public\"/>\n"
-"                    <b>Trang web</b>"
-
-#. module: tp_i18n_vi
-#: model_terms:ir.ui.view,arch_db:iap_mail.enrich_company_by_dnb
-msgid ""
-"<i class=\"oi oi-fw me-2 text-primary\" data-icon=\"factory\"/>\n"
-"                    <b>Industries</b>"
-msgstr ""
-"<i class=\"oi oi-fw me-2 text-primary\" data-icon=\"factory\"/>\n"
-"                    <b>Các ngành</b>"
-
-#. module: tp_i18n_vi
-#: model_terms:ir.ui.view,arch_db:iap_mail.enrich_company_by_dnb
-msgid ""
-"<i class=\"oi oi-fw oi-filled me-2 mt-1 text-primary\" data-icon=\"business\"/>\n"
-"                    <b>Type</b>"
-msgstr ""
-"<i class=\"oi oi-fw oi-filled me-2 mt-1 text-primary\" data-icon=\"business\"/>\n"
-"                    <b>Loại</b>"
-
-#. module: tp_i18n_vi
-#: model_terms:ir.ui.view,arch_db:iap_mail.enrich_company_by_dnb
-msgid ""
-"<i class=\"oi oi-fw oi-filled me-2 mt-1 text-primary\" data-icon=\"folder\"/>\n"
-"                    <b>Tax ID</b>"
-msgstr ""
-"<i class=\"oi oi-fw oi-filled me-2 mt-1 text-primary\" data-icon=\"folder\"/>\n"
-"                    <b>Thuế ID</b>"
-
-#. module: tp_i18n_vi
-#: model_terms:ir.ui.view,arch_db:iap_mail.enrich_company_by_dnb
-msgid ""
-"<i class=\"oi oi-fw oi-filled me-2 mt-1 text-primary\" data-icon=\"phone\"/>\n"
-"                    <b>Phone</b>"
-msgstr ""
-"<i class=\"oi oi-fw oi-filled me-2 mt-1 text-primary\" data-icon=\"phone\"/>\n"
-"                    <b>Điện thoại</b>"
-
-#. module: tp_i18n_vi
-#: model_terms:ir.ui.view,arch_db:iap_mail.enrich_company_by_dnb
-msgid ""
-"<i class=\"oi oi-fw oi-filled me-2 text-primary mt-1\" data-icon=\"contact_mail\"/>\n"
-"                    <b>Address</b>"
-msgstr ""
-"<i class=\"oi oi-fw oi-filled me-2 text-primary mt-1\" data-icon=\"contact_mail\"/>\n"
-"                    <b>Địa chỉ</b>"
-
-#. module: tp_i18n_vi
-#: model_terms:ir.ui.view,arch_db:iap_mail.enrich_company
-#: model_terms:ir.ui.view,arch_db:iap_mail.enrich_company_by_dnb
-msgid "<span> per year</span>"
-msgstr "<span> mỗi năm</span>"
-
-#. module: tp_i18n_vi
-#. odoo-javascript
-#: code:addons/iap_mail/static/src/js/services/iap_notification_service.js:0
-#: code:addons/partner_autocomplete/static/src/xml/partner_autocomplete.xml:0
-msgid "Buy"
-msgstr "Mua"
-
-#. module: tp_i18n_vi
 #: model:ir.model.fields.selection,name:mail_bot.selection__res_users__odoobot_state__onboarding_canned
 msgid "Onboarding canned"
 msgstr "Tích hợp đóng hộp"
@@ -16231,542 +15029,6 @@ msgstr "Biểu tượng cảm xúc giới thiệu"
 #: model:ir.model.fields.selection,name:mail_bot.selection__res_users__odoobot_state__onboarding_ping
 msgid "Onboarding ping"
 msgstr "ping giới thiệu"
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields,field_description:microsoft_outlook.field_fetchmail_server__microsoft_outlook_access_token
-#: model:ir.model.fields,field_description:microsoft_outlook.field_ir_mail_server__microsoft_outlook_access_token
-#: model:ir.model.fields,field_description:microsoft_outlook.field_microsoft_outlook_mixin__microsoft_outlook_access_token
-msgid "Outlook Access Token"
-msgstr "Mã thông báo truy cập Outlook"
-
-#. module: tp_i18n_vi
-#. odoo-javascript
-#: code:addons/mysubscription/static/src/components/subscription_dialog.xml:0
-msgid "'Subscription'"
-msgstr "'Đăng ký'"
-
-#. module: tp_i18n_vi
-#. odoo-javascript
-#: code:addons/mysubscription/static/src/components/database_dialog.js:0
-msgid "A network error occurred."
-msgstr "Đã xảy ra lỗi mạng."
-
-#. module: tp_i18n_vi
-#. odoo-javascript
-#: code:addons/mysubscription/static/src/components/database_dialog.js:0
-msgid "Action completed successfully!"
-msgstr "Hành động đã hoàn tất thành công!"
-
-#. module: tp_i18n_vi
-#. odoo-javascript
-#: code:addons/mysubscription/static/src/components/database_dialog.js:0
-msgid "Action failed. Invalid or missing master password."
-msgstr ""
-"Hành động không thành công. Mật khẩu chính không hợp lệ hoặc bị thiếu."
-
-#. module: tp_i18n_vi
-#. odoo-javascript
-#: code:addons/mysubscription/static/src/components/database_dialog.xml:0
-msgid ""
-"All the data for this database will be deleted for all the users and cannot "
-"be restored."
-msgstr ""
-"Tất cả dữ liệu cho cơ sở dữ liệu này sẽ bị xóa đối với tất cả người dùng và "
-"không thể khôi phục được."
-
-#. module: tp_i18n_vi
-#. odoo-javascript
-#: code:addons/mysubscription/static/src/components/database_dialog.xml:0
-msgid "Backup Format"
-msgstr "Định dạng sao lưu"
-
-#. module: tp_i18n_vi
-#. odoo-javascript
-#: code:addons/mysubscription/static/src/database_section.xml:0
-msgid "Backups"
-msgstr "Sao lưu"
-
-#. module: tp_i18n_vi
-#. odoo-javascript
-#: code:addons/mysubscription/static/src/database_section.xml:0
-msgid "Cancel Subscription"
-msgstr "Hủy đăng ký"
-
-#. module: tp_i18n_vi
-#. odoo-javascript
-#: code:addons/mysubscription/static/src/plan_section.xml:0
-msgid "Contact your dedicated account manager or the"
-msgstr "Hãy liên hệ với người quản lý tài khoản chuyên dụng của bạn hoặc"
-
-#. module: tp_i18n_vi
-#. odoo-javascript
-#: code:addons/mysubscription/static/src/plan_section.xml:0
-msgid "Current Plan"
-msgstr "Gói hiện tại"
-
-#. module: tp_i18n_vi
-#. odoo-javascript
-#: code:addons/mysubscription/static/src/database_section.xml:0
-msgid "Danger Zone"
-msgstr "Vùng nguy hiểm"
-
-#. module: tp_i18n_vi
-#. odoo-javascript
-#: code:addons/mysubscription/static/src/database_section.xml:0
-msgid "Delete Database"
-msgstr "Xóa cơ sở dữ liệu"
-
-#. module: tp_i18n_vi
-#. odoo-javascript
-#: code:addons/mysubscription/static/src/database_section.xml:0
-msgid "Download Backup"
-msgstr "Tải xuống bản sao lưu"
-
-#. module: tp_i18n_vi
-#. odoo-javascript
-#: code:addons/mysubscription/static/src/components/database_dialog.xml:0
-msgid "Duplicate Name"
-msgstr "Tên trùng lặp"
-
-#. module: tp_i18n_vi
-#. odoo-javascript
-#: code:addons/mysubscription/static/src/database_section.xml:0
-msgid "Duplicate for testing or production purpose"
-msgstr "Bản sao cho mục đích thử nghiệm hoặc sản xuất"
-
-#. module: tp_i18n_vi
-#. odoo-javascript
-#: code:addons/mysubscription/static/src/components/database_dialog.xml:0
-msgid "Filename"
-msgstr "Tên tệp"
-
-#. module: tp_i18n_vi
-#. odoo-javascript
-#: code:addons/mysubscription/static/src/plan_section.xml:0
-msgid "Flexible, change at any time"
-msgstr "Linh hoạt, thay đổi bất cứ lúc nào"
-
-#. module: tp_i18n_vi
-#. odoo-javascript
-#: code:addons/mysubscription/static/src/iap_section.xml:0
-msgid "IAP Icon"
-msgstr "Biểu tượng IAP"
-
-#. module: tp_i18n_vi
-#. odoo-javascript
-#: code:addons/mysubscription/static/src/iap_section.xml:0
-msgid "In-App Purchases"
-msgstr "Mua hàng trong ứng dụng"
-
-#. module: tp_i18n_vi
-#. odoo-javascript
-#: code:addons/mysubscription/static/src/plan_section.xml:0
-msgid "Manage your"
-msgstr "Quản lý của bạn"
-
-#. module: tp_i18n_vi
-#. odoo-javascript
-#: code:addons/mysubscription/static/src/components/database_dialog.xml:0
-msgid "Master Password"
-msgstr "Mật khẩu chính"
-
-#. module: tp_i18n_vi
-#. odoo-javascript
-#: code:addons/mysubscription/static/src/plan_section.xml:0
-msgid "Need Help?"
-msgstr "Cần trợ giúp?"
-
-#. module: tp_i18n_vi
-#. odoo-javascript
-#: code:addons/mysubscription/static/src/components/database_dialog.xml:0
-msgid "New Name"
-msgstr "Tên mới"
-
-#. module: tp_i18n_vi
-#. odoo-javascript
-#: code:addons/mysubscription/static/src/plan_section.xml:0
-msgid "Odoo Account"
-msgstr "Tài khoản Odoo"
-
-#. module: tp_i18n_vi
-#. odoo-javascript
-#: code:addons/mysubscription/static/src/database_section.xml:0
-msgid "Open a transfer request ticket and provide relevant documentation"
-msgstr "Mở phiếu yêu cầu chuyển khoản và cung cấp tài liệu liên quan"
-
-#. module: tp_i18n_vi
-#. odoo-javascript
-#: code:addons/mysubscription/static/src/database_section.xml:0
-msgid ""
-"Proceed with caution as these actions will affect your access to this "
-"database"
-msgstr ""
-"Hãy thận trọng vì những hành động này sẽ ảnh hưởng đến quyền truy cập của "
-"bạn vào cơ sở dữ liệu này"
-
-#. module: tp_i18n_vi
-#. odoo-javascript
-#: code:addons/mysubscription/static/src/iap_section.xml:0
-msgid ""
-"Provide Services to Odoo Users directly from their database through In-App "
-"Purchases"
-msgstr ""
-"Cung cấp Dịch vụ cho Người dùng Odoo trực tiếp từ cơ sở dữ liệu của họ thông"
-" qua Mua hàng trong ứng dụng"
-
-#. module: tp_i18n_vi
-#. odoo-javascript
-#: code:addons/mysubscription/static/src/database_section.xml:0
-msgid "SLA policy"
-msgstr "Chính sách SLA"
-
-#. module: tp_i18n_vi
-#. odoo-javascript
-#: code:addons/mysubscription/static/src/database_section.xml:0
-msgid "Select the database you want to act on"
-msgstr "Chọn cơ sở dữ liệu bạn muốn hành động"
-
-#. module: tp_i18n_vi
-#. odoo-javascript
-#: code:addons/mysubscription/static/src/components/subscription_dialog.xml:0
-msgid "Subscription Code"
-msgstr "Mã đăng ký"
-
-#. module: tp_i18n_vi
-#. odoo-javascript
-#: code:addons/mysubscription/static/src/plan_section.xml:0
-msgid "Switch Plan"
-msgstr "Chuyển đổi gói"
-
-#. module: tp_i18n_vi
-#. odoo-javascript
-#: code:addons/mysubscription/static/src/components/database_dialog.xml:0
-msgid "Testing purposes:"
-msgstr "Mục đích thử nghiệm:"
-
-#. module: tp_i18n_vi
-#. odoo-javascript
-#: code:addons/mysubscription/static/src/database_section.xml:0
-msgid "This action will delete the database and close the subscription"
-msgstr "Hành động này sẽ xóa cơ sở dữ liệu và đóng đăng ký"
-
-#. module: tp_i18n_vi
-#. odoo-javascript
-#: code:addons/mysubscription/static/src/iap_section.xml:0
-msgid "Top Up"
-msgstr "Nạp tiền"
-
-#. module: tp_i18n_vi
-#. odoo-javascript
-#: code:addons/mysubscription/static/src/database_section.xml:0
-msgid "Transfer Ownership"
-msgstr "Chuyển quyền sở hữu"
-
-#. module: tp_i18n_vi
-#. odoo-javascript
-#: code:addons/mysubscription/static/src/components/database_dialog.xml:0
-msgid "We advise you to"
-msgstr "Chúng tôi khuyên bạn nên"
-
-#. module: tp_i18n_vi
-#. odoo-javascript
-#: code:addons/mysubscription/static/src/components/database_dialog.xml:0
-msgid "You are going to definitively delete"
-msgstr "Bạn sẽ xóa dứt khoát"
-
-#. module: tp_i18n_vi
-#. odoo-javascript
-#: code:addons/mysubscription/static/src/database_section.xml:0
-msgid "Your data is safe, check our"
-msgstr "Dữ liệu của bạn được an toàn, hãy kiểm tra"
-
-#. module: tp_i18n_vi
-#. odoo-javascript
-#: code:addons/mysubscription/static/src/database_section.xml:0
-msgid "Your database runs on"
-msgstr "Cơ sở dữ liệu của bạn chạy trên"
-
-#. module: tp_i18n_vi
-#. odoo-javascript
-#: code:addons/mysubscription/static/src/database_section.xml:0
-msgid "Your version:"
-msgstr "Phiên bản của bạn:"
-
-#. module: tp_i18n_vi
-#. odoo-javascript
-#: code:addons/mysubscription/static/src/components/database_dialog.xml:0
-msgid "Zip (includes filestore)"
-msgstr "Zip (bao gồm kho tập tin)"
-
-#. module: tp_i18n_vi
-#. odoo-javascript
-#: code:addons/mysubscription/static/src/components/database_dialog.xml:0
-msgid "backup your database"
-msgstr "sao lưu cơ sở dữ liệu của bạn"
-
-#. module: tp_i18n_vi
-#. odoo-javascript
-#: code:addons/mysubscription/static/src/components/database_dialog.xml:0
-msgid "before deleting it."
-msgstr "trước khi xóa nó."
-
-#. module: tp_i18n_vi
-#. odoo-javascript
-#: code:addons/mysubscription/static/src/components/database_dialog.xml:0
-msgid "disable external integrations, outgoing emails and scheduled actions."
-msgstr ""
-"vô hiệu hóa tích hợp bên ngoài, email gửi đi và hành động theo lịch trình."
-
-#. module: tp_i18n_vi
-#. odoo-javascript
-#: code:addons/mysubscription/static/src/components/database_dialog.xml:0
-msgid "pg_dump (custom format without filestore)"
-msgstr "pg_dump (định dạng tùy chỉnh không có filestore)"
-
-#. module: tp_i18n_vi
-#. odoo-javascript
-#: code:addons/mysubscription/static/src/plan_section.xml:0
-msgid "support"
-msgstr "hỗ trợ"
-
-#. module: tp_i18n_vi
-#. odoo-javascript
-#: code:addons/partner_autocomplete/static/src/xml/partner_autocomplete.xml:0
-msgid "Search Worldwide 🌎"
-msgstr "Tìm kiếm trên toàn thế giới 🌎"
-
-#. module: tp_i18n_vi
-#. odoo-javascript
-#: code:addons/partner_autocomplete/static/src/xml/partner_autocomplete.xml:0
-msgid "Set Your Account Token"
-msgstr "Đặt mã thông báo tài khoản của bạn"
-
-#. module: tp_i18n_vi
-#: model_terms:ir.ui.view,arch_db:payment.amount_input
-msgid "<small>Amount</small>"
-msgstr "<small>Số tiền</small>"
-
-#. module: tp_i18n_vi
-#: model:ir.actions.server,name:payment.action_add_payment_method
-msgid "Add a Payment Method"
-msgstr "Thêm phương thức thanh toán"
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields,help:payment.field_payment_method__allow_amount_selection
-msgid "Allow splitting payments across several payment methods."
-msgstr "Cho phép chia nhỏ thanh toán thành nhiều phương thức thanh toán."
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields,field_description:payment.field_payment_method__allow_amount_selection
-msgid "Amount Selection"
-msgstr "Lựa chọn số tiền"
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields,help:payment.field_payment_provider__capture_manually
-#: model:ir.model.fields,help:payment.field_payment_transaction__capture_manually
-msgid ""
-"Capture the amount from Odoo, when the delivery is completed. Use this if "
-"you want to charge your customers cards only when you are sure you can ship "
-"the goods to them."
-msgstr ""
-"Ghi lại số tiền từ Odoo khi quá trình giao hàng hoàn tất. Hãy sử dụng tính "
-"năng này nếu bạn chỉ muốn tính phí vào thẻ khách hàng khi bạn chắc chắn rằng"
-" mình có thể giao hàng cho họ."
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields,field_description:payment.field_payment_transaction__child_transaction_count
-msgid "Child Transaction Count"
-msgstr "Số lượng giao dịch con"
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields,field_description:payment.field_payment_data__error_traceback
-msgid "Error Traceback"
-msgstr "Truy nguyên lỗi"
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields,field_description:payment.field_payment_data__errored
-msgid "Failed"
-msgstr "thất bại"
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields,help:payment.field_payment_provider__is_live
-msgid ""
-"If live mode is disabled, a fake payment is processed through a test payment"
-" interface. This mode is advised when setting up the provider."
-msgstr ""
-"Nếu chế độ trực tiếp bị tắt, khoản thanh toán giả sẽ được xử lý thông qua "
-"giao diện thanh toán thử nghiệm. Chế độ này được khuyên dùng khi thiết lập "
-"nhà cung cấp."
-
-#. module: tp_i18n_vi
-#: model_terms:ir.actions.act_window,help:payment.action_payment_provider
-msgid "Install the provider you want to add."
-msgstr "Cài đặt nhà cung cấp bạn muốn thêm."
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields,field_description:payment.field_res_config_settings__installed_provider_id
-msgid "Installed Provider"
-msgstr "Nhà cung cấp đã cài đặt"
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields,field_description:payment.field_res_country__is_mercado_pago_supported_country
-msgid "Is Mercado Pago Supported Country"
-msgstr "Quốc gia được hỗ trợ bởi Mercado Pago"
-
-#. module: tp_i18n_vi
-#: model:ir.actions.server,name:payment.action_confirm_payment_transaction
-msgid "Mark as Confirmed"
-msgstr "Đánh dấu là đã xác nhận"
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields,field_description:payment.field_payment_provider__minimum_amount
-msgid "Minimum Amount"
-msgstr "Số tiền tối thiểu"
-
-#. module: tp_i18n_vi
-#: model_terms:ir.actions.act_window,help:payment.action_payment_provider
-msgid "No providers available"
-msgstr "Không có nhà cung cấp nào"
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields,field_description:payment.field_res_company__onboarding_payment_module
-#: model:ir.model.fields,field_description:payment.field_res_config_settings__onboarding_payment_module
-msgid "Onboarding Payment Module"
-msgstr "Mô-đun thanh toán giới thiệu"
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields,field_description:payment.field_res_company__pay_later_label
-msgid "Pay Later Label"
-msgstr "Nhãn trả tiền sau"
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields,field_description:payment.field_res_company__pay_now_label
-msgid "Pay Now Label"
-msgstr "Nhãn thanh toán ngay"
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields,field_description:payment.field_payment_transaction__payment_data_count
-msgid "Payment Data Count"
-msgstr "Đếm dữ liệu thanh toán"
-
-#. module: tp_i18n_vi
-#. odoo-javascript
-#: code:addons/payment/static/src/interactions/payment_form.js:0
-msgid "Payment method unavailable"
-msgstr "Phương thức thanh toán không có sẵn"
-
-#. module: tp_i18n_vi
-#: model:ir.actions.server,name:payment.post_processing_cron_ir_actions_server
-msgid "Payment: Run Post-processing"
-msgstr "Thanh toán: Chạy Xử lý hậu kỳ"
-
-#. module: tp_i18n_vi
-#: model:ir.actions.server,name:payment.processing_cron_ir_actions_server
-msgid "Payment: Run Processing"
-msgstr "Thanh toán: Chạy xử lý"
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields,field_description:payment.field_payment_transaction__payment_data_ids
-msgid "Pending Updates"
-msgstr "Cập nhật đang chờ xử lý"
-
-#. module: tp_i18n_vi
-#. odoo-javascript
-#: code:addons/payment/static/src/interactions/payment_form.js:0
-msgid "Please choose another payment method."
-msgstr "Vui lòng chọn phương thức thanh toán khác."
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields,field_description:payment.field_payment_provider__primary_payment_method_ids
-msgid "Primary Payment Methods"
-msgstr "Phương thức thanh toán chính"
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields,field_description:payment.field_payment_provider__processed_amount
-msgid "Processed Amount"
-msgstr "Số tiền đã xử lý"
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields,field_description:payment.field_payment_transaction__is_live
-#: model_terms:ir.ui.view,arch_db:payment.payment_transaction_search
-msgid "Production Environment"
-msgstr "Môi trường sản xuất"
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields.selection,name:payment.selection__res_company__onboarding_payment_module__razorpay
-msgid "Razorpay"
-msgstr "dao cạo"
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields.selection,name:payment.selection__res_company__onboarding_payment_module__stripe
-msgid "Stripe"
-msgstr "sọc"
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields,help:payment.field_res_company__pay_later_label
-msgid ""
-"The label to be displayed on the payment buttons for 'Pay Later' payment "
-"methods."
-msgstr ""
-"Nhãn sẽ được hiển thị trên các nút thanh toán cho phương thức thanh toán "
-"'Trả tiền sau'."
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields,help:payment.field_res_company__pay_now_label
-msgid ""
-"The label to be displayed on the payment buttons for 'Pay Now' payment "
-"methods."
-msgstr ""
-"Nhãn sẽ được hiển thị trên các nút thanh toán cho phương thức thanh toán "
-"'Thanh toán ngay'."
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields,help:payment.field_payment_provider__minimum_amount
-msgid ""
-"The minimum payment amount that this payment provider is available for. "
-"Leave blank to make it available for any payment amount."
-msgstr ""
-"Số tiền thanh toán tối thiểu mà nhà cung cấp dịch vụ thanh toán này có sẵn. "
-"Để trống để sẵn sàng cho bất kỳ số tiền thanh toán nào."
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields,help:payment.field_payment_method__provider_id
-msgid "The provider supporting this payment method."
-msgstr "Nhà cung cấp hỗ trợ phương thức thanh toán này."
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields,help:payment.field_payment_provider__allow_tokenization
-msgid ""
-"This controls whether customers can save their payment methods as payment "
-"tokens. A payment token is an anonymous link to the payment method details "
-"saved in the provider's database, allowing the customer to reuse it for a "
-"next purchase."
-msgstr ""
-"Điều này kiểm soát liệu khách hàng có thể lưu phương thức thanh toán của họ "
-"dưới dạng mã thông báo thanh toán hay không. Mã thông báo thanh toán là một "
-"liên kết ẩn danh đến chi tiết phương thức thanh toán được lưu trong cơ sở dữ"
-" liệu của nhà cung cấp, cho phép khách hàng sử dụng lại nó cho lần mua hàng "
-"tiếp theo."
-
-#. module: tp_i18n_vi
-#: model_terms:ir.actions.act_window,help:payment.action_payment_provider
-msgid "To add a provider to the current company:"
-msgstr "Để thêm nhà cung cấp vào công ty hiện tại:"
-
-#. module: tp_i18n_vi
-#: model_terms:ir.actions.act_window,help:payment.action_payment_provider
-msgid "Toggle the main company in the company switcher."
-msgstr "Chuyển đổi công ty chính trong bộ chuyển đổi công ty."
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields,field_description:payment.field_payment_provider__token_count
-msgid "Token Count"
-msgstr "Số lượng mã thông báo"
-
-#. module: tp_i18n_vi
-#: model_terms:ir.ui.view,arch_db:payment.payment_status
-msgid "Your payment is being processed."
-msgstr "Thanh toán của bạn đang được xử lý."
 
 #. module: tp_i18n_vi
 #: model_terms:ir.ui.view,arch_db:portal_rating.rating_rating_view_form
@@ -17335,12 +15597,6 @@ msgid "each variant"
 msgstr "mỗi biến thể"
 
 #. module: tp_i18n_vi
-#: model_terms:ir.ui.view,arch_db:project_sms.project_project_stage_view_form_inherit_project_sms
-#: model_terms:ir.ui.view,arch_db:project_sms.task_type_edit_view_form_inherit_project_sms
-msgid "No text message"
-msgstr "Không có tin nhắn văn bản"
-
-#. module: tp_i18n_vi
 #: model:ir.model.fields.selection,name:rating.selection__project_task__rating_avg_text__none
 #: model:ir.model.fields.selection,name:rating.selection__rating_mixin__rating_avg_text__none
 #: model:ir.model.fields.selection,name:rating.selection__rating_rating__rating_text__none
@@ -17515,31 +15771,6 @@ msgstr "từ công ty"
 #: code:addons/resource_mail/static/src/views/fields/many2many_avatar_resource/many2many_avatar_resource_field.js:0
 msgid "Search resources..."
 msgstr "Tìm kiếm tài nguyên..."
-
-#. module: tp_i18n_vi
-#. odoo-javascript
-#: code:addons/sms/static/src/core/notification_model_patch.js:0
-#: model:ir.model.fields.selection,name:sms.selection__mail_notification__failure_type__sms_database_non_active
-#: model:ir.model.fields.selection,name:sms.selection__sms_sms__failure_type__sms_database_non_active
-msgid "Database non active"
-msgstr "Cơ sở dữ liệu không hoạt động"
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields.selection,name:sms.selection__sms_composer__sms_type__marketing
-#: model:ir.model.fields.selection,name:sms.selection__sms_sms__sms_type__marketing
-msgid "Marketing"
-msgstr "Tiếp thị"
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields,field_description:sms.field_mail_scheduled_message__send_method
-msgid "Send Method"
-msgstr "Phương thức gửi"
-
-#. module: tp_i18n_vi
-#: model:ir.model.fields,field_description:sms.field_sms_composer__sms_type
-#: model:ir.model.fields,field_description:sms.field_sms_sms__sms_type
-msgid "Sms Type"
-msgstr "Loại tin nhắn"
 
 #. module: tp_i18n_vi
 #. odoo-javascript
@@ -20433,31 +18664,6 @@ msgstr "x phải không âm."
 
 #. module: tp_i18n_vi
 #. odoo-javascript
-#: code:addons/spreadsheet_account/static/src/fiscal_year_global_filter.js:0
-msgid "Current Fiscal Year"
-msgstr "Năm tài chính hiện tại"
-
-#. module: tp_i18n_vi
-#. odoo-javascript
-#: code:addons/spreadsheet_account/static/src/accounting_functions.js:0
-msgid "Return the balance of accounts for the specified tag(s) and period"
-msgstr ""
-"Trả về số dư tài khoản cho (các) thẻ và khoảng thời gian được chỉ định"
-
-#. module: tp_i18n_vi
-#. odoo-javascript
-#: code:addons/spreadsheet_account/static/src/accounting_functions.js:0
-msgid "The balance for given account tag could not be computed."
-msgstr "Không thể tính toán số dư cho thẻ tài khoản đã cho."
-
-#. module: tp_i18n_vi
-#. odoo-javascript
-#: code:addons/spreadsheet_account/static/src/accounting_functions.js:0
-msgid "The tag ids (separated by a comma)."
-msgstr "Id thẻ (cách nhau bằng dấu phẩy)."
-
-#. module: tp_i18n_vi
-#. odoo-javascript
 #: code:addons/spreadsheet_dashboard/static/src/bundle/dashboard_action/dashboard_search_model.js:0
 msgid "(Any value)"
 msgstr "(Bất kỳ giá trị nào)"
@@ -20542,24 +18748,6 @@ msgstr "ví dụ: Hoạt động bán hàng"
 #: code:addons/spreadsheet_dashboard/static/src/bundle/dashboard_action/dashboard_search_model.js:0
 msgid "has"
 msgstr "có"
-
-#. module: tp_i18n_vi
-#. odoo-javascript
-#: code:addons/spreadsheet_dashboard_account/data/files/invoicing_dashboard.json:0
-msgid "Map"
-msgstr "Bản đồ"
-
-#. module: tp_i18n_vi
-#. odoo-javascript
-#: code:addons/spreadsheet_dashboard_account/data/files/invoicing_dashboard.json:0
-msgid "Top Categories"
-msgstr "Danh mục hàng đầu"
-
-#. module: tp_i18n_vi
-#. odoo-javascript
-#: code:addons/spreadsheet_dashboard_account/data/files/invoicing_dashboard.json:0
-msgid "Top Countries"
-msgstr "Các quốc gia hàng đầu"
 
 #. module: tp_i18n_vi
 #. odoo-javascript
@@ -31875,29 +30063,6 @@ msgstr "Mẹo"
 #: code:addons/web_tour/static/src/tour_recorder/tour_recorder.js:0
 msgid "View tour"
 msgstr "Xem chuyến tham quan"
-
-#. module: tp_i18n_vi
-#: model_terms:ir.ui.view,arch_db:web_unsplash.res_config_settings_view_form
-msgid "<i class=\"oi\" data-icon=\"east\"/> Create Unsplash Account"
-msgstr "<i class=\"oi\" data-icon=\"east\"/> Tạo tài khoản Unsplash"
-
-#. module: tp_i18n_vi
-#. odoo-javascript
-#: code:addons/web_unsplash/static/src/unsplash_credentials/unsplash_credentials.xml:0
-msgid "and paste"
-msgstr "và dán"
-
-#. module: tp_i18n_vi
-#. odoo-javascript
-#: code:addons/web_unsplash/static/src/unsplash_credentials/unsplash_credentials.xml:0
-msgid "and paste it here:"
-msgstr "và dán nó vào đây:"
-
-#. module: tp_i18n_vi
-#. odoo-javascript
-#: code:addons/web_unsplash/static/src/unsplash_credentials/unsplash_credentials.xml:0
-msgid "here:"
-msgstr "đây:"
 
 #. module: tp_i18n_vi
 #. odoo-javascript

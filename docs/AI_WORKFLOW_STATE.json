@@ -1,13 +1,13 @@
 {
   "schema_version": 1,
   "scope_version": 1,
-  "updated_at": "2026-12-01T15:35:49.431212+00:00",
-  "last_change_id": "CHG-20261201-018",
-  "code_digest": "62f2566038ed80771ccd3cf0a327efd5fe78242152df8fba6119c76c6600fe43",
+  "updated_at": "2026-12-02T01:54:53.571781+00:00",
+  "last_change_id": "CHG-20261202-001",
+  "code_digest": "d97a74bcf152babec88f7cda68234472b7d77bfddba0fd6af804f104807c4b85",
   "code_file_count": 887,
   "documentation": {
-    "docs/PROJECT_STATUS.md": "d6b4f6f0c2783584c3d7c43f38b8f334b37c7d454eee6d0b9287951cc29253a9",
-    "docs/CHANGELOG.md": "25bcefb2b37cb503f5aef53a51ad9e63c986d7a73a560e41f16f2a45ec9e4a43",
+    "docs/PROJECT_STATUS.md": "2b14e476af05da1713116b066634a6d60d9447a43b27d36d951dd9c9997fcccf",
+    "docs/CHANGELOG.md": "e22e65e7f582566130f962c9dd92ff693182ee010b3c95602fda22f10c7e9d73",
     "AGENTS.md": "72c31b7b0d24828d2313203ad211348f916aec386e61ad31b478fb3f80ad4448",
     "README_TANPHAT.md": "405fa341eb32b5cfa3d590f5ba8c68dc181026c7cfc2a851dbfd37fb27bc9bf2",
     "docs/AI_CHANGE_WORKFLOW.md": "e5d8b8b7b0cd5f3f652c9214f3cdbc8d05232aac9c714fef544e09ff9785d5e1",
@@ -20,9 +20,6 @@
     "docs/architecture/TP_PRODUCT_NAMING.md": "008b98f50c87a5a441f7da5c6c2c30072a99ac4d103cfeecadcd3a310d43d105"
   },
   "reported_checks": [
-    "move_runbooks.py: refused dirty targets/refs; 0 broken links to moved/removed files after apply",
-    "linkcheck all md: broken 422 -> 422, identical set, 0 new",
-    "git diff --check clean",
-    "docs-only: no code/runtime change"
+    "ruff check custom_addons/tp_i18n_vi scripts/dev.py PASS; check_vi_catalog.py 10224 entries 0 failures PASS; py_compile PASS; unittest scripts/tests 62/63 PASS (1 pre-existing attendance error); odoo-bin tp_tanphat_test 16 custom tags (15/16 custom + web PASS; 2 failed, 4 errors of 448 all pre-existing tp_organization fixture/audit); HTTP + 13/13 SHA-1 + Chromium 18079 0 errors; isolated restore 55439/18089 PASS"
   ]
 }

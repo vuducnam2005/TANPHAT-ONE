@@ -1,5 +1,12 @@
 # TANPHAT ONE — Nhật ký thay đổi
 
+## CHG-20261202-001 — 2026-12-02 — SOURCE-CLEANUP-003: dọn sâu DB, filestore, retention `.local` và gỡ module dư trên local
+
+- **Phạm vi:** môi trường local laptop (`tp_tanphat_dev` `18069`, `tp_tanphat_test` `18079`, `.local/`), `tp_i18n_vi`, `scripts/dev.py`, `tp_hr_bank/README.md` và biên bản [SOURCE_CLEANUP_003_ACCEPTANCE.md](demo/SOURCE_CLEANUP_003_ACCEPTANCE.md). Không chạm PC server hay `9router` (`localhost:20128`).
+- **Đã thay đổi:** khôi phục `11/11` blob thiếu của `tp_tanphat_test` từ bản sao lịch sử; chuyển dữ liệu GC/mồ côi, filestore test dư và `361` thư mục/backup `<= 28/11` sang `D:\TANPHAT_ARCHIVE\` có manifest SHA-256 (`21,11 → 2,68 GiB` toàn workspace, `.local/` `19,42 GiB → 981,89 MB` gồm `~88,2 MB` backup mới tại `.local/ops-001/`); thu gọn `tp_i18n_vi/__manifest__.py` (`64 → 43` depends) & `vi.po` (`5.247 → 4.970` mục), sửa `scripts/dev.py` (`STANDARD_MODULES`), gỡ `30` (`test`) / `29` (`dev`) module dư bằng `button_immediate_uninstall()`, dọn `4` `ir.embedded.actions` sót và chạy `ir.autovacuum` + `ANALYZE` + `_gc_file_store()` (`0` blob thiếu, `0` lệch SHA-1, `0` `non_db`).
+- **Kiểm thử:** `ruff` & `py_compile` đạt; `check_vi_catalog.py` `10.224` mục `0` lỗi; `scripts/tests` `62/63` đạt (`1` lỗi có sẵn tại `test_hr_attendance_s3.py`); Odoo suite `15/16` custom module + `web` đạt 100% (`2 failed, 4 error(s) of 448 tests` toàn bộ tại `tp_organization` do fixture `TP001–TP999`/audit cũ); HTTP + `13/13` tải blob SHA-1 + Chromium headless đạt trên `18079` (`0` console/page/HTTP error) & public HTTP `18069` đạt; diễn tập restore cô lập (`55439`/`18089`) đạt.
+- **Next:** rà riêng việc tách `tp_dashboard_privacy` khỏi `hr_expense`/`account` nếu muốn gỡ nhóm kế toán; dọn PC server phải lập baseline và manifest riêng.
+
 ## CHG-20261201-018 — 2026-12-01 — SOURCE-CLEANUP-002 giai đoạn 4b: mục lục runbook, chuyển runbook đã đóng vào history
 
 - **Phạm vi:** tài liệu vận hành; không đổi code, model, quyền hay runtime.

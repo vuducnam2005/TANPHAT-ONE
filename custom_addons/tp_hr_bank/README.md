@@ -81,7 +81,7 @@ trong repo. Màu chữ trắng hoặc đen được chọn theo độ tương ph
 ## Kiểm thử
 
 ```powershell
-.\.venv\Scripts\python.exe odoo-bin -c .local\odoo.conf -d tp_tanphat_test --db-filter '^tp_tanphat_test$' -i tp_hr_bank --test-enable --test-tags '/tp_hr_bank' --stop-after-init --http-port 18079 --max-cron-threads=0
+.\.venv\Scripts\python.exe odoo-bin -c .local\test\odoo.conf -d tp_tanphat_test --db-filter '^tp_tanphat_test$' -i tp_hr_bank --test-enable --test-tags '/tp_hr_bank' --stop-after-init --http-port 18079 --max-cron-threads=0
 ```
 
 Test chỉ dùng dữ liệu giả (công ty, người dùng, nhân viên "Synthetic").
