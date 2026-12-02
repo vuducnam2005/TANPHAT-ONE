@@ -34,3 +34,16 @@
      - Viewport `1440x900` (`01..10`): Tổng quan & Sidebar 4 nhóm (`scrollW=1440 == innerW=1440`), Danh mục Mẫu + Preview, Quản trị 7 tab + Xem trước biểu mẫu Desktop/Mobile + Lịch sử cấu hình so sánh, Lịch sử toàn cục + Diff Modal + Timeline + xuất `.xlsx` (`PK`), Báo cáo + Biểu đồ + bảng tài chính tách `VND`/`USD` + xuất `.xlsx` (`PK`), Danh sách (`scrollW=1440 == innerW=1440`), Detail `Phiên bản & So sánh`, nút `Nhắc duyệt` cooldown, tải PDF `%PDF-`, tài khoản Người ngoài bị chặn `403` khi truy cập `/tp_request/print/<id>`, Người duyệt nhập trường bước + `approved_amount` (`4.250.000 ₫`), Admin phân công người thực hiện + Chuyên viên thực hiện nhập trường và hoàn thành, Trưởng phòng tạo Ủy quyền thành công với modal `datetime-local`.
      - Responsive viewports: `390x844` (Catalog, History, Reports, Detail đều `scrollW=390 == innerW=390`), `360x800` Detail (`scrollW=360 == innerW=360`), `1024x768` với `zoom: 1.25` tại Admin (`scrollW=1024 == innerW=1024`).
      - DB test khôi phục nguyên trạng (`RESTORED_CLEAN_TEST_DB_OK`) và `9router` tại `http://localhost:20128/` vẫn nguyên vẹn.
+
+## 3. Biên nhận triển khai PC Server (`https://tpone.tadic.vn`)
+
+- **Commit mã nguồn:** `99262f30e9bef1f2b0a66548ec5182ad16cdd9b4` (`git merge --ff-only` trên `server-pc`, giữ nguyên file đang sửa của phiên khác `custom_addons/tp_reporting/static/src/shell.js`).
+- **Sao lưu trước nâng cấp:** `C:\TANPHAT-backups\req-complete-001\20261202T145031\` (`tp_tanphat_dev.dump` `10.535.336` B, `18.089` dòng TOC, SHA256 `42D8F3300DAD4F01FD7F663ED2C921357132E5CF9C6FCF040DEA164C5B0056E6` + `source-pre.tar.gz`).
+- **Nâng cấp & Đối soát DB (`tp_tanphat_dev`):**
+  - `UPGRADE_RC=0`, `UPGRADE_ERROR_LINES=0` qua `docker compose run --rm --no-deps -T odoo ... -u tp_branding,tp_request --no-http --stop-after-init --max-cron-threads=0`.
+  - `PRE_SNAP=39|12|9|19|25|tp_branding:installed:20.0.2.7.3,tp_request:installed:20.0.2.4.0` → `POST_SNAP=39|12|9|19|25|tp_branding:installed:20.0.2.7.3,tp_request:installed:20.0.2.5.0`; migration `20.0.2.5.0` backfill an toàn `tp_request_version=9`.
+  - `regenerate_assets_bundles()` + biên dịch `web.assets_web` / `web.assets_web_print` (`0` CSS errors); chỉ khởi động lại `tp-odoo` (`tp-postgres`, `tp-tunnel` và `9router` `20128` giữ nguyên), `0` `ERROR`/`CRITICAL`/`Traceback` trong log sau khi `tp-odoo` khởi động lại.
+- **Kiểm chứng trực tiếp trên production & public (`https://tpone.tadic.vn`):**
+  - ORM & PDF chỉ đọc (`cr.rollback()`, `base.user_admin`): `catalog_types=10`, `hist_total=25`, `rpt_total=5`, `dlg_cols=11`, `adm_types=19`, `sb_keys=10`, `pdf_ok=True` (`34.364` B, `DN-202612-0012.pdf`).
+  - HTTP/HTTPS công khai: `/web/health` `200`, `/dang-nhap` `200`, toàn bộ các tuyến `/app/de-nghi/tong-quan`, `/cua-toi`, `/can-duyet`, `/can-thuc-hien`, `/theo-doi`, `/mau`, `/lich-su`, `/bao-cao`, `/uy-quyen`, `/quan-tri` và `/tp_request/print/1` khi ẩn danh đều trả `303`.
+  - Asset bundles công khai: `/web/assets/3ad3370/web.assets_web.autoprefixed.min.css` (`2.066.724` B) & `/web/assets/da490b1/web.assets_web.min.js` (`10.101.115` B) cùng `web.assets_web_print` đều trả `200` và chứa đủ mọi marker mới (`TpRequestCatalog`, `TpRequestActivityHistory`, `TpRequestReports`, `TpRequestDelegations`, `openFormPreview`, `runVersionCompare`, `createRankedBarsPlugin`).

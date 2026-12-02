@@ -1,13 +1,13 @@
 {
   "schema_version": 1,
   "scope_version": 1,
-  "updated_at": "2026-12-02T07:47:20.161368+00:00",
-  "last_change_id": "CHG-20261202-007",
-  "code_digest": "acdbdb32ddf0249d6170f9033b042778393aa88c196522438a388632f48edc13",
-  "code_file_count": 907,
+  "updated_at": "2026-12-02T08:07:04.443533+00:00",
+  "last_change_id": "CHG-20261202-008",
+  "code_digest": "fefdc7149b9a4256afb030e10b46b4af8cb412a5f89604749ea0d07db225888b",
+  "code_file_count": 908,
   "documentation": {
-    "docs/PROJECT_STATUS.md": "3d4125cc79928034a03f70ba6b743ac8a636f5b2b5f843cef2e7b3ff1b5699c3",
-    "docs/CHANGELOG.md": "7e786d9bad7467129539a3847503724d3334f5931b05249973a3d5b4e1a9fd34",
+    "docs/PROJECT_STATUS.md": "68f73ffcd346098948870db8ff47587e3283bfab1a9e26df39f365ef0348a2d4",
+    "docs/CHANGELOG.md": "13be646b7a31448c36b9811f35e509268d8690f05ea2c336209fa4c9f516214d",
     "AGENTS.md": "72c31b7b0d24828d2313203ad211348f916aec386e61ad31b478fb3f80ad4448",
     "README_TANPHAT.md": "405fa341eb32b5cfa3d590f5ba8c68dc181026c7cfc2a851dbfd37fb27bc9bf2",
     "docs/AI_CHANGE_WORKFLOW.md": "e5d8b8b7b0cd5f3f652c9214f3cdbc8d05232aac9c714fef544e09ff9785d5e1",
@@ -20,6 +20,6 @@
     "docs/architecture/TP_PRODUCT_NAMING.md": "008b98f50c87a5a441f7da5c6c2c30072a99ac4d103cfeecadcd3a310d43d105"
   },
   "reported_checks": [
-    "py_compile/XML/JS syntax OK (43/23/24); Odoo /tp_request,/tp_branding 82/82 PASS (0 failed, 0 error); Playwright E2E PLAYWRIGHT_ALL_PASSED + RESTORED_CLEAN_TEST_DB_OK"
+    "server-pc deploy 99262f30 + public https://tpone.tadic.vn live verification + ORM/PDF check PASS"
   ]
 }
