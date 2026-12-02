@@ -3,15 +3,19 @@
 Synthetic fixtures only: run in an explicitly authorized test DB; nothing here touches real employees.
 """
 import base64
-from datetime import date
+from datetime import date, datetime, time
 from unittest.mock import patch
 
-from odoo import Command
+from odoo import Command, fields
 from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.tests import tagged
 
 from .common import AttendanceCase, report
-from odoo.addons.tp_hr_attendance.models.attendance_common import correction_admins
+from odoo.addons.tp_hr_attendance.models.attendance_common import (
+    DEFAULT_TZ,
+    correction_admins,
+    local_today,
+)
 from odoo.addons.tp_organization.models.hr_employee import _ROSTER_WRITE
 
 DAY = date(2026, 11, 9)
@@ -435,6 +439,72 @@ class TestAttendanceCorrection(AttendanceCase):
         self.assertEqual(self.day(self.emp_a, DAY).in_time, '08:00')
         period.invalidate_recordset()
         self.assertEqual(period.state, 'locked')
+
+    def test_dec068_admin_edit_out_is_optional(self):
+        """The admin may set the in alone: no invented session or out; employees' requests still need both times."""
+        self.upload('07:37', '17:05')
+        Admin = self.env_for(self.root)['tp.hr.attendance.correction']
+        with self.assertRaises(ValidationError):
+            Admin.tp_admin_edit_day(self.emp_a.id, DAY.isoformat(), 8.0, 0.0, 'Synthetic reason')  # 00:00 never follows the in
+        result = Admin.tp_admin_edit_day(self.emp_a.id, DAY.isoformat(), 8.0, False, 'Synthetic quên chấm ra')
+        self.assertEqual((result['state'], result['in'], result['out']), ('approved', '08:00', ''))
+        self.assertIn('07:37–17:05', result['replaced_times'])
+        edit = self.env['tp.hr.attendance.correction'].sudo().browse(result['id'])
+        self.assertEqual((edit.requested_out, edit.session_id.id, edit.admin_edit), (0.0, False, True))
+        Session = self.env['tp.hr.attendance.session'].sudo()
+        self.assertFalse(Session.search([('employee_id', '=', self.emp_a.id), ('work_date', '=', DAY)]))
+        day = self.day(self.emp_a, DAY)
+        self.assertEqual((day.in_time, day.out_time or '', day.data_state, day.source_kind, day.session_count, day.last_out),
+                         ('08:00', '', 'missing', 'correction', 0, False))
+        self.assertEqual(day.first_in, datetime(2026, 11, 9, 1, 0))  # 08:00 in UTC+7
+        info = Admin.tp_admin_edit_info(self.emp_a.id, DAY.isoformat())
+        self.assertEqual((info['in'], info['out'], info['corrected'], info['now']), ('08:00', '', True, ''))
+        mine = self.env_for(self.viewer)['tp.hr.attendance.day'].tp_mine({'mode': 'month', 'date': DAY.isoformat()})
+        row = next(row for row in mine['rows'] if row['date'] == DAY.isoformat())
+        self.assertEqual((row['in'], row['out'], row['requests'][0]['requested_out']), ('08:00', '', ''))
+        # A later file keeps the edit; a later edit with both times takes over.
+        self.upload('07:50', '17:20')
+        day.invalidate_recordset()
+        self.assertEqual((day.in_time, day.out_time or ''), ('08:00', ''))
+        Admin.tp_admin_edit_day(self.emp_a.id, DAY.isoformat(), 8.0, 17.25, 'Synthetic bổ sung giờ ra')
+        day.invalidate_recordset()
+        self.assertEqual((day.in_time, day.out_time, day.data_state, day.session_count), ('08:00', '17:15', 'ok', 1))
+        # Only the admin direct edit may leave the out empty.
+        with self.assertRaises(ValidationError):
+            self.env_for(self.viewer)['tp.hr.attendance.correction'].create(
+                {'work_date': DAY, 'requested_in': 8.0, 'reason': 'Synthetic thiếu giờ ra'})
+        with self.assertRaises(ValidationError):
+            self.env_for(self.viewer)['tp.hr.attendance.correction'].tp_save_and_submit(
+                {'work_date': DAY.isoformat(), 'requested_in': 8.0, 'reason': 'Synthetic thiếu giờ ra'}, submit=False)
+
+    def test_dec068_today_edit_keeps_real_time_order_on_dashboard(self):
+        """Today: no time after now, the in-only edit shows as working and the newest marks stay in clock order."""
+        today = local_today(DEFAULT_TZ)
+        manager_env = self.env_for(self.manager)
+        source = manager_env['tp.hr.attendance.source'].create({
+            'name': 'Synthetic device today', 'namespace': 'synthetic-device-today', 'company_id': self.company.id})
+        source.write({'state': 'ready'})
+        manager_env['tp.hr.attendance.source.code'].create({'source_id': source.id, 'external_code': '0991', 'employee_id': self.emp_a.id})
+        # The device recorded 08:35; the admin knows the person arrived at 08:28 and is still at work.
+        source.tp_ingest([{'external_code': '0991', 'timestamp': f'{today.isoformat()}T08:35:00', 'direction': 'IN'}])
+        Admin = self.env_for(self.root)['tp.hr.attendance.correction']
+        with patch.object(fields.Datetime, 'now', return_value=datetime.combine(today, time(3, 0))):  # 10:00 local
+            info = Admin.tp_admin_edit_info(self.emp_a.id, today.isoformat())
+            self.assertEqual((info['in'], info['out'], info['now']), ('08:35', '', '10:00'))
+            with self.assertRaisesRegex(ValidationError, 'chưa đến'):
+                Admin.tp_admin_edit_day(self.emp_a.id, today.isoformat(), 8 + 28 / 60, 17.5, 'Synthetic giờ ra chưa đến')
+            with self.assertRaisesRegex(ValidationError, 'chưa đến'):
+                Admin.tp_admin_edit_day(self.emp_a.id, today.isoformat(), 10.5, False, 'Synthetic giờ vào chưa đến')
+            result = Admin.tp_admin_edit_day(self.emp_a.id, today.isoformat(), 8 + 28 / 60, False, 'Synthetic máy ghi trễ')
+            Admin.tp_admin_edit_day(self.emp_b.id, today.isoformat(), 7.75, 9.5, 'Synthetic ra công trình')
+            Day = self.env_for(self.root)['tp.hr.attendance.day']
+            overview = Day.tp_overview({'mode': 'day', 'date': today.isoformat()})
+            working = Day.tp_overview_group({'mode': 'day', 'date': today.isoformat(), 'group': 'working'})
+        self.assertEqual((result['in'], result['out']), ('08:28', ''))
+        recent = [(row['code'], row['time']) for row in overview['recent'] if row['employee_id'] in (self.emp_a.id, self.emp_b.id)]
+        # The corrected in replaces the device punch and takes its place by clock time among the other marks.
+        self.assertEqual(recent, [('TP992', '09:30'), ('TP991', '08:28'), ('TP992', '07:45')])
+        self.assertEqual([(row['employee_id'], row['in'], row['out']) for row in working['rows']], [(self.emp_a.id, '08:28', '')])
 
     def test_admin005_failed_approval_rolls_back_everything(self):
         self.upload('07:37', '17:05')

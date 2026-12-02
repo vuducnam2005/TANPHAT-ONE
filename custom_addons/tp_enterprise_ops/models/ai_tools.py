@@ -14,7 +14,10 @@ from odoo.addons.tp_hr_attendance.models.attendance_common import (
     OFFICER,
     local_today,
 )
-from odoo.addons.tp_hr_attendance.models.attendance_correction import clock_label
+from odoo.addons.tp_hr_attendance.models.attendance_correction import (
+    clock_label,
+    out_label,
+)
 from odoo.addons.tp_hr_attendance.models.attendance_figures import (
     UNDRAWN,
     fold_text,
@@ -1330,7 +1333,7 @@ class TpAiTools(models.AbstractModel):
                 'notice': 'Tài khoản hiện tại chỉ xem được ngày công cần kiểm tra và đề nghị của chính mình.',
                 'own_attention_days': own_res.get('attention_days', []) if own_res.get('has_employee') else [],
                 'own_pending_corrections': [
-                    {'name': r.name, 'work_date': r.work_date.strftime('%d/%m/%Y'), 'state': r.state, 'requested_in': clock_label(r.requested_in), 'requested_out': clock_label(r.requested_out)}
+                    {'name': r.name, 'work_date': r.work_date.strftime('%d/%m/%Y'), 'state': r.state, 'requested_in': clock_label(r.requested_in), 'requested_out': out_label(r.requested_out)}
                     for r in own_pending
                 ],
                 'updated_at': own_res.get('updated_at', ''),
@@ -1402,7 +1405,7 @@ class TpAiTools(models.AbstractModel):
                 'person': alias,
                 'work_date': c.work_date.strftime('%d/%m/%Y') if c.work_date else '',
                 'requested_in': clock_label(c.requested_in),
-                'requested_out': clock_label(c.requested_out),
+                'requested_out': out_label(c.requested_out),
             })
 
         for cit in (
@@ -2108,7 +2111,7 @@ class TpAiTools(models.AbstractModel):
                     'work_date': r.work_date.strftime('%d/%m/%Y') if r.work_date else '',
                     'state': r.state,
                     'requested_in': clock_label(r.requested_in),
-                    'requested_out': clock_label(r.requested_out),
+                    'requested_out': out_label(r.requested_out),
                 }
                 for r in own_recs
             ]
@@ -2125,7 +2128,7 @@ class TpAiTools(models.AbstractModel):
                         'person': alias,
                         'work_date': r.work_date.strftime('%d/%m/%Y') if r.work_date else '',
                         'requested_in': clock_label(r.requested_in),
-                        'requested_out': clock_label(r.requested_out),
+                        'requested_out': out_label(r.requested_out),
                     })
 
         summary_counts = {}

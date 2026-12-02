@@ -1,5 +1,12 @@
 # TANPHAT ONE — Nhật ký thay đổi
 
+## CHG-20261202-002 — 2026-12-02 — ATT-ADMIN-EDIT-002: sửa chấm công không bắt buộc giờ ra, dashboard xếp theo giờ đã sửa
+
+- **Phạm vi:** `tp_hr_attendance` `20.0.4.0.8` (bỏ `required` của `requested_out`, cần `-u`), hiển thị giờ đề nghị trong `tp_enterprise_ops/models/ai_tools.py`, bổ sung DEC-068.
+- **Đã thay đổi:** hộp “Sửa chấm công” bỏ dấu `*` ở Giờ ra, có ghi chú “để trống nếu chưa chấm ra”; `tp_admin_edit_day` nhận giờ ra trống, chặn giờ ra 00:00/không sau giờ vào, chặn giờ vào/ra sau thời điểm hiện tại khi sửa hôm nay (`tp_admin_edit_info` trả `now`). Ngày sửa chỉ có giờ vào: không tạo phiên, ngày công giữ giờ vào, `data_state='missing'`, nguồn `correction` (`_tp_open_corrections`, `_tp_refresh`/`_tp_recompute`). ENTI báo giờ ra sau giờ vào đã sửa thì `enti.day._tp_fill_open_correction` tạo/cập nhật một phiên `correction` (giờ vào của admin, giờ ra của máy). Import ma trận Excel bỏ qua ngày có điều chỉnh đã duyệt. `_tp_presence` dùng ngày đã sửa công thay cho sự kiện máy thô, nên “Chấm công gần nhất” xếp theo giờ đã sửa. Nhãn giờ ra trống hiện `''`/“giờ ra theo máy chấm công” thay vì `00:00`, cả ở danh sách đề nghị.
+- **Kiểm thử:** `ruff` đạt; `py_compile`, parse XML và `node --check` đạt; thêm test `test_dec068_admin_edit_out_is_optional`, `test_dec068_today_edit_keeps_real_time_order_on_dashboard`, `test_admin_edit_without_out_takes_the_out_from_enti`. Odoo `tp_tanphat_test`: `/tp_hr_attendance` `0 failed, 0 error(s) of 125 tests`; `/tp_enterprise_ops,/tp_web_home` `0 failed, 0 error(s) of 46 tests`. Trình duyệt `18079`: hộp sửa công không còn `*` ở Giờ ra, lưu được ca chỉ có giờ vào (08:28), giờ ra sau hiện tại bị chặn với thông báo đúng; “Chấm công gần nhất” xếp 08:50 → 08:28 → 07:45 theo giờ đã sửa.
+- **Next:** theo dõi ngày thật trên PC server: ca chỉ có giờ vào phải được giờ ra ENTI tự điền khi nhân viên chấm ra.
+
 ## CHG-20261202-001 — 2026-12-02 — SOURCE-CLEANUP-003: dọn sâu DB, filestore, retention `.local` và gỡ module dư trên local
 
 - **Phạm vi:** môi trường local laptop (`tp_tanphat_dev` `18069`, `tp_tanphat_test` `18079`, `.local/`), `tp_i18n_vi`, `scripts/dev.py`, `tp_hr_bank/README.md` và biên bản [SOURCE_CLEANUP_003_ACCEPTANCE.md](demo/SOURCE_CLEANUP_003_ACCEPTANCE.md). Không chạm PC server hay `9router` (`localhost:20128`).

@@ -34,7 +34,7 @@
                 Ngày thuộc kỳ công đã chốt: bản sửa được ghi là đính chính kỳ, lý do là căn cứ đính chính.
             </div>
             <div class="alert alert-warning mb-3" role="note">
-                Chỉ Admin hệ thống được sửa trực tiếp. Bản sửa có hiệu lực ngay, đồng bộ máy chấm công không ghi đè;
+                Chỉ Admin hệ thống được sửa trực tiếp. Bản sửa có hiệu lực ngay, đồng bộ máy chấm công không ghi đè giờ đã nhập;
                 giờ cũ và lý do được lưu lịch sử, nhân viên xem được.
             </div>
             <div class="row g-3 mb-3">
@@ -45,10 +45,13 @@
                         onChange="(val) => { this.state.requestedIn = val; }"/>
                 </div>
                 <div class="col-6">
-                    <label for="tp_att_admin_edit_out" class="form-label fw-semibold">Giờ ra <span class="text-danger">*</span></label>
+                    <label for="tp_att_admin_edit_out" class="form-label fw-semibold">Giờ ra</label>
                     <TpTime24Field id="'tp_att_admin_edit_out'" value="this.state.requestedOut"
                         invalid="this.hasFieldError('out')" disabled="!!this.state.busy" stepMinutes="1"
                         onChange="(val) => { this.state.requestedOut = val; }"/>
+                    <div id="tp_att_admin_edit_out_help" class="form-text">
+                        Không bắt buộc. Để trống (chọn --) nếu nhân viên chưa chấm ra: giờ ra lấy theo máy chấm công khi có.
+                    </div>
                 </div>
             </div>
             <div class="mb-2">

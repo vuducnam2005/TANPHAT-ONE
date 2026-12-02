@@ -15,10 +15,11 @@ from .attendance_common import (
     can,
     deny_direct,
     internal,
+    local_to_utc,
     local_today,
     utc_to_local,
 )
-from .attendance_correction import clock_label
+from .attendance_correction import clock_label, float_clock, out_label
 from .attendance_metrics import metrics, own_csv
 
 WEEKDAY_LABELS = ('T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN')
@@ -237,6 +238,24 @@ class AttendanceDay(models.Model):
         return 'confirmed', scheduled, round(min(scheduled, rule.standard_hours) / rule.standard_hours, 2)
 
     @api.model
+    def _tp_open_corrections(self, keys):
+        """``{(employee_id, work_date): correction}`` for the days whose latest applied correction set an in time only.
+
+        Only an admin direct edit leaves the out empty (DEC-068); a later correction with both times, or the
+        machine's out filled in (a correction session), takes over through the day's active sessions.
+        """
+        keys = set(keys)
+        if not keys:
+            return {}
+        latest = {}
+        for correction in self.env['tp.hr.attendance.correction'].sudo().search([
+                ('employee_id', 'in', list({employee_id for employee_id, _day in keys})),
+                ('work_date', 'in', list({work_date for _employee, work_date in keys})),
+                ('state', '=', 'approved')], order='reviewed_at desc, id desc'):
+            latest.setdefault((correction.employee_id.id, correction.work_date), correction)
+        return {key: correction for key, correction in latest.items() if key in keys and not correction.requested_out}
+
+    @api.model
     def _tp_refresh(self, company, keys, allow_locked=False):
         """Create, update or drop day summaries for ``{(employee_id, work_date)}`` from sessions and open issues."""
         if not keys:
@@ -245,16 +264,19 @@ class AttendanceDay(models.Model):
         Line = self.env['tp.hr.attendance.line'].sudo()
         Day = internal(self)
         employees = self.env['hr.employee'].sudo().with_context(active_test=False).browse({emp for emp, _day in keys})
+        opens = self._tp_open_corrections(keys)
         touched = Day.browse()
         for employee_id, work_date in sorted(keys, key=lambda key: (key[1], key[0])):
             employee = employees.browse(employee_id)
             day = Day.search([('employee_id', '=', employee_id), ('work_date', '=', work_date)])
             sessions = Session.search([('employee_id', '=', employee_id), ('work_date', '=', work_date)], order='check_in')
-            if day and day.source_kind == 'enti' and not any(session.source == 'correction' for session in sessions):
+            open_correction = opens.get((employee_id, work_date)) if not sessions else None
+            if day and day.source_kind == 'enti' and not open_correction and not any(
+                    session.source == 'correction' for session in sessions):
                 # ENTI wins over an Excel import; only an approved correction may replace an ENTI day.
                 continue
             issues = Line.search([('employee_id', '=', employee_id), ('work_date', '=', work_date), ('issue_open', '=', True)])
-            if not sessions and not issues:
+            if not sessions and not issues and not open_correction:
                 if day:
                     day.unlink()
                 continue
@@ -273,9 +295,11 @@ class AttendanceDay(models.Model):
     def _tp_recompute(self, allow_locked=False):
         now = fields.Datetime.now()
         ranges = self.env['tp.hr.attendance.period']._tp_locked_ranges(self.company_id.ids)
+        opens = self._tp_open_corrections({(day.employee_id.id, day.work_date) for day in self})
         for day in internal(self):
             sessions = day.session_ids.sorted('check_in')
-            corrected = any(session.source == 'correction' for session in sessions)
+            open_correction = opens.get((day.employee_id.id, day.work_date)) if not sessions else None
+            corrected = bool(open_correction) or any(session.source == 'correction' for session in sessions)
             if day.source_kind == 'enti' and not corrected:
                 continue
             if not allow_locked and self.env['tp.hr.attendance.period']._tp_is_locked(day.company_id.id, day.work_date, ranges):
@@ -283,12 +307,17 @@ class AttendanceDay(models.Model):
             issues = day.sudo().issue_ids
             if any(issue.kind not in ('missing_in', 'missing_out') or issue.state == 'conflict' for issue in issues):
                 data_state = 'review'
-            elif issues:
+            elif issues or open_correction:
+                # An in set by the admin without an out is a half-punched day (today: still working).
                 data_state = 'missing'
             else:
                 data_state = 'ok'
             in_time, out_time = _clock(sessions[:1].check_in), _clock(sessions[-1:].check_out)
-            if not sessions and data_state == 'missing':
+            first_in = sessions[:1].check_in or False
+            if open_correction:
+                in_time, out_time = clock_label(open_correction.requested_in), ''
+                first_in = local_to_utc(day.work_date, float_clock(open_correction.requested_in), DEFAULT_TZ)
+            elif not sessions and data_state == 'missing':
                 # Only clock times are shared; machine codes and notes stay with HR in staging.
                 in_time = next((issue.raw_in for issue in issues if issue.kind == 'missing_out'), '')
                 out_time = next((issue.raw_out for issue in issues if issue.kind == 'missing_in'), '')
@@ -299,7 +328,7 @@ class AttendanceDay(models.Model):
                 if data_state != 'ok' and units_state == 'confirmed':
                     units_state, units = 'pending', False
             vals = {
-                'first_in': sessions[:1].check_in or False, 'last_out': sessions[-1:].check_out or False,
+                'first_in': first_in, 'last_out': sessions[-1:].check_out or False,
                 'in_time': in_time or False, 'out_time': out_time or False, 'session_count': len(sessions),
                 'recorded_hours': round(sum(sessions.mapped('worked_hours')), 2), 'scheduled_hours': scheduled,
                 'units': units or 0.0, 'units_state': units_state, 'rule_id': rule.id, 'data_state': data_state,
@@ -400,7 +429,7 @@ class AttendanceDay(models.Model):
         for request in requests:
             by_date.setdefault(request.work_date, []).append({
                 'id': request.id, 'name': request.name, 'state': request.state, 'state_label': request_states[request.state],
-                'requested_in': clock_label(request.requested_in), 'requested_out': clock_label(request.requested_out),
+                'requested_in': clock_label(request.requested_in), 'requested_out': out_label(request.requested_out),
                 'review_note': request.review_note or '', 'is_amendment': request.is_amendment,
             })
         rows = []

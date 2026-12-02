@@ -5,7 +5,7 @@
         <field name="arch" type="xml">
             <list string="Đề nghị điều chỉnh" js_class="tp_hr_table" import="0" limit="20" duplicate="0">
                 <field name="name"/><field name="work_date"/><field name="employee_code"/><field name="employee_name"/>
-                <field name="department_id"/><field name="requested_in" widget="float_time" options="{'numeric': true}"/><field name="requested_out" widget="float_time" options="{'numeric': true}"/>
+                <field name="department_id"/><field name="requested_in" widget="float_time" options="{'numeric': true}"/><field name="admin_edit" column_invisible="1"/><field name="requested_out" widget="float_time" options="{'numeric': true}" invisible="admin_edit and not requested_out"/>
                 <field name="state" widget="badge" decoration-success="state == 'approved'" decoration-warning="state == 'submitted'" decoration-danger="state == 'returned'" decoration-muted="state in ('withdrawn', 'cancelled')"/>
                 <field name="reviewer_id" optional="show"/><field name="reviewed_at" optional="show"/>
                 <field name="review_note" optional="show"/><field name="is_amendment" optional="hide"/>
@@ -22,7 +22,7 @@
                 <field name="tp_can_review" column_invisible="1"/><field name="evidence_name" column_invisible="1"/>
                 <field name="name"/><field name="employee_code"/><field name="employee_name"/><field name="department_id"/>
                 <field name="work_date"/><field name="current_in"/><field name="current_out"/>
-                <field name="requested_in" widget="float_time" options="{'numeric': true}"/><field name="requested_out" widget="float_time" options="{'numeric': true}"/>
+                <field name="requested_in" widget="float_time" options="{'numeric': true}"/><field name="admin_edit" column_invisible="1"/><field name="requested_out" widget="float_time" options="{'numeric': true}" invisible="admin_edit and not requested_out"/>
                 <field name="reason" optional="show"/><field name="evidence_file" filename="evidence_name" widget="binary" optional="show" invisible="not evidence_file"/>
                 <field name="submitted_at" optional="hide"/>
                 <field name="state" widget="badge" decoration-success="state == 'approved'" decoration-warning="state == 'submitted'" decoration-danger="state == 'returned'" decoration-muted="state in ('withdrawn', 'cancelled')"/>
@@ -72,7 +72,9 @@
                         <group string="Ngày và giờ đề nghị">
                             <field name="work_date" readonly="state not in ('draft', 'returned') or not tp_is_owner"/>
                             <field name="requested_in" widget="float_time" options="{'numeric': true}" readonly="state not in ('draft', 'returned') or not tp_is_owner"/>
-                            <field name="requested_out" widget="float_time" options="{'numeric': true}" readonly="state not in ('draft', 'returned') or not tp_is_owner"/>
+                            <field name="admin_edit" invisible="1"/>
+                            <field name="requested_out" widget="float_time" options="{'numeric': true}" readonly="state not in ('draft', 'returned') or not tp_is_owner"
+                                required="not admin_edit" invisible="admin_edit and not requested_out"/>
                             <field name="current_in"/><field name="current_out"/>
                         </group>
                         <group string="Hồ sơ gắn với tài khoản">

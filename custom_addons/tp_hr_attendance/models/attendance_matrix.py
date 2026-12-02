@@ -573,6 +573,9 @@ class AttendanceBatchMatrix(models.Model):
                 continue
             protected = Period._tp_is_locked(company.id, work_date, locked) or Session.search_count([
                 ('employee_id', '=', employee_id), ('work_date', '=', work_date), ('source', '=', 'correction')])
+            # An admin edit that set the in only has no session yet; the approved correction itself protects the day.
+            protected = protected or self.env['tp.hr.attendance.correction'].sudo().search_count([
+                ('employee_id', '=', employee_id), ('work_date', '=', work_date), ('state', '=', 'approved')])
             protected = protected or self.env['tp.hr.attendance.event'].sudo().search_count([
                 ('company_id', '=', company.id), ('employee_id', '=', employee_id),
                 ('local_date', '=', work_date), ('state', '=', 'mapped')])

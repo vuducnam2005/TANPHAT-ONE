@@ -14,7 +14,14 @@ from zoneinfo import ZoneInfo
 
 from odoo import api, fields, models
 
-from .attendance_common import DEFAULT_TZ, deny_direct, internal, is_internal
+from .attendance_common import (
+    DEFAULT_TZ,
+    deny_direct,
+    internal,
+    is_internal,
+    local_to_utc,
+)
+from .attendance_correction import float_clock
 
 _logger = logging.getLogger(__name__)
 
@@ -192,9 +199,14 @@ class AttendanceEntiDay(models.Model):
             ("employee_id", "=", employee.id),
             ("work_date", "=", work_date),
             ("state", "=", "approved"),
-        ], limit=1)
+        ], order="reviewed_at desc, id desc", limit=1)
 
         if approved_corr:
+            # An admin edit that set the in only (DEC-068) takes its out from ENTI; every time it set stays.
+            if not approved_corr.requested_out:
+                filled = self._tp_fill_open_correction(approved_corr)
+                if filled is not None:
+                    return filled
             self._tp_set_state("superseded_correction")
             return False
 
@@ -309,6 +321,50 @@ class AttendanceEntiDay(models.Model):
         if active_session and active_session.day_id != day:
             internal(active_session).write({"day_id": day.id})
 
+        self._tp_set_state("applied")
+        return changed
+
+    def _tp_fill_open_correction(self, correction):
+        """Complete an approved in-only correction (admin edit without out) with ENTI's out, keeping the admin's in.
+
+        Returns ``None`` when ENTI has no out after the corrected in (the correction stays as it is), else whether a
+        session changed. The pair is one ``correction`` session linked to that correction, updated when ENTI's last
+        out moves; a locked period is never touched.
+        """
+        company, employee, work_date = self.company_id, self.employee_id, self.work_date
+        check_in = local_to_utc(work_date, float_clock(correction.requested_in), DEFAULT_TZ)
+        check_out = self.check_out_dt
+        if not (check_out and self.ra_cuoi) or check_out <= check_in:
+            return None
+        if self.env["tp.hr.attendance.period"].sudo()._tp_is_locked(company.id, work_date):
+            self._tp_set_state("locked_period")
+            return False
+        Session = internal(self.env["tp.hr.attendance.session"].sudo()).with_context(active_test=False)
+        # An identical punch is reused (one session per employee/in/out), else the one this correction completed before.
+        session = Session.search([
+            ("employee_id", "=", employee.id), ("check_in", "=", check_in), ("check_out", "=", check_out),
+        ], limit=1) or Session.search([
+            ("correction_id", "=", correction.id), ("work_date", "=", work_date),
+        ], order="active desc, id desc", limit=1)
+        changed = False
+        if session:
+            diff = _diff(session, {"check_in": check_in, "check_out": check_out, "active": True})
+            if diff:
+                session.write(dict(diff, superseded_by_id=False))
+                changed = True
+        else:
+            session = Session.create({
+                "employee_id": employee.id, "company_id": company.id, "work_date": work_date,
+                "check_in": check_in, "check_out": check_out, "source": "correction", "correction_id": correction.id,
+            })
+            changed = True
+        others = Session.search([
+            ("employee_id", "=", employee.id), ("work_date", "=", work_date), ("active", "=", True), ("id", "!=", session.id),
+        ])
+        if others:
+            others.write({"active": False, "superseded_by_id": correction.id})
+            changed = True
+        self.env["tp.hr.attendance.day"].sudo()._tp_refresh(company, {(employee.id, work_date)})
         self._tp_set_state("applied")
         return changed
 

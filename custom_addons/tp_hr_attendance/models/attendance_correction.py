@@ -64,6 +64,11 @@ def clock_label(value):
     return clock.strftime('%H:%M') if clock else ''
 
 
+def out_label(value):
+    """Clock of a requested out time; ``''`` when it was left empty (a valid out is always after 00:00)."""
+    return clock_label(value) if value else ''
+
+
 def _neutral(key, value):
     if not value:
         return True
@@ -91,7 +96,8 @@ class AttendanceCorrection(models.Model):
     employee_name = fields.Char('Người đề nghị', readonly=True, default=lambda self: self._tp_own_employee().name)
     work_date = fields.Date('Ngày công', required=True, index=True)
     requested_in = fields.Float('Giờ vào đúng', required=True)
-    requested_out = fields.Float('Giờ ra đúng', required=True)
+    # Empty only on an admin direct edit (DEC-068): the in time is set, the out follows the machine (see _tp_validate).
+    requested_out = fields.Float('Giờ ra đúng')
     current_in = fields.Char('Giờ vào đang ghi', readonly=True, copy=False)
     current_out = fields.Char('Giờ ra đang ghi', readonly=True, copy=False)
     reason = fields.Text('Giải trình', copy=False)
@@ -205,7 +211,8 @@ class AttendanceCorrection(models.Model):
             start, end = float_clock(record.requested_in), float_clock(record.requested_out)
             if start is None or end is None:
                 raise ValidationError(self.env._('Giờ vào/ra phải nằm trong ngày (00:00–23:59).'))
-            if end <= start:
+            # Only the admin direct edit may leave the out empty; an employee request always gives both times.
+            if (record.requested_out or not record.admin_edit) and end <= start:
                 raise ValidationError(self.env._('Giờ ra phải sau giờ vào trong cùng ngày công.'))
             if record.work_date and record.work_date > today:
                 raise ValidationError(self.env._('Không đề nghị điều chỉnh cho ngày chưa đến.'))
@@ -216,7 +223,7 @@ class AttendanceCorrection(models.Model):
         for record in self:
             Log._tp_log(record, action, dict({
                 'request': record.name, 'work_date': record.work_date, 'requested_in': clock_label(record.requested_in),
-                'requested_out': clock_label(record.requested_out), 'state': record.state, 'version': record.version}, **detail))
+                'requested_out': out_label(record.requested_out), 'state': record.state, 'version': record.version}, **detail))
 
     def _tp_notify_bus(self, event):
         """Notify owner and company admins via bus without leaking private reason/evidence."""
@@ -497,10 +504,12 @@ class AttendanceCorrection(models.Model):
             if not note:
                 raise UserError(self.env._('Ngày thuộc kỳ đã chốt: nhập lý do đính chính trước khi duyệt.'))
         check_in = local_to_utc(self.work_date, float_clock(self.requested_in), DEFAULT_TZ)
-        check_out = local_to_utc(self.work_date, float_clock(self.requested_out), DEFAULT_TZ)
+        # An empty out (admin edit only) makes no session: a session needs both times. The day then shows the in
+        # alone (like a half-punched machine day) until the machine gives an out (enti.day._tp_fill_open_correction).
+        check_out = local_to_utc(self.work_date, float_clock(self.requested_out), DEFAULT_TZ) if self.requested_out else False
         Session = internal(self.env['tp.hr.attendance.session']).with_context(active_test=False)
         existing = Session.search([('employee_id', '=', self.employee_id.id), ('work_date', '=', self.work_date)], order='check_in')
-        same = existing.filtered(lambda session: session.check_in == check_in and session.check_out == check_out)[:1]
+        same = existing.filtered(lambda session: check_out and session.check_in == check_in and session.check_out == check_out)[:1]
         replaced = existing.filtered(lambda session: session.active and session != same)
         sources = dict(Session._fields['source'].selection)
         original = [{'in': utc_to_local(session.check_in).strftime('%H:%M'), 'out': utc_to_local(session.check_out).strftime('%H:%M'),
@@ -511,11 +520,13 @@ class AttendanceCorrection(models.Model):
             if not same.active:
                 same.write({'active': True, 'superseded_by_id': False})
             session = same
-        else:
+        elif check_out:
             session = Session.create({
                 'employee_id': self.employee_id.id, 'company_id': self.company_id.id, 'work_date': self.work_date,
                 'check_in': check_in, 'check_out': check_out, 'source': 'correction', 'correction_id': self.id,
             })
+        else:
+            session = Session.browse()
         issues = self.env['tp.hr.attendance.line'].sudo().search([
             ('employee_id', '=', self.employee_id.id), ('work_date', '=', self.work_date), ('issue_open', '=', True)])
         internal(issues).write({'issue_open': False,
@@ -523,7 +534,7 @@ class AttendanceCorrection(models.Model):
         day = self.env['tp.hr.attendance.day']._tp_refresh(self.company_id, {(self.employee_id.id, self.work_date)}, allow_locked=bool(period))
         vals = {
             'state': 'approved', 'reviewer_id': self.env.user.id, 'reviewed_at': fields.Datetime.now(), 'review_note': note or False,
-            'version': self.version + 1, 'session_id': session.id, 'day_id': day[:1].id or False,
+            'version': self.version + 1, 'session_id': session.id or False, 'day_id': day[:1].id or False,
             'replaced_times': '; '.join(f"{item['in']}–{item['out']} ({sources.get(item['source'], item['source'])})" for item in original) or False,
         }
         if period:
@@ -532,7 +543,7 @@ class AttendanceCorrection(models.Model):
             self.env['tp.hr.attendance.log']._tp_log(period, 'period_amend', {
                 'request': self.name, 'employee_id': self.employee_id.id, 'work_date': self.work_date,
                 'version': period.version, 'original': original,
-                'new': {'in': clock_label(self.requested_in), 'out': clock_label(self.requested_out)}})
+                'new': {'in': clock_label(self.requested_in), 'out': out_label(self.requested_out)}})
         internal(self).write(vals)
         self._tp_sync_reviewers()
         self._tp_log(log_action, original=original, issues_closed=len(issues), amendment=bool(period), **log_detail)
@@ -587,6 +598,8 @@ class AttendanceCorrection(models.Model):
         return {
             'employee': {'id': employee.id, 'name': employee.name or '', 'code': employee.tp_employee_code or ''},
             'date': day_date.isoformat(), 'today': today.isoformat(), 'future': day_date > today,
+            # Today: times after this clock have not happened yet (the server re-checks on save).
+            'now': utc_to_local(fields.Datetime.now()).strftime('%H:%M') if day_date == today else '',
             'in': cell.get('in') or '', 'out': cell.get('out') or '', 'state_label': cell.get('label') or '',
             'corrected': cell.get('source') == 'correction', 'pending': pending.name or '',
             'locked': bool(self.env['tp.hr.attendance.period']._tp_is_locked(company.id, day_date)),
@@ -597,18 +610,41 @@ class AttendanceCorrection(models.Model):
         """Original Admin sets another person's in/out for one day directly (DEC-068).
 
         Stored as an approved correction flagged ``admin_edit`` (author = reviewer = the admin), so the
-        existing guarantees hold: ENTI sync never overwrites the day, the old times stay as inactive
-        sessions, a locked period needs a note (the reason) and the employee sees the record and reason.
-        Delegated admins, HR and department heads are refused. A retry with the same token returns the
-        first result instead of editing twice.
+        existing guarantees hold: ENTI sync never overwrites the times set here, the old times stay as
+        inactive sessions, a locked period needs a note (the reason) and the employee sees the record and
+        reason. The out may be left empty (``False``/``None``/``''``): the day shows the in alone (today:
+        still working) and the machine's out completes it when it arrives. Today's times cannot lie after
+        the current minute, so the newest marks stay in real time order. Delegated admins, HR and
+        department heads are refused. A retry with the same token returns the first result instead of
+        editing twice.
         """
         require_original_admin(self.env, self.env.company)  # under the delegation lock: a concurrent revoke serializes
         if operation_token and (not isinstance(operation_token, str) or not re.fullmatch(r'[0-9a-f]{16}', operation_token)):
             raise ValidationError(self.env._('Mã thao tác lưu không hợp lệ.'))
         company, employee, day_date = self._tp_admin_edit_target(employee_id, work_date)
-        for value in (requested_in, requested_out):
-            if isinstance(value, bool) or float_clock(value) is None:
-                raise ValidationError(self.env._('Nhập đủ giờ vào và giờ ra hợp lệ (00:00–23:59).'))
+        start = None if isinstance(requested_in, bool) else float_clock(requested_in)
+        if start is None:
+            raise ValidationError(self.env._('Nhập giờ vào hợp lệ (00:00–23:59).'))
+        # Empty = no out yet. A number 0 is not empty: it is refused below as an out not after the in.
+        if requested_out is None or requested_out is False or (isinstance(requested_out, str) and not requested_out.strip()):
+            requested_out = False
+        else:
+            end = None if isinstance(requested_out, bool) else float_clock(requested_out)
+            if end is None:
+                raise ValidationError(self.env._('Giờ ra không hợp lệ (00:00–23:59); để trống nếu chưa có giờ ra.'))
+            if end <= start:
+                # Checked here: a stored out of 0 would read as "no out".
+                raise ValidationError(self.env._('Giờ ra phải sau giờ vào trong cùng ngày công.'))
+        if day_date == local_today(DEFAULT_TZ):
+            now = utc_to_local(fields.Datetime.now())
+            now_clock = time(now.hour, now.minute)
+            if start > now_clock:
+                raise ValidationError(self.env._('Giờ vào %(clock)s chưa đến (bây giờ %(now)s).',
+                                                 clock=clock_label(requested_in), now=now_clock.strftime('%H:%M')))
+            if requested_out and float_clock(requested_out) > now_clock:
+                raise ValidationError(self.env._(
+                    'Giờ ra %(clock)s chưa đến (bây giờ %(now)s). Để trống giờ ra: giờ ra lấy theo máy chấm công khi nhân viên chấm ra.',
+                    clock=clock_label(requested_out), now=now_clock.strftime('%H:%M')))
         reason = (reason or '').strip()
         if not reason:
             raise UserError(self.env._('Nhập lý do sửa công; lý do được lưu cùng lịch sử và nhân viên xem được.'))
@@ -649,7 +685,7 @@ class AttendanceCorrection(models.Model):
         return {
             'id': record.id, 'name': record.name, 'state': record.state,
             'work_date': record.work_date.isoformat() if record.work_date else '',
-            'in': clock_label(record.requested_in), 'out': clock_label(record.requested_out),
+            'in': clock_label(record.requested_in), 'out': out_label(record.requested_out),
             'replaced_times': record.replaced_times or '', 'amendment': bool(record.is_amendment),
         }
 

@@ -22,7 +22,7 @@ from .attendance_common import (
     local_today,
     utc_to_local,
 )
-from .attendance_correction import clock_label
+from .attendance_correction import clock_label, out_label
 from .attendance_export import (
     build_attendance_book,
     export_late_totals,
@@ -402,7 +402,8 @@ class AttendanceDayOverview(models.Model):
                 punched = bool(day and (day.in_time or day.out_time or day.source_kind != 'enti'))
                 if work_date > today:
                     cell['state'] = 'future'
-                elif events.get(key):
+                elif events.get(key) and not (day and day.source_kind == 'correction'):
+                    # Raw device punches, unless an approved correction / admin edit set the day's times.
                     punches = events[key]
                     cell['state'] = presence_from_events(punches, work_date == today)
                     ins = [punch for punch in punches if punch['direction'] == 'IN']
@@ -1005,7 +1006,7 @@ class AttendanceDayOverview(models.Model):
                 'id': req.id, 'name': req.name, 'state': req.state,
                 'state_label': 'Admin hệ thống đã sửa' if req.admin_edit else request_states[req.state],
                 'admin_edit': req.admin_edit,
-                'requested_in': clock_label(req.requested_in), 'requested_out': clock_label(req.requested_out),
+                'requested_in': clock_label(req.requested_in), 'requested_out': out_label(req.requested_out),
                 'requested_in_float': req.requested_in, 'requested_out_float': req.requested_out,
                 'reason': req.reason or '', 'evidence_name': req.evidence_name or '',
                 'has_evidence': bool(req.evidence_file),

@@ -10,6 +10,7 @@ The HTTP client and the full sync pass are covered with fakes in ``test_enti_att
 """
 from datetime import date, datetime, timedelta
 
+from odoo import fields
 from odoo.tests import tagged
 from odoo.tests.common import BaseCase
 
@@ -127,6 +128,46 @@ class TestEntiProjection(AttendanceCase):
         self.assertEqual(record.state, 'locked_period')
         self.assertFalse(self.day(self.emp_a, locked))
         self.assertFalse(self.sessions(self.emp_a, locked))
+
+    def test_admin_edit_without_out_takes_the_out_from_enti(self):
+        """DEC-068: an admin edit that set the in only keeps that in; ENTI's out completes the day and follows it."""
+        work_date = date(2026, 11, 19)
+        record = self.enti_day(self.emp_a, work_date, '08:35', None)
+        record._tp_project_to_canonical()
+        # Same record tp_admin_edit_day stores (its rights and checks are covered in test_correction).
+        edit = internal(self.env['tp.hr.attendance.correction']).create({
+            'employee_id': self.emp_a.id, 'company_id': self.company.id, 'work_date': work_date,
+            'requested_in': 8 + 28 / 60, 'requested_out': False, 'reason': 'Synthetic máy ghi trễ', 'admin_edit': True,
+            'state': 'approved', 'reviewed_at': fields.Datetime.now()})
+        edit._tp_apply_requested_times('Synthetic máy ghi trễ', 'correction_admin_edit', admin_edit=True)
+        day = self.day(self.emp_a, work_date)
+        self.assertEqual((day.source_kind, day.in_time, day.out_time or '', day.data_state), ('correction', '08:28', '', 'missing'))
+        self.assertFalse(record._tp_project_to_canonical(), 'no out yet: the edit stays as it is')
+        self.assertEqual(record.state, 'superseded_correction')
+        # An out before the corrected in is never used.
+        clock, moment = _parse_time_str('08:20', work_date)
+        record.write({'ra_cuoi': clock, 'check_out_dt': moment})
+        self.assertFalse(record._tp_project_to_canonical())
+        self.assertFalse(self.sessions(self.emp_a, work_date))
+
+        # The person checks out: ENTI's out completes the day, the admin's in stays.
+        clock, moment = _parse_time_str('17:10', work_date)
+        record.write({'ra_cuoi': clock, 'check_out_dt': moment})
+        self.assertTrue(record._tp_project_to_canonical())
+        self.assertEqual(record.state, 'applied')
+        day.invalidate_recordset()
+        self.assertEqual((day.source_kind, day.in_time, day.out_time, day.data_state, day.session_count),
+                         ('correction', '08:28', '17:10', 'ok', 1))
+        session = self.sessions(self.emp_a, work_date)
+        self.assertEqual((len(session), session.source, session.correction_id), (1, 'correction', edit))
+        # A later last out moves the same session; an unchanged poll writes nothing.
+        clock, moment = _parse_time_str('18:02', work_date)
+        record.write({'ra_cuoi': clock, 'check_out_dt': moment})
+        self.assertTrue(record._tp_project_to_canonical())
+        self.assertFalse(record._tp_project_to_canonical())
+        day.invalidate_recordset()
+        self.assertEqual((day.in_time, day.out_time), ('08:28', '18:02'))
+        self.assertEqual(self.sessions(self.emp_a, work_date), session)
 
     def test_unmapped_day_waits_for_mapping(self):
         record = self.EntiDay.create({'source_id': self.source.id, 'key_nv': 'synthetic-unmapped',
