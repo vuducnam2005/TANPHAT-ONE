@@ -98,7 +98,7 @@ class DelegatedAccountUser(models.Model):
                 sheet.insert(0, etree.Element('field', name='tp_account_profile_readonly', invisible='1'))
                 notice = etree.Element('div', {'class': 'alert alert-info', 'role': 'status',
                                               'invisible': 'not tp_account_profile_readonly'})
-                notice.text = 'Chỉ admin gốc được thay đổi tài khoản hoặc hồ sơ của admin ủy quyền khác.'
+                notice.text = 'Tài khoản hoặc hồ sơ quản trị viên này được bảo vệ theo chính sách phân quyền.'
                 sheet.insert(1, notice)
             result['arch'] = etree.tostring(arch, encoding='unicode')
             result['models'] = {**result['models'], self._name: (
@@ -117,6 +117,7 @@ class DelegatedAccountUser(models.Model):
                 'business': BUSINESS_USER_LABEL,
             }
             result['header']['admin_level'] = level_map[capabilities['level']]
+            result['header']['admin_tier'] = capabilities['admin_tier']
             result['header']['admin_scope'] = (
                 capabilities['scope'] or 'Theo vai trò và phân công nghiệp vụ hiện hành.'
             )
@@ -156,9 +157,17 @@ class DelegatedAccountUser(models.Model):
 class DelegatedAccountWizard(models.TransientModel):
     _inherit = 'tp.hr.account.wizard'
 
-    account_kind = fields.Selection([('original_admin', 'Admin gốc'),
-                                     ('granted_admin', 'Admin ủy quyền'),
-                                     ('employee', 'Nhân viên')], compute='_compute_info', string='Loại tài khoản')
+    account_kind = fields.Selection(
+        [
+            ('supreme_admin', 'Admin hệ thống tối cao'),
+            ('system_admin', 'Admin hệ thống'),
+            ('original_admin', 'Admin hệ thống'),
+            ('granted_admin', 'Admin'),
+            ('employee', 'Nhân viên'),
+        ],
+        compute='_compute_info',
+        string='Loại tài khoản',
+    )
     profile_readonly = fields.Boolean(related='employee_id.tp_account_profile_readonly')
 
     def _compute_info(self):

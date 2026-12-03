@@ -6,6 +6,7 @@ from odoo.http import request
 from .guards import (
     _MFA_COUNTER,
     _is_trusted_original_or_cli,
+    _is_trusted_supreme_or_cli,
     _lock_account_targets,
     account_actor_uid,
     account_target_kind,
@@ -16,15 +17,21 @@ from odoo.addons.tp_web_login.models.session_guard import compare_and_clear_winn
 
 def check_session_targets(records):
     _lock_account_targets(records.env, records)
-    if _is_trusted_original_or_cli(records.env):
+    if _is_trusted_supreme_or_cli(records.env):
         return
     actor = account_actor_uid(records.env)
     caller = records.env['res.users'].with_user(actor).browse(actor)
+    is_sys = _is_trusted_original_or_cli(records.env)
     for target in records.sudo():
         if target.id == actor:
             continue
-        if account_target_kind(target) != 'employee' or not caller._tp_has_live_admin_grant():
-            raise AccessError(records.env._('Không được thay đổi phiên của Quản trị gốc hoặc admin ủy quyền khác.'))
+        kind = account_target_kind(target)
+        if kind == 'supreme_admin':
+            raise AccessError(records.env._('Tài khoản Admin hệ thống tối cao được bảo vệ; không được thay đổi phiên.'))
+        if is_sys:
+            continue
+        if kind != 'employee' or not caller._tp_is_granted_admin():
+            raise AccessError(records.env._('Không được thay đổi phiên của Admin hệ thống hoặc quản trị viên khác.'))
 
 
 class ProtectedUserSessions(models.Model):
@@ -32,10 +39,10 @@ class ProtectedUserSessions(models.Model):
 
     def _tp_account_role_label(self):
         self.ensure_one()
-        if self.has_group('tp_admin_delegation.group_original_admin'):
-            return 'original_admin', 'Quản trị gốc'
-        if self._tp_has_live_admin_grant():
-            return 'granted_admin', 'Quản trị viên ủy quyền'
+        if self._tp_is_original_admin():
+            return 'original_admin', 'Admin hệ thống'
+        if self._tp_is_granted_admin():
+            return 'granted_admin', 'Admin'
         if self.has_group('hr.group_hr_manager'):
             return 'hr_manager', 'Quản lý nhân sự'
         return super()._tp_account_role_label()

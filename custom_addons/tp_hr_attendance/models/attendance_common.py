@@ -110,7 +110,7 @@ def _is_correction_admin_user(user, company):
         return False
     if company is not None and company not in user.company_ids:
         return False
-    if user._tp_is_original_admin():
+    if user._tp_is_original_admin(company=company):
         return True
     return bool(company is not None and company.ids and user._tp_has_live_admin_grant(company=company))
 
@@ -152,23 +152,19 @@ def require_correction_admin(env, company):
 
 
 def is_original_admin(env, company, lock=False):
-    """True only for the Original Admin (system admin) with ``company`` open in the session (DEC-068).
-
-    Delegated Full Admins are excluded on purpose: they approve correction requests (DEC-061) but do not
-    edit another person's attendance directly. Without the delegation module nobody qualifies (fail closed).
-    """
+    """True for every active co-equal System Admin (`Admin hệ thống`) with ``company`` open in the session (DEC-068/DEC-076)."""
     if not company or company not in env.companies or not _delegation_ready(env):
         return False
     if lock and not env.cr.readonly:
         env.user.sudo()._tp_admin_lock()
     user = env.user.sudo().with_context(active_test=False)
-    return bool(company in user.company_ids and user._tp_is_original_admin())
+    return bool(company in user.company_ids and user._tp_is_original_admin(company=company, lock=lock))
 
 
 def require_original_admin(env, company, message=None):
     if not is_original_admin(env, company, lock=True):
-        raise AccessError(message or env._('Chỉ Admin hệ thống (admin gốc) được sửa trực tiếp chấm công của người khác. '
-                                           'Admin được ủy quyền, HR và trưởng phòng dùng luồng đề nghị điều chỉnh công.'))
+        raise AccessError(message or env._('Chỉ Admin hệ thống được sửa trực tiếp chấm công. '
+                                           'Admin, HR và trưởng phòng dùng luồng đề nghị điều chỉnh công.'))
 
 
 def normalize_location(env, value):

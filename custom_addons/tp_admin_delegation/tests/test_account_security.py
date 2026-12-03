@@ -36,8 +36,8 @@ class TestAccountSecurity(DelegationCase):
         orig = self.env['res.users'].with_user(self.admin).tp_my_security()
         granted = self.env['res.users'].with_user(self.actor_user).tp_my_security()
         emp = self.env['res.users'].with_user(self.normal).tp_my_security()
-        self.assertEqual((orig['role_code'], orig['role_label']), ('original_admin', 'Quản trị gốc'))
-        self.assertEqual((granted['role_code'], granted['role_label']), ('granted_admin', 'Quản trị viên ủy quyền'))
+        self.assertEqual((orig['role_code'], orig['role_label']), ('original_admin', 'Admin hệ thống'))
+        self.assertEqual((granted['role_code'], granted['role_label']), ('granted_admin', 'Admin'))
         self.assertEqual((emp['role_code'], emp['role_label']), ('employee', 'Nhân viên nội bộ'))
 
     def test_session_history_separates_uncleaned_and_revoked_without_leaking_ids(self):

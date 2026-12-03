@@ -1,18 +1,18 @@
 {
   "schema_version": 1,
   "scope_version": 1,
-  "updated_at": "2026-12-03T05:55:49.177895+00:00",
-  "last_change_id": "CHG-20261203-010",
-  "code_digest": "18e3dfe71e9582a396c0f91617533d42ea7b9b41d9d3325c9b95cb981bd3884a",
-  "code_file_count": 925,
+  "updated_at": "2026-12-03T10:18:54.209393+00:00",
+  "last_change_id": "CHG-20261203-011",
+  "code_digest": "f109b2a8473a85eee338007085a82c9d33ed75f77b328ef68015d7886b559eba",
+  "code_file_count": 928,
   "documentation": {
-    "docs/PROJECT_STATUS.md": "ebfb96d92cb94a8354dba47afaac261163db8a9f4cd88d50e99baf749be711d7",
-    "docs/CHANGELOG.md": "2cfec87576ba6bf95ace2b2d3a5dc3c669c2a5d7f67889fb50b79755a7cdd367",
-    "AGENTS.md": "72c31b7b0d24828d2313203ad211348f916aec386e61ad31b478fb3f80ad4448",
+    "docs/PROJECT_STATUS.md": "c972eaa58596c4f4841e1561408dd0b086918a3129fb1e3dd77378beb5e2dca7",
+    "docs/CHANGELOG.md": "280434b68124ce52bc91f186eda24c2a8fceb82917314d139c3fb445ebb61984",
+    "AGENTS.md": "e66767fa20eac8abd28f6685998b3e12a48b53f269d1b70eeac907efa16a6e31",
     "README_TANPHAT.md": "405fa341eb32b5cfa3d590f5ba8c68dc181026c7cfc2a851dbfd37fb27bc9bf2",
     "docs/AI_CHANGE_WORKFLOW.md": "e5d8b8b7b0cd5f3f652c9214f3cdbc8d05232aac9c714fef544e09ff9785d5e1",
     "docs/ROADMAP.md": "eb762826b3aa52ff6c476bcf4a61100e2b1a1ff2c685680a9f0b5771b4b8aeca",
-    "docs/DECISIONS.md": "2d1989792483ebf91a0bee556d50292c0a3e70e1895830448f75df9b73c031bc",
+    "docs/DECISIONS.md": "d6101b44b19c150a4bfbd93160a9fc9722ca8b350ce6568b05e07be30b2afecf",
     "docs/HANDOFF_TEMPLATE.md": "c7f2182efec0f0f66ac133dc7926f619b5935db5ba65d477b88830a3b2346471",
     "docs/architecture/TP_BUSINESS_WORKFLOW.md": "60ca5fbb7fb46bc57b85686953b7b48efea821e3493948d218c3bb1e7fc12097",
     "docs/architecture/TP_DATABASE_DESIGN.md": "a5f098aa502f1cac3e0e9465c692c6cfed643dce869753eecea3b4d0ed99526a",
@@ -20,6 +20,6 @@
     "docs/architecture/TP_PRODUCT_NAMING.md": "008b98f50c87a5a441f7da5c6c2c30072a99ac4d103cfeecadcd3a310d43d105"
   },
   "reported_checks": [
-    "server-pc deployed 95bd58a8, -u tp_hr_attendance rc=0, 129/129 local tests, ORM+public endpoints/assets 200/303 pass, RECENT_ERROR_LINES=0"
+    "ruff=0; xml/js=OK; tp_admin_delegation=54/54(80 subtests + web 6); tp_hr_attendance=165/165; tp_request=74/74; tp_digital_office=33/33; tp_enterprise_ops:TestAiPolicy001=8/8; tp_web_home+tp_web_login+web=40/40; tp_hr_workspace_scoped=12/12; playwright_desktop_mobile=PASS"
   ]
 }

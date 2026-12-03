@@ -1,0 +1,66 @@
+.modal-dialog:has(.o_tp_admin_delegation_wizard) {
+    width: min(880px, calc(100vw - 24px)) !important;
+    max-width: calc(100vw - 24px) !important;
+    min-width: 0 !important;
+    margin-left: auto !important;
+    margin-right: auto !important;
+}
+
+.modal-content:has(.o_tp_admin_delegation_wizard),
+.modal-content:has(.o_tp_admin_delegation_wizard) .modal-body,
+.modal-content:has(.o_tp_admin_delegation_wizard) .modal-footer,
+.o_tp_admin_delegation_wizard,
+.o_tp_admin_delegation_wizard .o_form_renderer,
+.o_tp_admin_delegation_wizard .o_group,
+.o_tp_admin_delegation_wizard .o_inner_group,
+.o_tp_admin_delegation_wizard .o_wrap_label,
+.o_tp_admin_delegation_wizard .o_wrap_input,
+.o_tp_admin_delegation_wizard .o_field_widget {
+    min-width: 0 !important;
+    max-width: 100% !important;
+    box-sizing: border-box;
+    overflow-x: hidden;
+}
+
+.o_tp_admin_delegation_wizard .o_field_radio .o_radio_item,
+.o_tp_admin_delegation_wizard .o_field_radio .form-check,
+.o_tp_admin_delegation_wizard .o_field_radio .form-check-label {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+    max-width: 100%;
+}
+
+.o_tp_admin_delegation_wizard [name="scope_preview"] {
+    display: block;
+    width: 100%;
+    max-width: 100%;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+    background: #f8fafc;
+    border: 1px solid #cbd5e1;
+    border-radius: 0.5rem;
+    padding: 0.75rem 1rem;
+    line-height: 1.5;
+}
+
+@media (max-width: 575.98px) {
+    .modal-dialog:has(.o_tp_admin_delegation_wizard) {
+        width: 100vw !important;
+        max-width: 100vw !important;
+        margin: 0 !important;
+    }
+    .modal-content:has(.o_tp_admin_delegation_wizard) {
+        border-radius: 0;
+        width: 100%;
+        max-width: 100%;
+        overflow-x: hidden;
+    }
+    .o_tp_admin_delegation_wizard .o_group {
+        display: block;
+    }
+    .o_tp_admin_delegation_wizard .o_inner_group {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}

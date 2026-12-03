@@ -29,7 +29,7 @@ async function run() {
                 await page.getByRole('button', { name: 'Khóa / mở tài khoản', exact: true }).click();
                 let dialog = page.getByRole('dialog').filter({ has: page.locator('[name="reason"]') });
                 await dialog.waitFor();
-                assert.match(await dialog.locator('[name="account_kind"]').innerText(), /Admin ủy quyền/);
+                assert.match(await dialog.locator('[name="account_kind"]').innerText(), /^Admin$/);
                 await page.screenshot({ path: path.join(f.output, `${f.mode}-${size}-before.png`) });
                 await dialog.locator('[name="reason"] input').fill('Synthetic browser lock audit');
                 await dialog.locator('button[name="action_lock"]').click();
@@ -47,13 +47,13 @@ async function run() {
                 await dialog.waitFor({ state: 'hidden' });
                 await open(f.employeeId);
                 await page.screenshot({ path: path.join(f.output, `${f.mode}-${size}-unlocked.png`) });
-                for (const [id, label] of [[f.originalEmployeeId, 'Admin gốc'], [f.normalEmployeeId, 'Nhân viên']]) {
+                for (const [id, label] of [[f.originalEmployeeId, 'Admin hệ thống'], [f.normalEmployeeId, 'Người dùng thông thường']]) {
                     await open(id);
                     assert.match(await page.locator('[name="tp_admin_level"]').innerText(), new RegExp(label));
                 }
                 checks.push(`${size}: original locks/unlocks granted admin; account types rendered`);
             } else {
-                await page.getByText('Chỉ admin gốc được thay đổi tài khoản hoặc hồ sơ của admin ủy quyền khác.', { exact: true }).first().waitFor();
+                await page.getByText('Tài khoản hoặc hồ sơ quản trị viên này được bảo vệ theo chính sách phân quyền.', { exact: true }).first().waitFor();
                 for (const name of ['Đổi tên đăng nhập', 'Đặt lại mật khẩu', 'Khóa / mở tài khoản', 'Sửa hồ sơ']) {
                     assert.equal(await page.getByRole('button', { name, exact: true }).count(), 0);
                 }
@@ -62,7 +62,7 @@ async function run() {
                 checks.push(`${size}: peer profile readonly with reason and no account mutation controls`);
                 await page.goto(`${f.base}/app/action-base.action_res_users/${f.targetUserId}`, { waitUntil: 'domcontentloaded' });
                 await page.locator('.o_form_view').waitFor();
-                await page.getByText('Chỉ admin gốc được thay đổi tài khoản hoặc hồ sơ của admin ủy quyền khác.', { exact: true }).first().waitFor();
+                await page.getByText('Tài khoản hoặc hồ sơ quản trị viên này được bảo vệ theo chính sách phân quyền.', { exact: true }).first().waitFor();
                 assert.equal(await page.locator('.o_form_view [name="name"] input').count(), 0);
                 assert.equal(await page.locator('.o_form_view [name="login"] input').count(), 0);
                 assert.equal(await page.locator('.o_form_button_edit:visible, .o_form_button_save:visible, .o_cp_action_menus:visible').count(), 0);
@@ -71,7 +71,7 @@ async function run() {
                 // HR-SELF-EDIT-001: one's own record from the employee list edits personal fields in place.
                 await open(f.ownEmployeeId);
                 await page.locator('.o_tp_own_profile_notice').waitFor();
-                assert.equal(await page.getByText('Chỉ admin gốc được thay đổi tài khoản hoặc hồ sơ của admin ủy quyền khác.', { exact: true }).count(), 0);
+                assert.equal(await page.getByText('Tài khoản hoặc hồ sơ quản trị viên này được bảo vệ theo chính sách phân quyền.', { exact: true }).count(), 0);
                 for (const name of ['Đổi tên đăng nhập', 'Đặt lại mật khẩu', 'Khóa / mở tài khoản']) {
                     assert.equal(await page.getByRole('button', { name, exact: true }).count(), 0);
                 }

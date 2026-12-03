@@ -935,17 +935,16 @@ class AttendanceDayOverview(models.Model):
         absence_note = self._tp_absence_note(company, start, end)
         absences = self._tp_absences(list(people), cells, start, end, absence_note == RULE_NOTE) if mode == 'day' else absences
         codes = self._tp_sheet_codes(company, [row['id'] for row in page_rows])
-        # DEC-068: the Original Admin may click any past/today cell to edit it; never their own row.
+        # DEC-068 / DEC-076: System Admins may directly adjust any employee's attendance, including self.
         Correction = self.env['tp.hr.attendance.correction']
         can_admin_edit = Correction._tp_is_edit_admin(company)
-        own_ids = set(Correction._tp_own_employee_ids(company)) if can_admin_edit else set()
         result['can_admin_edit'] = can_admin_edit
         serials = defaultdict(int)
         for row in rows:
             serials[row['department_id']] += 1
             row['stt'] = serials[row['department_id']]
         for row in page_rows:
-            row['can_edit'] = can_admin_edit and row['id'] not in own_ids
+            row['can_edit'] = can_admin_edit
             row.update(machine_code=codes.get(row['id'], ''), late=views[row['id']], absent=absences[row['id']],
                        cells=[{'date': day.isoformat(), **{key: cells[row['id'], day][key]
                                                           for key in ('in', 'out', 'state', 'label', 'late', 'leave_note', 'conflict_note')}}
@@ -1000,7 +999,7 @@ class AttendanceDayOverview(models.Model):
 
     # ----------------------------------------------------------- own view
     @api.model
-    def _tp_mine_dataset(self, company, employee, params):
+    def _tp_mine_dataset(self, company, employee, params, can_admin_edit=False):
         """Build full personal attendance rows, period summary and filtered rows for the logged-in employee."""
         mode = params.get('mode') if params.get('mode') in ('week', 'month', 'range') else 'month'
         state_filter = (params.get('state') or '').strip()
@@ -1068,7 +1067,10 @@ class AttendanceDayOverview(models.Model):
             weekday_index = work_date.weekday()
             conflict_note = cell.get('conflict_note') or ''
             leave_note = cell.get('leave_note') or ''
-            has_detail = bool(sessions or day_requests or locked or cell.get('source') or record or conflict_note or leave_note)
+            has_detail = bool(
+                sessions or day_requests or locked or cell.get('source') or record or conflict_note or leave_note
+                or (can_admin_edit and work_date <= today),
+            )
             all_rows.append({
                 'date': work_date.isoformat(),
                 'day_label': day_label(work_date),
@@ -1115,11 +1117,14 @@ class AttendanceDayOverview(models.Model):
         if not employee:
             return {'has_employee': False, 'today': today.isoformat(),
                     'message': self.env._('Tài khoản chưa gắn hồ sơ nhân viên trong công ty đang chọn; cần admin/HR gắn hồ sơ.')}
-        dataset = self._tp_mine_dataset(company, employee, params)
+        Correction = self.env['tp.hr.attendance.correction']
+        can_admin_edit = Correction._tp_can_admin_edit(company, employee)
+        dataset = self._tp_mine_dataset(company, employee, params, can_admin_edit=can_admin_edit)
         start, end = dataset['start'], dataset['end']
         page_rows, pager = _page(dataset['filtered_rows'], params, default_size=100)
         return dict({
             'has_employee': True,
+            'can_admin_edit': can_admin_edit,
             'employee': {
                 'id': employee.id,
                 'name': employee.name,

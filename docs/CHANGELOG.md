@@ -1,5 +1,17 @@
 # TANPHAT ONE — Nhật ký thay đổi
 
+## CHG-20261203-011 — 2026-12-03 — ADMIN-SYSTEM-MULTI-001 (DEC-076): hỗ trợ nhiều Admin hệ thống đồng cấp, giữ Admin chuẩn và bảo vệ Admin hệ thống tối cao (`tp_admin_delegation 20.0.3.0.0`, `tp_hr_attendance 20.0.4.0.13`, `tp_hr_workspace`, `tp_request`)
+
+- `tp_admin_delegation 20.0.3.0.0`:
+  - Thêm `admin_level` (`admin` / `system_admin`) trên `tp.admin.delegation`, bảng lịch sử bất biến `tp.admin.delegation.history` (menu `Lịch sử phân quyền quản trị`), nhóm `group_supreme_admin` (`Admin hệ thống tối cao`), giữ nhãn hiển thị thống nhất (`Người dùng thông thường`, `Admin`, `Admin hệ thống`).
+  - Sửa nguồn xác định quyền dùng chung: `_tp_is_supreme_admin()`, `_tp_is_system_admin()`, `_tp_is_original_admin()` (nhận diện mọi Admin hệ thống cả tối cao và được cấp), `_tp_is_granted_admin()` (chỉ `admin`), `_tp_admin_tier()`, `get_tp_admin_capabilities()`. Hỗ trợ đủ 6 chiều chuyển đổi (`user <-> admin <-> system_admin <-> user`), bổ sung `ledger.flush_model()` trước khi tạo bản ghi `active` thay thế để không đụng `tp_admin_delegation_one_live`, và bump `tp_admin_scope_revision` thu hồi phiên tức thời.
+  - Cập nhật `guards.py` & `security_sessions.py`: mọi Admin hệ thống đồng cấp quản lý tài khoản thường/Admin/peer System Admin được cấp và cấu hình kỹ thuật; tài khoản Tối cao (`group_supreme_admin`) chỉ bị tác động bởi Tối cao, chặn mọi đường vòng `.sudo()`, HR/partner/resource/bank/version/API key/TOTP/session.
+  - Wizard `tp.admin.delegation.wizard` (`Cấp / Thay đổi quyền quản trị`): radio `grant_choice` / `manage_choice` mặc định `False` (không chọn sẵn mức cao nhất), preview đối chiếu quyền & phạm vi full-width, tách thu hồi với khóa tài khoản, responsive mobile (`admin_delegation.css`), `@check_identity`.
+  - Migration `20.0.3.0.0` (`_migrate_admin_system_001()`): chuẩn hóa dữ liệu cũ không tự nâng cấp bất kỳ tài khoản thật nào.
+- `tp_hr_attendance 20.0.4.0.13`: cho phép mọi **Admin hệ thống** sửa chấm công trực tiếp cho **cả chính mình và nhân viên khác** (`attendance_correction.py`, `attendance_overview.py`, nút `"Sửa chấm công"` trong `Công của tôi` `mine.js`/`mine.xml`); giữ chặn Admin chuẩn/HR/nhân viên.
+- `tp_hr_workspace` (`hr_account_wizard.py`) & `tp_request` (`request_common.py`): cập nhật bảo vệ Tối cao, cho phép Admin hệ thống đồng cấp quản lý peer tài khoản & giám sát Request đa công ty đúng scope.
+- Kiểm chứng: `ruff check` sạch, XML/JS hợp lệ; toàn bộ `/tp_admin_delegation` (gồm `test_admin_system_multi` và Playwright desktop 1440×900 & mobile 390×844) đạt **`0 failed, 0 error(s) of 54 tests`** (`tp_admin_delegation` 80 + `web` 6) sau lần sửa cuối; trước đó `/tp_hr_attendance` (`165 tests`), `/tp_request` (`74 tests`), `/tp_digital_office` (`33 tests`), `/tp_enterprise_ops:TestAiPolicy001` (`8 tests`), `/tp_web_home,/tp_web_login,web` (`40 tests`) và phần bảo mật/tài khoản `tp_hr_workspace` (`12 tests`) đạt `0` lỗi trong phạm vi thực thi. Xem [nghiệm thu](demo/ADMIN_SYSTEM_MULTI_001_ACCEPTANCE.md).
+
 ## CHG-20261203-010 — 2026-12-03 — ATT-LOC-002: biên nhận deploy PC server và kiểm tra public (`95bd58a8`)
 
 - Fast-forward `server-pc` (`tp_tanphat_dev`) từ `b013efb3` lên `95bd58a8` (`tp_hr_attendance 20.0.4.0.12`). Giữ nguyên `custom_addons/tp_reporting/static/src/shell.js` (SHA256 `0895E6BCB052C6EA4DE6CE6F871B73B15A345E2DDCC25E727A920843F643123C` trước/sau).

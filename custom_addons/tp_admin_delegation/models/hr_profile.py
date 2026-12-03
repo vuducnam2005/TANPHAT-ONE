@@ -62,7 +62,7 @@ class ScopedHrEmployee(models.Model):
                 sheet.insert(0, flag)
                 notice = etree.Element('div', {'class': 'alert alert-info', 'role': 'status',
                     'invisible': 'not tp_account_profile_readonly or user_id == uid'})
-                notice.text = 'Chỉ admin gốc được thay đổi tài khoản hoặc hồ sơ của admin ủy quyền khác.'
+                notice.text = 'Tài khoản hoặc hồ sơ quản trị viên này được bảo vệ theo chính sách phân quyền.'
                 sheet.insert(1, notice)
                 own = etree.Element('div', {'class': 'alert alert-info o_tp_own_profile_notice', 'role': 'status',
                     'invisible': 'not tp_account_profile_readonly or user_id != uid'})

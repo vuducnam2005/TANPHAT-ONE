@@ -132,7 +132,7 @@ class TestAdminDelegation(DelegationCase):
         user.with_user(self.admin).write({'group_ids': [Command.link(scoped_staff.id)]})
 
         own_profile = self.env['res.users'].with_user(user).tp_get_my_profile()
-        self.assertEqual(own_profile['header']['admin_level'], 'Admin ủy quyền')
+        self.assertEqual(own_profile['header']['admin_level'], 'Admin')
 
         self.grant(user, operation='revoke')
         self.assertFalse(user._tp_is_granted_admin())

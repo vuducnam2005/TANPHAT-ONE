@@ -374,11 +374,19 @@
                                                 <t t-if="row.lock_state === 'locked'">Kỳ đã chốt</t>
                                                 <t t-else="">Kỳ đang mở</t>
                                             </span>
-                                            <button t-if="row.lock_state !== 'locked' and !row.future" type="button" class="btn btn-sm o_tp_mine_btn_secondary ms-auto"
-                                                t-on-click="() => this.openRequest(row.date)">
-                                                <i class="oi" data-icon="edit_note" aria-hidden="true"/>
-                                                <span>Đề nghị điều chỉnh ngày này</span>
-                                            </button>
+                                            <div class="d-flex flex-wrap gap-2 ms-auto">
+                                                <button t-if="this.data.can_admin_edit and !row.future" type="button"
+                                                    class="btn btn-sm btn-outline-primary"
+                                                    t-on-click="() => this.openAdminEdit(row)">
+                                                    <i class="oi" data-icon="edit" aria-hidden="true"/>
+                                                    <span>Sửa chấm công</span>
+                                                </button>
+                                                <button t-if="row.lock_state !== 'locked' and !row.future" type="button" class="btn btn-sm o_tp_mine_btn_secondary"
+                                                    t-on-click="() => this.openRequest(row.date)">
+                                                    <i class="oi" data-icon="edit_note" aria-hidden="true"/>
+                                                    <span>Đề nghị điều chỉnh ngày này</span>
+                                                </button>
+                                            </div>
                                         </div>
 
                                         <div t-if="row.sessions.length" class="o_tp_mine_detail_block">

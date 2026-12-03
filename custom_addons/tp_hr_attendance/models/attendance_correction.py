@@ -592,7 +592,7 @@ class AttendanceCorrection(models.Model):
     # ------------------------------------------------ admin direct edit
     @api.model
     def _tp_is_edit_admin(self, company):
-        """Display hint: session user is the Original Admin of ``company`` (no lock; actions re-check)."""
+        """Display hint: session user is a System Admin of ``company`` (no lock; actions re-check)."""
         return is_original_admin(self.env, company)
 
     @api.model
@@ -602,20 +602,18 @@ class AttendanceCorrection(models.Model):
 
     @api.model
     def _tp_can_admin_edit(self, company, employee):
-        """Display hint for the day dialog; ``tp_admin_edit_day`` re-checks everything under lock."""
-        return bool(employee and is_original_admin(self.env, company) and employee.sudo().user_id != self.env.user)
+        """Display hint for the day dialog and My Attendance: System Admins edit both self and others (DEC-076)."""
+        return bool(employee and is_original_admin(self.env, company))
 
     @api.model
     def _tp_admin_edit_target(self, employee_id, work_date):
-        """Shared checks of the admin edit: right, employee of the session company (not self), a valid date."""
+        """Shared checks of the admin edit: System Admin right, employee of the session company (self or other), valid date."""
         company = self.env.company
         if not is_original_admin(self.env, company):
             require_original_admin(self.env, company)
         employee = self.env['hr.employee'].sudo().with_context(active_test=False).browse(int(employee_id or 0)).exists()
         if not employee or employee.company_id != company:
             raise UserError(self.env._('Không tìm thấy nhân viên trong công ty đang chọn.'))
-        if employee.user_id == self.env.user:
-            raise AccessError(self.env._('Không tự sửa chấm công của chính mình; gửi đề nghị điều chỉnh để admin khác duyệt.'))
         try:
             day_date = fields.Date.to_date(work_date) if work_date else False
         except (TypeError, ValueError):

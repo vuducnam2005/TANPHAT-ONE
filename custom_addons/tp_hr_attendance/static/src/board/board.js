@@ -125,7 +125,7 @@ export class AttendanceBoard extends Component {
         const text = note ? `${base} · ${note}` : base;
         return row && this.canEditCell(row, cell) ? `${text} · Bấm để sửa` : text;
     }
-    /** DEC-068: the Original Admin edits any past/today cell of another person (server flags; RPC re-checks). */
+    /** DEC-068 / DEC-076: System Admins edit any past/today cell, including their own (server flags; RPC re-checks). */
     canEditCell(row, cell) {
         return Boolean(this.data?.can_admin_edit && row.can_edit && cell.state !== "future");
     }

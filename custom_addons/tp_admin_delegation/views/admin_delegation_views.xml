@@ -8,24 +8,24 @@
             <xpath expr="//page[@name='page_account']/div" position="inside">
                 <div class="o_tp_admin_delegation border rounded p-3 my-3" invisible="not user_id">
                     <field name="tp_can_manage_delegation" invisible="1"/>
+                    <field name="tp_is_supreme_admin" invisible="1"/>
                     <group string="Quyền quản trị hệ thống">
                         <field name="tp_admin_level" widget="badge" readonly="1"
                                decoration-primary="tp_admin_level == 'delegated'"
                                decoration-success="tp_admin_level == 'main'"/>
                         <field name="tp_admin_scope" readonly="1"/>
                     </group>
-                    <p class="text-muted">Quyền Quản trị viên toàn hệ thống cho phép quản trị mọi phòng ban (gồm cả phòng của chính mình), giữ nguyên chức vụ/phòng ban nhân sự. Chỉ Quản trị gốc được cấp hoặc thu hồi quyền quản trị viên.</p>
+                    <p class="text-muted">Mức Admin giữ toàn quyền quản trị nghiệp vụ mọi phòng ban theo quy định hiện hành; mức Admin hệ thống có đầy đủ quyền hệ thống, cấu hình kỹ thuật và được cấp/thu hồi cả hai mức quyền quản trị. Phòng ban và chức danh HR luôn được giữ nguyên.</p>
                     <div class="d-flex flex-wrap gap-2"
                          groups="tp_admin_delegation.group_original_admin"
-                         invisible="not tp_can_manage_delegation">
-                        <button name="action_tp_grant_admin" type="object" string="Cấp quyền quản trị viên"
+                         invisible="not tp_can_manage_delegation or not user_id or tp_is_supreme_admin or user_id == uid">
+                        <button name="action_tp_manage_admin_role" type="object" string="Cấp / Thay đổi quyền quản trị"
                                 class="btn btn-primary"
-                                groups="tp_admin_delegation.group_original_admin"
-                                invisible="tp_admin_level != 'business'"/>
-                        <button name="action_tp_revoke_admin" type="object" string="Thu hồi quyền quản trị viên"
+                                groups="tp_admin_delegation.group_original_admin"/>
+                        <button name="action_tp_revoke_admin" type="object" string="Thu hồi quyền quản trị"
                                 class="btn btn-outline-danger"
                                 groups="tp_admin_delegation.group_original_admin"
-                                invisible="tp_admin_level != 'delegated'"/>
+                                invisible="tp_admin_level == 'business'"/>
                     </div>
                 </div>
             </xpath>
@@ -35,27 +35,91 @@
         <field name="name">tp.admin.delegation.wizard.form</field>
         <field name="model">tp.admin.delegation.wizard</field>
         <field name="arch" type="xml">
-            <form string="Cấp / thu hồi quyền Quản trị viên toàn hệ thống">
-                <sheet>
-                    <group>
-                        <field name="employee_id" readonly="1" options="{'no_open': True}"/>
-                        <field name="company_id" readonly="1" options="{'no_open': True}"/>
-                        <field name="operation" readonly="1"/>
-                    </group>
-                    <group string="Xem trước phạm vi áp dụng">
+            <form string="Cấp / Thay đổi quyền quản trị" class="o_tp_admin_delegation_wizard">
+                <div class="p-3">
+                    <field name="current_is_supreme" invisible="1"/>
+                    <field name="target_is_self" invisible="1"/>
+                    <div class="alert alert-warning mb-3" role="alert" invisible="not current_is_supreme">
+                        Tài khoản này là <strong>Admin hệ thống tối cao</strong> (quản trị gốc), được bảo vệ; không thể thay đổi hoặc thu hồi quyền qua thao tác phân quyền.
+                    </div>
+                    <div class="alert alert-warning mb-3" role="alert" invisible="current_is_supreme or not target_is_self">
+                        Không thể tự thay đổi hoặc tự thu hồi mức quyền quản trị của chính mình.
+                    </div>
+                    <div class="row g-3">
+                        <div class="col-12 col-lg-5">
+                            <group string="Thông tin tài khoản">
+                                <field name="user_id" readonly="1" options="{'no_open': True}"/>
+                                <field name="user_login" readonly="1"/>
+                                <field name="employee_id" readonly="1" options="{'no_open': True}"/>
+                                <field name="department_id" readonly="1" options="{'no_open': True}"/>
+                                <field name="company_id" readonly="1" options="{'no_open': True}" groups="base.group_multi_company"/>
+                            </group>
+                        </div>
+                        <div class="col-12 col-lg-7">
+                            <div class="o_horizontal_separator mb-2 text-uppercase fw-bolder small">Phân quyền quản trị</div>
+                            <div class="mb-3">
+                                <label for="current_level" class="form-label fw-semibold me-2"/>
+                                <field name="current_level" widget="badge" readonly="1"
+                                       decoration-primary="current_level == 'admin'"
+                                       decoration-success="current_level in ('system_admin', 'supreme_admin')"/>
+                            </div>
+                            <div class="mb-3" invisible="current_level != 'none' or current_is_supreme or target_is_self">
+                                <label for="grant_choice" class="form-label fw-semibold d-block mb-1"/>
+                                <field name="grant_choice" widget="radio"/>
+                            </div>
+                            <div class="mb-3" invisible="current_level == 'none' or current_is_supreme or target_is_self">
+                                <label for="manage_choice" class="form-label fw-semibold d-block mb-1"/>
+                                <field name="manage_choice" widget="radio"/>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="alert alert-info mt-2 mb-3" role="note" invisible="current_is_supreme or target_is_self">
+                        <strong>Phân biệt thu hồi quyền với khóa tài khoản:</strong> thu hồi quyền chỉ gỡ vai trò Admin / Admin hệ thống và giữ nguyên tài khoản nhân viên đang mở; để tạm chặn đăng nhập, hãy dùng nút Khóa tài khoản trên hồ sơ nhân viên.
+                    </div>
+                    <div class="mb-3">
+                        <div class="o_horizontal_separator mb-2 text-uppercase fw-bolder small">Xác nhận trước khi lưu</div>
                         <field name="scope_preview" nolabel="1" readonly="1"/>
-                    </group>
-                    <group>
-                        <field name="reason" placeholder="Nhập lý do cấp hoặc thu hồi quyền quản trị viên…" required="1"/>
-                    </group>
-                    <p class="text-muted">Chỉ Quản trị gốc thực hiện được thao tác này sau khi xác thực lại danh tính. Chức danh, phòng ban và mật khẩu của người nhận được giữ nguyên; các phiên đăng nhập hiện có sẽ được kiểm tra lại ngay sau khi lưu.</p>
-                </sheet>
+                    </div>
+                    <div class="mb-3" invisible="current_is_supreme or target_is_self">
+                        <label for="reason" class="form-label fw-semibold d-block mb-1"/>
+                        <field name="reason" placeholder="Nhập lý do cấp, thay đổi cấp hoặc thu hồi quyền quản trị…"/>
+                    </div>
+                    <p class="text-muted mb-0">Thao tác yêu cầu xác thực lại danh tính. Phòng ban, chức danh và mật khẩu của người nhận được giữ nguyên; các phiên đăng nhập và quyền giao diện đang mở sẽ được cập nhật/kiểm tra lại ngay sau khi lưu.</p>
+                </div>
                 <footer>
-                    <button name="action_apply" type="object" string="Xác nhận cấp quyền" class="btn-primary" invisible="operation != 'grant'"/>
-                    <button name="action_apply" type="object" string="Xác nhận thu hồi" class="btn-danger" invisible="operation != 'revoke'"/>
+                    <button name="action_apply" type="object" string="Xác nhận" class="btn-primary"
+                            invisible="current_is_supreme or target_is_self"/>
                     <button special="cancel" string="Hủy" class="btn-secondary"/>
                 </footer>
             </form>
         </field>
     </record>
+    <record id="view_tp_admin_delegation_history_list" model="ir.ui.view">
+        <field name="name">tp.admin.delegation.history.list</field>
+        <field name="model">tp.admin.delegation.history</field>
+        <field name="arch" type="xml">
+            <list string="Lịch sử phân quyền quản trị" create="0" edit="0" delete="0">
+                <field name="changed_at"/>
+                <field name="user_id"/>
+                <field name="employee_id"/>
+                <field name="action_type" widget="badge"/>
+                <field name="level_before"/>
+                <field name="level_after"/>
+                <field name="actor_id"/>
+                <field name="reason"/>
+                <field name="source" optional="hide"/>
+            </list>
+        </field>
+    </record>
+    <record id="action_tp_admin_delegation_history" model="ir.actions.act_window">
+        <field name="name">Lịch sử phân quyền quản trị</field>
+        <field name="res_model">tp.admin.delegation.history</field>
+        <field name="view_mode">list</field>
+    </record>
+    <menuitem id="menu_tp_admin_delegation_history"
+              name="Lịch sử phân quyền quản trị"
+              parent="base.menu_users"
+              action="action_tp_admin_delegation_history"
+              groups="tp_admin_delegation.group_original_admin"
+              sequence="95"/>
 </odoo>

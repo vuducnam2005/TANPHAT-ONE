@@ -15,6 +15,8 @@ from odoo.fields import Domain
 from odoo.http import request
 
 from .delegation import (
+    _ADMIN_PROVISION,
+    _MIGRATE,
     LOCK_NAMESPACE,
     _system_protected_users,
 )
@@ -32,7 +34,13 @@ _MFA_COUNTER = object()
 
 _SELF_FIELDS = set(SELF_EDITABLE_SCALAR_FIELDS) | set(SELF_EDITABLE_MANY2ONE_FIELDS)
 _VERSION_EDIT_STAMPS = frozenset({'last_modified_date', 'last_modified_uid'})
+_LEDGER_GROUP_XMLIDS = (
+    'tp_admin_delegation.group_supreme_admin',
+    'tp_admin_delegation.group_original_admin',
+    'tp_admin_delegation.group_full_admin',
+)
 _PROTECTED_ADMIN_GROUP_XMLIDS = (
+    'tp_admin_delegation.group_supreme_admin',
     'tp_admin_delegation.group_original_admin',
     'tp_admin_delegation.group_full_admin',
     'base.group_system',
@@ -87,6 +95,14 @@ def account_actor_uid(env):
     return env.uid
 
 
+def _is_trusted_supreme_or_cli(env):
+    actor_uid = account_actor_uid(env)
+    if actor_uid == SUPERUSER_ID and not request:
+        return True  # Module loader / server-side CLI, not an administrator identity.
+    caller = env['res.users'].sudo().with_context(active_test=False).browse(actor_uid)
+    return bool(caller.exists() and caller._tp_is_supreme_admin())
+
+
 def _is_trusted_original_or_cli(env):
     actor_uid = account_actor_uid(env)
     if actor_uid == SUPERUSER_ID and not request:
@@ -99,20 +115,28 @@ def account_target_kind(user):
     user.ensure_one()
     user = user.sudo().with_context(active_test=False)
     if _is_protected_original_target(user):
-        return 'original_admin'
+        return 'supreme_admin'
+    orig_group = user.env.ref('tp_admin_delegation.group_original_admin', raise_if_not_found=False)
+    if user._tp_has_live_admin_grant(level='system_admin') or (orig_group and orig_group.sudo() in user.all_group_ids):
+        return 'system_admin'
     full_group = user.env.ref('tp_admin_delegation.group_full_admin', raise_if_not_found=False)
-    if user._tp_has_live_admin_grant() or (full_group and full_group.sudo() in user.all_group_ids):
+    if user._tp_has_live_admin_grant(level='admin') or (full_group and full_group.sudo() in user.all_group_ids):
         return 'granted_admin'
     return 'employee'
 
 
 def can_manage_account_target(env, user, allow_self=False):
     """Shared account/profile boundary; callers must also check business capability."""
+    kind = account_target_kind(user)
+    if _is_trusted_supreme_or_cli(env):
+        return True
+    if kind == 'supreme_admin':
+        return False
     if _is_trusted_original_or_cli(env):
         return True
     if user.id == account_actor_uid(env):
-        return bool(allow_self and account_target_kind(user) != 'original_admin')
-    return account_target_kind(user) == 'employee'
+        return bool(allow_self and kind in ('granted_admin', 'employee'))
+    return kind == 'employee'
 
 
 def _lock_account_targets(env, users):
@@ -128,19 +152,40 @@ def _lock_account_targets(env, users):
 
 def assert_can_manage_account_targets(env, users, allow_self=False):
     _lock_account_targets(env, users)
-    if any(not can_manage_account_target(env, user, allow_self=allow_self)
-           for user in users.sudo().with_context(active_test=False)):
-        raise AccessError(env._(
-            'Chỉ admin gốc được thay đổi tài khoản hoặc hồ sơ của admin ủy quyền khác.',
-        ))
+    for user in users.sudo().with_context(active_test=False):
+        if not can_manage_account_target(env, user, allow_self=allow_self):
+            if account_target_kind(user) == 'supreme_admin':
+                raise AccessError(env._(
+                    'Tài khoản Admin hệ thống tối cao được bảo vệ; chỉ Admin hệ thống tối cao được thay đổi.',
+                ))
+            raise AccessError(env._(
+                'Không có quyền thay đổi tài khoản hoặc hồ sơ của quản trị viên này.',
+            ))
 
 
 def _require_original_admin(env, message=None):
     if not _is_trusted_original_or_cli(env):
         raise AccessError(
             message
-            or env._('Thao tác quản trị bảo mật/cấp quyền quản trị này chỉ dành cho Quản trị gốc.'),
+            or env._('Thao tác quản trị bảo mật/cấp quyền quản trị này chỉ dành cho Admin hệ thống.'),
         )
+
+
+def _require_supreme_admin(env, message=None):
+    if not _is_trusted_supreme_or_cli(env):
+        raise AccessError(
+            message
+            or env._('Thao tác này chỉ dành cho Admin hệ thống tối cao.'),
+        )
+
+
+def _ledger_groups(env):
+    groups = env['res.groups'].sudo().browse()
+    for xmlid in _LEDGER_GROUP_XMLIDS:
+        grp = env.ref(xmlid, raise_if_not_found=False)
+        if grp and grp._name == 'res.groups':
+            groups |= grp.sudo()
+    return groups
 
 
 def _protected_admin_groups(env):
@@ -157,6 +202,7 @@ def _protected_admin_groups(env):
 
 
 def _is_protected_original_target(user):
+    """True only for Supreme System Admin targets (`base.user_root`, `base.user_admin`, `group_supreme_admin`)."""
     user = user.sudo().with_context(active_test=False)
     if not user:
         return False
@@ -164,26 +210,34 @@ def _is_protected_original_target(user):
         ref = user.env.ref(xmlid, raise_if_not_found=False)
         if ref and ref.id == user.id:
             return True
-    orig_group = user.env.ref('tp_admin_delegation.group_original_admin', raise_if_not_found=False)
-    if orig_group and orig_group.sudo() in user.all_group_ids and not user._tp_has_live_admin_grant():
+    supreme_group = user.env.ref('tp_admin_delegation.group_supreme_admin', raise_if_not_found=False)
+    if supreme_group and supreme_group.sudo() in user.all_group_ids and not user._tp_has_live_admin_grant():
         return True
-    return user._tp_is_original_admin()
+    return user._tp_is_supreme_admin()
 
 
 def _assert_at_least_one_original_admin(env):
-    """Prevent locking, archiving, deleting, or stripping the last active Original Admin."""
+    """Prevent locking, archiving, deleting, or stripping the last active System Admin or Supreme Admin."""
     orig_group = env.ref('tp_admin_delegation.group_original_admin', raise_if_not_found=False)
     group_system = env.ref('base.group_system', raise_if_not_found=False)
+    supreme_group = env.ref('tp_admin_delegation.group_supreme_admin', raise_if_not_found=False)
     if not orig_group or not group_system:
         return
     env.flush_all()
     candidates = env['res.users'].sudo().search([
         ('active', '=', True),
         ('share', '=', False),
+        ('tp_hr_locked', '=', False),
     ])
     live_originals = [u for u in candidates if u._tp_is_original_admin()]
     if not live_originals:
-        raise UserError(env._('Hệ thống phải luôn giữ ít nhất một Quản trị gốc đang hoạt động.'))
+        raise UserError(env._('Hệ thống phải luôn giữ ít nhất một Admin hệ thống đang hoạt động.'))
+    if supreme_group and env['res.users'].sudo().with_context(active_test=False).search_count([
+        ('all_group_ids', 'in', supreme_group.ids),
+    ]):
+        live_supremes = [u for u in live_originals if u._tp_is_supreme_admin()]
+        if not live_supremes:
+            raise UserError(env._('Hệ thống phải luôn giữ ít nhất một Admin hệ thống tối cao đang hoạt động.'))
 
 
 def delegate_actor(env, lock=False):
@@ -226,7 +280,8 @@ class ProtectedUser(models.Model):
     @api.model_create_multi
     def create(self, vals_list):
         trusted = _is_trusted_original_or_cli(self.env)
-        if not trusted:
+        supreme_trusted = _is_trusted_supreme_or_cli(self.env)
+        if not trusted or not supreme_trusted:
             for vals in vals_list:
                 _assert_profile_commands(self.env, vals)
                 partner_id = vals.get('partner_id', self.env.context.get('default_partner_id'))
@@ -239,8 +294,23 @@ class ProtectedUser(models.Model):
                 direct_adm, eff_adm = user._tp_admin_group_state(protected_groups)
                 if direct_adm or eff_adm:
                     raise AccessError(self.env._(
-                        'Chỉ Quản trị gốc được tạo tài khoản có quyền quản trị hệ thống.',
+                        'Chỉ Admin hệ thống được tạo tài khoản có quyền quản trị hệ thống.',
                     ))
+        elif (self.env.context.get('_tp_admin_provision') is not _ADMIN_PROVISION
+              and self.env.context.get('_tp_admin_migrate') is not _MIGRATE):
+            supreme_group = self.env.ref('tp_admin_delegation.group_supreme_admin', raise_if_not_found=False)
+            ledger_groups = _ledger_groups(self.env)
+            for user in users.sudo().with_context(active_test=False):
+                if supreme_group and supreme_group.sudo() in user.all_group_ids and not (
+                    account_actor_uid(self.env) == SUPERUSER_ID and not request
+                ):
+                    raise AccessError(self.env._('Không được tạo tài khoản có nhóm Admin hệ thống tối cao qua RPC.'))
+                if not supreme_trusted:
+                    direct_ledger, eff_ledger = user._tp_admin_group_state(ledger_groups)
+                    if direct_ledger or eff_ledger:
+                        raise AccessError(self.env._(
+                            'Vui lòng dùng chức năng "Cấp / Thay đổi quyền quản trị" để cấp Admin hoặc Admin hệ thống.',
+                        ))
         return users
 
     def write(self, vals):
@@ -252,25 +322,34 @@ class ProtectedUser(models.Model):
                 and request and not request.session.uid and self.ids == [request.session.get('pre_uid')]):
             return super().write(vals)
         trusted = _is_trusted_original_or_cli(self.env)
+        supreme_trusted = _is_trusted_supreme_or_cli(self.env)
+        is_cli = account_actor_uid(self.env) == SUPERUSER_ID and not request
+        is_migrate = self.env.context.get('_tp_admin_migrate') is _MIGRATE
+        is_provision = self.env.context.get('_tp_admin_provision') is _ADMIN_PROVISION
         protected_groups = _protected_admin_groups(self.env)
+        ledger_groups = _ledger_groups(self.env)
+        supreme_group = self.env.ref('tp_admin_delegation.group_supreme_admin', raise_if_not_found=False)
         targets = self.sudo().with_context(active_test=False)
 
         _lock_account_targets(self.env, targets)
-        touches_orig = any(_is_protected_original_target(u) for u in targets)
+        touches_orig = any(_is_protected_original_target(u) or u._tp_is_original_admin() for u in targets)
         if touches_orig and not self.env.cr.readonly:
             self.env.cr.execute(
                 'SELECT id FROM res_users WHERE id IN %s ORDER BY id FOR UPDATE',
                 [tuple(sorted(targets.ids))],
             )
 
-        if not trusted:
+        if not supreme_trusted:
             for target in targets:
                 if _is_protected_original_target(target):
                     raise AccessError(self.env._(
-                        'Tài khoản Quản trị gốc được bảo vệ; chỉ Quản trị gốc được thay đổi.',
+                        'Tài khoản Admin hệ thống tối cao được bảo vệ; chỉ Admin hệ thống tối cao được thay đổi.',
                     ))
-                # Another administrator (e.g. a peer Granted Admin) cannot be locked, edited,
-                # or have credentials/groups altered by a non-Original-Admin.
+
+        if not trusted:
+            for target in targets:
+                # Another administrator (peer Admin or System Admin) cannot be locked, edited,
+                # or have credentials/groups altered by a regular Admin or employee.
                 if target.id == account_actor_uid(self.env) and account_target_kind(target) == 'granted_admin':
                     allowed = {'email', 'phone', 'mobile', 'lang', 'tz', 'signature', 'password', 'new_password',
                                'image_1920', 'image_1024', 'image_512', 'image_256', 'image_128',
@@ -278,17 +357,24 @@ class ProtectedUser(models.Model):
                     if set(vals) - allowed:
                         raise AccessError(self.env._('Tài khoản của mình chỉ được sửa qua chức năng cá nhân được phép.'))
                 _dir, eff = target._tp_admin_group_state(protected_groups)
-                if target.id != account_actor_uid(self.env) and (eff or account_target_kind(target) == 'granted_admin'):
+                if target.id != account_actor_uid(self.env) and (
+                    eff or account_target_kind(target) in ('granted_admin', 'system_admin', 'supreme_admin')
+                ):
                     raise AccessError(self.env._(
-                        'Chỉ admin gốc được thay đổi tài khoản hoặc hồ sơ của admin ủy quyền khác.',
+                        'Chỉ Admin hệ thống được thay đổi tài khoản hoặc hồ sơ của quản trị viên khác.',
                     ))
 
-        if not trusted:
+        if not supreme_trusted:
             _assert_profile_commands(self.env, vals)
-        if not trusted and vals.get('partner_id'):
+        if not supreme_trusted and vals.get('partner_id'):
             self.env['res.partner'].browse(vals['partner_id'])._tp_check_partner_admin_boundary(vals=vals)
         audit_before = _profile_audit_snapshot(self, vals)
         before_states = {u.id: u._tp_admin_group_state(protected_groups) for u in targets}
+        before_ledger_states = {u.id: u._tp_admin_group_state(ledger_groups) for u in targets}
+        before_supreme = {
+            u.id: bool(supreme_group and supreme_group.sudo() in u.all_group_ids)
+            for u in targets
+        }
         res = super().write(vals)
 
         if not trusted:
@@ -298,10 +384,23 @@ class ProtectedUser(models.Model):
                 after_state = target._tp_admin_group_state(protected_after)
                 if after_state != before_states[target.id]:
                     raise AccessError(self.env._(
-                        'Chỉ Quản trị gốc được cấp hoặc thu hồi quyền quản trị hệ thống.',
+                        'Chỉ Admin hệ thống được cấp hoặc thu hồi quyền quản trị hệ thống.',
                     ))
+        elif not is_cli and not is_migrate:
+            for target in targets:
+                target.invalidate_recordset(['group_ids', 'all_group_ids', 'role'])
+                after_supreme = bool(supreme_group and supreme_group.sudo() in target.all_group_ids)
+                if after_supreme != before_supreme[target.id]:
+                    raise AccessError(self.env._(
+                        'Nhóm Admin hệ thống tối cao không được cấp hoặc gỡ qua thao tác sửa tài khoản.',
+                    ))
+                if not supreme_trusted and not is_provision:
+                    if target._tp_admin_group_state(ledger_groups) != before_ledger_states[target.id]:
+                        raise AccessError(self.env._(
+                            'Vui lòng dùng chức năng "Cấp / Thay đổi quyền quản trị" để thay đổi cấp Admin / Admin hệ thống.',
+                        ))
 
-        if touches_orig or ('active' in vals or 'group_ids' in vals or 'role' in vals
+        if touches_orig or ('active' in vals or 'tp_hr_locked' in vals or 'group_ids' in vals or 'role' in vals
                             or any(k.startswith(('in_group_', 'sel_groups_')) for k in vals)):
             _assert_at_least_one_original_admin(self.env)
 
@@ -312,49 +411,54 @@ class ProtectedUser(models.Model):
         targets = self.sudo().with_context(active_test=False)
         protected_users = _system_protected_users(self.env)
         if any(_is_protected_original_target(u) or u in protected_users for u in targets):
-            raise AccessError(self.env._('Không được xóa tài khoản hệ thống hoặc Quản trị gốc.'))
+            raise AccessError(self.env._('Không được xóa tài khoản hệ thống hoặc Admin hệ thống tối cao.'))
+        if not _is_trusted_supreme_or_cli(self.env) and any(u.id == account_actor_uid(self.env) for u in targets):
+            raise AccessError(self.env._('Không được tự xóa tài khoản của chính mình.'))
         if not _is_trusted_original_or_cli(self.env):
             protected_groups = _protected_admin_groups(self.env)
             if any((account_target_kind(u) != 'employee' or bool(u.all_group_ids & protected_groups)) for u in targets):
-                raise AccessError(self.env._('Chỉ Quản trị gốc được xóa hoặc gỡ tài khoản quản trị viên.'))
+                raise AccessError(self.env._('Chỉ Admin hệ thống được xóa hoặc gỡ tài khoản quản trị viên.'))
         res = super().unlink()
         _assert_at_least_one_original_admin(self.env)
         return res
 
     def _change_password(self, new_passwd):
-        if not _is_trusted_original_or_cli(self.env):
-            protected_groups = _protected_admin_groups(self.env)
-            for target in self.sudo().with_context(active_test=False):
-                if target.id == account_actor_uid(self.env):
-                    continue
-                if _is_protected_original_target(target) or (account_target_kind(target) != 'employee' or bool(target.all_group_ids & protected_groups)):
-                    raise AccessError(self.env._(
-                        'Không được đổi mật khẩu của Quản trị gốc hoặc Quản trị viên khác.',
-                    ))
+        trusted = _is_trusted_original_or_cli(self.env)
+        supreme_trusted = _is_trusted_supreme_or_cli(self.env)
+        protected_groups = _protected_admin_groups(self.env)
+        for target in self.sudo().with_context(active_test=False):
+            if target.id == account_actor_uid(self.env):
+                continue
+            if not supreme_trusted and _is_protected_original_target(target):
+                raise AccessError(self.env._('Tài khoản Admin hệ thống tối cao được bảo vệ; không được đổi mật khẩu.'))
+            if not trusted and (account_target_kind(target) != 'employee' or bool(target.all_group_ids & protected_groups)):
+                raise AccessError(self.env._('Không được đổi mật khẩu của Admin hoặc Admin hệ thống khác.'))
         return super()._change_password(new_passwd)
 
     def action_reset_password(self):
-        if not _is_trusted_original_or_cli(self.env):
-            protected_groups = _protected_admin_groups(self.env)
-            for target in self.sudo().with_context(active_test=False):
-                if target.id == account_actor_uid(self.env):
-                    continue
-                if _is_protected_original_target(target) or (account_target_kind(target) != 'employee' or bool(target.all_group_ids & protected_groups)):
-                    raise AccessError(self.env._(
-                        'Không được đặt lại mật khẩu của Quản trị gốc hoặc Quản trị viên khác.',
-                    ))
+        trusted = _is_trusted_original_or_cli(self.env)
+        supreme_trusted = _is_trusted_supreme_or_cli(self.env)
+        protected_groups = _protected_admin_groups(self.env)
+        for target in self.sudo().with_context(active_test=False):
+            if target.id == account_actor_uid(self.env):
+                continue
+            if not supreme_trusted and _is_protected_original_target(target):
+                raise AccessError(self.env._('Tài khoản Admin hệ thống tối cao được bảo vệ; không được đặt lại mật khẩu.'))
+            if not trusted and (account_target_kind(target) != 'employee' or bool(target.all_group_ids & protected_groups)):
+                raise AccessError(self.env._('Không được đặt lại mật khẩu của Admin hoặc Admin hệ thống khác.'))
         return super().action_reset_password()
 
     def get_reset_password_link(self):
-        if not _is_trusted_original_or_cli(self.env):
-            protected_groups = _protected_admin_groups(self.env)
-            for target in self.sudo().with_context(active_test=False):
-                if target.id == account_actor_uid(self.env):
-                    continue
-                if _is_protected_original_target(target) or (account_target_kind(target) != 'employee' or bool(target.all_group_ids & protected_groups)):
-                    raise AccessError(self.env._(
-                        'Không được lấy liên kết đặt lại mật khẩu của Quản trị gốc hoặc Quản trị viên khác.',
-                    ))
+        trusted = _is_trusted_original_or_cli(self.env)
+        supreme_trusted = _is_trusted_supreme_or_cli(self.env)
+        protected_groups = _protected_admin_groups(self.env)
+        for target in self.sudo().with_context(active_test=False):
+            if target.id == account_actor_uid(self.env):
+                continue
+            if not supreme_trusted and _is_protected_original_target(target):
+                raise AccessError(self.env._('Tài khoản Admin hệ thống tối cao được bảo vệ; không được lấy liên kết đặt lại mật khẩu.'))
+            if not trusted and (account_target_kind(target) != 'employee' or bool(target.all_group_ids & protected_groups)):
+                raise AccessError(self.env._('Không được lấy liên kết đặt lại mật khẩu của Admin hoặc Admin hệ thống khác.'))
         return super().get_reset_password_link()
 
 
@@ -362,16 +466,17 @@ class ProtectedChangePasswordWizard(models.TransientModel):
     _inherit = 'change.password.wizard'
 
     def change_password_button(self):
-        if not _is_trusted_original_or_cli(self.env):
-            protected_groups = _protected_admin_groups(self.env)
-            for line in self.sudo().user_ids:
-                target = line.user_id
-                if target and target.id != account_actor_uid(self.env) and (
-                    _is_protected_original_target(target) or (account_target_kind(target) != 'employee' or bool(target.all_group_ids & protected_groups))
-                ):
-                    raise AccessError(self.env._(
-                        'Chỉ Quản trị gốc được đặt lại mật khẩu của tài khoản quản trị.',
-                    ))
+        trusted = _is_trusted_original_or_cli(self.env)
+        supreme_trusted = _is_trusted_supreme_or_cli(self.env)
+        protected_groups = _protected_admin_groups(self.env)
+        for line in self.sudo().user_ids:
+            target = line.user_id
+            if not target or target.id == account_actor_uid(self.env):
+                continue
+            if not supreme_trusted and _is_protected_original_target(target):
+                raise AccessError(self.env._('Tài khoản Admin hệ thống tối cao được bảo vệ; không được đặt lại mật khẩu.'))
+            if not trusted and (account_target_kind(target) != 'employee' or bool(target.all_group_ids & protected_groups)):
+                raise AccessError(self.env._('Chỉ Admin hệ thống được đặt lại mật khẩu của tài khoản quản trị.'))
         return super().change_password_button()
 
 
@@ -379,16 +484,17 @@ class ProtectedChangePasswordUser(models.TransientModel):
     _inherit = 'change.password.user'
 
     def change_password_button(self):
-        if not _is_trusted_original_or_cli(self.env):
-            protected_groups = _protected_admin_groups(self.env)
-            for line in self.sudo():
-                target = line.user_id
-                if target and target.id != account_actor_uid(self.env) and (
-                    _is_protected_original_target(target) or (account_target_kind(target) != 'employee' or bool(target.all_group_ids & protected_groups))
-                ):
-                    raise AccessError(self.env._(
-                        'Chỉ Quản trị gốc được đặt lại mật khẩu của tài khoản quản trị.',
-                    ))
+        trusted = _is_trusted_original_or_cli(self.env)
+        supreme_trusted = _is_trusted_supreme_or_cli(self.env)
+        protected_groups = _protected_admin_groups(self.env)
+        for line in self.sudo():
+            target = line.user_id
+            if not target or target.id == account_actor_uid(self.env):
+                continue
+            if not supreme_trusted and _is_protected_original_target(target):
+                raise AccessError(self.env._('Tài khoản Admin hệ thống tối cao được bảo vệ; không được đặt lại mật khẩu.'))
+            if not trusted and (account_target_kind(target) != 'employee' or bool(target.all_group_ids & protected_groups)):
+                raise AccessError(self.env._('Chỉ Admin hệ thống được đặt lại mật khẩu của tài khoản quản trị.'))
         return super().change_password_button()
 
 
@@ -406,10 +512,15 @@ class ProtectedApiKeys(models.Model):
         return super().write(vals)
 
     def _remove(self):
-        if not _is_trusted_original_or_cli(self.env):
-            for key in self.sudo():
-                if key.user_id.id != account_actor_uid(self.env) and account_target_kind(key.user_id) != 'employee':
-                    raise AccessError(self.env._('Không được gỡ khóa API của Quản trị gốc.'))
+        trusted = _is_trusted_original_or_cli(self.env)
+        supreme_trusted = _is_trusted_supreme_or_cli(self.env)
+        for key in self.sudo():
+            if key.user_id.id == account_actor_uid(self.env):
+                continue
+            if not supreme_trusted and _is_protected_original_target(key.user_id):
+                raise AccessError(self.env._('Không được gỡ khóa API của Admin hệ thống tối cao.'))
+            if not trusted and account_target_kind(key.user_id) != 'employee':
+                raise AccessError(self.env._('Không được gỡ khóa API của quản trị viên.'))
         return super()._remove()
 
 
@@ -421,10 +532,15 @@ class ProtectedTotpDevice(models.Model):
         return super().unlink()
 
     def _remove(self):
-        if not _is_trusted_original_or_cli(self.env):
-            for dev in self.sudo():
-                if dev.user_id.id != account_actor_uid(self.env) and account_target_kind(dev.user_id) != 'employee':
-                    raise AccessError(self.env._('Không được gỡ thiết bị xác thực của Quản trị gốc.'))
+        trusted = _is_trusted_original_or_cli(self.env)
+        supreme_trusted = _is_trusted_supreme_or_cli(self.env)
+        for dev in self.sudo():
+            if dev.user_id.id == account_actor_uid(self.env):
+                continue
+            if not supreme_trusted and _is_protected_original_target(dev.user_id):
+                raise AccessError(self.env._('Không được gỡ thiết bị xác thực của Admin hệ thống tối cao.'))
+            if not trusted and account_target_kind(dev.user_id) != 'employee':
+                raise AccessError(self.env._('Không được gỡ thiết bị xác thực của quản trị viên.'))
         return super()._remove()
 
 
@@ -435,29 +551,41 @@ class ProtectedGroups(models.Model):
         protected = _protected_admin_groups(self.env)
         full_group = self.env.ref('tp_admin_delegation.group_full_admin', raise_if_not_found=False)
         orig_group = self.env.ref('tp_admin_delegation.group_original_admin', raise_if_not_found=False)
+        supreme_group = self.env.ref('tp_admin_delegation.group_supreme_admin', raise_if_not_found=False)
         return {
             'protected_ids': frozenset(protected.ids),
             'memberships': {g.id: frozenset(g.sudo().with_context(active_test=False).user_ids.ids) for g in protected},
             'full_implied': frozenset(full_group.sudo().implied_ids.ids) if full_group else frozenset(),
             'orig_implied': frozenset(orig_group.sudo().implied_ids.ids) if orig_group else frozenset(),
+            'supreme_implied': frozenset(supreme_group.sudo().implied_ids.ids) if supreme_group else frozenset(),
         }
 
     @api.model_create_multi
     def create(self, vals_list):
         _require_original_admin(
             self.env,
-            self.env._('Tạo nhóm quyền bảo mật mới chỉ dành cho Quản trị gốc.'),
+            self.env._('Tạo nhóm quyền bảo mật mới chỉ dành cho Admin hệ thống.'),
         )
         return super().create(vals_list)
 
     def write(self, vals):
         trusted = _is_trusted_original_or_cli(self.env)
+        supreme_trusted = _is_trusted_supreme_or_cli(self.env)
+        is_cli = account_actor_uid(self.env) == SUPERUSER_ID and not request
+        is_migrate = self.env.context.get('_tp_admin_migrate') is _MIGRATE
+        is_provision = self.env.context.get('_tp_admin_provision') is _ADMIN_PROVISION
+        supreme_group = self.env.ref('tp_admin_delegation.group_supreme_admin', raise_if_not_found=False)
+        ledger = _ledger_groups(self.env)
+
+        if supreme_group and supreme_group.sudo() in self.sudo() and not (is_cli or is_migrate):
+            raise AccessError(self.env._('Nhóm Admin hệ thống tối cao được bảo vệ; không được chỉnh sửa trực tiếp.'))
+
         if not trusted:
             protected = _protected_admin_groups(self.env)
             if self.sudo() & protected:
-                raise AccessError(self.env._('Nhóm quyền quản trị hệ thống chỉ do Quản trị gốc thay đổi.'))
+                raise AccessError(self.env._('Nhóm quyền quản trị hệ thống chỉ do Admin hệ thống thay đổi.'))
             if set(vals) - {'implied_ids'}:
-                raise AccessError(self.env._('Sửa cấu trúc hoặc thành viên nhóm quyền chỉ dành cho Quản trị gốc.'))
+                raise AccessError(self.env._('Sửa cấu trúc hoặc thành viên nhóm quyền chỉ dành cho Admin hệ thống.'))
             before = self._tp_group_security_snapshot()
             res = super().write(vals)
             self.env.flush_all()
@@ -467,14 +595,31 @@ class ProtectedGroups(models.Model):
                 raise AccessError(self.env._('Không được thêm quyền quản trị hệ thống qua nhóm kế thừa.'))
             return res
 
+        if not supreme_trusted and not (is_migrate or is_provision):
+            if self.sudo() & ledger:
+                raise AccessError(self.env._(
+                    'Vui lòng dùng chức năng "Cấp / Thay đổi quyền quản trị" để thay đổi nhóm Admin / Admin hệ thống.',
+                ))
+
+        before_snap = self._tp_group_security_snapshot() if not is_cli and not is_migrate else None
         res = super().write(vals)
+        if before_snap is not None:
+            self.env.flush_all()
+            self.env.invalidate_all()
+            after_snap = self._tp_group_security_snapshot()
+            for grp in ledger:
+                if after_snap['memberships'].get(grp.id) != before_snap['memberships'].get(grp.id):
+                    if not (supreme_trusted and grp != supreme_group.sudo()) and not is_provision:
+                        raise AccessError(self.env._(
+                            'Không được chỉnh sửa thành viên nhóm Admin hoặc Admin hệ thống tối cao trực tiếp.',
+                        ))
         _assert_at_least_one_original_admin(self.env)
         return res
 
     def unlink(self):
         _require_original_admin(
             self.env,
-            self.env._('Xóa nhóm quyền bảo mật chỉ dành cho Quản trị gốc.'),
+            self.env._('Xóa nhóm quyền bảo mật chỉ dành cho Admin hệ thống.'),
         )
         for xmlid in _PROTECTED_ADMIN_GROUP_XMLIDS:
             grp = self.env.ref(xmlid, raise_if_not_found=False)
@@ -516,19 +661,21 @@ class ProtectedEmployee(models.Model):
         return _SELF_FIELDS | {'tz'}
 
     def _tp_assert_not_original_admin_employee(self, vals=None):
-        if _is_trusted_original_or_cli(self.env):
+        if _is_trusted_supreme_or_cli(self.env):
             return
         assert_can_manage_account_targets(self.env, self.sudo().mapped('user_id'), allow_self=True)
+        if vals:
+            _assert_profile_links(self.env, vals)
+        if _is_trusted_original_or_cli(self.env):
+            return
         own = self.sudo().filtered(lambda emp: emp.user_id.id == account_actor_uid(self.env)
                                   and account_target_kind(emp.user_id) == 'granted_admin')
         if own and vals and set(vals) - self._tp_self_service_fields():
             raise AccessError(self.env._('Hồ sơ của mình chỉ được sửa thông tin cá nhân trong danh sách cho phép.'))
-        if vals:
-            _assert_profile_links(self.env, vals)
 
     @api.model_create_multi
     def create(self, vals_list):
-        if not _is_trusted_original_or_cli(self.env):
+        if not _is_trusted_supreme_or_cli(self.env):
             for vals in vals_list:
                 _assert_profile_links(self.env, vals, defaults=True)
         # Preserve HR-DELEGATE-FIX-001: non-HR actors cannot inject restricted fields (e.g. mobile_phone)
@@ -575,7 +722,7 @@ class ProtectedPartner(models.Model):
     _inherit = 'res.partner'
 
     def _tp_check_partner_admin_boundary(self, vals=None, unlink=False):
-        if _is_trusted_original_or_cli(self.env):
+        if _is_trusted_supreme_or_cli(self.env):
             return
         if vals:
             _assert_profile_commands(self.env, vals)
@@ -585,6 +732,8 @@ class ProtectedPartner(models.Model):
             ('work_contact_id', 'in', partners.ids),
         ])
         assert_can_manage_account_targets(self.env, users | employees.mapped('user_id'), allow_self=not unlink)
+        if _is_trusted_original_or_cli(self.env):
+            return
         own = (users | employees.mapped('user_id')).filtered(lambda u: u.id == account_actor_uid(self.env) and account_target_kind(u) == 'granted_admin')
         if own and vals:
             allowed = {'email', 'phone', 'mobile', 'lang', 'tz', 'image_1920', 'image_1024', 'image_512',
@@ -780,26 +929,27 @@ class ProtectedResource(models.Model):
 
     @api.model_create_multi
     def create(self, vals_list):
-        if not _is_trusted_original_or_cli(self.env):
+        if not _is_trusted_supreme_or_cli(self.env):
             for vals in vals_list:
                 _assert_profile_links(self.env, vals, defaults=True)
         return super().create(vals_list)
 
     def write(self, vals):
-        assert_can_manage_account_targets(self.env, self.sudo().mapped('user_id'), allow_self=True)
+        if not _is_trusted_supreme_or_cli(self.env):
+            assert_can_manage_account_targets(self.env, self.sudo().mapped('user_id'), allow_self=True)
+            _assert_profile_links(self.env, vals)
         if not _is_trusted_original_or_cli(self.env):
             own = self.sudo().filtered(lambda r: r.user_id.id == account_actor_uid(self.env) and account_target_kind(r.user_id) == 'granted_admin')
             if own and set(vals) - {'tz'}:
                 raise AccessError(self.env._('Không được tự sửa tài nguyên định danh ngoài chức năng cá nhân.'))
-        if not _is_trusted_original_or_cli(self.env):
-            _assert_profile_links(self.env, vals)
         audit_before = _profile_audit_snapshot(self, vals)
         result = super().write(vals)
         _record_profile_audit(self, vals, audit_before)
         return result
 
     def unlink(self):
-        assert_can_manage_account_targets(self.env, self.sudo().mapped('user_id'), allow_self=False)
+        if not _is_trusted_supreme_or_cli(self.env):
+            assert_can_manage_account_targets(self.env, self.sudo().mapped('user_id'), allow_self=False)
         return super().unlink()
 
 
@@ -808,13 +958,15 @@ class ProtectedHrVersion(models.Model):
 
     @api.model_create_multi
     def create(self, vals_list):
-        if not _is_trusted_original_or_cli(self.env):
+        if not _is_trusted_supreme_or_cli(self.env):
             for vals in vals_list:
                 _assert_profile_links(self.env, vals, defaults=True)
         return super().create(vals_list)
 
     def write(self, vals):
-        assert_can_manage_account_targets(self.env, self.sudo().mapped('employee_id.user_id'), allow_self=True)
+        if not _is_trusted_supreme_or_cli(self.env):
+            assert_can_manage_account_targets(self.env, self.sudo().mapped('employee_id.user_id'), allow_self=True)
+            _assert_profile_links(self.env, vals)
         if not _is_trusted_original_or_cli(self.env):
             own = self.sudo().filtered(lambda r: r.employee_id.user_id.id == account_actor_uid(self.env)
                                       and account_target_kind(r.employee_id.user_id) == 'granted_admin')
@@ -825,15 +977,14 @@ class ProtectedHrVersion(models.Model):
                 stamps = _VERSION_EDIT_STAMPS
             if own and set(vals) - _SELF_FIELDS - {'tz'} - stamps:
                 raise AccessError(self.env._('Hồ sơ của mình chỉ được sửa thông tin cá nhân trong danh sách cho phép.'))
-        if not _is_trusted_original_or_cli(self.env):
-            _assert_profile_links(self.env, vals)
         audit_before = _profile_audit_snapshot(self, vals)
         result = super().write(vals)
         _record_profile_audit(self, vals, audit_before)
         return result
 
     def unlink(self):
-        assert_can_manage_account_targets(self.env, self.sudo().mapped('employee_id.user_id'), allow_self=False)
+        if not _is_trusted_supreme_or_cli(self.env):
+            assert_can_manage_account_targets(self.env, self.sudo().mapped('employee_id.user_id'), allow_self=False)
         return super().unlink()
 
 
@@ -847,7 +998,7 @@ def _satellite_employees_from_vals(model, vals, defaults=False):
 
 
 def _check_employee_satellite_create(model, vals_list, allow_self):
-    if _is_trusted_original_or_cli(model.env):
+    if _is_trusted_supreme_or_cli(model.env):
         return
     for vals in vals_list:
         _assert_profile_commands(model.env, vals)
@@ -858,7 +1009,7 @@ def _check_employee_satellite_create(model, vals_list, allow_self):
 
 
 def _check_employee_satellite_write(records, vals, allow_self):
-    if not records or _is_trusted_original_or_cli(records.env):
+    if not records or _is_trusted_supreme_or_cli(records.env):
         return
     _assert_profile_commands(records.env, vals)
     current_emps = records.sudo().with_context(active_test=False).mapped('employee_id')
@@ -880,7 +1031,7 @@ def _check_employee_satellite_write(records, vals, allow_self):
 
 
 def _check_employee_satellite_unlink(records, allow_self):
-    if not records or _is_trusted_original_or_cli(records.env):
+    if not records or _is_trusted_supreme_or_cli(records.env):
         return
     current_emps = records.sudo().with_context(active_test=False).mapped('employee_id')
     assert_can_manage_account_targets(
@@ -918,7 +1069,7 @@ class ProtectedPartnerBank(models.Model):
 
     @api.model_create_multi
     def create(self, vals_list):
-        if not _is_trusted_original_or_cli(self.env):
+        if not _is_trusted_supreme_or_cli(self.env):
             for vals in vals_list:
                 target_users = self._tp_bank_vals_target_users(vals, defaults=True)
                 assert_can_manage_account_targets(self.env, target_users, allow_self=True)
@@ -927,7 +1078,7 @@ class ProtectedPartnerBank(models.Model):
     def write(self, vals):
         if not self:
             return super().write(vals)
-        if not _is_trusted_original_or_cli(self.env):
+        if not _is_trusted_supreme_or_cli(self.env):
             current_users = _users_for_bank_accounts(self.env, self)
             assert_can_manage_account_targets(self.env, current_users, allow_self=True)
             if 'partner_id' in vals and vals.get('partner_id'):
@@ -946,7 +1097,7 @@ class ProtectedPartnerBank(models.Model):
         return super().write(vals)
 
     def unlink(self):
-        if self and not _is_trusted_original_or_cli(self.env):
+        if self and not _is_trusted_supreme_or_cli(self.env):
             assert_can_manage_account_targets(
                 self.env, _users_for_bank_accounts(self.env, self), allow_self=True,
             )
@@ -958,7 +1109,7 @@ class ProtectedHrContractDocument(models.Model):
 
     @api.model_create_multi
     def create(self, vals_list):
-        if not _is_trusted_original_or_cli(self.env):
+        if not _is_trusted_supreme_or_cli(self.env):
             ver_id = self.env.context.get('tp_contract_version_id')
             if ver_id:
                 ver_emps = self.env['hr.version'].sudo().with_context(active_test=False).browse(ver_id).mapped('employee_id')

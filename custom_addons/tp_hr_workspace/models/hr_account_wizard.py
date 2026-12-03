@@ -335,20 +335,29 @@ class PersonalEmployee(models.Model):
                 rec.id for xmlid in orig_xmlids
                 if (rec := self.env.ref(xmlid, raise_if_not_found=False))
             }
-            is_orig_target = user.id in orig_ids or (
-                hasattr(user, '_tp_is_original_admin') and user._tp_is_original_admin()
+            is_supreme_target = user.id in orig_ids or (
+                hasattr(user, '_tp_is_supreme_admin') and user._tp_is_supreme_admin()
             )
-            if is_orig_target and hasattr(self.env.user, '_tp_is_original_admin') and not self.env.user._tp_is_original_admin():
-                raise AccessError(self.env._('Tài khoản Quản trị gốc được bảo vệ; chỉ Quản trị gốc được thay đổi.'))
+            actor_is_supreme = (
+                hasattr(actor_env.user, '_tp_is_supreme_admin')
+                and actor_env.user._tp_is_supreme_admin()
+            )
+            if is_supreme_target and not actor_is_supreme:
+                raise AccessError(self.env._('Tài khoản Admin hệ thống tối cao được bảo vệ; bạn không thể thay đổi tài khoản này.'))
+            is_system_target = hasattr(user, '_tp_is_original_admin') and user._tp_is_original_admin()
+            original_manage = (
+                hasattr(actor_env.user, '_tp_is_original_admin')
+                and actor_env.user._tp_is_original_admin()
+            )
+            if is_system_target and not original_manage:
+                raise AccessError(self.env._('Tài khoản Admin hệ thống được bảo vệ; chỉ Admin hệ thống mới được thay đổi.'))
             protected = {self.env.uid} | orig_ids
             for xmlid in ('base.public_user', 'base.template_portal_user', 'base.default_user'):
                 record = self.env.ref(xmlid, raise_if_not_found=False)
                 if record:
                     protected.add(record.id)
-            original_manage = (hasattr(actor_env.user, '_tp_is_original_admin')
-                               and actor_env.user._tp_is_original_admin())
             if hasattr(user, '_tp_can_manage_account_target') and not user._tp_can_manage_account_target():
-                raise AccessError(self.env._('Chỉ admin gốc được thay đổi tài khoản hoặc hồ sơ của admin ủy quyền khác.'))
+                raise AccessError(self.env._('Tài khoản hoặc hồ sơ quản trị viên này được bảo vệ theo chính sách phân quyền.'))
             if user.id in protected or user.share or (user.has_group('base.group_system') and not original_manage):
                 raise UserError(self.env._('Tài khoản quản trị/hệ thống hoặc chính mình được bảo vệ.'))
             if set(user.company_ids.ids) - set(self.env.companies.ids):

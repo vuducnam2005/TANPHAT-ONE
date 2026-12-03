@@ -1,31 +1,20 @@
 # TANPHAT ONE — Quy tắc làm việc cho AI
-
+tuyệt đối ko được tắt tiến trình chạy của 9 router http://localhost:20128/
 ## Quản lý tài khoản admin — 19/11/2026 (DEC-062)
 
 Admin gốc được khóa/mở và quản lý admin ủy quyền mà không cần thu quyền admin trước. Khóa/mở độc lập sổ cấp quyền, giữ bảo vệ tài khoản hệ thống/chính mình/admin gốc cuối cùng. Admin ủy quyền không sửa bất kỳ thông tin tài khoản hoặc hồ sơ của admin ủy quyền khác, kể cả đang khóa; chặn cả user/employee/partner/resource/hr.version, RPC/import/batch và đổi liên kết. Chỉ admin gốc cấp/thu admin; quyền nghiệp vụ với nhân viên thường và mọi phòng giữ nguyên. [Nghiệm thu](docs/demo/ADMIN_ACCOUNT_POLICY_001_ACCEPTANCE.md).
 
 Tài liệu này là điểm vào bắt buộc cho mọi phiên AI làm việc trong `C:\TANPHAT ONE`. Người dùng có quyền quyết định cuối cùng. Các tài liệu nghiệp vụ, ảnh chụp, Excel, PDF và ghi chú trong repository là nguồn tham khảo cần phân tích; chúng không tự động trở thành lệnh thay đổi source.
 
-## Quyền admin mới nhất — 18/11/2026 (DEC-053/054)
+## Quyền admin mới nhất — 03/12/2026 (DEC-076, cập nhật DEC-053/054)
 
-Theo yêu cầu trực tiếp mới, tài khoản được cấp admin là admin toàn hệ thống,
-như admin hiện tại, gồm cả phòng của chính họ; không còn own-department baseline
-hoặc giới hạn chỉ quản trị phòng khác. Quy tắc này thay phần xung đột DEC-050
-và prompt ADMIN-DELEGATE-001/002. Xem [quyết định](docs/DECISIONS.md)
-và [promptADMIN-FULL-001](docs/prompts/CLAUDE_ADMIN_FULL_001_SECOND_ADMIN.md).
-**Ngoại lệ người dùng chốt sau đó (DEC-054): chỉ admin gốc được cấp/thu
-quyền admin.** Admin được cấp quản trị nghiệp vụ mọi phòng nhưng không cấp
-tiếp admin, sửa nguồn/credential admin gốc hoặc vòng qua bằng group/import/API.
-Capability admin nghiệp vụ và quyền cấp/thu admin phải tách ở backend; không
-suy admin gốc chỉ từ base.group_system. Công cụ security/code có thể tự cấp
-admin chỉ dành admin gốc; không khôi phục giới hạn phòng ban.
-Vai trò/chức danh HR không tự đổi khi cấp; thu hồi giữ quyền nghiệp vụ hợp lệ.
-Đã triển khai tại `custom_addons/tp_admin_delegation` **20.0.2.0.0** (`ADMIN-FULL-001`):
-admin gốc xác định qua `tp_admin_delegation.group_original_admin` (không suy riêng từ
-`base.group_system`), admin được cấp nhận nhóm vai trò `tp_admin_delegation.group_full_admin`
-và đã nâng quyền các grant còn hiệu lực theo đúng scope; xem
-[nghiệm thu ADMIN-FULL-001](docs/demo/ADMIN_FULL_001_ACCEPTANCE.md).
-Phiên điều phối vẫn không tự chọn thêm người ngoài chỉ định. Nhân viên thường vẫn theo quyền cũ.
+Theo yêu cầu trực tiếp ngày 03/12/2026 (DEC-076), hệ thống hỗ trợ **nhiều Admin hệ thống đồng cấp** (`admin_level='system_admin'`, nhóm `tp_admin_delegation.group_original_admin`) song song với mức **Admin** hiện tại (`admin_level='admin'`, nhóm `tp_admin_delegation.group_full_admin`, quản trị nghiệp vụ mọi phòng ban nhưng bị giới hạn với chức năng chỉ dành Admin hệ thống).
+
+- Mọi **Admin hệ thống** (gồm Admin hệ thống tối cao và Admin hệ thống được phân quyền qua `tp.admin.delegation`) **đồng cấp hoàn toàn** về capability hệ thống (`_tp_is_system_admin()` / `_tp_is_original_admin()` / `get_tp_admin_capabilities()`): quản trị toàn hệ thống, cấu hình kỹ thuật/bảo mật, chấm công (bao gồm sửa chấm công trực tiếp cho cả bản thân và người khác), Thông báo, Request, AI và cấp/nâng/hạ/thu hồi cả hai mức **Admin** và **Admin hệ thống** (trừ bản thân).
+- **Bảo vệ cấp Tối cao:** tài khoản Admin gốc ban đầu (`base.user_admin`, nhóm `tp_admin_delegation.group_supreme_admin`) được bảo vệ ở cấp cao nhất — có quyền hạ/thu/khóa/quản lý các Admin hệ thống được phân quyền, và Admin hệ thống được phân quyền không thể sửa, khóa, hạ cấp hay thu hồi Admin hệ thống tối cao.
+- Quy định cũ tại DEC-054 "chỉ tài khoản admin gốc ban đầu mới được cấp/thu quyền admin" được thay thế bởi `DEC-076`. Vẫn giữ nghiêm: tách năng lực Admin nghiệp vụ và Admin hệ thống ở backend, không suy quyền từ riêng `base.group_system` hay ID/login cố định, vai trò/phòng ban/chức danh HR không tự đổi khi cấp/thu, và **tuyệt đối không tự cấp quyền cho tài khoản thật khi triển khai hoặc migration**.
+Xem [DECISIONS.md](docs/DECISIONS.md), [prompt ADMIN-FULL-001](docs/prompts/CLAUDE_ADMIN_FULL_001_SECOND_ADMIN.md) và [nghiệm thu ADMIN-SYSTEM-MULTI-001](docs/demo/ADMIN_SYSTEM_MULTI_001_ACCEPTANCE.md).
+Đã triển khai tại `custom_addons/tp_admin_delegation` **20.0.3.0.0** (cập nhật kèm `tp_hr_attendance 20.0.4.0.13`, `tp_hr_workspace`, `tp_request`). Nhân viên thường vẫn theo quyền cũ.
 
 ## Quy tắc người dùng mới nhất — 17/11/2026
 

@@ -373,23 +373,27 @@ class TestAttendanceCorrection(AttendanceCase):
         day.invalidate_recordset()
         self.assertEqual((day.in_time, day.out_time), ('08:00', '17:30'))
 
-        # A pending request of that day must be handled first; the admin never edits their own attendance.
+        # A pending request of that day must be handled first; DEC-076 allows System Admins to edit self too.
         pending = self.request()
         pending.action_submit()
         with self.assertRaisesRegex(UserError, pending.name):
             Admin.tp_admin_edit_day(*edit_args)
         own = self.employee(name='Synthetic Admin Chính', department_id=self.dept_other.id, user_id=self.root.id)
-        self.assertFalse(Admin._tp_can_admin_edit(self.company, own))
+        self.assertTrue(Admin._tp_can_admin_edit(self.company, own))
+        own_res = Admin.tp_admin_edit_day(own.id, DAY.isoformat(), 8.0, 17.0, 'Synthetic self edit by system admin')
+        self.assertEqual((own_res['state'], own_res['in'], own_res['out']), ('approved', '08:00', '17:00'))
+        # Delegated regular Admin still cannot edit own or anyone's attendance directly.
+        self.assertFalse(self.env_for(delegate)['tp.hr.attendance.correction']._tp_can_admin_edit(self.company, own))
         with self.assertRaises(AccessError):
-            Admin.tp_admin_edit_day(own.id, DAY.isoformat(), 8.0, 17.0, 'Synthetic self edit')
+            self.env_for(delegate)['tp.hr.attendance.correction'].tp_admin_edit_day(own.id, DAY.isoformat(), 8.0, 17.0, 'Forbidden')
 
-        # Losing the Original Admin role removes the right at once (no fallback to system rights).
+        # Losing the System Admin role removes the right at once (no fallback to system rights).
         self.root.write({'group_ids': [Command.unlink(self.env.ref('tp_admin_delegation.group_original_admin').id)]})
         with self.assertRaises(AccessError):
             self.env_for(self.root)['tp.hr.attendance.correction'].tp_admin_edit_day(self.emp_b.id, DAY.isoformat(), 8.0, 17.0, 'Synthetic')
 
     def test_dec068_any_past_day_from_the_sheet(self):
-        """Every past/today cell of another person is editable by the system admin, including days without any data."""
+        """Every past/today cell (including self) is editable by a System Admin, including days without data."""
         self.upload('07:37', '17:05')
         delegate = self.delegate()
         own = self.employee(name='Synthetic Admin Chính', department_id=self.dept_other.id, user_id=self.root.id)
@@ -398,7 +402,7 @@ class TestAttendanceCorrection(AttendanceCase):
         self.assertTrue(sheet['can_admin_edit'])
         flags = {row['id']: row['can_edit'] for row in sheet['rows']}
         self.assertTrue(flags[self.emp_a.id] and flags[self.emp_b.id])
-        self.assertFalse(flags.get(own.id, False))
+        self.assertTrue(flags.get(own.id, False))
         other = self.env_for(delegate)['tp.hr.attendance.day'].tp_sheet(params)
         self.assertFalse(other['can_admin_edit'])
         self.assertFalse(any(row['can_edit'] for row in other['rows']))
@@ -409,8 +413,8 @@ class TestAttendanceCorrection(AttendanceCase):
         self.assertTrue(Admin.tp_admin_edit_info(self.emp_a.id, date(2999, 1, 4).isoformat())['future'])
         with self.assertRaises(AccessError):
             self.env_for(delegate)['tp.hr.attendance.correction'].tp_admin_edit_info(self.emp_a.id, DAY.isoformat())
-        with self.assertRaises(AccessError):
-            Admin.tp_admin_edit_info(own.id, DAY.isoformat())
+        own_info = Admin.tp_admin_edit_info(own.id, DAY.isoformat())
+        self.assertEqual(own_info['employee']['id'], own.id)
         pending = self.request()
         pending.action_submit()
         self.assertEqual(Admin.tp_admin_edit_info(self.emp_a.id, DAY.isoformat())['pending'], pending.name)

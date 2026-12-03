@@ -301,7 +301,7 @@ def is_live_admin_user(user, company=None, lock=False):
         user.invalidate_recordset(['active', 'share', 'company_ids', 'group_ids', 'all_group_ids'])
         if not user.active or user.share or not user.has_group('base.group_system'):
             return False
-    if user._tp_is_original_admin():
+    if user._tp_is_original_admin(company=company):
         return True
     if company:
         return bool(user._tp_has_live_admin_grant(company=company))
@@ -341,11 +341,11 @@ def original_admin_users(env, company=None):
     if company:
         domain.append(('company_ids', 'in', company.id))
     candidates = env['res.users'].sudo().with_context(active_test=False).search(domain, order='id')
-    return env['res.users'].browse([u.id for u in candidates if u._tp_is_original_admin()])
+    return env['res.users'].browse([u.id for u in candidates if u._tp_is_original_admin(company=company)])
 
 
 def is_original_admin_user(user, company=None, lock=False):
-    """True only for a live Original Admin with access to company."""
+    """True for any active co-equal System Admin with access to company."""
     if not user:
         return False
     user = user.sudo().with_context(active_test=False)
@@ -360,11 +360,11 @@ def is_original_admin_user(user, company=None, lock=False):
         user.invalidate_recordset(['active', 'share', 'company_ids', 'group_ids', 'all_group_ids'])
         if not user.active or user.share:
             return False
-    return bool(user._tp_is_original_admin())
+    return bool(user._tp_is_original_admin(company=company, lock=lock))
 
 
 def delegated_admin_users(env, company):
-    """Live Delegated Full Admins (active grant in company): the only selectable "Admin ủy quyền"."""
+    """Live Delegated Full Admins (`Admin` tier, active grant in company): selectable `Admin` approvers."""
     Users = env['res.users']
     if not company or not _delegation_ready(env):
         return Users
@@ -379,7 +379,7 @@ def delegated_admin_users(env, company):
     ], order='name, id')
     valid_ids = [
         u.id for u in candidates
-        if not u._tp_is_original_admin() and u._tp_has_live_admin_grant(company=company)
+        if not u._tp_is_original_admin(company=company) and u._tp_is_granted_admin(company=company)
     ]
     return Users.browse(valid_ids)
 

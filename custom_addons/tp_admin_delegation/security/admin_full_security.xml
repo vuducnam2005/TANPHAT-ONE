@@ -1,23 +1,33 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
     <data noupdate="1">
-        <!-- DEC-054: Verified source of Original Administrator authority.
+        <!-- DEC-054 / DEC-076: Verified marker group for co-equal System Administrators (Admin hệ thống).
              Never implied by base.group_system or group_full_admin. -->
         <record id="group_original_admin" model="res.groups">
-            <field name="name">Quản trị gốc (cấp/thu quyền quản trị)</field>
-            <field name="comment">Chỉ Quản trị gốc được cấp hoặc thu hồi quyền quản trị viên toàn hệ thống và thay đổi cấu hình bảo mật cốt lõi (DEC-054).</field>
+            <field name="name">Admin hệ thống</field>
+            <field name="comment">Mọi Admin hệ thống đồng cấp: quản trị toàn hệ thống, cấu hình kỹ thuật/bảo mật, chấm công (gồm tự sửa công), thông báo, request, AI và cấp/thu quyền Admin hoặc Admin hệ thống (DEC-076).</field>
+            <field name="implied_ids" eval="[(4, ref('base.group_user_regular'))]"/>
+            <field name="user_ids" eval="[(4, ref('base.user_admin'))]"/>
+        </record>
+
+        <!-- DEC-076: Root/Supreme System Administrator (Admin hệ thống tối cao).
+             Never assignable via delegation UI or implied by other groups; protects original/supreme admins
+             and empowers them to demote/revoke granted System Admins. -->
+        <record id="group_supreme_admin" model="res.groups">
+            <field name="name">Admin hệ thống tối cao</field>
+            <field name="comment">Tài khoản Admin hệ thống tối cao (quản trị gốc): giữ toàn bộ quyền Admin hệ thống, bất khả xâm phạm trước tài khoản phân quyền và có quyền hạ/thu hồi Admin hệ thống được phân quyền (DEC-076).</field>
             <field name="implied_ids" eval="[(4, ref('base.group_user_regular'))]"/>
             <field name="user_ids" eval="[(4, ref('base.user_admin'))]"/>
         </record>
     </data>
 
     <data>
-        <!-- DEC-053/054: Managed Full System Administrator role group.
-             Grants full system and application administration across all departments
-             (including the recipient's own department) with clean provenance for revocation. -->
+        <!-- DEC-053/054/076: Managed Business Admin role group (`Admin`).
+             Grants full system and application business administration across all departments
+             (including the recipient's own department) while preserving System-Admin-only boundaries. -->
         <record id="group_full_admin" model="res.groups">
-            <field name="name">Quản trị viên toàn hệ thống (được cấp)</field>
-            <field name="comment">Quản trị toàn bộ phòng ban và ứng dụng như Quản trị hiện tại; không được cấp hoặc thu hồi quyền quản trị viên (DEC-053/054).</field>
+            <field name="name">Admin</field>
+            <field name="comment">Quản trị nghiệp vụ toàn hệ thống (mọi phòng ban); giữ nguyên giới hạn các chức năng chỉ dành cho Admin hệ thống và không cấp/thu quyền quản trị (DEC-053/054/076).</field>
             <field name="implied_ids" eval="[
                 (4, ref('base.group_system')),
                 (4, ref('tp_core.group_manager')),
