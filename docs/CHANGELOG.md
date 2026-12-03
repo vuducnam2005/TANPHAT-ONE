@@ -1,5 +1,10 @@
 # TANPHAT ONE — Nhật ký thay đổi
 
+## CHG-20261203-006 — 2026-12-03 — ATT-LOC-001: biên nhận deploy PC server và kiểm tra public (`96db0e79`)
+
+- Fast-forward `server-pc` (`tp_tanphat_dev`) lên `96db0e79` sau backup (`tp_tanphat_dev.dump` `16.303.524` B, `17.713` dòng TOC + `filestore.tar.gz` `10.856.326` B + `source-pre.tar.gz` `11.356.548` B); giữ nguyên `custom_addons/tp_reporting/static/src/shell.js` (`0895E6BC...123C`).
+- Chạy `-u tp_hr_attendance` (`UPGRADE_RC=0`, `UPGRADE_ERROR_LINES=0`), `regenerate_assets_bundles()` (`css_errors=[]`), `LOCAL_HEALTH=200`, `POST_RESTART_ERROR_LINES=0`; kiểm ORM chỉ đọc (`cr.rollback()`): `tp_hr_attendance=20.0.4.0.11`, `tp_overview` `recent` trả `'Văn phòng Tấn Phát'`, `orig_admin` sửa được nguồn & ngày công (`ORIG_EDIT_ROLLBACK_OK`), Admin ủy quyền `hungnt` bị chặn `AccessError` cả 3 đường (`DEL_BLOCKED`). Public `https://tpone.tadic.vn`: `/web/health` & `/dang-nhap` `200`, `/app/cham-cong/{tong-quan,bang-cong,ket-noi}` `303`, bundle `/web/assets/cf84241/web.assets_web.min.js` & `/web/assets/5a224ba/web.assets_web.min.css` `200` mang đủ marker, `RECENT_ERROR_LINES=0`, `9router` `localhost:20128` (`307`) giữ nguyên.
+
 ## CHG-20261203-005 — 2026-12-03 — ATT-LOC-001: địa điểm chấm công mặc định `Văn phòng Tấn Phát`, chỉ Admin hệ thống được sửa (`tp_hr_attendance 20.0.4.0.11`)
 
 - Thêm địa điểm chấm công (`location_name`) trên nguồn `tp.hr.attendance.source`, `tp.hr.attendance.day` (`location_name`, `location_override`) và `tp.hr.attendance.correction` (`location`, `replaced_location`), kèm migration `20.0.4.0.11/post-migrate.py` đặt mặc định `"Văn phòng Tấn Phát"` cho nguồn `enti_api` và các ngày `enti` chưa override; cập nhật `_tp_presence`/`_tp_recent` hiển thị địa điểm thực ở **Tổng quan → Chấm công gần nhất** và không bị ENTI ghi đè ngày đã sửa.

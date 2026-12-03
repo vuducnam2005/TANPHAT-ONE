@@ -1,13 +1,13 @@
 {
   "schema_version": 1,
   "scope_version": 1,
-  "updated_at": "2026-12-03T04:42:06.336440+00:00",
-  "last_change_id": "CHG-20261203-005",
+  "updated_at": "2026-12-03T04:52:29.724783+00:00",
+  "last_change_id": "CHG-20261203-006",
   "code_digest": "c1e7c493c9c3564ba57c13e58e7ee9c712c1bfc97a10f847d445e4279f531600",
   "code_file_count": 925,
   "documentation": {
-    "docs/PROJECT_STATUS.md": "efc53bb49f4a8a7abf9965512e00bb0beb8a59878f1dda46d277e1aaca27e6d8",
-    "docs/CHANGELOG.md": "37940230d54d5ec78ba14f563dceb690b8eb1ea160ef31bcda777fdea52bdf32",
+    "docs/PROJECT_STATUS.md": "925b33c61ed6837376efe29b498b4bd6ea15b085248591da91abdfda6fae76cc",
+    "docs/CHANGELOG.md": "7713e07e48f1e7721038c90461f3aa86f476b6de10085c170667cc5017026a9d",
     "AGENTS.md": "72c31b7b0d24828d2313203ad211348f916aec386e61ad31b478fb3f80ad4448",
     "README_TANPHAT.md": "405fa341eb32b5cfa3d590f5ba8c68dc181026c7cfc2a851dbfd37fb27bc9bf2",
     "docs/AI_CHANGE_WORKFLOW.md": "e5d8b8b7b0cd5f3f652c9214f3cdbc8d05232aac9c714fef544e09ff9785d5e1",
@@ -20,6 +20,6 @@
     "docs/architecture/TP_PRODUCT_NAMING.md": "008b98f50c87a5a441f7da5c6c2c30072a99ac4d103cfeecadcd3a310d43d105"
   },
   "reported_checks": [
-    "ruff 0 errors; QWeb/JS/SCSS ok; Odoo tp_tanphat_test -u tp_hr_attendance 120/127 pass (0 failed; 7 fixture TP993/TP999 conflicts from concurrent ann-admin-003)"
+    "PC server tp_tanphat_dev -u tp_hr_attendance 20.0.4.0.11 UPGRADE_RC=0; regenerate_assets_bundles css_errors=[]; tp_overview recent='Văn phòng Tấn Phát'; DEL_BLOCKED=['set_src','write_src','edit_day']; public https://tpone.tadic.vn /web/health & /dang-nhap 200, bundles 200 with markers, RECENT_ERROR_LINES=0"
   ]
 }
