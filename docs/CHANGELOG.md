@@ -1,5 +1,14 @@
 # TANPHAT ONE — Nhật ký thay đổi
 
+## CHG-20261203-001 — 2026-12-03 — ATT-ADMIN-EDIT-003: thêm lựa chọn “Chưa ra” và số giây (`HH:MM:SS`) vào Sửa chấm công (`tp_hr_attendance 20.0.4.0.9`, `tp_web_home`)
+
+- **Phạm vi:** `custom_addons/tp_web_home/static/src/inputs/time24.*`, `custom_addons/tp_hr_attendance` (`__manifest__.py` `20.0.4.0.9`, `models/attendance_correction.py`, `models/attendance_day.py`, `models/attendance_overview.py`, `static/src/common.js`, `static/src/admin_edit.js`, `static/src/admin_edit.xml`, `static/src/attendance.scss`, `tests/test_correction.py`), tài liệu (`docs/DECISIONS.md`).
+- **Thay đổi:**
+  - `TpTime24Field` bổ sung prop tùy chọn `showSeconds` (mặc định tắt để giữ nguyên các màn hiện tại) hiển thị `Giờ : Phút : Giây` 24 giờ (`00–23 : 00–59 : 00–59`).
+  - Hộp **Sửa chấm công** (`AdminEditDayDialog`) bổ sung bộ chọn tường minh **`Nhập giờ ra`** / **`Chưa ra`** (`outPending`), tự động khóa/xóa dropdown khi chọn `Chưa ra`, hiển thị `Giờ vào`/`Giờ ra` kèm giây (`showSeconds="true"`) và tự nạp giờ chính xác từ `in_exact`/`out_exact`.
+  - Backend `float_clock` chuyển sang độ phân giải từng giây (`round(value * 3600)`), `clock_label`/`dt_clock` giữ `:SS` khi giây khác `0`, `tp_admin_edit_day` kiểm tra giờ hiện tại theo từng giây, `_tp_recent` giữ nguyên/hiển thị giây khi sửa công có giây.
+- **Kiểm chứng:** `ruff check` `0` lỗi; XML/JS hợp lệ; Odoo `/tp_hr_attendance,/tp_web_home` trên `tp_tanphat_test` đạt `0 failed, 0 error(s) of 148 tests`; Playwright Chromium E2E `11/11 PASS` trên `tp_tanphat_test:18079` sau lần sửa cuối (`0` lỗi console/page, mobile `390×844` `0 px` tràn ngang).
+
 ## CHG-20261202-014 — 2026-12-02 — ANN-UI-002: biên nhận deploy PC server và kiểm tra public (`f8047311`)
 
 - **Phạm vi:** tài liệu biên nhận triển khai `f8047311` (`tp_digital_office 20.0.2.1.0`); không sửa mã ứng dụng.

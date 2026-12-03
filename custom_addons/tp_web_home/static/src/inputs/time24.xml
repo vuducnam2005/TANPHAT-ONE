@@ -36,6 +36,23 @@
                             t-out="mn"/>
                 </t>
             </select>
+            <t t-if="this.showSeconds">
+                <span class="tp-time24-sep" aria-hidden="true">:</span>
+                <select class="form-select tp-time24-select tp-time24-second"
+                        t-att-class="{ 'is-invalid': this.isInvalid }"
+                        t-att-disabled="this.isLocked"
+                        t-att-aria-invalid="this.isInvalid ? 'true' : undefined"
+                        aria-label="Giây (00–59)"
+                        title="Giây (00–59)"
+                        t-on-change="this.onSecondChange">
+                    <option value="" t-att-selected="this.parsed.second === ''">--</option>
+                    <t t-foreach="this.seconds" t-as="sc" t-key="sc">
+                        <option t-att-value="sc"
+                                t-att-selected="sc === this.parsed.second"
+                                t-out="sc"/>
+                    </t>
+                </select>
+            </t>
         </div>
     </t>
 

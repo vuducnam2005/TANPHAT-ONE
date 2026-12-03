@@ -1,14 +1,19 @@
 import { Component, t, useProps } from "@odoo/owl";
 
 const HOURS_24 = Array.from({ length: 24 }, (_, idx) => String(idx).padStart(2, "0"));
+const SECONDS_60 = Array.from({ length: 60 }, (_, idx) => String(idx).padStart(2, "0"));
 
-function parseHHmm(rawValue) {
+function parseHHmm(rawValue, includeSeconds = false) {
     const raw = typeof rawValue === "string" ? rawValue.trim() : "";
-    const match = raw.match(/^([01]\d|2[0-3]):([0-5]\d)(?::[0-5]\d)?$/);
+    const match = raw.match(/^([01]\d|2[0-3]):([0-5]\d)(?::([0-5]\d))?$/);
     if (!match) {
-        return { hour: "", minute: "" };
+        return { hour: "", minute: "", second: "" };
     }
-    return { hour: match[1], minute: match[2] };
+    return {
+        hour: match[1],
+        minute: match[2],
+        second: includeSeconds ? match[3] || "00" : "",
+    };
 }
 
 function parseIsoDateTime24(rawValue) {
@@ -56,6 +61,7 @@ export class TpTime24Field extends Component {
         readonly: t.boolean().optional(),
         invalid: t.any().optional(),
         stepMinutes: t.number().optional(),
+        showSeconds: t.boolean().optional(),
         class: t.string().optional(),
         onChange: t.function().optional(),
     });
@@ -64,8 +70,16 @@ export class TpTime24Field extends Component {
         return HOURS_24;
     }
 
+    get seconds() {
+        return SECONDS_60;
+    }
+
+    get showSeconds() {
+        return Boolean(this.props.showSeconds);
+    }
+
     get parsed() {
-        return parseHHmm(this.props.value);
+        return parseHHmm(this.props.value, this.showSeconds);
     }
 
     get isLocked() {
@@ -97,6 +111,11 @@ export class TpTime24Field extends Component {
             return;
         }
         const nextMinute = this.parsed.minute || "00";
+        if (this.showSeconds) {
+            const nextSecond = this.parsed.second || "00";
+            this.props.onChange?.(`${nextHour}:${nextMinute}:${nextSecond}`);
+            return;
+        }
         this.props.onChange?.(`${nextHour}:${nextMinute}`);
     }
 
@@ -107,7 +126,23 @@ export class TpTime24Field extends Component {
             return;
         }
         const nextHour = this.parsed.hour || "00";
+        if (this.showSeconds) {
+            const nextSecond = this.parsed.second || "00";
+            this.props.onChange?.(`${nextHour}:${nextMinute}:${nextSecond}`);
+            return;
+        }
         this.props.onChange?.(`${nextHour}:${nextMinute}`);
+    }
+
+    onSecondChange(ev) {
+        const nextSecond = ev.target.value;
+        if (!nextSecond) {
+            this.props.onChange?.("");
+            return;
+        }
+        const nextHour = this.parsed.hour || "00";
+        const nextMinute = this.parsed.minute || "00";
+        this.props.onChange?.(`${nextHour}:${nextMinute}:${nextSecond}`);
     }
 }
 

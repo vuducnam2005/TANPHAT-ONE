@@ -52,16 +52,36 @@ NO_REVIEWER = ('Chưa có admin (admin gốc hoặc admin được ủy quyền 
 def float_clock(value):
     if not isinstance(value, (int, float)) or not math.isfinite(value) or value < 0 or value >= 24:
         return None
-    minutes = round((value or 0.0) * 60)
-    hours, minutes = divmod(minutes, 60)
+    total_seconds = round((value or 0.0) * 3600)
+    hours, remainder = divmod(total_seconds, 3600)
+    minutes, seconds = divmod(remainder, 60)
     if not 0 <= hours < 24:
         return None
-    return time(hours, minutes)
+    return time(hours, minutes, seconds)
+
+
+def dt_clock(value):
+    if not value:
+        return ''
+    local = utc_to_local(value)
+    return local.strftime('%H:%M:%S' if local.second else '%H:%M')
 
 
 def clock_label(value):
     clock = float_clock(value)
-    return clock.strftime('%H:%M') if clock else ''
+    if not clock:
+        return ''
+    return clock.strftime('%H:%M:%S' if clock.second else '%H:%M')
+
+
+def _exact_cell_clock(clock_str, dt_val):
+    if not clock_str:
+        return ''
+    if dt_val:
+        local_dt = utc_to_local(dt_val)
+        if local_dt and local_dt.strftime('%H:%M') == clock_str[:5]:
+            return local_dt.strftime('%H:%M:%S')
+    return clock_str if len(clock_str) >= 8 else f'{clock_str}:00'
 
 
 def out_label(value):
@@ -512,7 +532,7 @@ class AttendanceCorrection(models.Model):
         same = existing.filtered(lambda session: check_out and session.check_in == check_in and session.check_out == check_out)[:1]
         replaced = existing.filtered(lambda session: session.active and session != same)
         sources = dict(Session._fields['source'].selection)
-        original = [{'in': utc_to_local(session.check_in).strftime('%H:%M'), 'out': utc_to_local(session.check_out).strftime('%H:%M'),
+        original = [{'in': dt_clock(session.check_in), 'out': dt_clock(session.check_out),
                      'source': session.source, 'session': session.id} for session in replaced]
         if replaced:
             replaced.write({'active': False, 'superseded_by_id': self.id})
@@ -595,12 +615,17 @@ class AttendanceCorrection(models.Model):
             cells, _leave = Day._tp_presence(company, [employee.id], day_date, day_date, today)
             cell = cells.get((employee.id, day_date)) or {}
         pending = self.sudo().search([('employee_id', '=', employee.id), ('work_date', '=', day_date), ('state', '=', 'submitted')], limit=1)
+        now_local = utc_to_local(fields.Datetime.now()) if day_date == today else None
         return {
             'employee': {'id': employee.id, 'name': employee.name or '', 'code': employee.tp_employee_code or ''},
             'date': day_date.isoformat(), 'today': today.isoformat(), 'future': day_date > today,
             # Today: times after this clock have not happened yet (the server re-checks on save).
-            'now': utc_to_local(fields.Datetime.now()).strftime('%H:%M') if day_date == today else '',
-            'in': cell.get('in') or '', 'out': cell.get('out') or '', 'state_label': cell.get('label') or '',
+            'now': now_local.strftime('%H:%M:%S' if now_local.second else '%H:%M') if now_local else '',
+            'now_full': now_local.strftime('%H:%M:%S') if now_local else '',
+            'in': cell.get('in') or '', 'out': cell.get('out') or '',
+            'in_exact': _exact_cell_clock(cell.get('in') or '', cell.get('in_at')),
+            'out_exact': _exact_cell_clock(cell.get('out') or '', cell.get('out_at')),
+            'state_label': cell.get('label') or '',
             'corrected': cell.get('source') == 'correction', 'pending': pending.name or '',
             'locked': bool(self.env['tp.hr.attendance.period']._tp_is_locked(company.id, day_date)),
         }
@@ -637,14 +662,15 @@ class AttendanceCorrection(models.Model):
                 raise ValidationError(self.env._('Giờ ra phải sau giờ vào trong cùng ngày công.'))
         if day_date == local_today(DEFAULT_TZ):
             now = utc_to_local(fields.Datetime.now())
-            now_clock = time(now.hour, now.minute)
+            now_clock = time(now.hour, now.minute, now.second)
+            now_str = now_clock.strftime('%H:%M:%S' if now_clock.second else '%H:%M')
             if start > now_clock:
                 raise ValidationError(self.env._('Giờ vào %(clock)s chưa đến (bây giờ %(now)s).',
-                                                 clock=clock_label(requested_in), now=now_clock.strftime('%H:%M')))
+                                                 clock=clock_label(requested_in), now=now_str))
             if requested_out and float_clock(requested_out) > now_clock:
                 raise ValidationError(self.env._(
-                    'Giờ ra %(clock)s chưa đến (bây giờ %(now)s). Để trống giờ ra: giờ ra lấy theo máy chấm công khi nhân viên chấm ra.',
-                    clock=clock_label(requested_out), now=now_clock.strftime('%H:%M')))
+                    'Giờ ra %(clock)s chưa đến (bây giờ %(now)s). Chọn "Chưa ra": giờ ra lấy theo máy chấm công khi nhân viên chấm ra.',
+                    clock=clock_label(requested_out), now=now_str))
         reason = (reason or '').strip()
         if not reason:
             raise UserError(self.env._('Nhập lý do sửa công; lý do được lưu cùng lịch sử và nhân viên xem được.'))

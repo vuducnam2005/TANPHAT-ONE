@@ -32,12 +32,14 @@ export class AdminEditDayDialog extends Component {
             loadingInfo: false,
             requestedIn: this.props.currentIn || "",
             requestedOut: this.props.currentOut || "",
+            outPending: !this.props.currentOut,
+            lastOutDraft: this.props.currentOut || "",
             reason: "",
             busy: false,
             attempt: 0,
             serverError: null,
         });
-        onWillStart(() => this.loadInfo({ prefill: !this.state.requestedIn && !this.state.requestedOut }));
+        onWillStart(() => this.loadInfo({ prefill: true }));
     }
 
     get employee() {
@@ -67,8 +69,10 @@ export class AdminEditDayDialog extends Component {
             this.infoLoadedAt = Date.now();
             this.state.serverError = null;
             if (prefill) {
-                this.state.requestedIn = info.in || "";
-                this.state.requestedOut = info.out || "";
+                this.state.requestedIn = info.in_exact || info.in || "";
+                this.state.requestedOut = info.out_exact || info.out || "";
+                this.state.outPending = !this.state.requestedOut;
+                this.state.lastOutDraft = this.state.requestedOut;
             }
         } catch (error) {
             if (request === this.infoRequest) {
@@ -88,14 +92,44 @@ export class AdminEditDayDialog extends Component {
         return this.loadInfo({ prefill: true });
     }
 
+    setOutPending(isPending) {
+        if (this.state.busy) {
+            return;
+        }
+        if (isPending) {
+            if (this.state.requestedOut) {
+                this.state.lastOutDraft = this.state.requestedOut;
+            }
+            this.state.outPending = true;
+            this.state.requestedOut = "";
+        } else {
+            this.state.outPending = false;
+            if (!this.state.requestedOut && this.state.lastOutDraft) {
+                this.state.requestedOut = this.state.lastOutDraft;
+            }
+        }
+    }
+
+    onOutTimeChange(val) {
+        const hadValue = Boolean(this.state.requestedOut);
+        this.state.requestedOut = val || "";
+        if (val) {
+            this.state.outPending = false;
+            this.state.lastOutDraft = val;
+        } else if (hadValue) {
+            this.state.outPending = true;
+        }
+    }
+
     /** Today only: the server's current clock as hours, moved on by the time the dialog has been open. */
     get nowFloat() {
         const info = this.state.info;
-        const base = info?.now && info.date === this.state.workDate ? parseClockToFloat(info.now) : null;
+        const refNow = info?.now_full || info?.now;
+        const base = refNow && info.date === this.state.workDate ? parseClockToFloat(refNow) : null;
         if (base === null) {
             return null;
         }
-        return base + Math.floor((Date.now() - (this.infoLoadedAt || Date.now())) / 60000) / 60;
+        return base + Math.max(0, Date.now() - (this.infoLoadedAt || Date.now())) / 3600000;
     }
 
     get fieldErrors() {
@@ -105,8 +139,9 @@ export class AdminEditDayDialog extends Component {
         const errors = [];
         const add = (field, label, message) => errors.push({ id: `tp_att_admin_edit_${field}`, label, message });
         const inFloat = parseClockToFloat(this.state.requestedIn);
-        // The time field gives "" (left empty: no out yet) or a full HH:MM.
-        const outFloat = this.state.requestedOut ? parseClockToFloat(this.state.requestedOut) : null;
+        // The time field gives "" (left empty: no out yet) or HH:MM / HH:MM:SS.
+        const outPending = Boolean(this.state.outPending);
+        const outFloat = !outPending && this.state.requestedOut ? parseClockToFloat(this.state.requestedOut) : null;
         const now = this.nowFloat;
         if (!this.state.workDate) {
             add("date", "Ngày công", "Chọn ngày công cần sửa.");
@@ -114,16 +149,18 @@ export class AdminEditDayDialog extends Component {
             add("date", "Ngày công", "Ngày chưa đến: chỉ sửa được ngày đã qua hoặc hôm nay.");
         }
         if (inFloat === null) {
-            add("in", "Giờ vào", "Nhập giờ vào hợp lệ (00:00–23:59).");
+            add("in", "Giờ vào", "Nhập giờ vào hợp lệ (00:00:00–23:59:59).");
         } else if (now !== null && inFloat > now) {
             add("in", "Giờ vào", "Giờ vào chưa đến: hôm nay chỉ nhập giờ đã qua.");
         }
-        if (this.state.requestedOut && outFloat === null) {
-            add("out", "Giờ ra", "Nhập giờ ra hợp lệ (00:00–23:59) hoặc để trống nếu chưa có giờ ra.");
-        } else if (outFloat !== null && inFloat !== null && outFloat <= inFloat) {
-            add("out", "Giờ ra", "Giờ ra phải sau giờ vào trong cùng ngày công.");
-        } else if (outFloat !== null && now !== null && outFloat > now) {
-            add("out", "Giờ ra", "Giờ ra chưa đến: để trống, giờ ra lấy theo máy chấm công khi nhân viên chấm ra.");
+        if (!outPending) {
+            if (!this.state.requestedOut || outFloat === null) {
+                add("out", "Giờ ra", 'Nhập giờ ra hợp lệ (00:00:00–23:59:59) hoặc chọn "Chưa ra".');
+            } else if (inFloat !== null && outFloat <= inFloat) {
+                add("out", "Giờ ra", "Giờ ra phải sau giờ vào trong cùng ngày công.");
+            } else if (now !== null && outFloat > now) {
+                add("out", "Giờ ra", 'Giờ ra chưa đến: chọn "Chưa ra", giờ ra lấy theo máy chấm công khi nhân viên chấm ra.');
+            }
         }
         if (!this.state.reason.trim()) {
             add("reason", "Lý do sửa", "Nhập lý do sửa công; lý do được lưu cùng lịch sử.");
@@ -146,15 +183,16 @@ export class AdminEditDayDialog extends Component {
         }
         this.state.busy = true;
         try {
+            const outFloat = !this.state.outPending && this.state.requestedOut ? parseClockToFloat(this.state.requestedOut) : false;
             const res = await this.orm.call("tp.hr.attendance.correction", "tp_admin_edit_day", [
                 this.props.employee.id,
                 this.state.workDate,
                 parseClockToFloat(this.state.requestedIn),
-                this.state.requestedOut ? parseClockToFloat(this.state.requestedOut) : false,
+                outFloat,
                 this.state.reason.trim(),
                 this.operationToken,
             ]);
-            const times = res.out ? `${res.in}–${res.out}` : `vào ${res.in}, chưa có giờ ra`;
+            const times = res.out ? `${res.in}–${res.out}` : `vào ${res.in}, chưa ra`;
             this.notification.add(`Đã sửa công ${this.employee.name} ngày ${formatDate(res.work_date)}: ${times}.`, {
                 type: "success",
             });

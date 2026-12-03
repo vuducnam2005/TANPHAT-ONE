@@ -506,6 +506,44 @@ class TestAttendanceCorrection(AttendanceCase):
         self.assertEqual(recent, [('TP992', '09:30'), ('TP991', '08:28'), ('TP992', '07:45')])
         self.assertEqual([(row['employee_id'], row['in'], row['out']) for row in working['rows']], [(self.emp_a.id, '08:28', '')])
 
+    def test_dec068_admin_edit_seconds_and_clear_out(self):
+        """Admin edit preserves exact seconds (HH:MM:SS) in day/dashboard/info and clears out on Chưa ra."""
+        today = local_today(DEFAULT_TZ)
+        manager_env = self.env_for(self.manager)
+        source = manager_env['tp.hr.attendance.source'].create({
+            'name': 'Synthetic device sec', 'namespace': 'synthetic-device-sec', 'company_id': self.company.id})
+        source.write({'state': 'ready'})
+        manager_env['tp.hr.attendance.source.code'].create({'source_id': source.id, 'external_code': '0991', 'employee_id': self.emp_a.id})
+        source.tp_ingest([
+            {'external_code': '0991', 'timestamp': f'{today.isoformat()}T08:31:31', 'direction': 'IN'},
+            {'external_code': '0991', 'timestamp': f'{today.isoformat()}T08:40:12', 'direction': 'OUT'},
+        ])
+        Admin = self.env_for(self.root)['tp.hr.attendance.correction']
+        # Mock 08:45:40 local (= 01:45:40 UTC): seconds check rejects 08:45:45, allows 08:29:37 & clear out.
+        with patch.object(fields.Datetime, 'now', return_value=datetime.combine(today, time(1, 45, 40))):
+            info = Admin.tp_admin_edit_info(self.emp_a.id, today.isoformat())
+            self.assertEqual((info['in_exact'], info['out_exact'], info['now_full']), ('08:31:31', '08:40:12', '08:45:40'))
+            with self.assertRaisesRegex(ValidationError, 'chưa đến'):
+                Admin.tp_admin_edit_day(self.emp_a.id, today.isoformat(), 8 + 45 / 60 + 45 / 3600, False, 'Synthetic giây chưa đến')
+            in_sec = 8 + 29 / 60 + 37 / 3600
+            cleared = Admin.tp_admin_edit_day(self.emp_a.id, today.isoformat(), in_sec, False, 'Synthetic sửa giây và chưa ra')
+            self.assertEqual((cleared['in'], cleared['out']), ('08:29:37', ''))
+            info2 = Admin.tp_admin_edit_info(self.emp_a.id, today.isoformat())
+            self.assertEqual((info2['in'], info2['in_exact'], info2['out'], info2['out_exact']), ('08:29:37', '08:29:37', '', ''))
+            Day = self.env_for(self.root)['tp.hr.attendance.day']
+            overview = Day.tp_overview({'mode': 'day', 'date': today.isoformat()})
+            recent_a = [row['time'] for row in overview['recent'] if row['employee_id'] == self.emp_a.id]
+            self.assertEqual(recent_a, ['08:29:37'])
+            # Saving full IN + OUT with exact seconds preserves both timestamps in day & session.
+            out_sec = 8 + 45 / 60 + 25 / 3600
+            full = Admin.tp_admin_edit_day(self.emp_a.id, today.isoformat(), in_sec, out_sec, 'Synthetic đủ vào ra có giây')
+            self.assertEqual((full['in'], full['out']), ('08:29:37', '08:45:25'))
+            day_rec = self.day(self.emp_a, today)
+            self.assertEqual((day_rec.in_time, day_rec.out_time), ('08:29:37', '08:45:25'))
+            mine = self.env_for(self.viewer)['tp.hr.attendance.day'].tp_mine({'mode': 'month', 'date': today.isoformat()})
+            row = next(r for r in mine['rows'] if r['date'] == today.isoformat())
+            self.assertEqual((row['in'], row['out']), ('08:29:37', '08:45:25'))
+
     def test_admin005_failed_approval_rolls_back_everything(self):
         self.upload('07:37', '17:05')
         request = self.request()

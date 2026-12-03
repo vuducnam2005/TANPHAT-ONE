@@ -37,21 +37,45 @@
                 Chỉ Admin hệ thống được sửa trực tiếp. Bản sửa có hiệu lực ngay, đồng bộ máy chấm công không ghi đè giờ đã nhập;
                 giờ cũ và lý do được lưu lịch sử, nhân viên xem được.
             </div>
-            <div class="row g-3 mb-3">
-                <div class="col-6">
-                    <label for="tp_att_admin_edit_in" class="form-label fw-semibold">Giờ vào <span class="text-danger">*</span></label>
-                    <TpTime24Field id="'tp_att_admin_edit_in'" value="this.state.requestedIn"
-                        invalid="this.hasFieldError('in')" disabled="!!this.state.busy" stepMinutes="1"
-                        onChange="(val) => { this.state.requestedIn = val; }"/>
-                </div>
-                <div class="col-6">
-                    <label for="tp_att_admin_edit_out" class="form-label fw-semibold">Giờ ra</label>
-                    <TpTime24Field id="'tp_att_admin_edit_out'" value="this.state.requestedOut"
-                        invalid="this.hasFieldError('out')" disabled="!!this.state.busy" stepMinutes="1"
-                        onChange="(val) => { this.state.requestedOut = val; }"/>
-                    <div id="tp_att_admin_edit_out_help" class="form-text">
-                        Không bắt buộc. Để trống (chọn --) nếu nhân viên chưa chấm ra: giờ ra lấy theo máy chấm công khi có.
+            <div class="mb-3">
+                <label for="tp_att_admin_edit_in" class="form-label fw-semibold d-block">
+                    Giờ vào <span class="text-danger">*</span>
+                    <span class="o_tp_att_muted fw-normal ms-1">(Giờ : Phút : Giây)</span>
+                </label>
+                <TpTime24Field id="'tp_att_admin_edit_in'" value="this.state.requestedIn"
+                    invalid="this.hasFieldError('in')" disabled="!!this.state.busy" stepMinutes="1" showSeconds="true"
+                    onChange="(val) => { this.state.requestedIn = val; }"/>
+            </div>
+            <div class="mb-3">
+                <div class="o_tp_att_out_head">
+                    <label for="tp_att_admin_edit_out" class="form-label fw-semibold mb-0">Giờ ra</label>
+                    <div class="o_tp_att_out_modes" role="radiogroup" aria-label="Trạng thái giờ ra">
+                        <button type="button" role="radio" class="o_tp_att_mode_btn"
+                            t-att-aria-checked="!this.state.outPending ? 'true' : 'false'"
+                            t-att-class="{ 'is-active': !this.state.outPending }"
+                            t-att-disabled="this.state.busy"
+                            t-on-click="() => this.setOutPending(false)">
+                            Nhập giờ ra
+                        </button>
+                        <button type="button" role="radio" class="o_tp_att_mode_btn"
+                            t-att-aria-checked="this.state.outPending ? 'true' : 'false'"
+                            t-att-class="{ 'is-active': this.state.outPending }"
+                            t-att-disabled="this.state.busy"
+                            t-on-click="() => this.setOutPending(true)">
+                            Chưa ra
+                        </button>
                     </div>
+                </div>
+                <TpTime24Field id="'tp_att_admin_edit_out'" value="this.state.requestedOut"
+                    invalid="this.hasFieldError('out')" disabled="!!this.state.busy || this.state.outPending" stepMinutes="1" showSeconds="true"
+                    onChange="(val) => this.onOutTimeChange(val)"/>
+                <div id="tp_att_admin_edit_out_help" class="form-text">
+                    <t t-if="this.state.outPending">
+                        Đang chọn Chưa ra: chỉ lưu giờ vào, giờ ra tự lấy theo máy chấm công khi nhân viên chấm ra.
+                    </t>
+                    <t t-else="">
+                        Nhập Giờ : Phút : Giây theo định dạng 24 giờ, hoặc chọn “Chưa ra” nếu nhân viên chưa chấm ra.
+                    </t>
                 </div>
             </div>
             <div class="mb-2">

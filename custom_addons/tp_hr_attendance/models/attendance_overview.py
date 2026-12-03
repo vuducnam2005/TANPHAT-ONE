@@ -22,7 +22,7 @@ from .attendance_common import (
     local_today,
     utc_to_local,
 )
-from .attendance_correction import clock_label, out_label
+from .attendance_correction import clock_label, dt_clock, out_label
 from .attendance_export import (
     build_attendance_book,
     export_late_totals,
@@ -667,12 +667,14 @@ class AttendanceDayOverview(models.Model):
                 if not clock:
                     continue
                 local = utc_to_local(instant) if instant else None
-                if not local or local.strftime('%H:%M') != clock:
+                if not local or local.strftime('%H:%M') != clock[:5]:
                     hour, minute = (int(part) for part in clock.split(':')[:2])
                     local, precise = datetime.combine(day, time(hour, minute)), False
+                elif len(clock) > 5 and local.second:
+                    precise = True
                 marks.append({'key': f'{employee_id}:{day.isoformat()}:{kind}', 'employee_id': employee_id,
                               'event': False, 'kind': kind, 'at': local,
-                              'time': local.strftime('%H:%M:%S') if precise else clock, 'order': order[employee_id]})
+                              'time': local.strftime('%H:%M:%S') if precise else clock[:5], 'order': order[employee_id]})
         rows = []
         for mark in recent_marks(marks, limit):
             person = people[mark['employee_id']]
@@ -1033,8 +1035,8 @@ class AttendanceDayOverview(models.Model):
             if record:
                 for session in record.session_ids.sorted('check_in'):
                     sessions.append({
-                        'in': utc_to_local(session.check_in).strftime('%H:%M') if session.check_in else '',
-                        'out': utc_to_local(session.check_out).strftime('%H:%M') if session.check_out else '',
+                        'in': dt_clock(session.check_in),
+                        'out': dt_clock(session.check_out),
                         'hours': session.worked_hours,
                         'source': session.source,
                         'source_label': session_sources.get(session.source, ''),

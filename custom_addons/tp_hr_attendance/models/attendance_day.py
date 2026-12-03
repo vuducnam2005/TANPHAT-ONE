@@ -19,7 +19,7 @@ from .attendance_common import (
     local_today,
     utc_to_local,
 )
-from .attendance_correction import clock_label, float_clock, out_label
+from .attendance_correction import clock_label, dt_clock, float_clock, out_label
 from .attendance_metrics import metrics, own_csv
 
 WEEKDAY_LABELS = ('T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN')
@@ -35,7 +35,7 @@ def _hours_overlap(start, end, window_start, window_end):
 
 
 def _clock(value):
-    return utc_to_local(value).strftime('%H:%M') if value else ''
+    return dt_clock(value)
 
 
 class AttendanceSession(models.Model):

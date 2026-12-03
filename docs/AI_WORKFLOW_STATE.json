@@ -1,18 +1,18 @@
 {
   "schema_version": 1,
   "scope_version": 1,
-  "updated_at": "2026-12-02T15:41:12.915152+00:00",
-  "last_change_id": "CHG-20261202-014",
-  "code_digest": "9be8418e711f6d160a545f59ded3029fbccbf09544fbdb771ac155e53850a731",
+  "updated_at": "2026-12-03T02:09:12.845363+00:00",
+  "last_change_id": "CHG-20261203-001",
+  "code_digest": "5c955de04b76043378d72ce30baf39a442a181470e61a915f2dd04d2fc1a134d",
   "code_file_count": 920,
   "documentation": {
-    "docs/PROJECT_STATUS.md": "336b38b872f508915dc7fd55294ee7013d9470adb4de0a79d38a9ef10d8af4db",
-    "docs/CHANGELOG.md": "cd311f2b3bf50f831be73881e3d5caa8f9238fdc40e0f89b383c6adb9a179213",
+    "docs/PROJECT_STATUS.md": "80287f3656615a93450150ce6e96f59b3d4a266fc916fa0e4241a41ef53afa23",
+    "docs/CHANGELOG.md": "06f173f1fa9d14e21a3e853b517f9028ff446441d17b7ef7532ef760ab0a5158",
     "AGENTS.md": "72c31b7b0d24828d2313203ad211348f916aec386e61ad31b478fb3f80ad4448",
     "README_TANPHAT.md": "405fa341eb32b5cfa3d590f5ba8c68dc181026c7cfc2a851dbfd37fb27bc9bf2",
     "docs/AI_CHANGE_WORKFLOW.md": "e5d8b8b7b0cd5f3f652c9214f3cdbc8d05232aac9c714fef544e09ff9785d5e1",
     "docs/ROADMAP.md": "eb762826b3aa52ff6c476bcf4a61100e2b1a1ff2c685680a9f0b5771b4b8aeca",
-    "docs/DECISIONS.md": "8d4a77d409e37cb7dcf13413b240c02fcd300aa38cdb3cd4cb770832623b6345",
+    "docs/DECISIONS.md": "263f29806820733b83ee51ef12c072a997c46c065ed9d6568aed5b60fedf3809",
     "docs/HANDOFF_TEMPLATE.md": "c7f2182efec0f0f66ac133dc7926f619b5935db5ba65d477b88830a3b2346471",
     "docs/architecture/TP_BUSINESS_WORKFLOW.md": "60ca5fbb7fb46bc57b85686953b7b48efea821e3493948d218c3bb1e7fc12097",
     "docs/architecture/TP_DATABASE_DESIGN.md": "a5f098aa502f1cac3e0e9465c692c6cfed643dce869753eecea3b4d0ed99526a",
@@ -20,6 +20,6 @@
     "docs/architecture/TP_PRODUCT_NAMING.md": "008b98f50c87a5a441f7da5c6c2c30072a99ac4d103cfeecadcd3a310d43d105"
   },
   "reported_checks": [
-    "Server backup C:\\TANPHAT-backups\\ann-ui-002\\20261202T223332 (dump SHA256 C89DF588...23B7, filestore); git merge --ff-only f8047311; -u tp_digital_office UPGRADE_RC=0, 0 error lines; assets css_errors=[]; health 200, 0 post-restart errors; rollback-only ORM verify on deployed code: 4 files, publish once, 4/4 SHA-256, outsider denied, counts unchanged; public https://tpone.tadic.vn routes 200/303 and new bundle markers verified"
+    "ruff 0 errors; XML/JS valid; Odoo tp_tanphat_test 148/148 PASS (/tp_hr_attendance,/tp_web_home); Playwright Chromium 11/11 PASS"
   ]
 }
