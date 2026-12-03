@@ -1,5 +1,10 @@
 # TANPHAT ONE — Nhật ký thay đổi
 
+## CHG-20261203-004 — 2026-12-03 — ATT-ADMIN-EDIT-003: biên nhận deploy PC server và kiểm tra public (`d307e4eb`)
+
+- Fast-forward `server-pc` (`tp_tanphat_dev`) lên `d307e4eb` sau backup (`tp_tanphat_dev.dump` `16.295.994` B, `17.713` dòng TOC + `filestore.tar.gz` `13.979.972` B + `source-pre.tar.gz` `11.354.067` B); giữ nguyên `custom_addons/tp_reporting/static/src/shell.js` (`0895E6BC...123C`).
+- Chạy `-u tp_hr_attendance --without-demo=True --no-http --stop-after-init --max-cron-threads=0` (`UPGRADE_RC=0`, `UPGRADE_ERROR_LINES=0`), `/web/health` `200`, `POST_RESTART_ERROR_LINES=0`; kiểm ORM chỉ đọc (`cr.rollback()`): `tp_hr_attendance=20.0.4.0.10`, `SEC_ROWS_LEFT=0`, NV `61` `day.in_time='08:30'` & `tp_sheet` `'in': '08:30'` trong khi `tp_overview` `recent` `'time': '08:30:39'` và `tp_admin_edit_info` giữ `'in_exact': '08:30:39'`. Public `https://tpone.tadic.vn`: `/web/health` `200`, `/dang-nhap` `200`, `/app/cham-cong/bang-cong` & `/app/cham-cong/tong-quan` ẩn danh `303`, `RECENT_ERROR_LINES=0`, `9router` `localhost:20128` (`307`) giữ nguyên.
+
 ## CHG-20261203-003 — 2026-12-03 — ATT-ADMIN-EDIT-003: chỉ hiển thị số giây ở Tổng quan, giữ `HH:MM` ở dạng bảng (`tp_hr_attendance 20.0.4.0.10`)
 
 - Tách quy tắc hiển thị số giây cho `tp_hr_attendance` `20.0.4.0.10`: chỉ phần **Tổng quan** (`Chấm công gần nhất` tại `attendance_overview.py` `_tp_recent`) hiển thị và sắp xếp theo `HH:MM:SS` khi giây khác `0`; mọi **dạng bảng** (`Bảng chấm công`, `Công của tôi`, `Giờ theo ngày`, bảng chi tiết Tổng quan) giữ `HH:MM` qua `_clock` (`%H:%M`) và `_tp_mine_dataset`.
