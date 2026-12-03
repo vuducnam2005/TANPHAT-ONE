@@ -1,13 +1,13 @@
 {
   "schema_version": 1,
   "scope_version": 1,
-  "updated_at": "2026-12-03T10:18:54.209393+00:00",
-  "last_change_id": "CHG-20261203-011",
+  "updated_at": "2026-12-03T10:32:05.752215+00:00",
+  "last_change_id": "CHG-20261203-012",
   "code_digest": "f109b2a8473a85eee338007085a82c9d33ed75f77b328ef68015d7886b559eba",
   "code_file_count": 928,
   "documentation": {
-    "docs/PROJECT_STATUS.md": "c972eaa58596c4f4841e1561408dd0b086918a3129fb1e3dd77378beb5e2dca7",
-    "docs/CHANGELOG.md": "280434b68124ce52bc91f186eda24c2a8fceb82917314d139c3fb445ebb61984",
+    "docs/PROJECT_STATUS.md": "e9b528a4d73d433035dc839cd428536424263a70aab1e22dcdb02cb11f24e5da",
+    "docs/CHANGELOG.md": "cd5e8798a4d00b96d28aec477a4dddcf0484a1ba9769534067e0f61e879e51fe",
     "AGENTS.md": "e66767fa20eac8abd28f6685998b3e12a48b53f269d1b70eeac907efa16a6e31",
     "README_TANPHAT.md": "405fa341eb32b5cfa3d590f5ba8c68dc181026c7cfc2a851dbfd37fb27bc9bf2",
     "docs/AI_CHANGE_WORKFLOW.md": "e5d8b8b7b0cd5f3f652c9214f3cdbc8d05232aac9c714fef544e09ff9785d5e1",
@@ -20,6 +20,6 @@
     "docs/architecture/TP_PRODUCT_NAMING.md": "008b98f50c87a5a441f7da5c6c2c30072a99ac4d103cfeecadcd3a310d43d105"
   },
   "reported_checks": [
-    "ruff=0; xml/js=OK; tp_admin_delegation=54/54(80 subtests + web 6); tp_hr_attendance=165/165; tp_request=74/74; tp_digital_office=33/33; tp_enterprise_ops:TestAiPolicy001=8/8; tp_web_home+tp_web_login+web=40/40; tp_hr_workspace_scoped=12/12; playwright_desktop_mobile=PASS"
+    "server-pc ff-merge 665e5585; backup C:\\TANPHAT-backups\\admin-system-multi-001\\20261203T172247; upgrade 4 modules rc=0 err=0; ORM rollback verified; public https://tpone.tadic.vn health=200 login=200 assets=200 err=0; shell.js unchanged"
   ]
 }
