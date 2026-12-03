@@ -1,18 +1,18 @@
 {
   "schema_version": 1,
   "scope_version": 1,
-  "updated_at": "2026-12-03T02:17:31.745214+00:00",
-  "last_change_id": "CHG-20261203-002",
-  "code_digest": "5c955de04b76043378d72ce30baf39a442a181470e61a915f2dd04d2fc1a134d",
-  "code_file_count": 920,
+  "updated_at": "2026-12-03T02:38:46.038677+00:00",
+  "last_change_id": "CHG-20261203-003",
+  "code_digest": "4a569e1a06d62dd78cc81e686177c525a25135915771479aa8717e68af2bcf7a",
+  "code_file_count": 921,
   "documentation": {
-    "docs/PROJECT_STATUS.md": "64fb9880419ad6cb29dfe2f4ee9f780bad2598eb84e96e2950b88fddde655128",
-    "docs/CHANGELOG.md": "33250e190dafee0235988d95d1cc8acac2ef3cba48a244a8ec1130cf77d296ff",
+    "docs/PROJECT_STATUS.md": "450bf803980fe9d3bcd9410f077ee46e81643bef5701376dc154062d70b648fb",
+    "docs/CHANGELOG.md": "ed604a99d6c4f44fcbbce65b0616570311b510a7198d96296b0f450005af8492",
     "AGENTS.md": "72c31b7b0d24828d2313203ad211348f916aec386e61ad31b478fb3f80ad4448",
     "README_TANPHAT.md": "405fa341eb32b5cfa3d590f5ba8c68dc181026c7cfc2a851dbfd37fb27bc9bf2",
     "docs/AI_CHANGE_WORKFLOW.md": "e5d8b8b7b0cd5f3f652c9214f3cdbc8d05232aac9c714fef544e09ff9785d5e1",
     "docs/ROADMAP.md": "eb762826b3aa52ff6c476bcf4a61100e2b1a1ff2c685680a9f0b5771b4b8aeca",
-    "docs/DECISIONS.md": "263f29806820733b83ee51ef12c072a997c46c065ed9d6568aed5b60fedf3809",
+    "docs/DECISIONS.md": "082de6c3d6f7f1fa2ba851f7c79bcfaa52f851ccc645e751b0c26ef355b654bf",
     "docs/HANDOFF_TEMPLATE.md": "c7f2182efec0f0f66ac133dc7926f619b5935db5ba65d477b88830a3b2346471",
     "docs/architecture/TP_BUSINESS_WORKFLOW.md": "60ca5fbb7fb46bc57b85686953b7b48efea821e3493948d218c3bb1e7fc12097",
     "docs/architecture/TP_DATABASE_DESIGN.md": "a5f098aa502f1cac3e0e9465c692c6cfed643dce869753eecea3b4d0ed99526a",
@@ -20,6 +20,6 @@
     "docs/architecture/TP_PRODUCT_NAMING.md": "008b98f50c87a5a441f7da5c6c2c30072a99ac4d103cfeecadcd3a310d43d105"
   },
   "reported_checks": [
-    "Server backup C:\\TANPHAT-backups\\att-admin-edit003\\20261203T091007; -u tp_web_home,tp_hr_attendance UPGRADE_RC=0; ORM cr.rollback() & public https://tpone.tadic.vn verified; no runtime change"
+    "ruff check 0 errors; Odoo tp_tanphat_test -u tp_hr_attendance (/tp_hr_attendance,/tp_web_home) 0 failed, 0 error(s) of 126 tests; Playwright Chromium 13/13 PASS"
   ]
 }

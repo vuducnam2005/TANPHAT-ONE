@@ -529,20 +529,26 @@ class TestAttendanceCorrection(AttendanceCase):
             cleared = Admin.tp_admin_edit_day(self.emp_a.id, today.isoformat(), in_sec, False, 'Synthetic sửa giây và chưa ra')
             self.assertEqual((cleared['in'], cleared['out']), ('08:29:37', ''))
             info2 = Admin.tp_admin_edit_info(self.emp_a.id, today.isoformat())
-            self.assertEqual((info2['in'], info2['in_exact'], info2['out'], info2['out_exact']), ('08:29:37', '08:29:37', '', ''))
+            self.assertEqual((info2['in'], info2['in_exact'], info2['out'], info2['out_exact']), ('08:29', '08:29:37', '', ''))
             Day = self.env_for(self.root)['tp.hr.attendance.day']
             overview = Day.tp_overview({'mode': 'day', 'date': today.isoformat()})
             recent_a = [row['time'] for row in overview['recent'] if row['employee_id'] == self.emp_a.id]
             self.assertEqual(recent_a, ['08:29:37'])
-            # Saving full IN + OUT with exact seconds preserves both timestamps in day & session.
+            sheet = Day.tp_sheet({'mode': 'day', 'date': today.isoformat()})
+            sheet_row = next(r for r in sheet['rows'] if r['id'] == self.emp_a.id)
+            self.assertEqual((sheet_row['in'], sheet_row['out']), ('08:29', ''))
+            # Saving full IN + OUT with exact seconds: Overview shows :SS, while tables stay HH:MM.
             out_sec = 8 + 45 / 60 + 25 / 3600
             full = Admin.tp_admin_edit_day(self.emp_a.id, today.isoformat(), in_sec, out_sec, 'Synthetic đủ vào ra có giây')
             self.assertEqual((full['in'], full['out']), ('08:29:37', '08:45:25'))
             day_rec = self.day(self.emp_a, today)
-            self.assertEqual((day_rec.in_time, day_rec.out_time), ('08:29:37', '08:45:25'))
+            self.assertEqual((day_rec.in_time, day_rec.out_time), ('08:29', '08:45'))
+            overview2 = Day.tp_overview({'mode': 'day', 'date': today.isoformat()})
+            recent_a2 = [row['time'] for row in overview2['recent'] if row['employee_id'] == self.emp_a.id]
+            self.assertEqual(recent_a2, ['08:45:25', '08:29:37'])
             mine = self.env_for(self.viewer)['tp.hr.attendance.day'].tp_mine({'mode': 'month', 'date': today.isoformat()})
             row = next(r for r in mine['rows'] if r['date'] == today.isoformat())
-            self.assertEqual((row['in'], row['out']), ('08:29:37', '08:45:25'))
+            self.assertEqual((row['in'], row['out']), ('08:29', '08:45'))
 
     def test_admin005_failed_approval_rolls_back_everything(self):
         self.upload('07:37', '17:05')

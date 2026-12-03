@@ -1,5 +1,11 @@
 # TANPHAT ONE — Nhật ký thay đổi
 
+## CHG-20261203-003 — 2026-12-03 — ATT-ADMIN-EDIT-003: chỉ hiển thị số giây ở Tổng quan, giữ `HH:MM` ở dạng bảng (`tp_hr_attendance 20.0.4.0.10`)
+
+- Tách quy tắc hiển thị số giây cho `tp_hr_attendance` `20.0.4.0.10`: chỉ phần **Tổng quan** (`Chấm công gần nhất` tại `attendance_overview.py` `_tp_recent`) hiển thị và sắp xếp theo `HH:MM:SS` khi giây khác `0`; mọi **dạng bảng** (`Bảng chấm công`, `Công của tôi`, `Giờ theo ngày`, bảng chi tiết Tổng quan) giữ `HH:MM` qua `_clock` (`%H:%M`) và `_tp_mine_dataset`.
+- Giữ nguyên lưu trữ đầy đủ giây trên `session.check_in`/`check_out`, `day.first_in`/`last_out` và dữ liệu pre-fill trong dialog **Sửa chấm công** (`tp_admin_edit_info` `in_exact`/`out_exact`/`now_full`); bổ sung migration `migrations/20.0.4.0.10/post-migrate.py` cắt `:SS` đã lưu tạm trong `tp_hr_attendance_day.in_time`/`out_time` mà không đụng `first_in`/`last_out`.
+- Kiểm chứng sau lần sửa cuối: `ruff check` `0` lỗi; Odoo `tp_tanphat_test` `-u tp_hr_attendance` (`--test-tags /tp_hr_attendance,/tp_web_home`) đạt `0 failed, 0 error(s) of 126 tests`; Playwright Chromium `13/13 PASS` (`0` lỗi console/page).
+
 ## CHG-20261203-002 — 2026-12-03 — ATT-ADMIN-EDIT-003: biên nhận deploy PC server và kiểm tra public (`47ba33de`)
 
 - **Phạm vi:** tài liệu biên nhận triển khai cho `47ba33de` (`tp_hr_attendance 20.0.4.0.9`, `tp_web_home 20.0.3.0.6`); không sửa mã ứng dụng.
