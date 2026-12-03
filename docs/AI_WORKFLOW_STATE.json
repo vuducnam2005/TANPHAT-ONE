@@ -1,18 +1,18 @@
 {
   "schema_version": 1,
   "scope_version": 1,
-  "updated_at": "2026-12-03T02:45:44.353116+00:00",
-  "last_change_id": "CHG-20261203-004",
-  "code_digest": "4a569e1a06d62dd78cc81e686177c525a25135915771479aa8717e68af2bcf7a",
-  "code_file_count": 921,
+  "updated_at": "2026-12-03T04:42:06.336440+00:00",
+  "last_change_id": "CHG-20261203-005",
+  "code_digest": "c1e7c493c9c3564ba57c13e58e7ee9c712c1bfc97a10f847d445e4279f531600",
+  "code_file_count": 925,
   "documentation": {
-    "docs/PROJECT_STATUS.md": "614cd784ea020f94b171e57068291fbb104e4c577ca838595b93068fa0717b78",
-    "docs/CHANGELOG.md": "a0916effb2e343be85972df185ee0626a0b0a88a3c415a08ed852c7eaddf036f",
+    "docs/PROJECT_STATUS.md": "efc53bb49f4a8a7abf9965512e00bb0beb8a59878f1dda46d277e1aaca27e6d8",
+    "docs/CHANGELOG.md": "37940230d54d5ec78ba14f563dceb690b8eb1ea160ef31bcda777fdea52bdf32",
     "AGENTS.md": "72c31b7b0d24828d2313203ad211348f916aec386e61ad31b478fb3f80ad4448",
     "README_TANPHAT.md": "405fa341eb32b5cfa3d590f5ba8c68dc181026c7cfc2a851dbfd37fb27bc9bf2",
     "docs/AI_CHANGE_WORKFLOW.md": "e5d8b8b7b0cd5f3f652c9214f3cdbc8d05232aac9c714fef544e09ff9785d5e1",
     "docs/ROADMAP.md": "eb762826b3aa52ff6c476bcf4a61100e2b1a1ff2c685680a9f0b5771b4b8aeca",
-    "docs/DECISIONS.md": "082de6c3d6f7f1fa2ba851f7c79bcfaa52f851ccc645e751b0c26ef355b654bf",
+    "docs/DECISIONS.md": "f4c241e34954675aa166f33abc73c8c5ea561af1f0ca8c151edcb804d2896e7b",
     "docs/HANDOFF_TEMPLATE.md": "c7f2182efec0f0f66ac133dc7926f619b5935db5ba65d477b88830a3b2346471",
     "docs/architecture/TP_BUSINESS_WORKFLOW.md": "60ca5fbb7fb46bc57b85686953b7b48efea821e3493948d218c3bb1e7fc12097",
     "docs/architecture/TP_DATABASE_DESIGN.md": "a5f098aa502f1cac3e0e9465c692c6cfed643dce869753eecea3b4d0ed99526a",
@@ -20,6 +20,6 @@
     "docs/architecture/TP_PRODUCT_NAMING.md": "008b98f50c87a5a441f7da5c6c2c30072a99ac4d103cfeecadcd3a310d43d105"
   },
   "reported_checks": [
-    "PC server tp_tanphat_dev -u tp_hr_attendance 20.0.4.0.10 UPGRADE_RC=0; SEC_ROWS_LEFT=0; NV 61 SHEET 08:30, OVERVIEW 08:30:39, EDIT_INFO 08:30:39; public https://tpone.tadic.vn /web/health 200 & RECENT_ERROR_LINES=0"
+    "ruff 0 errors; QWeb/JS/SCSS ok; Odoo tp_tanphat_test -u tp_hr_attendance 120/127 pass (0 failed; 7 fixture TP993/TP999 conflicts from concurrent ann-admin-003)"
   ]
 }

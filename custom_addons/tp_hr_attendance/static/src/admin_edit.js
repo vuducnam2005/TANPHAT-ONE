@@ -34,6 +34,7 @@ export class AdminEditDayDialog extends Component {
             requestedOut: this.props.currentOut || "",
             outPending: !this.props.currentOut,
             lastOutDraft: this.props.currentOut || "",
+            location: "",
             reason: "",
             busy: false,
             attempt: 0,
@@ -73,6 +74,7 @@ export class AdminEditDayDialog extends Component {
                 this.state.requestedOut = info.out_exact || info.out || "";
                 this.state.outPending = !this.state.requestedOut;
                 this.state.lastOutDraft = this.state.requestedOut;
+                this.state.location = info.location ?? info.default_location ?? "";
             }
         } catch (error) {
             if (request === this.infoRequest) {
@@ -162,6 +164,9 @@ export class AdminEditDayDialog extends Component {
                 add("out", "Giờ ra", 'Giờ ra chưa đến: chọn "Chưa ra", giờ ra lấy theo máy chấm công khi nhân viên chấm ra.');
             }
         }
+        if ((this.state.location || "").trim().length > 120) {
+            add("location", "Địa điểm", "Địa điểm chấm công tối đa 120 ký tự.");
+        }
         if (!this.state.reason.trim()) {
             add("reason", "Lý do sửa", "Nhập lý do sửa công; lý do được lưu cùng lịch sử.");
         }
@@ -184,6 +189,7 @@ export class AdminEditDayDialog extends Component {
         this.state.busy = true;
         try {
             const outFloat = !this.state.outPending && this.state.requestedOut ? parseClockToFloat(this.state.requestedOut) : false;
+            const cleanLoc = (this.state.location || "").trim();
             const res = await this.orm.call("tp.hr.attendance.correction", "tp_admin_edit_day", [
                 this.props.employee.id,
                 this.state.workDate,
@@ -191,9 +197,11 @@ export class AdminEditDayDialog extends Component {
                 outFloat,
                 this.state.reason.trim(),
                 this.operationToken,
+                cleanLoc,
             ]);
             const times = res.out ? `${res.in}–${res.out}` : `vào ${res.in}, chưa ra`;
-            this.notification.add(`Đã sửa công ${this.employee.name} ngày ${formatDate(res.work_date)}: ${times}.`, {
+            const place = res.location ? ` · ${res.location}` : "";
+            this.notification.add(`Đã sửa công ${this.employee.name} ngày ${formatDate(res.work_date)}: ${times}${place}.`, {
                 type: "success",
             });
             this.props.onSaved?.(res);

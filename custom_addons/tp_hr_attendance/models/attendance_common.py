@@ -2,11 +2,13 @@
 from datetime import UTC, datetime
 from zoneinfo import ZoneInfo
 
-from odoo.exceptions import AccessError
+from odoo.exceptions import AccessError, ValidationError
 
 from .attendance_parser import fold
 
 DEFAULT_TZ = 'Asia/Ho_Chi_Minh'
+DEFAULT_ATTENDANCE_LOCATION = 'Văn phòng Tấn Phát'
+LOCATION_MAX = 120
 HR_MANAGER = 'hr.group_hr_manager'
 HR_USER = 'hr.group_hr_user'
 OFFICER = 'tp_hr_attendance.group_attendance_officer'
@@ -163,10 +165,17 @@ def is_original_admin(env, company, lock=False):
     return bool(company in user.company_ids and user._tp_is_original_admin())
 
 
-def require_original_admin(env, company):
+def require_original_admin(env, company, message=None):
     if not is_original_admin(env, company, lock=True):
-        raise AccessError(env._('Chỉ Admin hệ thống (admin gốc) được sửa trực tiếp chấm công của người khác. '
-                                'Admin được ủy quyền, HR và trưởng phòng dùng luồng đề nghị điều chỉnh công.'))
+        raise AccessError(message or env._('Chỉ Admin hệ thống (admin gốc) được sửa trực tiếp chấm công của người khác. '
+                                           'Admin được ủy quyền, HR và trưởng phòng dùng luồng đề nghị điều chỉnh công.'))
+
+
+def normalize_location(env, value):
+    clean = (value or '').strip()
+    if len(clean) > LOCATION_MAX:
+        raise ValidationError(env._('Địa điểm chấm công tối đa %(max)s ký tự.', max=LOCATION_MAX))
+    return clean
 
 
 def require(env, capability, company, departments=None):

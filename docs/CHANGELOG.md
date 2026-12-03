@@ -1,5 +1,11 @@
 # TANPHAT ONE — Nhật ký thay đổi
 
+## CHG-20261203-005 — 2026-12-03 — ATT-LOC-001: địa điểm chấm công mặc định `Văn phòng Tấn Phát`, chỉ Admin hệ thống được sửa (`tp_hr_attendance 20.0.4.0.11`)
+
+- Thêm địa điểm chấm công (`location_name`) trên nguồn `tp.hr.attendance.source`, `tp.hr.attendance.day` (`location_name`, `location_override`) và `tp.hr.attendance.correction` (`location`, `replaced_location`), kèm migration `20.0.4.0.11/post-migrate.py` đặt mặc định `"Văn phòng Tấn Phát"` cho nguồn `enti_api` và các ngày `enti` chưa override; cập nhật `_tp_presence`/`_tp_recent` hiển thị địa điểm thực ở **Tổng quan → Chấm công gần nhất** và không bị ENTI ghi đè ngày đã sửa.
+- Khóa cứng quyền sửa địa điểm (cả mặc định nguồn qua `tp_set_source_location`/wizard/ORM lẫn từng ngày qua `tp_admin_edit_day`) chỉ cho **Admin hệ thống** (`group_original_admin`, `require_original_admin`); bổ sung trường **Địa điểm** trong `AdminEditDayDialog` và thanh **Địa điểm chấm công** trong `Sources` (`sources.xml`/`sources.js`).
+- Kiểm local: `ruff check` `0` lỗi, XML/JS/SCSS hợp lệ, Odoo `tp_tanphat_test` `-u tp_hr_attendance --test-tags /tp_hr_attendance` chạy migration sạch (`120/127` pass, `0 failed`, `test_dec068_location_default_and_original_admin_only` PASS; `7` test cũ xung đột mã `TP993`/`TP999` từ fixture `TBX` của phiên `ann-admin-003` đang chạy song song; chưa chạy Playwright trên `18079`).
+
 ## CHG-20261203-004 — 2026-12-03 — ATT-ADMIN-EDIT-003: biên nhận deploy PC server và kiểm tra public (`d307e4eb`)
 
 - Fast-forward `server-pc` (`tp_tanphat_dev`) lên `d307e4eb` sau backup (`tp_tanphat_dev.dump` `16.295.994` B, `17.713` dòng TOC + `filestore.tar.gz` `13.979.972` B + `source-pre.tar.gz` `11.354.067` B); giữ nguyên `custom_addons/tp_reporting/static/src/shell.js` (`0895E6BC...123C`).

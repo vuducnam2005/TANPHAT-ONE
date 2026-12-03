@@ -1,5 +1,33 @@
 # TANPHAT ONE — Sổ quyết định
 
+## DEC-075 — Quản trị Thông báo chỉ thuộc Admin hệ thống (Admin gốc); thanh bên và một vùng cuộn như các phòng ban (`tp_digital_office 20.0.2.2.0`, ANN-ADMIN-003, 03/12/2026)
+
+**Người dùng (Admin gốc) yêu cầu trực tiếp** ba mục tiêu cho Trung tâm Thông báo: thanh bên và màn hình đồng bộ với KH-KD, Nhân sự, Request; sửa tận gốc lỗi không cuộn được bằng con lăn chuột; quản trị thông báo chỉ dành cho Admin hệ thống/Admin gốc, không dành cho Admin ủy quyền. Kế thừa DEC-073/074. Vẫn giữ: một addon, một DB, sổ quyền phát, snapshot người nhận, tệp, tách Xem/Xác nhận, phiên bản/thu hồi, chuông/KPI, Biên bản họp.
+
+- **Ai là quản trị thông báo:** `is_announcement_admin()` chỉ đúng với `_tp_is_original_admin()`. Tức là có nhóm `tp_admin_delegation.group_original_admin`, có `base.group_system` và không có lượt ủy quyền Full Admin còn hiệu lực. Không xét theo login, id hay `base.group_system` đơn thuần.
+  - **Admin ủy quyền mất 4 quyền:** xem "Toàn bộ thông báo", sổ quyền phát, Nhật ký quản trị, tiếp quản/can thiệp thông báo của người khác.
+  - **Admin ủy quyền vẫn giữ:** quyền phát của mình, hộp thư, xác nhận, lịch sử đã phát.
+  - **Chặn ở backend:** RPC `tp_announcement_list_data(mode='all')`, `tp_announcement_admin_log`, `tp_save/revoke/extend_announcement_grant`, `tp_announcement_grant_history`, `tp_takeover_announcement` trả `AccessError`. Riêng `tp_save_announcement_grant` kiểm quyền trước khi kiểm dữ liệu.
+  - **ACL:** bỏ 6 dòng `group_full_admin` của `tp.announcement*` trong `ir.access.csv`. ORM/URL/xuất dữ liệu chỉ còn theo `ir.rule` của người phát/người nhận.
+- **Quyền phát không phải quyền quản trị:**
+  - Người được cấp chỉ phát trong phạm vi và thời hạn của mình, không cấp lại cho người khác, và thấy "Quyền phát của tôi" (`tp_my_announcement_grants`, không kèm ghi chú nội bộ).
+  - Người vừa mất quyền vẫn xem được (chỉ đọc) bản nháp và thông báo đã phát của mình.
+  - Bản nháp của người mất quyền: Admin gốc tiếp quản, bắt buộc lý do, có ghi log. Thông báo đã phát: Admin gốc can thiệp bằng phiên bản mới hoặc thu hồi, bắt buộc lý do, có ghi log; không bao giờ xóa thông báo đã phát.
+- **Sổ quyền phát và Nhật ký quản trị:**
+  - Mọi thay đổi bắt buộc lý do và được ghi vào `tp.announcement.history`: cấp, sửa phạm vi (`change_reason`), gia hạn, thu hồi, tiếp quản, can thiệp. Bảng này có thêm `company_id`; migration `20.0.2.2.0` chỉ điền `company_id` cho dòng cũ, không đổi quyền hay grant nào.
+  - Nhật ký quản trị là trang chỉ đọc, có lọc người thực hiện/hành động/ngày.
+  - Không tự thu hàng loạt quyền của người thật.
+- **Giao diện:**
+  - **Thanh bên:** một thanh bên theo mẫu Request, gồm Soạn · Hộp thư · Phát thông báo · Quản trị (chỉ Admin gốc) · Liên quan, có badge.
+  - **Thanh bên theo màn hình:** máy tính đầy đủ/thu gọn (ghi nhớ); tablet dạng rail; di động dạng ngăn kéo có backdrop, Esc, trả focus.
+  - **URL:** mỗi mục có URL `?muc=` (`nhan`, `can-xac-nhan`, `ban-nhap`, `da-phat`, `toan-bo`, `quyen-phat`, `nhat-ky`); `/thong-bao/<id>` và `/thong-bao/tao-moi` giữ tương thích; F5/Back/Forward giữ mục, tab và trang.
+  - **Bỏ:** 4 tab ngang cũ.
+- **Cuộn — gốc lỗi và cách sửa:**
+  - **Nguyên nhân:** `.o_action_manager` là `overflow:hidden`, nhưng shell cũ dùng `min-height: calc(100vh-48px)` nên cao theo nội dung, khiến không phần tử nào cuộn được.
+  - **Cách sửa:** shell mới `.tp-ann-shell` cao `100%`, `min-height:0`, dạng lưới. Chỉ `main.tp-ann-main` cuộn dọc; thanh bên cuộn riêng; bảng chỉ cuộn ngang; hộp thoại cuộn bên trong.
+  - **Không dùng:** listener wheel toàn cục, `body overflow !important`, chặn wheel/touchmove, chiều cao cố định. CSS chỉ dưới `.tp-ann-shell`/`body:has(.tp-ann-shell)`, nên Biên bản họp (`.tp-do-shell`) không bị ảnh hưởng.
+- Thiết kế, ma trận quyền, bằng chứng cuộn: [nghiệm thu ANN-ADMIN-003](demo/ANN_ADMIN_003_ACCEPTANCE.md). Triển khai/rollback: [runbook](../ops/runbooks/ANN_ADMIN_003_DEPLOY_AND_ROLLBACK.md).
+
 ## DEC-074 — Thông báo nhiều tệp đính kèm và giao diện Trung tâm Thông báo mới (`tp_digital_office 20.0.2.1.0`, ANN-UI-002, 02/12/2026)
 
 **Người dùng (Admin gốc) yêu cầu trực tiếp** thiết kế lại Trung tâm Thông báo và cho phép đính kèm nhiều tệp một cách tin cậy, kế thừa DEC-073 (một addon, một DB, giữ sổ quyền phát, snapshot người nhận, phiên bản, chuông chung, KPI và Biên bản họp).
@@ -64,6 +92,7 @@
 - **Giới hạn:** không tự sửa công của chính mình (gửi đề nghị để admin khác duyệt); ngày đang có đề nghị chờ duyệt phải duyệt/trả lại phiếu đó trước; ngày trong kỳ đã chốt được sửa như một đính chính (lý do là căn cứ đính chính, tăng phiên bản kỳ). Thao tác lặp với cùng mã thao tác chỉ ghi một lần.
 - **Bổ sung 02/12/2026 (CHG-20261202-002), người dùng yêu cầu:** “khi sửa công không bắt buộc phải nhập giờ ra, và khi sửa công thì thứ tự hiển thị ở dashboard cũng tương ứng với time của những người khác”. Giờ ra **không bắt buộc**: để trống thì ngày chỉ có giờ vào (hôm nay = Đang làm, ngày đã qua = Thiếu giờ ra), không tạo phiên hay giờ ra giả; khi máy chấm công (ENTI) báo giờ ra sau giờ vào đã sửa thì giờ ra đó được điền vào và cập nhật theo lần chấm ra cuối, giờ vào admin đã nhập giữ nguyên (đây là cách hiểu của AI, chưa được người dùng duyệt riêng). Hôm nay không nhập được giờ vào/ra sau thời điểm hiện tại. Ngày đã sửa công dùng giờ đã sửa thay cho sự kiện máy thô, nên “Chấm công gần nhất” xếp theo đúng giờ đó giữa các người khác. Đề nghị điều chỉnh của nhân viên vẫn bắt buộc đủ giờ vào và giờ ra.
 - **Bổ sung 03/12/2026 (CHG-20261203-001 & CHG-20261203-003), người dùng yêu cầu:** bổ sung nút chọn tường minh **“Nhập giờ ra” / “Chưa ra”** ngay tại mục Giờ ra và bổ sung ô chọn **số giây (`Giờ : Phút : Giây`)** trong hộp “Sửa chấm công” (`tp_hr_attendance 20.0.4.0.10`, `TpTime24Field showSeconds`); backend lưu và bảo toàn giây ở `float_clock`/`first_in`/`last_out`/hộp Sửa chấm công và **chỉ hiển thị số giây ở phần Tổng quan (“Chấm công gần nhất”)**, còn mọi **dạng bảng** (`Bảng chấm công`, `Công của tôi`, `Giờ theo ngày`, Xuất Excel) chỉ hiển thị `HH:MM`.
+- **Bổ sung 03/12/2026 (CHG-20261203-005, ATT-LOC-001), người dùng yêu cầu:** cột **Địa điểm** tại Tổng quan (“Chấm công gần nhất”) mặc định lấy theo nguồn chấm công ENTI (`"Văn phòng Tấn Phát"`, `tp.hr.attendance.source.location_name`, được backfill bởi migration `20.0.4.0.11`), đồng thời hỗ trợ sửa địa điểm mặc định ở Quản trị chấm công (`tp_set_source_location`) và sửa địa điểm từng ngày công trong hộp “Sửa chấm công” (`tp.hr.attendance.day.location_name` + `location_override`, lưu vết `replaced_location` trên `tp.hr.attendance.correction`, không bị ENTI đồng bộ ghi đè). Theo chỉ thị trực tiếp sau đó (**“chỉ admin hệ thống ms được sửa”**), cả sửa địa điểm nguồn lẫn sửa địa điểm từng ngày đều khóa cứng tại backend cho **Admin hệ thống (Admin gốc `group_original_admin`)**, chặn Admin ủy quyền, HR, người được phân công và nhân viên thường.
 
 ## DEC-067 — Trợ lý AI được sắp xếp số liệu đi muộn; vẫn không chấm điểm hay kết luận kỷ luật (30/11/2026)
 

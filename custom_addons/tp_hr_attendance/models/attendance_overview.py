@@ -380,8 +380,11 @@ class AttendanceDayOverview(models.Model):
         for event in self.env['tp.hr.attendance.event'].sudo().search([
                 ('company_id', '=', company.id), ('employee_id', 'in', ids), ('state', '=', 'mapped'),
                 ('local_date', '>=', start), ('local_date', '<=', end)], order='timestamp'):
-            events[event.employee_id.id, event.local_date].append(
-                {'id': event.id, 'at': event.timestamp, 'direction': event.direction, 'tz': event.tz})
+            events[event.employee_id.id, event.local_date].append({
+                'id': event.id, 'at': event.timestamp, 'direction': event.direction, 'tz': event.tz,
+                'location': (event.source_id.sudo().location_name or '').strip(),
+            })
+        default_location = self.env['tp.hr.attendance.source']._tp_default_location(company)
         coverage = self.env['tp.hr.attendance.batch']._tp_coverage(company, start, end)
         plan = self._tp_plan(company, ids, start, end)
         now = utc_to_local(fields.Datetime.now())
@@ -395,8 +398,8 @@ class AttendanceDayOverview(models.Model):
                     else ('Nghỉ đã xác nhận' if (leave and key in leave) else '')
                 )
                 cell = {'in': '', 'out': '', 'source': '', 'day_id': False, 'late': None, 'early': None,
-                        'in_at': None, 'out_at': None, 'scheduled': scheduled, 'covered': False,
-                        'leave_note': '', 'conflict_note': ''}
+                        'in_at': None, 'out_at': None, 'location': '', 'location_override': False,
+                        'scheduled': scheduled, 'covered': False, 'leave_note': '', 'conflict_note': ''}
                 day = day_map.get(key)
                 rec = enti.get(key)
                 punched = bool(day and (day.in_time or day.out_time or day.source_kind != 'enti'))
@@ -413,7 +416,13 @@ class AttendanceDayOverview(models.Model):
                     if punches[-1]['direction'] == 'OUT':
                         cell['out'] = utc_to_local(punches[-1]['at'], punches[-1]['tz']).strftime('%H:%M')
                         cell['out_at'] = punches[-1]['at']
-                    cell.update(source='api', covered=True, punches=punches)
+                    day_overridden = bool(day and day.location_override)
+                    event_loc = punches[-1].get('location') or punches[0].get('location') or default_location
+                    cell.update(
+                        source='api', covered=True, punches=punches,
+                        location=((day.location_name or '').strip() if day_overridden else event_loc),
+                        location_override=day_overridden,
+                    )
                     if leave_label and (cell['in'] or cell['out']):
                         cell['state'] = 'review'
                         cell['conflict_note'] = (
@@ -422,9 +431,16 @@ class AttendanceDayOverview(models.Model):
                         )
                 elif punched:
                     src_kind = day.source_kind or 'excel'
+                    if day.location_override:
+                        cell_location = (day.location_name or '').strip()
+                    elif src_kind in ('enti', 'correction'):
+                        cell_location = (day.location_name or '').strip() or default_location
+                    else:
+                        cell_location = (day.location_name or '').strip()
                     cell.update(state=presence_from_day(day.data_state, day.in_time, day.out_time, work_date == today),
                                 source=src_kind, day_id=day.id, in_at=day.first_in or None,
                                 out_at=day.last_out or None, covered=True,
+                                location=cell_location, location_override=bool(day.location_override),
                                 **{'in': day.in_time or '', 'out': day.out_time or ''})
                     # ENTI late belongs to ENTI's own first-in; a corrected first-in makes it unknown.
                     if rec and (rec.vao_dau or '') == (day.in_time or ''):
@@ -644,7 +660,7 @@ class AttendanceDayOverview(models.Model):
     def _tp_recent(self, company, people, cells, day, limit=RECENT_LIMIT):
         """Newest marks of one day, newest first: one row per mark the source really gives — every device punch
         when punches exist, else the day's first in and last out. Seconds only when the source has them; the
-        place only when a source gives one (none does yet: ``''``). Never sorted by sync/receive times."""
+        place comes from the day's admin override or the source's configured location (``''`` when unset)."""
         order = {employee_id: index for index, employee_id in enumerate(people)}
         day_cells = {employee_id: cells[employee_id, day] for employee_id in people if (employee_id, day) in cells}
         seconds = self._tp_mark_seconds(company, [employee_id for employee_id, cell in day_cells.items()
@@ -656,10 +672,11 @@ class AttendanceDayOverview(models.Model):
             if cell.get('punches'):
                 for punch in cell['punches']:
                     local = utc_to_local(punch['at'], punch['tz'])
+                    place = cell['location'] if cell.get('location_override') else (punch.get('location') or cell.get('location') or '')
                     marks.append({'key': f"e{punch['id']}", 'employee_id': employee_id, 'event': True,
                                   'kind': 'in' if punch['direction'] == 'IN' else 'out', 'at': local,
                                   'time': local.strftime('%H:%M:%S' if local.second else '%H:%M'),
-                                  'order': order[employee_id]})
+                                  'location': place, 'order': order[employee_id]})
                 continue
             exact = seconds.get(employee_id, (False, False)) if cell['source'] == 'enti' else (False, False)
             for kind, instant, clock, precise in (('in', cell['in_at'], cell['in'], exact[0]),
@@ -674,12 +691,14 @@ class AttendanceDayOverview(models.Model):
                     precise = True
                 marks.append({'key': f'{employee_id}:{day.isoformat()}:{kind}', 'employee_id': employee_id,
                               'event': False, 'kind': kind, 'at': local,
-                              'time': local.strftime('%H:%M:%S') if precise else clock[:5], 'order': order[employee_id]})
+                              'time': local.strftime('%H:%M:%S') if precise else clock[:5],
+                              'location': cell.get('location') or '', 'order': order[employee_id]})
         rows = []
         for mark in recent_marks(marks, limit):
             person = people[mark['employee_id']]
             rows.append({'key': f"{mark['key']}:{mark['time']}", 'employee_id': person['id'], 'code': person['code'],
-                         'name': person['name'], 'time': mark['time'], 'kind': mark['kind'], 'location': ''})
+                         'name': person['name'], 'time': mark['time'], 'kind': mark['kind'],
+                         'location': mark.get('location') or ''})
         mode = 'events' if marks and all(mark['event'] for mark in marks) else 'daily'
         title, hint = RECENT_TITLES[mode]
         return rows, {'mode': mode, 'title': title, 'hint': hint, 'date': day.isoformat(), 'date_label': day_label(day)}

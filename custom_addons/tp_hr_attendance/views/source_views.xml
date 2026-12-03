@@ -52,6 +52,7 @@
             <list string="Nguồn API máy chấm công">
                 <field name="name"/>
                 <field name="namespace"/>
+                <field name="location_name" optional="show"/>
                 <field name="vendor" optional="show"/>
                 <field name="device_model" optional="show"/>
                 <field name="state" widget="badge" decoration-muted="state == 'not_configured'" decoration-info="state == 'ready'" decoration-warning="state == 'paused'"/>
@@ -81,6 +82,8 @@
                         <group>
                             <field name="namespace" placeholder="may-van-phong-1"/>
                             <field name="kind"/>
+                            <field name="tp_can_edit_location" invisible="1"/>
+                            <field name="location_name" readonly="not tp_can_edit_location" placeholder="Ví dụ: Văn phòng Tấn Phát"/>
                             <field name="vendor"/>
                             <field name="device_model"/>
                             <field name="timezone"/>

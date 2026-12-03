@@ -19,6 +19,7 @@
                     <t t-if="this.state.loadingInfo">Đang tải giờ của ngày…</t>
                     <t t-elif="this.state.info">
                         Đang ghi: Vào <strong t-out="this.state.info.in or '—'"/> · Ra <strong t-out="this.state.info.out or '—'"/>
+                        <t t-if="this.state.info.location"> · <strong t-out="this.state.info.location"/></t>
                         <t t-if="this.state.info.state_label"> (<t t-out="this.state.info.state_label"/>)</t>
                         <span t-if="this.state.info.corrected" class="d-block">Ngày này đã được điều chỉnh trước đó.</span>
                     </t>
@@ -77,6 +78,14 @@
                         Nhập Giờ : Phút : Giây theo định dạng 24 giờ, hoặc chọn “Chưa ra” nếu nhân viên chưa chấm ra.
                     </t>
                 </div>
+            </div>
+            <div class="mb-3">
+                <label for="tp_att_admin_edit_location" class="form-label fw-semibold">Địa điểm</label>
+                <input id="tp_att_admin_edit_location" type="text" class="form-control" maxlength="120"
+                    placeholder="Ví dụ: Văn phòng Tấn Phát"
+                    t-att-class="{'is-invalid': this.hasFieldError('location')}"
+                    t-model.proxy="this.state.location" t-att-disabled="this.state.busy"/>
+                <div class="form-text">Hiển thị tại cột Địa điểm ở Tổng quan; chỉ Admin hệ thống được sửa.</div>
             </div>
             <div class="mb-2">
                 <label for="tp_att_admin_edit_reason" class="form-label fw-semibold">Lý do sửa <span class="text-danger">*</span></label>

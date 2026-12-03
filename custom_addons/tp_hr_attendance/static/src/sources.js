@@ -26,6 +26,8 @@ export class AttendanceSources extends Component {
             mode: "month", date: "", from: "", to: "", department: "",
             imageSyncing: false, imageRetrying: false, imageFiltering: false,
             imageState: "", imageDepartment: "", imageSearch: "",
+            editingLocation: false, locationDraft: "", savingLocation: false,
+            locationServerError: null, locationAttempt: 0,
         });
         this.request = 0;
         // Sync health and the last update time follow the server sync without F5 (bus + visible-tab fallback poll).
@@ -133,6 +135,60 @@ export class AttendanceSources extends Component {
     }
 
     /** Manual sync (HR/admin). The result stays on the screen; a failure never removes stored attendance. */
+    get locationErrors() {
+        if (!this.state.locationAttempt) {
+            return [];
+        }
+        if ((this.state.locationDraft || "").trim().length > 120) {
+            return [{ id: "tp_att_source_location", label: "Địa điểm chấm công", message: "Địa điểm chấm công tối đa 120 ký tự." }];
+        }
+        return [];
+    }
+
+    startEditLocation() {
+        if (!this.data?.can_edit_location || this.state.savingLocation) {
+            return;
+        }
+        this.state.locationDraft = this.enti.location_name || "";
+        this.state.locationServerError = null;
+        this.state.editingLocation = true;
+    }
+
+    cancelEditLocation() {
+        if (this.state.savingLocation) {
+            return;
+        }
+        this.state.editingLocation = false;
+        this.state.locationServerError = null;
+    }
+
+    async saveLocation() {
+        if (!this.data?.can_edit_location || this.state.savingLocation) {
+            return;
+        }
+        this.state.locationServerError = null;
+        this.state.locationAttempt++;
+        if (this.locationErrors.length) {
+            return;
+        }
+        this.state.savingLocation = true;
+        try {
+            const res = await this.orm.call("tp.hr.attendance.source", "tp_set_source_location", [
+                (this.state.locationDraft || "").trim(),
+                this.enti.source_id || false,
+            ]);
+            this.state.editingLocation = false;
+            this.state.notice = res?.location_name
+                ? `Đã cập nhật địa điểm chấm công: ${res.location_name}.`
+                : "Đã xóa địa điểm mặc định của nguồn chấm công.";
+            await this.load({ silent: true });
+        } catch (error) {
+            this.state.locationServerError = saveError(error, { verb: "cập nhật địa điểm chấm công" });
+        } finally {
+            this.state.savingLocation = false;
+        }
+    }
+
     async syncEntiNow() {
         if (this.state.syncing) {
             return;

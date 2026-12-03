@@ -20,8 +20,11 @@ from .attendance_common import (
     internal,
     is_correction_admin,
     is_internal,
+    is_original_admin,
     local_today,
+    normalize_location,
     require,
+    require_original_admin,
 )
 from .attendance_logic import CODE_MAX, EventError, fingerprint, normalize_event
 
@@ -113,17 +116,30 @@ class AttendanceSource(models.Model):
     )
     last_image_sync_message = fields.Char('Thông báo đồng bộ ảnh gần nhất', readonly=True)
     code_ids = fields.One2many('tp.hr.attendance.source.code', 'source_id', 'Mã nhân viên trên máy')
+    location_name = fields.Char(
+        'Địa điểm chấm công',
+        help='Địa điểm mặc định hiển thị tại Tổng quan cho dữ liệu từ nguồn này (chỉ Admin hệ thống được sửa).',
+    )
+    tp_can_edit_location = fields.Boolean(compute='_compute_tp_can_edit_location')
     note = fields.Text('Ghi chú')
 
     _namespace_unique = models.Constraint('UNIQUE(company_id, namespace)', 'Không gian mã đã dùng cho nguồn khác của công ty.')
 
-    @api.constrains('credential_ref', 'namespace', 'timezone')
+    @api.depends('company_id')
+    @api.depends_context('uid')
+    def _compute_tp_can_edit_location(self):
+        for source in self:
+            source.tp_can_edit_location = is_original_admin(self.env, source.company_id or self.env.company)
+
+    @api.constrains('credential_ref', 'namespace', 'timezone', 'location_name')
     def _check_safe_values(self):
         for source in self:
             if source.credential_ref and not CREDENTIAL_RE.match(source.credential_ref):
                 raise ValidationError(self.env._('Chỉ ghi tên biến môi trường (chữ in hoa, số, gạch dưới); không dán token hoặc mật khẩu.'))
             if not re.match(r'^[a-z0-9][a-z0-9._-]{1,63}$', source.namespace or ''):
                 raise ValidationError(self.env._('Không gian mã chỉ gồm chữ thường, số, dấu chấm, gạch ngang hoặc gạch dưới.'))
+            if source.location_name:
+                normalize_location(self.env, source.location_name)
             try:
                 ZoneInfo(source.timezone)
             except (KeyError, ValueError):
@@ -131,20 +147,77 @@ class AttendanceSource(models.Model):
 
     def _tp_guard(self, vals):
         if not is_internal(self):
+            company = self.company_id[:1] if self else (
+                self.env['res.company'].browse(vals['company_id']) if vals.get('company_id') else self.env.company
+            )
             if set(vals) & _SYSTEM_FIELDS:
                 raise AccessError(self.env._('Trạng thái nhận dữ liệu chỉ được hệ thống cập nhật.'))
-            if not can_manage_enti_images(self.env, self.company_id[:1] if self else self.env.company):
+            if not can_manage_enti_images(self.env, company):
                 raise AccessError(self.env._('Chỉ quản lý nhân sự được khai báo nguồn dữ liệu chấm công.'))
+            if 'location_name' in vals and (self or vals.get('location_name')):
+                require_original_admin(
+                    self.env, company,
+                    self.env._('Chỉ Admin hệ thống (admin gốc) được sửa địa điểm chấm công.'),
+                )
 
     @api.model_create_multi
     def create(self, vals_list):
+        clean_list = []
         for vals in vals_list:
             self._tp_guard(vals)
-        return super().create(vals_list)
+            copied = dict(vals)
+            if 'location_name' in copied:
+                copied['location_name'] = normalize_location(self.env, copied['location_name']) or False
+            clean_list.append(copied)
+        return super().create(clean_list)
 
     def write(self, vals):
         self._tp_guard(vals)
+        if 'location_name' in vals:
+            vals = dict(vals, location_name=normalize_location(self.env, vals['location_name']) or False)
         return super().write(vals)
+
+    @api.model
+    def _tp_default_location(self, company):
+        if not company:
+            return ''
+        sources = self.sudo().search([('company_id', '=', company.id), ('location_name', '!=', False)], order='id')
+        enti = sources.filtered(lambda s: s.kind == 'enti_api')[:1]
+        chosen = enti or sources[:1]
+        return (chosen.location_name or '').strip() if chosen else ''
+
+    @api.model
+    def tp_set_source_location(self, location_name, source_id=False):
+        """Original Admin updates the default attendance location shown on Overview (ATT-LOC-001)."""
+        company = self.env.company
+        require_original_admin(
+            self.env, company,
+            self.env._('Chỉ Admin hệ thống (admin gốc) được sửa địa điểm chấm công.'),
+        )
+        domain = [('company_id', '=', company.id)]
+        if source_id:
+            source = self.sudo().search(domain + [('id', '=', int(source_id))], limit=1)
+        else:
+            source = (
+                self.sudo().search(domain + [('kind', '=', 'enti_api')], order='id', limit=1)
+                or self.sudo().search(domain, order='id', limit=1)
+            )
+        if not source:
+            raise UserError(self.env._('Chưa có nguồn dữ liệu chấm công trong công ty đang chọn.'))
+        clean = normalize_location(self.env, location_name)
+        old = source.location_name or ''
+        if old != clean:
+            internal(source).write({'location_name': clean or False})
+            self.env['tp.hr.attendance.log']._tp_log(
+                source, 'source_location_update', {'old': old, 'new': clean},
+            )
+            group = self.env.ref('base.group_user', raise_if_not_found=False)
+            if group:
+                self.env['bus.bus'].sudo()._sendone(group, 'tp_hr_attendance/updated', {
+                    'at': fields.Datetime.now().isoformat(),
+                    'dates': [],
+                })
+        return {'source_id': source.id, 'location_name': source.location_name or ''}
 
     def unlink(self):
         if self.env['tp.hr.attendance.event'].sudo().search_count([('source_id', 'in', self.ids)], limit=1):
@@ -340,6 +413,8 @@ class AttendanceSource(models.Model):
                         'state': enti_sources[:1].state if enti_sources else 'not_configured',
                         'last_success_at': stamp(enti_sources[:1].last_success_at) if enti_sources else '',
                         'last_error': enti_sources[:1].last_error or '' if enti_sources else '',
+                        'source_id': enti_sources[:1].id if enti_sources else False,
+                        'location_name': self._tp_default_location(company),
                         'last_duration_seconds': last_duration_seconds,
                         'mapped_count': mapped_count,
                         'unmapped_count': unmapped_count,
@@ -349,10 +424,12 @@ class AttendanceSource(models.Model):
                     },
                     'sources': [{'id': source.id, 'name': source.name, 'namespace': source.namespace, 'state': source.state,
                                  'state_label': states[source.state], 'vendor': source.vendor or '', 'model': source.device_model or '',
+                                 'location_name': source.location_name or '',
                                  'last_success_at': stamp(source.last_success_at), 'latest_event_at': stamp(source.latest_event_at),
                                  'last_error': source.last_error or '', 'codes': len(source.code_ids)} for source in sources]},
             'checklist': [{'key': key, 'label': label} for key, label in VENDOR_CHECKLIST],
             'can_configure': can_manage_img,
+            'can_edit_location': is_original_admin(self.env, company),
             'reference_hours': (self.env['ir.config_parameter'].sudo().get_str('tp_hr_attendance.reference_hours') or '08:30-17:00'),
         }
 

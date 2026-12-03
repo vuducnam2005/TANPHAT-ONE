@@ -37,6 +37,34 @@
                 <div><dt>Nhân viên đã khớp</dt><dd t-out="this.enti.mapped_count ?? '—'"/></div>
                 <div><dt>Nhân viên cần đối chiếu</dt><dd class="o_attention" t-out="this.enti.unmapped_count ?? '—'"/></div>
             </dl>
+            <div class="o_tp_att_admin_location_bar">
+                <div class="o_tp_att_admin_location_info">
+                    <span class="o_tp_att_admin_location_label">Địa điểm chấm công</span>
+                    <strong t-out="this.enti.location_name or 'Chưa đặt'"/>
+                </div>
+                <t t-if="this.data.can_edit_location">
+                    <button t-if="!this.state.editingLocation" type="button" class="btn btn-sm btn-outline-secondary"
+                        t-on-click="() => this.startEditLocation()">
+                        Sửa địa điểm
+                    </button>
+                    <form t-else="" class="o_tp_att_admin_location_form" t-on-submit.prevent="() => this.saveLocation()">
+                        <input id="tp_att_source_location" type="text" class="form-control form-control-sm" maxlength="120"
+                            placeholder="Ví dụ: Văn phòng Tấn Phát" aria-label="Địa điểm chấm công"
+                            t-att-class="{'is-invalid': this.state.locationAttempt and this.locationErrors.length}"
+                            t-model.proxy="this.state.locationDraft" t-att-disabled="this.state.savingLocation"/>
+                        <button type="submit" class="btn btn-sm btn-primary" t-att-disabled="this.state.savingLocation">
+                            <t t-out="this.state.savingLocation ? 'Đang lưu…' : 'Lưu'"/>
+                        </button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary"
+                            t-on-click="() => this.cancelEditLocation()" t-att-disabled="this.state.savingLocation">
+                            Hủy
+                        </button>
+                    </form>
+                </t>
+            </div>
+            <div t-if="this.state.locationAttempt and (this.locationErrors.length or this.state.locationServerError)" class="mt-2">
+                <InlineErrors errors="this.locationErrors" server="this.state.locationServerError" attempt="this.state.locationAttempt"/>
+            </div>
             <p t-if="this.enti.data_to" class="o_tp_att_admin_data_to">Dữ liệu máy đã nhận đến ngày <strong t-out="this.enti.data_to"/>.</p>
             <p t-if="this.enti.last_error" class="o_tp_att_admin_data_to text-danger" t-out="this.enti.last_error"/>
         </section>

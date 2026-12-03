@@ -14,6 +14,7 @@ from .common import AttendanceCase, report
 from odoo.addons.tp_hr_attendance.models.attendance_common import (
     DEFAULT_TZ,
     correction_admins,
+    internal,
     local_today,
 )
 from odoo.addons.tp_organization.models.hr_employee import _ROSTER_WRITE
@@ -549,6 +550,76 @@ class TestAttendanceCorrection(AttendanceCase):
             mine = self.env_for(self.viewer)['tp.hr.attendance.day'].tp_mine({'mode': 'month', 'date': today.isoformat()})
             row = next(r for r in mine['rows'] if r['date'] == today.isoformat())
             self.assertEqual((row['in'], row['out']), ('08:29', '08:45'))
+
+    def test_dec068_location_default_and_original_admin_only(self):
+        """ATT-LOC-001: 'Văn phòng Tấn Phát' shows on Overview and only Original Admin edits locations."""
+        today = local_today(DEFAULT_TZ)
+        delegate = self.delegate()
+        source = internal(self.env['tp.hr.attendance.source']).create({
+            'name': 'Synthetic ENTI Loc', 'namespace': 'synthetic-enti-loc', 'kind': 'enti_api',
+            'company_id': self.company.id, 'location_name': 'Văn phòng Tấn Phát', 'state': 'ready',
+        })
+        enti_day = internal(self.env['tp.hr.attendance.enti.day']).create({
+            'source_id': source.id, 'key_nv': 'syn-loc-a', 'work_date': today,
+            'employee_id': self.emp_a.id, 'vao_dau': '08:15',
+            'check_in_dt': datetime.combine(today, time(1, 15, 22)),
+            'state': 'applied',
+        })
+        enti_day._tp_project_to_canonical()
+        Day = self.env_for(self.root)['tp.hr.attendance.day']
+        overview = Day.tp_overview({'mode': 'day', 'date': today.isoformat()})
+        recent_a = [r for r in overview['recent'] if r['employee_id'] == self.emp_a.id]
+        self.assertEqual([(r['time'], r['location']) for r in recent_a], [('08:15', 'Văn phòng Tấn Phát')])
+
+        # Only Original Admin gets edit flags and may edit source/day location.
+        self.assertTrue(self.env_for(self.root)['tp.hr.attendance.source'].tp_sources_overview({})['can_edit_location'])
+        self.assertFalse(self.env_for(delegate)['tp.hr.attendance.source'].tp_sources_overview({})['can_edit_location'])
+        self.assertFalse(self.env_for(self.manager)['tp.hr.attendance.source'].tp_sources_overview({})['can_edit_location'])
+        for user in (delegate, self.manager, self.officer, self.viewer, self.colleague):
+            with self.assertRaises(AccessError):
+                self.env_for(user)['tp.hr.attendance.source'].tp_set_source_location('Nơi khác', source.id)
+            with self.assertRaises(AccessError):
+                self.env_for(user)['tp.hr.attendance.correction'].tp_admin_edit_day(
+                    self.emp_a.id, today.isoformat(), 8.25, False, 'Synthetic non-root', location='Nơi khác',
+                )
+        for user in (delegate, self.manager):
+            with self.assertRaises(AccessError):
+                self.env_for(user)['tp.hr.attendance.source'].browse(source.id).write({'location_name': 'Nơi khác'})
+        with self.assertRaises(AccessError):
+            self.request(location='Nơi khác')
+
+        Admin = self.env_for(self.root)['tp.hr.attendance.correction']
+        with self.assertRaisesRegex(ValidationError, '120'):
+            Admin.tp_admin_edit_day(self.emp_a.id, today.isoformat(), 8.25, False, 'Synthetic dài', location='X' * 121)
+
+        info = Admin.tp_admin_edit_info(self.emp_a.id, today.isoformat())
+        self.assertEqual((info['location'], info['default_location']), ('Văn phòng Tấn Phát', 'Văn phòng Tấn Phát'))
+
+        with patch.object(fields.Datetime, 'now', return_value=datetime.combine(today, time(1, 30, 0))):
+            res = Admin.tp_admin_edit_day(
+                self.emp_a.id, today.isoformat(), 8.25, False, 'Synthetic đi công trường',
+                location='Công trình Cầu Nhật Lệ',
+            )
+        self.assertEqual(res['location'], 'Công trình Cầu Nhật Lệ')
+        day_rec = self.day(self.emp_a, today)
+        self.assertEqual((day_rec.location_name, day_rec.location_override), ('Công trình Cầu Nhật Lệ', True))
+        edit_rec = self.env['tp.hr.attendance.correction'].sudo().browse(res['id'])
+        self.assertEqual((edit_rec.location, edit_rec.replaced_location), ('Công trình Cầu Nhật Lệ', 'Văn phòng Tấn Phát'))
+
+        # Changing the source default updates logs/overview without overwriting the per-day admin override, and ENTI keeps it.
+        upd = self.env_for(self.root)['tp.hr.attendance.source'].tp_set_source_location('Văn phòng mới', source.id)
+        self.assertEqual(upd['location_name'], 'Văn phòng mới')
+        enti_b = internal(self.env['tp.hr.attendance.enti.day']).create({
+            'source_id': source.id, 'key_nv': 'syn-loc-b', 'work_date': today,
+            'employee_id': self.emp_b.id, 'vao_dau': '08:05',
+            'check_in_dt': datetime.combine(today, time(1, 5, 0)),
+            'state': 'applied',
+        })
+        enti_b._tp_project_to_canonical()
+        overview2 = Day.tp_overview({'mode': 'day', 'date': today.isoformat()})
+        by_emp = {r['employee_id']: r['location'] for r in overview2['recent']}
+        self.assertEqual(by_emp[self.emp_a.id], 'Công trình Cầu Nhật Lệ')
+        self.assertEqual(by_emp[self.emp_b.id], 'Văn phòng mới')
 
     def test_admin005_failed_approval_rolls_back_everything(self):
         self.upload('07:37', '17:05')

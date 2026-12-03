@@ -13,6 +13,8 @@
                             <field name="phone" string="Số điện thoại" placeholder="Số điện thoại đăng nhập"/>
                             <field name="password" string="Mật khẩu" password="True"/>
                             <field name="app_key" string="Khóa ứng dụng" placeholder="Tùy chọn"/>
+                            <field name="can_edit_location" invisible="1"/>
+                            <field name="location_name" string="Địa điểm chấm công" readonly="not can_edit_location" placeholder="Ví dụ: Văn phòng Tấn Phát"/>
                             <field name="company_id" groups="base.group_multi_company"/>
                         </group>
                         <group string="Trạng thái kết nối">

@@ -7,7 +7,15 @@ Only displays 'Đã cấu hình' / 'Chưa cấu hình'.
 from odoo import api, fields, models
 from odoo.exceptions import UserError
 
-from .attendance_common import DEFAULT_TZ, internal, local_today
+from .attendance_common import (
+    DEFAULT_ATTENDANCE_LOCATION,
+    DEFAULT_TZ,
+    internal,
+    is_original_admin,
+    local_today,
+    normalize_location,
+    require_original_admin,
+)
 from .enti_client import EntiClient
 from .enti_image import check_enti_image_access
 from .enti_sync import _get_enti_credentials, _save_enti_credentials
@@ -29,6 +37,12 @@ class AttendanceEntiConfigWizard(models.TransientModel):
 
     is_configured = fields.Boolean("Đã cấu hình", compute="_compute_status")
     status_display = fields.Char("Trạng thái cấu hình", compute="_compute_status")
+    location_name = fields.Char(
+        "Địa điểm chấm công",
+        default=lambda self: self._default_location_name(),
+        help="Địa điểm mặc định hiển thị tại Tổng quan (chỉ Admin hệ thống được sửa).",
+    )
+    can_edit_location = fields.Boolean(compute="_compute_status")
     last_test_result = fields.Text("Kết quả kiểm tra kết nối", readonly=True)
 
     date_from = fields.Date(
@@ -40,12 +54,20 @@ class AttendanceEntiConfigWizard(models.TransientModel):
         default=lambda self: local_today(DEFAULT_TZ),
     )
 
+    @api.model
+    def _default_location_name(self):
+        return (
+            self.env["tp.hr.attendance.source"]._tp_default_location(self.env.company)
+            or DEFAULT_ATTENDANCE_LOCATION
+        )
+
     @api.depends("company_id")
     def _compute_status(self):
         saved_phone, saved_pass, _app = _get_enti_credentials(self.env)
         for rec in self:
             rec.is_configured = bool(saved_phone and saved_pass)
             rec.status_display = "Đã cấu hình thông tin xác thực" if rec.is_configured else "Chưa cấu hình"
+            rec.can_edit_location = is_original_admin(self.env, rec.company_id or self.env.company)
 
     def _check_permission(self):
         check_enti_image_access(self.env, self.company_id or self.env.company)
@@ -131,6 +153,21 @@ class AttendanceEntiConfigWizard(models.TransientModel):
             ("kind", "=", "enti_api"),
         ], limit=1)
 
+        requested_loc = normalize_location(self.env, self.location_name)
+        is_orig = is_original_admin(self.env, self.company_id)
+        if source:
+            current_loc = (source.location_name or "").strip()
+            if not is_orig and requested_loc != (current_loc or DEFAULT_ATTENDANCE_LOCATION):
+                require_original_admin(
+                    self.env, self.company_id,
+                    self.env._("Chỉ Admin hệ thống (admin gốc) được sửa địa điểm chấm công."),
+                )
+        elif not is_orig and requested_loc != DEFAULT_ATTENDANCE_LOCATION:
+            require_original_admin(
+                self.env, self.company_id,
+                self.env._("Chỉ Admin hệ thống (admin gốc) được sửa địa điểm chấm công."),
+            )
+
         vals = {
             "name": "API máy chấm công ENTI",
             "company_id": self.company_id.id,
@@ -143,8 +180,13 @@ class AttendanceEntiConfigWizard(models.TransientModel):
             "live_enabled": True,
         }
         if source:
+            if is_orig:
+                vals["location_name"] = requested_loc or False
+            elif not (source.location_name or "").strip():
+                vals["location_name"] = DEFAULT_ATTENDANCE_LOCATION
             internal(source).write(vals)
         else:
+            vals["location_name"] = (requested_loc or False) if is_orig else DEFAULT_ATTENDANCE_LOCATION
             source = Source.create(vals)
 
         return {
@@ -182,6 +224,7 @@ class AttendanceEntiConfigWizard(models.TransientModel):
                 "namespace": "enti-tanphat",
                 "vendor": "ENTI",
                 "device_model": "Cloud API (enti.vn)",
+                "location_name": DEFAULT_ATTENDANCE_LOCATION,
                 "timezone": DEFAULT_TZ,
                 "state": "ready",
                 "live_enabled": True,

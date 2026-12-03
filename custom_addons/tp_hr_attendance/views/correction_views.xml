@@ -97,6 +97,8 @@
                     <group string="Kết quả xử lý">
                         <field name="submitted_at"/><field name="reviewer_id" options="{'no_open': True}"/><field name="reviewed_at"/>
                         <field name="review_note"/><field name="replaced_times"/>
+                        <field name="location" readonly="1" invisible="not admin_edit and not location"/>
+                        <field name="replaced_location" readonly="1" invisible="not replaced_location"/>
                         <field name="withdrawn_by_id" options="{'no_open': True}" invisible="not withdrawn_at"/>
                         <field name="withdrawn_at" invisible="not withdrawn_at"/>
                         <field name="withdraw_reason" invisible="not withdrawn_at"/>

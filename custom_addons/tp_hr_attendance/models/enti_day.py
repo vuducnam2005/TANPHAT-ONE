@@ -308,6 +308,8 @@ class AttendanceEntiDay(models.Model):
             "data_state": data_state,
             "source_kind": "enti",
         }
+        if not day or not day.location_override:
+            day_vals["location_name"] = self.source_id.location_name or False
 
         if day:
             diff = _diff(day, day_vals)

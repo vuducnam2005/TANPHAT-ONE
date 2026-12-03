@@ -17,6 +17,44 @@
         box-shadow: 0 2px 4px rgba(23, 50, 77, .04);
     }
     .o_tp_att_admin_connection { border-top: 3px solid var(--att-accent); }
+    .o_tp_att_admin_location_bar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px 16px;
+        margin-top: 12px;
+        padding: 10px 12px;
+        border: 1px solid var(--att-line);
+        border-radius: 8px;
+        background: var(--att-head);
+    }
+    .o_tp_att_admin_location_info {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: 6px 12px;
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
+    .o_tp_att_admin_location_label {
+        color: var(--att-muted);
+        font-size: 13px;
+        font-weight: 600;
+    }
+    .o_tp_att_admin_location_form {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+        flex: 1 1 260px;
+        justify-content: flex-end;
+        input {
+            flex: 1 1 220px;
+            min-width: 0;
+            max-width: 360px;
+        }
+    }
     .o_tp_att_admin_data_to { margin: 12px 0 0; color: var(--att-muted); font-size: 13px; }
     .o_tp_att_admin_connection_head, .o_tp_att_admin_panel > header {
         display: flex;
