@@ -1,5 +1,13 @@
 # TANPHAT ONE — Nhật ký thay đổi
 
+## CHG-20261203-012 — 2026-12-03 — ADMIN-SYSTEM-MULTI-001: biên nhận deploy PC server và kiểm tra public (`665e5585`)
+
+- Fast-forward `server-pc` (`PAC-PC`, `tp_tanphat_dev`) từ `480d418f` lên `665e5585` (`tp_admin_delegation 20.0.3.0.0`, `tp_hr_attendance 20.0.4.0.13`, `tp_hr_workspace 20.0.1.24.9`, `tp_request 20.0.2.5.0`). Giữ nguyên `custom_addons/tp_reporting/static/src/shell.js` (SHA256 `0895E6BCB052C6EA4DE6CE6F871B73B15A345E2DDCC25E727A920843F643123C` trước/sau).
+- Backup tại `C:\TANPHAT-backups\admin-system-multi-001\20261203T172247\`: `tp_tanphat_dev.dump` (`16.353.295` B, `17.732` dòng TOC, SHA256 `7A737C07F854E8EE37F0A4A6D1AA5F03CFDD15A6BCE20BEFA2A7B389C7B88688`), `filestore.tar.gz` (`13.596.439` B, SHA256 `474FADBDFB3375E71787812DE7366DCB0BBA611543A7F5C3367BD25DC9C124E5`), `source-pre.tar.gz` (`11.513.024` B).
+- Tạm dừng chỉ `tp-odoo`, chạy `-u tp_admin_delegation,tp_hr_attendance,tp_hr_workspace,tp_request --without-demo=True --no-http --stop-after-init --max-cron-threads=0` (`UPGRADE_RC=0`, `UPGRADE_ERROR_LINES=0`), `regenerate_assets_bundles()` (`css_errors=[]`), khởi động lại `tp-odoo` (`HEALTH_200=True`, `POST_RESTART_ERROR_LINES=0`, `RECENT_ERROR_LINES=0`).
+- Kiểm ORM (`cr.rollback()`): `SYS_ADMIN_LIVE_COUNT=0` (5 grant `Admin` hiện hữu giữ nguyên ở `'admin'`, không tự cấp quyền cho tài khoản thật nào), `GROUP_COUNTS={'supreme': 1, 'original': 1, 'full': 5}`, `base.user_admin` là `supreme_admin`; giả lập savepoint nâng cấp thử xác nhận `admin_tier='system_admin'` và `can_self_edit_attendance=True` rồi rollback (`POST_SNAP=39|33|5|0`).
+- Công khai `https://tpone.tadic.vn`: `/web/health` `200`, `/dang-nhap` `200`, `/app/cong-cua-toi` & `/app/nhan-su` ẩn danh `303`, `/web/assets/ab9e224/web.assets_web.min.css` (`200`, `2.023.113` B, có `.o_tp_admin_delegation_wizard` & `scope_preview`), `/web/assets/a2ac7ff/web.assets_web.min.js` (`200`, `10.290.515` B, có `openAdminEdit`, `can_admin_edit`, `Sửa chấm công`). `tp-postgres`, `tp-tunnel` và `9router` `localhost:20128` (`307`) giữ nguyên.
+
 ## CHG-20261203-011 — 2026-12-03 — ADMIN-SYSTEM-MULTI-001 (DEC-076): hỗ trợ nhiều Admin hệ thống đồng cấp, giữ Admin chuẩn và bảo vệ Admin hệ thống tối cao (`tp_admin_delegation 20.0.3.0.0`, `tp_hr_attendance 20.0.4.0.13`, `tp_hr_workspace`, `tp_request`)
 
 - `tp_admin_delegation 20.0.3.0.0`:

@@ -41,3 +41,9 @@ Ngày lập: 03/12/2026 (Asia/Saigon) — Cập nhật theo yêu cầu chính s�
   - `/tp_request`: `74 tests` (`0` lỗi)
   - `/tp_web_home,/tp_web_login,web`: `40 tests` (`0` lỗi).
 - Kế hoạch rollback server: backup đầy đủ `tp_tanphat_dev.dump`, `filestore.tar.gz`, `source-pre.tar.gz` trước khi upgrade; nếu có sự cố nghiêm trọng, dừng `tp-odoo`, checkout commit trước merge trên nhánh sạch, restore DB + filestore từ bản backup theo runbook, và khởi động lại `tp-odoo`.
+
+## 5. Biên nhận triển khai PC server (`PAC-PC` / `https://tpone.tadic.vn`, commit `665e5585`)
+
+- **Backup trước nâng cấp:** `C:\TANPHAT-backups\admin-system-multi-001\20261203T172247\` (`tp_tanphat_dev.dump` `16.353.295` B, `17.732` dòng TOC, SHA256 `7A737C07F854E8EE37F0A4A6D1AA5F03CFDD15A6BCE20BEFA2A7B389C7B88688`; `filestore.tar.gz` `13.596.439` B, SHA256 `474FADBDFB3375E71787812DE7366DCB0BBA611543A7F5C3367BD25DC9C124E5`; `source-pre.tar.gz` `11.513.024` B). `shell.js` SHA256 giữ nguyên `0895E6BCB052C6EA4DE6CE6F871B73B15A345E2DDCC25E727A920843F643123C`.
+- **Nâng cấp & kiểm ORM (`cr.rollback()`):** `-u tp_admin_delegation,tp_hr_attendance,tp_hr_workspace,tp_request` đạt `UPGRADE_RC=0`, `UPGRADE_ERROR_LINES=0`, `ORM_VERIFY_RC=0`, `css_errors=[]`; `LIVE_DELEGATIONS` giữ nguyên `5` tài khoản `Admin` (`admin_level='admin'`), `SYS_ADMIN_LIVE_COUNT=0`, `GROUP_COUNTS={'supreme': 1, 'original': 1, 'full': 5}`, `base.user_admin` là `supreme_admin`; `POST_SNAP=39|33|5|0`.
+- **Kiểm public `https://tpone.tadic.vn`:** `/web/health` `200`, `/dang-nhap` `200`, `/app/cong-cua-toi` & `/app/nhan-su` `303`, `/web/assets/ab9e224/web.assets_web.min.css` (`200`, `2.023.113` B), `/web/assets/a2ac7ff/web.assets_web.min.js` (`200`, `10.290.515` B), `RECENT_ERROR_LINES=0`; chờ người dùng (`base.user_admin`) đăng nhập trực tiếp trên trình duyệt để nghiệm thu nghiệp vụ/pilot.
