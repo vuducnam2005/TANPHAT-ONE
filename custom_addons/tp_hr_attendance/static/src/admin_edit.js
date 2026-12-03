@@ -35,6 +35,7 @@ export class AdminEditDayDialog extends Component {
             outPending: !this.props.currentOut,
             lastOutDraft: this.props.currentOut || "",
             location: "",
+            applyLocationAll: false,
             reason: "",
             busy: false,
             attempt: 0,
@@ -75,6 +76,7 @@ export class AdminEditDayDialog extends Component {
                 this.state.outPending = !this.state.requestedOut;
                 this.state.lastOutDraft = this.state.requestedOut;
                 this.state.location = info.location ?? info.default_location ?? "";
+                this.state.applyLocationAll = false;
             }
         } catch (error) {
             if (request === this.infoRequest) {
@@ -190,6 +192,7 @@ export class AdminEditDayDialog extends Component {
         try {
             const outFloat = !this.state.outPending && this.state.requestedOut ? parseClockToFloat(this.state.requestedOut) : false;
             const cleanLoc = (this.state.location || "").trim();
+            const applyAll = Boolean(this.state.applyLocationAll);
             const res = await this.orm.call("tp.hr.attendance.correction", "tp_admin_edit_day", [
                 this.props.employee.id,
                 this.state.workDate,
@@ -198,10 +201,12 @@ export class AdminEditDayDialog extends Component {
                 this.state.reason.trim(),
                 this.operationToken,
                 cleanLoc,
+                applyAll,
             ]);
             const times = res.out ? `${res.in}–${res.out}` : `vào ${res.in}, chưa ra`;
             const place = res.location ? ` · ${res.location}` : "";
-            this.notification.add(`Đã sửa công ${this.employee.name} ngày ${formatDate(res.work_date)}: ${times}${place}.`, {
+            const scopeNote = res.applied_location_all ? " (đã đồng bộ địa điểm cho tất cả nhân viên)" : "";
+            this.notification.add(`Đã sửa công ${this.employee.name} ngày ${formatDate(res.work_date)}: ${times}${place}${scopeNote}.`, {
                 type: "success",
             });
             this.props.onSaved?.(res);

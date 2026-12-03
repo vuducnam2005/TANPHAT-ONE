@@ -173,21 +173,48 @@ class TestAttendanceAccess(AttendanceCase):
         menu_import = self.env.ref('tp_hr_attendance.menu_import').id
         review = self.env.ref('tp_hr_attendance.menu_review').id
         periods = self.env.ref('tp_hr_attendance.menu_periods').id
-        # ATT-ENTI-NOTES-001 (DEC-069): the four ENTI admin entries are off the menu for everyone; the pages and
-        # the automatic sync stay. "Xử lý điều chỉnh" and "Chốt kỳ" remain in "Quản trị chấm công".
-        enti_menus = [self.env.ref(f'tp_hr_attendance.{xmlid}') for xmlid in ('menu_sources', 'menu_enti_mapping', 'menu_enti_config', 'menu_enti_logs')]
-        self.assertFalse(any(menu.active for menu in enti_menus))
+        admin_only_xmlids = (
+            'menu_sources', 'menu_enti_mapping', 'menu_enti_config', 'menu_enti_logs',
+            'menu_admin_enti_images', 'menu_admin_events', 'menu_admin_logs',
+            'menu_import', 'menu_admin_import_lines', 'menu_admin_late', 'menu_admin_file_matrix',
+            'menu_admin_source_records', 'menu_admin_rules', 'menu_admin_codes', 'menu_admin_assignments',
+        )
+        admin_only_menus = [self.env.ref(f'tp_hr_attendance.{xmlid}') for xmlid in admin_only_xmlids]
+        grp_admin = self.env.ref('tp_hr_attendance.menu_group_attendance_admin').id
+        grp_config = self.env.ref('tp_hr_attendance.menu_group_attendance_config').id
         viewer_menus = visible(self.viewer)
         self.assertIn(board, viewer_menus)
         self.assertNotIn(menu_import, viewer_menus)
+        self.assertNotIn(grp_admin, viewer_menus)
+        self.assertNotIn(grp_config, viewer_menus)
         manager_menus = visible(self.manager)
         self.assertIn(board, manager_menus)
         self.assertNotIn(menu_import, manager_menus)
+        self.assertIn(grp_admin, manager_menus)
+        self.assertNotIn(grp_config, manager_menus)
         self.assertIn(review, manager_menus)
         self.assertIn(periods, manager_menus)
-        for menu in enti_menus:
+        for menu in admin_only_menus:
             self.assertNotIn(menu.id, manager_menus)
-        # Import UI is removed; historical data remains in the canonical export.
+        # Original Admin (Admin hệ thống) sees every management and configuration menu with nothing hidden.
+        if 'tp.admin.delegation' in self.env:
+            orig_admin = self.env['res.users'].create({
+                'name': 'att001.synthetic.origadmin', 'login': 'att001.synthetic.origadmin',
+                'company_id': self.company.id, 'company_ids': [Command.set([self.company.id])],
+                'group_ids': [Command.set([
+                    self.env.ref('base.group_user').id,
+                    self.env.ref('base.group_system').id,
+                    self.env.ref('tp_admin_delegation.group_original_admin').id,
+                ])],
+            })
+            orig_menus = visible(orig_admin)
+            self.assertIn(grp_admin, orig_menus)
+            self.assertIn(grp_config, orig_menus)
+            self.assertIn(review, orig_menus)
+            self.assertIn(periods, orig_menus)
+            for menu in admin_only_menus:
+                self.assertIn(menu.id, orig_menus, menu.complete_name)
+        # Legacy retired menu XMLIDs remain absent.
         self.assertFalse(self.env.ref('tp_hr_attendance.menu_file_matrix', raise_if_not_found=False))
         # Deprecated config submenus are physically unlinked
         self.assertFalse(self.env.ref('tp_hr_attendance.menu_rules', raise_if_not_found=False))

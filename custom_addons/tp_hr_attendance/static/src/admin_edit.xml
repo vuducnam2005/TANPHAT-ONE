@@ -85,7 +85,21 @@
                     placeholder="Ví dụ: Văn phòng Tấn Phát"
                     t-att-class="{'is-invalid': this.hasFieldError('location')}"
                     t-model.proxy="this.state.location" t-att-disabled="this.state.busy"/>
-                <div class="form-text">Hiển thị tại cột Địa điểm ở Tổng quan; chỉ Admin hệ thống được sửa.</div>
+                <div class="form-check mt-2">
+                    <input id="tp_att_admin_edit_apply_all" type="checkbox" class="form-check-input"
+                        t-model.proxy="this.state.applyLocationAll" t-att-disabled="this.state.busy"/>
+                    <label for="tp_att_admin_edit_apply_all" class="form-check-label">
+                        Áp dụng địa điểm này cho tất cả nhân viên
+                    </label>
+                </div>
+                <div class="form-text">
+                    <t t-if="this.state.applyLocationAll">
+                        Đang chọn áp dụng tất cả: cập nhật địa điểm mặc định và đồng bộ cho toàn bộ nhân viên.
+                    </t>
+                    <t t-else="">
+                        Chỉ áp dụng riêng ngày công của nhân viên này (tick ở trên nếu muốn đổi cho tất cả).
+                    </t>
+                </div>
             </div>
             <div class="mb-2">
                 <label for="tp_att_admin_edit_reason" class="form-label fw-semibold">Lý do sửa <span class="text-danger">*</span></label>

@@ -1,5 +1,11 @@
 # TANPHAT ONE — Nhật ký thay đổi
 
+## CHG-20261203-009 — 2026-12-03 — ATT-LOC-002: mở đầy đủ sidebar Quản trị & Cấu hình cho Admin hệ thống và sửa đồng bộ địa điểm cho tất cả nhân viên (`tp_hr_attendance 20.0.4.0.12`)
+
+- Sidebar Quản trị & Cấu hình cho riêng Admin hệ thống (`is_original_admin`): gỡ `active="False"` và bổ sung đầy đủ 11 mục **Quản trị chấm công** + 6 mục **Cấu hình chấm công** (`views/menus.xml`, `attendance_menu.py`, `static/src/sidebar/sidebar.js`, bổ sung quyền đọc `base.group_system` trong `security/ir.access.csv`), đồng thời giữ nguyên sidebar tối giản đối với nhân viên thường, HR Manager, người được phân công và Admin ủy quyền (`DEC-070`).
+- Sửa triệt để lỗi đồng bộ địa điểm chấm công: `_tp_presence` (`attendance_overview.py`) và `tp_admin_edit_info` (`attendance_correction.py`) ưu tiên địa điểm nguồn khi ngày công chưa chỉnh địa điểm riêng (`location_override=False`); sửa giờ làm trong `tp_admin_edit_day` không đánh dấu `location_override=True` khi địa điểm giữ nguyên mặc định; `tp.hr.attendance.source._tp_sync_day_locations`, `tp_set_source_location(..., apply_all)` và `tp_admin_edit_day(..., apply_location_all)` hỗ trợ đồng bộ ngay toàn bộ nhân viên (kể cả ngày đã chỉnh riêng trước đó). Bổ sung checkbox trong **Tổng quan quản trị → Sửa địa điểm** (`sources.xml`/`sources.js`, mặc định bật) và **Sửa chấm công** (`admin_edit.xml`/`admin_edit.js`, mặc định tắt).
+- Kiểm sau lần sửa cuối: `ruff check custom_addons/tp_hr_attendance` (`0` lỗi), XML/JS (`node --check`) hợp lệ; Odoo `tp_tanphat_test` `-u tp_hr_attendance` chạy `TestAttendanceAccess` & `TestAttendanceCorrection` đạt **`0 failed, 0 error(s) of 31 tests`**, và toàn bộ suite `/tp_hr_attendance` đạt **`0 failed, 0 error(s) of 129 tests`**.
+
 ## CHG-20261203-008 — 2026-12-03 — ANN-ADMIN-003: biên nhận deploy PC server và kiểm tra public (`709b0879`)
 
 - Fast-forward `server-pc` (`tp_tanphat_dev`) từ `10539418` lên `709b0879`. Giữ nguyên `custom_addons/tp_reporting/static/src/shell.js` (SHA256 `0895E6BCB052C6EA4DE6CE6F871B73B15A345E2DDCC25E727A920843F643123C` trước và sau).

@@ -76,3 +76,11 @@ access_att_enti_img_manager,Attendance ENTI employee images HR manager,tp.hr.att
 access_att_enti_img_admin,Attendance ENTI employee images Admin,tp.hr.attendance.enti.employee.image,base.group_system,r,
 access_att_enti_img_officer,Attendance ENTI employee images officer,tp.hr.attendance.enti.employee.image,tp_hr_attendance.group_attendance_officer,r,
 rule_att_enti_img_company,Attendance ENTI employee images company,tp.hr.attendance.enti.employee.image,,crud,"[('company_id', 'in', company_ids)]"
+access_att_code_admin,Attendance machine codes Admin,tp.hr.attendance.code,base.group_system,r,
+access_att_assignment_admin,Attendance assignments Admin read,tp.hr.attendance.assignment,base.group_system,r,
+access_att_batch_admin,Attendance imports Admin read,tp.hr.attendance.batch,base.group_system,r,
+access_att_line_admin,Attendance import lines Admin read,tp.hr.attendance.line,base.group_system,r,
+access_att_log_admin,Attendance log Admin read,tp.hr.attendance.log,base.group_system,r,
+access_att_late_admin,Attendance machine late totals Admin read,tp.hr.attendance.late,base.group_system,r,
+access_att_source_code_admin,Attendance device codes Admin read,tp.hr.attendance.source.code,base.group_system,r,
+access_att_event_admin,Attendance device events Admin read,tp.hr.attendance.event,base.group_system,r,

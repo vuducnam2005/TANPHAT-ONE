@@ -1,18 +1,18 @@
 {
   "schema_version": 1,
   "scope_version": 1,
-  "updated_at": "2026-12-03T05:05:54.452161+00:00",
-  "last_change_id": "CHG-20261203-008",
-  "code_digest": "c1e7c493c9c3564ba57c13e58e7ee9c712c1bfc97a10f847d445e4279f531600",
+  "updated_at": "2026-12-03T05:46:52.559882+00:00",
+  "last_change_id": "CHG-20261203-009",
+  "code_digest": "18e3dfe71e9582a396c0f91617533d42ea7b9b41d9d3325c9b95cb981bd3884a",
   "code_file_count": 925,
   "documentation": {
-    "docs/PROJECT_STATUS.md": "157e2856c8886c7dc82fd9bf60068ee537e616adc20fea8e958a8c3423437b7d",
-    "docs/CHANGELOG.md": "7926cec0212b71144866a835bfc9d0a0407f597c655c5fce2cf34a014e5456fd",
+    "docs/PROJECT_STATUS.md": "465b99d41a37976d41833a178ee32471c58050e9f264f393d2d9e4f0ac21208c",
+    "docs/CHANGELOG.md": "4ee8b9e111e4e5ebca22b8c330cedfd6b22ce5d44776d5a21e9a1774fbe0419b",
     "AGENTS.md": "72c31b7b0d24828d2313203ad211348f916aec386e61ad31b478fb3f80ad4448",
     "README_TANPHAT.md": "405fa341eb32b5cfa3d590f5ba8c68dc181026c7cfc2a851dbfd37fb27bc9bf2",
     "docs/AI_CHANGE_WORKFLOW.md": "e5d8b8b7b0cd5f3f652c9214f3cdbc8d05232aac9c714fef544e09ff9785d5e1",
     "docs/ROADMAP.md": "eb762826b3aa52ff6c476bcf4a61100e2b1a1ff2c685680a9f0b5771b4b8aeca",
-    "docs/DECISIONS.md": "f4c241e34954675aa166f33abc73c8c5ea561af1f0ca8c151edcb804d2896e7b",
+    "docs/DECISIONS.md": "2d1989792483ebf91a0bee556d50292c0a3e70e1895830448f75df9b73c031bc",
     "docs/HANDOFF_TEMPLATE.md": "c7f2182efec0f0f66ac133dc7926f619b5935db5ba65d477b88830a3b2346471",
     "docs/architecture/TP_BUSINESS_WORKFLOW.md": "60ca5fbb7fb46bc57b85686953b7b48efea821e3493948d218c3bb1e7fc12097",
     "docs/architecture/TP_DATABASE_DESIGN.md": "a5f098aa502f1cac3e0e9465c692c6cfed643dce869753eecea3b4d0ed99526a",
@@ -20,6 +20,6 @@
     "docs/architecture/TP_PRODUCT_NAMING.md": "008b98f50c87a5a441f7da5c6c2c30072a99ac4d103cfeecadcd3a310d43d105"
   },
   "reported_checks": [
-    "PC server tp_tanphat_dev ff 10539418->709b0879, -u tp_digital_office UPGRADE_RC=0, 0 error lines, assets css_errors=[], /web/health 200, 0 ERROR lines after 8 min; read-only ORM (rollback): original admin is announcement admin, 5 delegated admins denied (list_all/admin_log/grant_save AccessError), full_admin ACL xmlids 6->0, history null company 0, data counts unchanged; public https://tpone.tadic.vn health 200, thong-bao anon 303, bundles 200 with markers; 9router localhost:20128 307"
+    "ruff 0 errors; XML+JS ok; /tp_hr_attendance 129/129 pass on tp_tanphat_test"
   ]
 }

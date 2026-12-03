@@ -26,7 +26,7 @@ export class AttendanceSources extends Component {
             mode: "month", date: "", from: "", to: "", department: "",
             imageSyncing: false, imageRetrying: false, imageFiltering: false,
             imageState: "", imageDepartment: "", imageSearch: "",
-            editingLocation: false, locationDraft: "", savingLocation: false,
+            editingLocation: false, locationDraft: "", applyLocationAll: true, savingLocation: false,
             locationServerError: null, locationAttempt: 0,
         });
         this.request = 0;
@@ -150,6 +150,7 @@ export class AttendanceSources extends Component {
             return;
         }
         this.state.locationDraft = this.enti.location_name || "";
+        this.state.applyLocationAll = true;
         this.state.locationServerError = null;
         this.state.editingLocation = true;
     }
@@ -176,6 +177,7 @@ export class AttendanceSources extends Component {
             const res = await this.orm.call("tp.hr.attendance.source", "tp_set_source_location", [
                 (this.state.locationDraft || "").trim(),
                 this.enti.source_id || false,
+                Boolean(this.state.applyLocationAll),
             ]);
             this.state.editingLocation = false;
             this.state.notice = res?.location_name

@@ -49,10 +49,22 @@
         gap: 8px;
         flex: 1 1 260px;
         justify-content: flex-end;
-        input {
+        input[type="text"] {
             flex: 1 1 220px;
             min-width: 0;
             max-width: 360px;
+        }
+        .o_tp_att_admin_location_check {
+            flex-basis: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: flex-end;
+            gap: 6px;
+            margin: 0;
+            font-size: 13px;
+            color: var(--att-muted);
+            cursor: pointer;
+            user-select: none;
         }
     }
     .o_tp_att_admin_data_to { margin: 12px 0 0; color: var(--att-muted); font-size: 13px; }

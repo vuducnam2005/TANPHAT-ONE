@@ -59,6 +59,11 @@
                             t-on-click="() => this.cancelEditLocation()" t-att-disabled="this.state.savingLocation">
                             Hủy
                         </button>
+                        <label class="o_tp_att_admin_location_check" for="tp_att_source_location_apply_all">
+                            <input id="tp_att_source_location_apply_all" type="checkbox" class="form-check-input m-0"
+                                t-model.proxy="this.state.applyLocationAll" t-att-disabled="this.state.savingLocation"/>
+                            <span>Áp dụng cho tất cả nhân viên (gồm cả ngày đã sửa riêng trước đó)</span>
+                        </label>
                     </form>
                 </t>
             </div>

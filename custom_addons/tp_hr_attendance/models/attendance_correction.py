@@ -558,14 +558,16 @@ class AttendanceCorrection(models.Model):
         old_location = ''
         if day:
             target_day = day[:1]
+            default_loc = self.env['tp.hr.attendance.source']._tp_default_location(self.company_id)
             old_location = (target_day.location_name or '').strip() if target_day.location_override else (
-                (target_day.location_name or '').strip()
-                or self.env['tp.hr.attendance.source']._tp_default_location(self.company_id)
+                default_loc or (target_day.location_name or '').strip()
             )
             if self.admin_edit:
+                apply_location_all = bool(log_detail.get('apply_location_all'))
+                eff_location = (self.location or '').strip() if self.location else ''
                 internal(target_day).write({
-                    'location_name': self.location or False,
-                    'location_override': True,
+                    'location_name': eff_location or False,
+                    'location_override': bool(not apply_location_all and eff_location != default_loc),
                 })
         else:
             old_location = self.env['tp.hr.attendance.source']._tp_default_location(self.company_id)
@@ -637,7 +639,7 @@ class AttendanceCorrection(models.Model):
         if day and day.location_override:
             current_location = day.location_name or ''
         else:
-            current_location = (cell.get('location') or (day.location_name if day else '') or default_location or '')
+            current_location = (default_location or cell.get('location') or (day.location_name if day else '') or '')
         pending = self.sudo().search([('employee_id', '=', employee.id), ('work_date', '=', day_date), ('state', '=', 'submitted')], limit=1)
         now_local = utc_to_local(fields.Datetime.now()) if day_date == today else None
         return {
@@ -658,7 +660,7 @@ class AttendanceCorrection(models.Model):
         }
 
     @api.model
-    def tp_admin_edit_day(self, employee_id, work_date, requested_in, requested_out, reason, operation_token=False, location=None):
+    def tp_admin_edit_day(self, employee_id, work_date, requested_in, requested_out, reason, operation_token=False, location=None, apply_location_all=False):
         """Original Admin sets another person's in/out for one day directly (DEC-068).
 
         Stored as an approved correction flagged ``admin_edit`` (author = reviewer = the admin), so the
@@ -710,15 +712,15 @@ class AttendanceCorrection(models.Model):
         if pending:
             raise UserError(self.env._('Ngày này đang có đề nghị %(name)s chờ duyệt; duyệt hoặc trả lại phiếu đó trước khi sửa trực tiếp.',
                                        name=pending.name))
+        apply_all = bool(apply_location_all)
+        default_location = self.env['tp.hr.attendance.source']._tp_default_location(company)
         day = self.env['tp.hr.attendance.day'].sudo().search([('employee_id', '=', employee.id), ('work_date', '=', day_date)], limit=1)
         if location is not None:
             clean_location = normalize_location(self.env, location)
         elif day and day.location_override:
             clean_location = (day.location_name or '').strip()
         else:
-            clean_location = (
-                (day.location_name or '').strip() if day else ''
-            ) or self.env['tp.hr.attendance.source']._tp_default_location(company)
+            clean_location = default_location or ((day.location_name or '').strip() if day else '')
         try:
             with self.env.cr.savepoint():
                 # Born approved (never a draft or a pending request): author and reviewer are this admin.
@@ -737,9 +739,24 @@ class AttendanceCorrection(models.Model):
                 raise ConcurrencyError(message) from error
             raise
         record = record.with_env(self.env)
-        record._tp_apply_requested_times(reason, 'correction_admin_edit', admin_edit=True, location=clean_location)
+        record._tp_apply_requested_times(
+            reason, 'correction_admin_edit', admin_edit=True,
+            location=clean_location, apply_location_all=apply_all,
+        )
+        if apply_all:
+            Source = self.env['tp.hr.attendance.source'].sudo()
+            if Source.search([('company_id', '=', company.id)], limit=1):
+                self.env['tp.hr.attendance.source'].tp_set_source_location(clean_location, apply_all=True)
+            else:
+                days = self.env['tp.hr.attendance.day'].sudo().search([
+                    ('company_id', '=', company.id), ('source_kind', 'in', ('enti', 'correction')),
+                ])
+                if days:
+                    internal(days).write({'location_name': clean_location or False, 'location_override': False})
         record._tp_notify_bus('approve')
-        return record._tp_admin_edit_result()
+        res = record._tp_admin_edit_result()
+        res['applied_location_all'] = apply_all
+        return res
 
     def _tp_admin_edit_result(self):
         self.ensure_one()

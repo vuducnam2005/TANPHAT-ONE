@@ -606,20 +606,46 @@ class TestAttendanceCorrection(AttendanceCase):
         edit_rec = self.env['tp.hr.attendance.correction'].sudo().browse(res['id'])
         self.assertEqual((edit_rec.location, edit_rec.replaced_location), ('Công trình Cầu Nhật Lệ', 'Văn phòng Tấn Phát'))
 
-        # Changing the source default updates logs/overview without overwriting the per-day admin override, and ENTI keeps it.
+        # Changing the source default updates existing & new non-overridden days in Overview without overwriting overrides.
+        with patch.object(fields.Datetime, 'now', return_value=datetime.combine(today, time(1, 30, 0))):
+            Admin.tp_admin_edit_day(
+                self.emp_b.id, today.isoformat(), 8.1, False, 'Synthetic đổi giờ giữ địa điểm mặc định',
+            )
+        day_b_before = self.day(self.emp_b, today)
+        self.assertEqual((day_b_before.location_name, day_b_before.location_override), ('Văn phòng Tấn Phát', False))
+
         upd = self.env_for(self.root)['tp.hr.attendance.source'].tp_set_source_location('Văn phòng mới', source.id)
         self.assertEqual(upd['location_name'], 'Văn phòng mới')
-        enti_b = internal(self.env['tp.hr.attendance.enti.day']).create({
-            'source_id': source.id, 'key_nv': 'syn-loc-b', 'work_date': today,
-            'employee_id': self.emp_b.id, 'vao_dau': '08:05',
-            'check_in_dt': datetime.combine(today, time(1, 5, 0)),
-            'state': 'applied',
-        })
-        enti_b._tp_project_to_canonical()
+        day_b_before.invalidate_recordset()
+        self.assertEqual(day_b_before.location_name, 'Văn phòng mới')
         overview2 = Day.tp_overview({'mode': 'day', 'date': today.isoformat()})
         by_emp = {r['employee_id']: r['location'] for r in overview2['recent']}
         self.assertEqual(by_emp[self.emp_a.id], 'Công trình Cầu Nhật Lệ')
         self.assertEqual(by_emp[self.emp_b.id], 'Văn phòng mới')
+
+        # apply_all=True on tp_set_source_location syncs EVERY employee including prior per-day overrides.
+        upd_all = self.env_for(self.root)['tp.hr.attendance.source'].tp_set_source_location('VP Tấn Phát', source.id, True)
+        self.assertEqual(upd_all['location_name'], 'VP Tấn Phát')
+        day_rec.invalidate_recordset()
+        self.assertEqual((day_rec.location_name, day_rec.location_override), ('VP Tấn Phát', False))
+        overview3 = Day.tp_overview({'mode': 'day', 'date': today.isoformat()})
+        by_emp3 = {r['employee_id']: r['location'] for r in overview3['recent']}
+        self.assertEqual(by_emp3[self.emp_a.id], 'VP Tấn Phát')
+        self.assertEqual(by_emp3[self.emp_b.id], 'VP Tấn Phát')
+
+        # apply_location_all=True from AdminEditDayDialog ("Sửa chấm công") also updates source & all employees.
+        with patch.object(fields.Datetime, 'now', return_value=datetime.combine(today, time(1, 30, 0))):
+            res_all = Admin.tp_admin_edit_day(
+                self.emp_a.id, today.isoformat(), 8.3, False, 'Synthetic đồng bộ địa điểm toàn công ty',
+                location='Trụ sở chính Tấn Phát', apply_location_all=True,
+            )
+        self.assertTrue(res_all['applied_location_all'])
+        source.invalidate_recordset()
+        self.assertEqual(source.location_name, 'Trụ sở chính Tấn Phát')
+        overview4 = Day.tp_overview({'mode': 'day', 'date': today.isoformat()})
+        by_emp4 = {r['employee_id']: r['location'] for r in overview4['recent']}
+        self.assertEqual(by_emp4[self.emp_a.id], 'Trụ sở chính Tấn Phát')
+        self.assertEqual(by_emp4[self.emp_b.id], 'Trụ sở chính Tấn Phát')
 
     def test_admin005_failed_approval_rolls_back_everything(self):
         self.upload('07:37', '17:05')

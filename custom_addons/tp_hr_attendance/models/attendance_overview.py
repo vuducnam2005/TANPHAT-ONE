@@ -434,7 +434,7 @@ class AttendanceDayOverview(models.Model):
                     if day.location_override:
                         cell_location = (day.location_name or '').strip()
                     elif src_kind in ('enti', 'correction'):
-                        cell_location = (day.location_name or '').strip() or default_location
+                        cell_location = default_location or (day.location_name or '').strip()
                     else:
                         cell_location = (day.location_name or '').strip()
                     cell.update(state=presence_from_day(day.data_state, day.in_time, day.out_time, work_date == today),

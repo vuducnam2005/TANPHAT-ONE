@@ -171,11 +171,34 @@ class AttendanceSource(models.Model):
             clean_list.append(copied)
         return super().create(clean_list)
 
+    def _tp_sync_day_locations(self, location_name, apply_all=False):
+        """Propagate source location to company days: non-overridden days follow; ``apply_all`` clears overrides too."""
+        self.ensure_one()
+        clean = normalize_location(self.env, location_name)
+        target_val = clean or False
+        domain = [('company_id', '=', self.company_id.id), ('source_kind', 'in', ('enti', 'correction'))]
+        if not apply_all:
+            domain.append(('location_override', '=', False))
+        days = self.env['tp.hr.attendance.day'].sudo().search(domain)
+        to_update = days.filtered(
+            lambda day: (day.location_name or '') != (clean or '') or (apply_all and day.location_override),
+        )
+        if to_update:
+            day_vals = {'location_name': target_val}
+            if apply_all:
+                day_vals['location_override'] = False
+            internal(to_update).write(day_vals)
+        return len(to_update)
+
     def write(self, vals):
         self._tp_guard(vals)
         if 'location_name' in vals:
             vals = dict(vals, location_name=normalize_location(self.env, vals['location_name']) or False)
-        return super().write(vals)
+        res = super().write(vals)
+        if 'location_name' in vals and not self.env.context.get('_tp_skip_day_loc_sync'):
+            for source in self:
+                source._tp_sync_day_locations(source.location_name or '', apply_all=False)
+        return res
 
     @api.model
     def _tp_default_location(self, company):
@@ -187,8 +210,8 @@ class AttendanceSource(models.Model):
         return (chosen.location_name or '').strip() if chosen else ''
 
     @api.model
-    def tp_set_source_location(self, location_name, source_id=False):
-        """Original Admin updates the default attendance location shown on Overview (ATT-LOC-001)."""
+    def tp_set_source_location(self, location_name, source_id=False, apply_all=False):
+        """Original Admin updates the default attendance location shown on Overview (ATT-LOC-001/002)."""
         company = self.env.company
         require_original_admin(
             self.env, company,
@@ -206,10 +229,18 @@ class AttendanceSource(models.Model):
             raise UserError(self.env._('Chưa có nguồn dữ liệu chấm công trong công ty đang chọn.'))
         clean = normalize_location(self.env, location_name)
         old = source.location_name or ''
-        if old != clean:
-            internal(source).write({'location_name': clean or False})
+        changed = (old != clean)
+        if changed:
+            internal(source.with_context(_tp_skip_day_loc_sync=True)).write({'location_name': clean or False})
+        updated_days = source._tp_sync_day_locations(clean, apply_all=bool(apply_all))
+        if changed or updated_days:
             self.env['tp.hr.attendance.log']._tp_log(
-                source, 'source_location_update', {'old': old, 'new': clean},
+                source, 'source_location_update', {
+                    'old': old,
+                    'new': clean,
+                    'apply_all': bool(apply_all),
+                    'updated_days': updated_days,
+                },
             )
             group = self.env.ref('base.group_user', raise_if_not_found=False)
             if group:
@@ -217,7 +248,11 @@ class AttendanceSource(models.Model):
                     'at': fields.Datetime.now().isoformat(),
                     'dates': [],
                 })
-        return {'source_id': source.id, 'location_name': source.location_name or ''}
+        return {
+            'source_id': source.id,
+            'location_name': source.location_name or '',
+            'updated_days': updated_days,
+        }
 
     def unlink(self):
         if self.env['tp.hr.attendance.event'].sudo().search_count([('source_id', 'in', self.ids)], limit=1):
