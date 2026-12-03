@@ -1,5 +1,10 @@
 # TANPHAT ONE — Nhật ký thay đổi
 
+## CHG-20261203-002 — 2026-12-03 — ATT-ADMIN-EDIT-003: biên nhận deploy PC server và kiểm tra public (`47ba33de`)
+
+- **Phạm vi:** tài liệu biên nhận triển khai cho `47ba33de` (`tp_hr_attendance 20.0.4.0.9`, `tp_web_home 20.0.3.0.6`); không sửa mã ứng dụng.
+- **Kết quả:** backup `C:\TANPHAT-backups\att-admin-edit003\20261203T091007\` (`tp_tanphat_dev.dump` `16.305.203` B, `17.713` dòng TOC, SHA256 `A40700F1804A1DA700608AB4CAE7743F716BCA71D0B7F684A7739D2D1BA78810`; `filestore.tar.gz` `13.950.445` B, SHA256 `BDD841F9CFFDF5EF146009FBD4CBCB2EF7A9BEC6684DE88FE418AAC5EC519A98`; `source-pre.tar.gz` `11.347.652` B), `-u tp_web_home,tp_hr_attendance` (`UPGRADE_RC=0`, `UPGRADE_ERROR_LINES=0`), `regenerate_assets_bundles()` (`css_errors=[]`), chỉ khởi động lại `tp-odoo` (`HEALTH_200=True`, `POST_RESTART_ERROR_LINES=0`), kiểm ORM chỉ đọc (`cr.rollback()`) đạt `in_exact`/`now_full`, `POST_SNAP=39|12|1287|8`. Public `https://tpone.tadic.vn`: `/web/health` `200`, `/dang-nhap` `200`, `/app/cham-cong/bang-cong` & `/app/cham-cong/tong-quan` ẩn danh `303`, `/web/assets/4193f34/web.assets_web.min.js` (`10.225.742` B) & `/web/assets/43cfd12/web.assets_web.min.css` (`2.007.452` B) `200` đủ marker mới; giữ nguyên `shell.js` (`0895E6BC...123C`), `tp-postgres`, `tp-tunnel` và `9router` `20128` (`200`).
+
 ## CHG-20261203-001 — 2026-12-03 — ATT-ADMIN-EDIT-003: thêm lựa chọn “Chưa ra” và số giây (`HH:MM:SS`) vào Sửa chấm công (`tp_hr_attendance 20.0.4.0.9`, `tp_web_home`)
 
 - **Phạm vi:** `custom_addons/tp_web_home/static/src/inputs/time24.*`, `custom_addons/tp_hr_attendance` (`__manifest__.py` `20.0.4.0.9`, `models/attendance_correction.py`, `models/attendance_day.py`, `models/attendance_overview.py`, `static/src/common.js`, `static/src/admin_edit.js`, `static/src/admin_edit.xml`, `static/src/attendance.scss`, `tests/test_correction.py`), tài liệu (`docs/DECISIONS.md`).

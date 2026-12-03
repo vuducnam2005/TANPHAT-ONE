@@ -1,13 +1,13 @@
 {
   "schema_version": 1,
   "scope_version": 1,
-  "updated_at": "2026-12-03T02:09:12.845363+00:00",
-  "last_change_id": "CHG-20261203-001",
+  "updated_at": "2026-12-03T02:17:31.745214+00:00",
+  "last_change_id": "CHG-20261203-002",
   "code_digest": "5c955de04b76043378d72ce30baf39a442a181470e61a915f2dd04d2fc1a134d",
   "code_file_count": 920,
   "documentation": {
-    "docs/PROJECT_STATUS.md": "80287f3656615a93450150ce6e96f59b3d4a266fc916fa0e4241a41ef53afa23",
-    "docs/CHANGELOG.md": "06f173f1fa9d14e21a3e853b517f9028ff446441d17b7ef7532ef760ab0a5158",
+    "docs/PROJECT_STATUS.md": "64fb9880419ad6cb29dfe2f4ee9f780bad2598eb84e96e2950b88fddde655128",
+    "docs/CHANGELOG.md": "33250e190dafee0235988d95d1cc8acac2ef3cba48a244a8ec1130cf77d296ff",
     "AGENTS.md": "72c31b7b0d24828d2313203ad211348f916aec386e61ad31b478fb3f80ad4448",
     "README_TANPHAT.md": "405fa341eb32b5cfa3d590f5ba8c68dc181026c7cfc2a851dbfd37fb27bc9bf2",
     "docs/AI_CHANGE_WORKFLOW.md": "e5d8b8b7b0cd5f3f652c9214f3cdbc8d05232aac9c714fef544e09ff9785d5e1",
@@ -20,6 +20,6 @@
     "docs/architecture/TP_PRODUCT_NAMING.md": "008b98f50c87a5a441f7da5c6c2c30072a99ac4d103cfeecadcd3a310d43d105"
   },
   "reported_checks": [
-    "ruff 0 errors; XML/JS valid; Odoo tp_tanphat_test 148/148 PASS (/tp_hr_attendance,/tp_web_home); Playwright Chromium 11/11 PASS"
+    "Server backup C:\\TANPHAT-backups\\att-admin-edit003\\20261203T091007; -u tp_web_home,tp_hr_attendance UPGRADE_RC=0; ORM cr.rollback() & public https://tpone.tadic.vn verified; no runtime change"
   ]
 }
