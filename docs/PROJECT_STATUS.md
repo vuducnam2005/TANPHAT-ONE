@@ -1,6 +1,15 @@
 # TANPHAT ONE — Trạng thái dự án
 
-**CHG-20261203-007 — ANN-ADMIN-003 (`tp_digital_office 20.0.2.2.0`) — LOCAL_VERIFIED_READY_TO_DEPLOY.**
+**CHG-20261203-008 — ANN-ADMIN-003 (`709b0879`, `tp_digital_office 20.0.2.2.0`) — PC_SERVER_APPLIED_PUBLIC_VERIFIED.**
+
+- Server `server-pc` (`tp_tanphat_dev`) đã lên `709b0879`, chỉ `-u tp_digital_office`, `0` lỗi. Backup tại `C:\TANPHAT-backups\ann-admin-003\20261203T115536\` (dump + filestore + source).
+- Kiểm ORM chỉ đọc: Admin gốc có nhóm Quản trị; 5 Admin ủy quyền bị chặn `AccessError`; `0` dòng ACL `full_admin` trên Thông báo; dữ liệu không đổi.
+- Public: `/web/health` `200`, các URL Thông báo trả `303` khi chưa đăng nhập, bundle mới có đủ marker. `9router` vẫn chạy.
+- Chi tiết: [CHANGELOG](CHANGELOG.md).
+
+**Next action:** Admin gốc bấm `Ctrl+F5` tại `https://tpone.tadic.vn/app/van-phong-so/thong-bao` để thấy thanh bên mới, thử lăn chuột trên danh sách và chi tiết. Admin ủy quyền sẽ không còn nhóm **Quản trị** trong Thông báo.
+
+**CHG-20261203-007 — ANN-ADMIN-003 (`tp_digital_office 20.0.2.2.0`) — ĐÃ PHÁT HÀNH (`709b0879`, xem CHG-20261203-008 phía trên).**
 
 Admin gốc yêu cầu trực tiếp ba việc cho Trung tâm Thông báo.
 
@@ -26,7 +35,7 @@ Kiểm local trên `tp_tanphat_test` (tài khoản/tệp giả, DB đã khôi ph
 
 Xem [nghiệm thu](demo/ANN_ADMIN_003_ACCEPTANCE.md) và [runbook](../ops/runbooks/ANN_ADMIN_003_DEPLOY_AND_ROLLBACK.md).
 
-**Next action:** deploy `tp_digital_office` lên PC server theo runbook, chỉ `-u tp_digital_office`.
+**Next action:** xem CHG-20261203-008 phía trên.
 
 **CHG-20261203-006 — ATT-LOC-001 (`96db0e79`, `tp_hr_attendance 20.0.4.0.11`) — PC_SERVER_APPLIED_PUBLIC_VERIFIED.** Xác nhận triển khai `96db0e79` lên PC server (`server-pc`, DB `tp_tanphat_dev`): giữ nguyên `custom_addons/tp_reporting/static/src/shell.js` (SHA256 `0895E6BCB052C6EA4DE6CE6F871B73B15A345E2DDCC25E727A920843F643123C`), backup `C:\TANPHAT-backups\att-loc-001\20261203T114303\` (`tp_tanphat_dev.dump` `16.303.524` B, `17.713` dòng TOC, SHA256 `3FF2673C3B8A6DA5017DAF984B4CC1D7F213736A58FF25F58D1E0A5F512CF8C9` + `filestore.tar.gz` `10.856.326` B, SHA256 `009C42403A392D8E56941291DF52EF949B4C7F20332C55EDE74D12805E9C9570` + `source-pre.tar.gz` `11.356.548` B). Tạm dừng chỉ `tp-odoo`, chạy `-u tp_hr_attendance --without-demo=True --no-http --stop-after-init --max-cron-threads=0` (`UPGRADE_RC=0`, `UPGRADE_ERROR_LINES=0`), `regenerate_assets_bundles()` + biên dịch `web.assets_web`/`web.assets_frontend` (`css_errors=[]`), khởi động lại `tp-odoo` (`LOCAL_HEALTH=200 {"status": "pass"}`, `POST_RESTART_ERROR_LINES=0`). Kiểm ORM chỉ đọc (`cr.rollback()`): `tp_hr_attendance=20.0.4.0.11` (`installed`), nguồn `3` (`API máy chấm công ENTI`) mang địa điểm `'Văn phòng Tấn Phát'`, `tp_overview` `recent` trả đầy đủ `'Văn phòng Tấn Phát'` (`TP037` `09:21:58`, `TP039` `08:56:38`, `TP059` `08:40:45`, `TP015` `08:38:38`), `tp_admin_edit_info` cho NV `33` & `61` trả `'Văn phòng Tấn Phát'`; `orig_admin` thấy `can_edit_location=True` & lưu thử nghiệm nguồn/ngày (`ORIG_EDIT_ROLLBACK_OK`) thành công trước rollback, trong khi Admin ủy quyền `hungnt` thấy `can_edit_location=False` và bị chặn `AccessError` cả 3 đường (`tp_set_source_location`, `source.write`, `tp_admin_edit_day`); `POST_SNAP=39|12|1287|14|Văn phòng Tấn Phát`. Công khai `https://tpone.tadic.vn`: `/web/health` `200`, `/dang-nhap` `200`, `/app/cham-cong/tong-quan`, `/app/cham-cong/bang-cong` & `/app/cham-cong/ket-noi` ẩn danh `303`, bundle mới `/web/assets/cf84241/web.assets_web.min.js` (`200`, `10.230.231` B) & `/web/assets/5a224ba/web.assets_web.min.css` (`200`, `2.008.235` B) chứa đủ marker `tp_att_admin_edit_location`, `tp_set_source_location`, `Văn phòng Tấn Phát`, `o_tp_att_admin_location_bar`; `RECENT_ERROR_LINES=0`, `tp-postgres`, `tp-tunnel` và `9router` `localhost:20128` (`307`) giữ nguyên. **Next action:** bấm `Ctrl+F5` tại `https://tpone.tadic.vn/app/cham-cong/tong-quan` để thấy cột **Địa điểm** hiển thị **Văn phòng Tấn Phát**; nếu cần sửa địa điểm mặc định hoặc từng ngày, đăng nhập tài khoản **Admin hệ thống** (`admin`) vào **Quản trị chấm công → Sửa địa điểm** hoặc bấm ô ngày công → **Sửa chấm công**.
 
@@ -157,7 +166,7 @@ Xem [nghiệm thu](demo/ANN_ADMIN_003_ACCEPTANCE.md) và [runbook](../ops/runboo
 - **Kho Thiết bị, Yêu cầu Phê duyệt, Văn phòng Số, Công cụ Cá nhân & Bảo mật Admin (`A06` + `A07`: `tp_equipment 20.0.1.7.5`, `tp_request 20.0.2.0.3`, `tp_digital_office 20.0.1.0.3`, `tp_personal_tools 20.0.2.0.3`, `tp_admin_delegation 20.0.2.3.1`):** Đặt `mode="primary"` + `priority="5"` trên `equipment_form`/`category_form` và backfill UUID `tp_qr_token`; chặn xóa đính kèm chéo bản ghi trong `tp_request.delete_attachment`, đồng bộ tệp minh chứng hai chiều giữa Giải trình công ↔ Yêu cầu phê duyệt, hỗ trợ chọn người nhận `'users'`/`'department_members'` tại Quản trị Request và gỡ sạch 3 toast `danger`; bổ sung record rules đối tượng nhận `tp.announcement`, `savepoint()` idempotent khi xác nhận đọc, khóa sửa đầu việc biên bản họp đã ban hành và chuẩn múi giờ `ZoneInfo`; sửa lỗi bus/Store trên `tp_personal_tools` Discuss; mở rộng `DEC-062` (`guards.py`) chặn Admin ủy quyền sửa chéo tài khoản ngân hàng, hợp đồng, học vấn, kỹ năng của Admin khác (kể cả qua lệnh O2M/M2M), bảo vệ khóa bí mật ENTI trong `ProtectedConfig` và sửa dứt điểm `TestFullAdminEquipmentScope`.
 - **Kiểm chứng Toàn diện (`tp_tanphat_test` / 18079):** Kiểm tra tĩnh toàn bộ 20 addons đạt **`360` `.py`, `171` `.xml`, `143` `.js`, `54` `.scss`, `114` file `ruff` (`0` lỗi)**, `git diff --check` `rc=0`; nâng cấp `-u` 20 module trên `tp_tanphat_test` đạt **`rc=0, error_lines=0`**; chạy bộ test tự động Odoo đạt **497/497 PASS (`0 failed, 0 errors`)** trên 16 suite (`tp_hr_attendance` 157, `tp_contract` 81, `tp_admin_delegation` 68, `tp_branding` 34, `tp_web_home` 26, `tp_web_login` 22, `tp_request` 19, `tp_personal_tools` 15, `tp_equipment` 13, `tp_hr_bank` 12, `tp_hr_workspace` 12, `tp_enterprise_governance` 9, `tp_crm_project_bridge` 9, `tp_i18n_vi` 8, `tp_digital_office` 6, `tp_enterprise_ops` 6 — sửa xanh cả 3 test cũ từng đỏ trên `HEAD`); Playwright Live Chromium E2E trên 5 độ phân giải (`1440×900`, `1280×800`, `1024×768`, `390×844`, `360×800`) đạt **`25/25 PASS`, `pageErrorsCount: 0`** với 23 ảnh bằng chứng tại `.local/ui-system-audit/20261127T210000_ICT/evidence/after_test_18079/`. Next: commit/push đúng phạm vi lên `origin/main` và thực thi `.local/ui-system-audit/20261127T210000_ICT/deploy_to_server_pc.py` ngay khi kết nối mạng LAN/VPN tới `server-pc` (`192.168.1.73:22`) thông suốt, sau đó chạy hồi quy trình duyệt công khai trên `https://tpone.tadic.vn`.
 
-Last change: `CHG-20261203-007`
+Last change: `CHG-20261203-008`
 
 ## Lịch sử
 

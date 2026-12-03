@@ -9,7 +9,7 @@ Phạm vi: chỉ `tp_digital_office` (`20.0.2.1.0` → `20.0.2.2.0`). `tp_web_ho
 
 - **Đổi quyền.** Bản này bỏ 6 dòng ACL `tp_admin_delegation.group_full_admin` trên
   `tp.announcement`, `tp.announcement.grant`, `.recipient`, `.ack`, `.version` và `.history`.
-  - Odoo tự xóa các dòng `ir.model.access` này khi nâng cấp.
+  - Odoo tự xóa các dòng `ir.access` này khi nâng cấp (Odoo 20 dùng `ir.access`/bảng `ir_access`, không còn `ir.model.access`).
   - Admin ủy quyền sẽ không còn thấy:
     - Toàn bộ thông báo;
     - sổ quyền phát;
@@ -34,7 +34,7 @@ Phạm vi: chỉ `tp_digital_office` (`20.0.2.1.0` → `20.0.2.2.0`). `tp_web_ho
 
    Ghi trước các số liệu chỉ đọc: số thông báo, số người nhận, số quyền phát,
    số dòng `tp_announcement_history`, số Admin ủy quyền còn hiệu lực, và các dòng
-   `ir_model_access` có tên `access_tp_announcement%full_admin`.
+   xmlid `ir_model_data` có tên `access_tp_announcement%full_admin` (bảng ACL là `ir_access`).
 3. **Cập nhật mã:** `git merge --ff-only <sha>`.
 4. **Nâng cấp module.**
    - Tạm dừng `tp-odoo` để tránh cron giữ khóa.

@@ -1,13 +1,13 @@
 {
   "schema_version": 1,
   "scope_version": 1,
-  "updated_at": "2026-12-03T04:54:37.578814+00:00",
-  "last_change_id": "CHG-20261203-007",
+  "updated_at": "2026-12-03T05:05:54.452161+00:00",
+  "last_change_id": "CHG-20261203-008",
   "code_digest": "c1e7c493c9c3564ba57c13e58e7ee9c712c1bfc97a10f847d445e4279f531600",
   "code_file_count": 925,
   "documentation": {
-    "docs/PROJECT_STATUS.md": "3e65fd137d4f403fbb9e1fab7035489b76cb7b8c8161266d39e128ccdb25a8b7",
-    "docs/CHANGELOG.md": "51e7cad19f65e85c1064d441f7f69cd924a7cd330562faae9d104acc79f65151",
+    "docs/PROJECT_STATUS.md": "157e2856c8886c7dc82fd9bf60068ee537e616adc20fea8e958a8c3423437b7d",
+    "docs/CHANGELOG.md": "7926cec0212b71144866a835bfc9d0a0407f597c655c5fce2cf34a014e5456fd",
     "AGENTS.md": "72c31b7b0d24828d2313203ad211348f916aec386e61ad31b478fb3f80ad4448",
     "README_TANPHAT.md": "405fa341eb32b5cfa3d590f5ba8c68dc181026c7cfc2a851dbfd37fb27bc9bf2",
     "docs/AI_CHANGE_WORKFLOW.md": "e5d8b8b7b0cd5f3f652c9214f3cdbc8d05232aac9c714fef544e09ff9785d5e1",
@@ -20,6 +20,6 @@
     "docs/architecture/TP_PRODUCT_NAMING.md": "008b98f50c87a5a441f7da5c6c2c30072a99ac4d103cfeecadcd3a310d43d105"
   },
   "reported_checks": [
-    "tp_tanphat_test -u tp_digital_office,tp_admin_delegation,tp_web_home --test-tags /tp_digital_office,/tp_admin_delegation,/tp_web_home: 0 failed, 0 error(s) of 91 tests; migration 20.0.2.2.0 clean; ruff 0 on changed files; Playwright real mouse.wheel 8 viewports/zooms scroll OK (window.scrollY=0, single main scroller); permission matrix 5 roles UI+RPC OK; cross-module smoke 6 workspaces 0 console errors, SPA leave restores navbar"
+    "PC server tp_tanphat_dev ff 10539418->709b0879, -u tp_digital_office UPGRADE_RC=0, 0 error lines, assets css_errors=[], /web/health 200, 0 ERROR lines after 8 min; read-only ORM (rollback): original admin is announcement admin, 5 delegated admins denied (list_all/admin_log/grant_save AccessError), full_admin ACL xmlids 6->0, history null company 0, data counts unchanged; public https://tpone.tadic.vn health 200, thong-bao anon 303, bundles 200 with markers; 9router localhost:20128 307"
   ]
 }

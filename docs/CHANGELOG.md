@@ -1,5 +1,30 @@
 # TANPHAT ONE — Nhật ký thay đổi
 
+## CHG-20261203-008 — 2026-12-03 — ANN-ADMIN-003: biên nhận deploy PC server và kiểm tra public (`709b0879`)
+
+- Fast-forward `server-pc` (`tp_tanphat_dev`) từ `10539418` lên `709b0879`. Giữ nguyên `custom_addons/tp_reporting/static/src/shell.js` (SHA256 `0895E6BCB052C6EA4DE6CE6F871B73B15A345E2DDCC25E727A920843F643123C` trước và sau).
+- Backup `C:\TANPHAT-backups\ann-admin-003\20261203T115536\`:
+  - `tp_tanphat_dev.dump` `16.004.088` B, `17.719` dòng TOC, SHA256 `965F511C2FF6FB622699FF2725FC9ACB7B7888D2C2E03BFBB94FAD61AEC97628`;
+  - `filestore.tar.gz` `13.279.097` B, SHA256 `D9039CE0E00A9FB2E4E00991A759CF39051E6B578DA023431610741DFEB92D33`;
+  - `source-pre.tar.gz` `11.369.466` B.
+- Tạm dừng chỉ `tp-odoo`, chạy `-u tp_digital_office --without-demo=True --no-http --stop-after-init --max-cron-threads=0`: `UPGRADE_RC=0`, `0` dòng ERROR, migration ghi `ANN-ADMIN-003: 0 announcement history rows linked to their company`.
+- `regenerate_assets_bundles()` + biên dịch `web.assets_web`/`web.assets_frontend` (`css_errors=[]`). Khởi động lại `tp-odoo`: `/web/health` `200`, `0` dòng ERROR/Traceback sau 8 phút.
+- Kiểm ORM chỉ đọc (`cr.rollback()`):
+  - `tp_digital_office=20.0.2.2.0`, `tp_admin_delegation=20.0.2.3.1`, `tp_web_home=20.0.3.0.6` (`installed`);
+  - `1` Admin gốc là quản trị Thông báo; `5` Admin ủy quyền đều không;
+  - 3 Admin ủy quyền mẫu: `list_all`, `admin_log`, `grant_save` đều `AccessError`, thanh bên không có nhóm Quản trị; Admin gốc có đủ Toàn bộ, Quyền phát, Nhật ký quản trị;
+  - dòng ACL `full_admin` trên `tp.announcement*`: `6` xmlid trước (đọc từ dump backup) → `0` sau;
+  - `tp_announcement_history` không còn dòng thiếu `company_id`;
+  - số thông báo, người nhận, quyền phát, nhật ký, biên bản họp: `0` trước và `0` sau (server chưa có dữ liệu Thông báo).
+- Script kiểm tự động dùng tên Odoo cũ `ir_model_access`/`ir.model.access` (Odoo 20 là `ir_access`/`ir.access`), nên `PRE_SNAP`/`POST_SNAP` trống và lần kiểm ORM đầu dừng sau `AUTH`. Nâng cấp không bị ảnh hưởng. Đã kiểm lại chỉ đọc bằng `ir.access` và đếm số liệu trước deploy từ dump backup; runbook đã sửa tên bảng.
+- Public `https://tpone.tadic.vn`:
+  - `/web/health` `200`, `/dang-nhap` `200`;
+  - `/app/van-phong-so/thong-bao`, `?muc=toan-bo`, `?muc=quyen-phat` khi chưa đăng nhập: `303` về `/dang-nhap?redirect=…`;
+  - `/web/assets/0e74254/web.assets_web.min.js` (`200`, `10.286.277` B) có `tp_announcement_nav_data`, `tp_takeover_announcement`, `tp_announcement_admin_log`, `tp-ann-sb-leaf`, `railLayout`, `_syncModalFocus`;
+  - `/web/assets/6babed2/web.assets_web.min.css` (`200`, `2.021.015` B) có `.tp-ann-shell`, `.tp-ann-main`, `.tp-ann-sb-leaf`.
+- `tp-postgres` giữ nguyên. `tp-tunnel` tự khởi động lại khi `tp-odoo` lên lại, như các lần deploy trước; script không thao tác container này. `9router` `localhost:20128` vẫn chạy (`307`).
+- Không tạo thông báo hay tài khoản giả trên server, không cấp hoặc thu quyền người thật.
+
 ## CHG-20261203-007 — 2026-12-03 — ANN-ADMIN-003: thanh bên Thông báo theo mẫu phòng ban, sửa tận gốc cuộn chuột, quản trị Thông báo chỉ Admin gốc (`tp_digital_office 20.0.2.2.0`)
 
 - Quyền ([DEC-075](DECISIONS.md)):
