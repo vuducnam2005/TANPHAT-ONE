@@ -1,5 +1,13 @@
 # TANPHAT ONE — Nhật ký thay đổi
 
+## CHG-20261203-010 — 2026-12-03 — ATT-LOC-002: biên nhận deploy PC server và kiểm tra public (`95bd58a8`)
+
+- Fast-forward `server-pc` (`tp_tanphat_dev`) từ `b013efb3` lên `95bd58a8` (`tp_hr_attendance 20.0.4.0.12`). Giữ nguyên `custom_addons/tp_reporting/static/src/shell.js` (SHA256 `0895E6BCB052C6EA4DE6CE6F871B73B15A345E2DDCC25E727A920843F643123C` trước/sau).
+- Backup tại `C:\TANPHAT-backups\att-loc-002\20261203T124823\`: `tp_tanphat_dev.dump` (`16.344.381` B, `17.732` dòng TOC, SHA256 `24EF381D0D65D92CACF693C6B3F7C94ECD172E053944BF6B9F50B7FA1C12E046`), `filestore.tar.gz` (`16.014.482` B, SHA256 `2EA7D03ADA6017E1962356BC91B1FCE0D9B4092269067CEF426242D907B1FA2E`), `source-pre.tar.gz` (`11.418.303` B).
+- Tạm dừng chỉ `tp-odoo`, chạy `-u tp_hr_attendance --without-demo=True --no-http --stop-after-init --max-cron-threads=0` (`UPGRADE_RC=0`, `UPGRADE_ERROR_LINES=0`), `regenerate_assets_bundles()` (`css_errors=[]`), khởi động lại `tp-odoo` (`/web/health` `200 {"status": "pass"}`, `POST_RESTART_ERROR_LINES=0`).
+- Kiểm ORM (`cr.rollback()`): `tp_hr_attendance=20.0.4.0.12` (`installed`), Admin gốc thấy đủ `19/19` menu & thư mục Quản trị/Cấu hình (`missing=[]`), `hungnt` giữ `menu_review` & không rò rỉ menu cấu hình (`leaked=[]`), `anhctt` `leaked=[]`; giả lập `tp_set_source_location(..., apply_all=True)` (`1.287` ngày công) và `tp_admin_edit_day(..., apply_location_all=True)` đồng bộ toàn bộ `tp_overview` `recent` trước rollback (`POST_SNAP=39|12|1287|14|Văn phòng Tấn Phát`).
+- Công khai `https://tpone.tadic.vn`: `/web/health` `200`, `/dang-nhap` `200`, `/app/cham-cong/*` ẩn danh `303`, `/web/assets/e041b41/web.assets_web.min.js` (`200`, `10.289.526` B, `5/5` marker) & `/web/assets/ff55b92/web.assets_web.min.css` (`200`, `2.021.285` B, `2/2` marker). `tp-postgres`, `tp-tunnel` và `9router` `localhost:20128` (`307`) giữ nguyên.
+
 ## CHG-20261203-009 — 2026-12-03 — ATT-LOC-002: mở đầy đủ sidebar Quản trị & Cấu hình cho Admin hệ thống và sửa đồng bộ địa điểm cho tất cả nhân viên (`tp_hr_attendance 20.0.4.0.12`)
 
 - Sidebar Quản trị & Cấu hình cho riêng Admin hệ thống (`is_original_admin`): gỡ `active="False"` và bổ sung đầy đủ 11 mục **Quản trị chấm công** + 6 mục **Cấu hình chấm công** (`views/menus.xml`, `attendance_menu.py`, `static/src/sidebar/sidebar.js`, bổ sung quyền đọc `base.group_system` trong `security/ir.access.csv`), đồng thời giữ nguyên sidebar tối giản đối với nhân viên thường, HR Manager, người được phân công và Admin ủy quyền (`DEC-070`).
