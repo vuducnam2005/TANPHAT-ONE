@@ -72,6 +72,20 @@ STATE_OPTIONS = [
 ]
 STATE_LABELS = dict(STATE_OPTIONS)
 
+HISTORY_ACTION_OPTIONS = [
+    ('publish', 'Phát hành'),
+    ('revise', 'Cập nhật phiên bản'),
+    ('revoke', 'Thu hồi'),
+    ('admin_intervene', 'Admin can thiệp'),
+    ('takeover', 'Tiếp quản bản nháp'),
+    ('grant_create', 'Cấp quyền phát'),
+    ('grant_update', 'Sửa quyền phát'),
+    ('grant_extend', 'Gia hạn quyền phát'),
+    ('grant_revoke', 'Thu hồi quyền phát'),
+    ('migration', 'Chốt dữ liệu nâng cấp'),
+]
+HISTORY_ACTION_LABELS = dict(HISTORY_ACTION_OPTIONS)
+
 _PROTECTED_CLIENT_WRITE_FIELDS = frozenset({
     'state', 'version', 'required_ack_version', 'published_at', 'published_by_id',
     'last_revised_at', 'last_revised_by_id', 'revoked_at', 'revoked_by_id',
@@ -383,16 +397,19 @@ class TpAnnouncement(models.Model):
             raise ValidationError(_('Phạm vi người nhận không hợp lệ.'))
 
     def _tp_can_manage(self, user=None, lock=False):
+        """OWNER management (edit/upload/publish/delete draft, revise/revoke own published).
+
+        No admin bypass since ANN-ADMIN-003: the system admin acts on other people's
+        announcements only through takeover (drafts) or a logged intervention (published).
+        """
         self.ensure_one()
         u = user or self.env.user
         ok_acct, _c, _r = check_eligible_internal_account(self.env, u, self.company_id)
         if not ok_acct:
             return False
-        auth = effective_publish_authority(self.env, u, company=self.company_id, lock=lock)
-        if auth['is_admin']:
-            return True
         if self.issuer_user_id.id != u.id:
             return False
+        auth = effective_publish_authority(self.env, u, company=self.company_id, lock=lock)
         if not auth['can_publish']:
             return False
         # Still check that user's live grant still covers this announcement's scope if published
@@ -404,6 +421,50 @@ class TpAnnouncement(models.Model):
             return True
         except (AccessError, ValidationError):
             return self.state == 'draft'
+
+    def _tp_is_sysadmin(self, user=None, lock=False):
+        self.ensure_one()
+        u = user or self.env.user
+        company = self.company_id or self.env.company
+        return bool(is_announcement_admin(u, company=company, lock=lock))
+
+    def _tp_can_intervene(self, user=None, lock=False):
+        """System admin acting on SOMEONE ELSE's published announcement (new version / revoke)."""
+        self.ensure_one()
+        u = user or self.env.user
+        return (
+            self.state == 'published'
+            and self.issuer_user_id.id != u.id
+            and self._tp_is_sysadmin(u, lock=lock)
+        )
+
+    def _tp_can_revise_or_revoke(self, user=None, lock=False):
+        self.ensure_one()
+        u = user or self.env.user
+        if self.state != 'published':
+            return False
+        if self.issuer_user_id.id == u.id:
+            return self._tp_can_manage(user=u, lock=lock)
+        return self._tp_can_intervene(user=u, lock=lock)
+
+    def _tp_issuer_lost_authority(self, cache=None):
+        """True when the issuer is locked/inactive/outside company or no longer holds publish rights."""
+        self.ensure_one()
+        issuer = self.issuer_user_id
+        key = (issuer.id, self.company_id.id)
+        if cache is not None and key in cache:
+            return cache[key]
+        ok_acct, _c, _r = check_eligible_internal_account(self.env, issuer, self.company_id)
+        lost = (not ok_acct) or not effective_publish_authority(
+            self.env, issuer, company=self.company_id, lock=False,
+        )['can_publish']
+        if cache is not None:
+            cache[key] = lost
+        return lost
+
+    def _tp_needs_takeover(self, cache=None):
+        self.ensure_one()
+        return self.state in ('draft', 'published') and self._tp_issuer_lost_authority(cache=cache)
 
     def _tp_is_user_recipient(self, user=None):
         self.ensure_one()
@@ -440,12 +501,19 @@ class TpAnnouncement(models.Model):
         return True
 
     def _tp_is_user_in_audience(self, user=None):
-        """Active published read gate used by Home global search & AI read tools."""
+        """PERSONAL published read gate used by Home global search & AI read tools.
+
+        Strictly the caller's own context (snapshotted recipient or issuer). Administration
+        visibility of the system admin never leaks into personal search/AI answers.
+        """
         self.ensure_one()
         u = user or self.env.user
         if self.state != 'published':
             return False
-        return self._tp_can_read(u)
+        ok_acct, _c, _r = check_eligible_internal_account(self.env, u, self.company_id)
+        if not ok_acct:
+            return False
+        return self.issuer_user_id.id == u.id or self._tp_is_user_recipient(u)
 
     def _tp_is_tracking_allowed(self, user=None):
         self.ensure_one()
@@ -506,7 +574,7 @@ class TpAnnouncement(models.Model):
 
         # Permission first: callers without rights learn nothing about the record state.
         if stage:
-            if not rec._tp_can_manage(user=user, lock=True):
+            if not rec._tp_can_revise_or_revoke(user=user, lock=True):
                 raise AccessError(_('Bạn không còn quyền cập nhật tệp của thông báo này.'))
             if rec.state != 'published':
                 raise UserError(_('Chỉ thông báo đang phát hành mới tải tệp cho phiên bản mới.'))
@@ -559,7 +627,8 @@ class TpAnnouncement(models.Model):
         does not upload the same file twice. Read-only."""
         rec = self.sudo().browse(int(ann_id or 0)).exists()
         user = self.env.user
-        if not rec or rec.company_id not in user.company_ids or not rec._tp_can_manage(user=user, lock=False):
+        allowed = rec and (rec._tp_can_revise_or_revoke(user=user) if stage else rec._tp_can_manage(user=user))
+        if not rec or rec.company_id not in user.company_ids or not allowed:
             raise AccessError(_('Bạn không có quyền xem trạng thái tệp của thông báo này.'))
         keys = [str(k)[:64] for k in (upload_keys or []) if k][:200]
         if not keys:
@@ -810,19 +879,18 @@ class TpAnnouncement(models.Model):
             internal_ctx(ver).write({'attachment_ids': [Command.set(copied_att_ids)]})
         return ver
 
-    def _tp_add_history(self, action_type, actor=None, reason='', summary=''):
+    def _tp_add_history(self, action_type, actor=None, reason='', summary='', detail='', subject_user=None):
         self.ensure_one()
-        u = actor or self.env.user
-        internal_ctx(self.env['tp.announcement.history'].sudo()).create({
-            'announcement_id': self.id,
-            'action_type': action_type,
-            'version': self.version,
-            'actor_id': u.id,
-            'actor_name_snap': u.name,
-            'created_at': fields.Datetime.now(),
-            'reason': (reason or '').strip(),
-            'summary': (summary or '').strip(),
-        })
+        self.env['tp.announcement.history']._tp_log(
+            action_type,
+            actor=actor or self.env.user,
+            company=self.company_id,
+            announcement=self,
+            subject_user=subject_user,
+            reason=reason,
+            summary=summary,
+            detail=detail,
+        )
 
     def _tp_emit_bus_update(self, event_type, target_user_ids=None, include_admins=True):
         """Schedule realtime bus notification AFTER PostgreSQL transaction commits."""
@@ -928,7 +996,7 @@ class TpAnnouncement(models.Model):
 
         Dept = self.env['hr.department'].sudo()
         dept_domain = [('company_id', '=', company.id), ('active', '=', True)]
-        if auth['depts_limit_by_department'] and not auth['is_admin']:
+        if auth['depts_limit_by_department'] and not auth['publish_unrestricted']:
             dept_domain.append(('id', 'in', auth['allowed_dept_scope_ids'] or [0]))
 
         depts = Dept.search(dept_domain, order='name asc')
@@ -973,7 +1041,7 @@ class TpAnnouncement(models.Model):
         q_fold = fold_text((query or '').strip())
         dept_id = int(department_id or 0)
         allowed_depts = set(auth['allowed_user_department_ids'] or [])
-        restrict = auth['users_limit_by_department'] and not auth['is_admin']
+        restrict = auth['users_limit_by_department'] and not auth['publish_unrestricted']
 
         candidates = eligible_internal_users_in_company(self.env, company)
         items = []
@@ -1130,8 +1198,8 @@ class TpAnnouncement(models.Model):
         if rec.state != 'draft':
             raise UserError(_('Chỉ bản nháp mới có thể phát hành.'))
         auth = effective_publish_authority(self.env, user, company=rec.company_id, lock=False)
-        if not auth['is_admin'] and rec.issuer_user_id.id != user.id:
-            raise AccessError(_('Bạn không có quyền phát hành bản nháp thông báo của người khác.'))
+        if rec.issuer_user_id.id != user.id:
+            raise AccessError(_('Bạn không có quyền phát hành bản nháp thông báo của người khác. Admin hệ thống cần Tiếp quản bản nháp trước.'))
         self._tp_assert_scope_authority(
             auth, rec.company_id, rec.audience_scope,
             rec.target_user_ids, rec.target_department_ids, bool(rec.include_child_depts),
@@ -1214,8 +1282,8 @@ class TpAnnouncement(models.Model):
             raise UserError(_('Chỉ thông báo ở trạng thái Nháp mới có thể phát hành.'))
 
         auth = effective_publish_authority(self.env, user, company=company, lock=True)
-        if not auth['is_admin'] and rec_su.issuer_user_id.id != user.id:
-            raise AccessError(_('Bạn không có quyền phát hành bản nháp thông báo của người khác.'))
+        if rec_su.issuer_user_id.id != user.id:
+            raise AccessError(_('Bạn không có quyền phát hành bản nháp thông báo của người khác. Admin hệ thống cần Tiếp quản bản nháp trước.'))
 
         self._tp_assert_scope_authority(
             auth, company, rec_su.audience_scope,
@@ -1304,15 +1372,14 @@ class TpAnnouncement(models.Model):
         self.env.cr.execute('SELECT id FROM tp_announcement WHERE id = %s FOR UPDATE', [rec_su.id])
 
         user = self.env.user
-        company = rec_su.company_id
         clean_reason = (reason or '').strip()
         if not clean_reason:
             raise ValidationError(_('Vui lòng nhập lý do cập nhật phiên bản thông báo.'))
         if rec_su.state != 'published':
             raise UserError(_('Chỉ có thể cập nhật phiên bản cho thông báo đang phát hành.'))
 
-        auth = effective_publish_authority(self.env, user, company=company, lock=True)
-        if not auth['is_admin'] and (rec_su.issuer_user_id.id != user.id or not rec_su._tp_can_manage(user=user, lock=True)):
+        is_intervention = rec_su._tp_can_intervene(user=user, lock=True)
+        if not is_intervention and not (rec_su.issuer_user_id.id == user.id and rec_su._tp_can_manage(user=user, lock=True)):
             raise AccessError(_('Bạn không còn quyền cập nhật thông báo đã phát hành này.'))
 
         vals = dict(vals or {})
@@ -1422,10 +1489,15 @@ class TpAnnouncement(models.Model):
             # Older versions keep their own copies; drop the live row so no direct URL
             # (/web/content or the announcement route) still serves a file removed from v{new}.
             removed.unlink()
-        action_kind = 'admin_intervene' if (auth['is_admin'] and rec_su.issuer_user_id.id != user.id) else 'revise'
+        action_kind = 'admin_intervene' if is_intervention else 'revise'
         rec_su._tp_add_history(
             action_kind, actor=user, reason=clean_reason,
-            summary=f'Cập nhật lên phiên bản v{new_ver}' + (' (yêu cầu xác nhận lại)' if major_reack and new_require_ack else ''),
+            summary=(
+                (f'Admin hệ thống can thiệp: cập nhật lên phiên bản v{new_ver}' if is_intervention
+                 else f'Cập nhật lên phiên bản v{new_ver}')
+                + (' (yêu cầu xác nhận lại)' if major_reack and new_require_ack else '')
+            ),
+            subject_user=rec_su.issuer_user_id if is_intervention else None,
         )
         rec_su._tp_emit_bus_update('announcement_revised')
 
@@ -1443,15 +1515,14 @@ class TpAnnouncement(models.Model):
         self.env.cr.execute('SELECT id FROM tp_announcement WHERE id = %s FOR UPDATE', [rec_su.id])
 
         user = self.env.user
-        company = rec_su.company_id
         clean_reason = (reason or '').strip()
         if not clean_reason:
             raise ValidationError(_('Vui lòng nhập lý do thu hồi thông báo.'))
         if rec_su.state != 'published':
             raise UserError(_('Chỉ thông báo đang phát hành mới có thể thu hồi.'))
 
-        auth = effective_publish_authority(self.env, user, company=company, lock=True)
-        if not auth['is_admin'] and (rec_su.issuer_user_id.id != user.id or not rec_su._tp_can_manage(user=user, lock=True)):
+        is_intervention = rec_su._tp_can_intervene(user=user, lock=True)
+        if not is_intervention and not (rec_su.issuer_user_id.id == user.id and rec_su._tp_can_manage(user=user, lock=True)):
             raise AccessError(_('Bạn không còn quyền thu hồi thông báo này.'))
 
         now = fields.Datetime.now()
@@ -1461,7 +1532,11 @@ class TpAnnouncement(models.Model):
             'revoked_by_id': user.id,
             'revoke_reason': clean_reason,
         })
-        rec_su._tp_add_history('revoke', actor=user, reason=clean_reason, summary='Đã thu hồi thông báo')
+        rec_su._tp_add_history(
+            'admin_intervene' if is_intervention else 'revoke', actor=user, reason=clean_reason,
+            summary='Admin hệ thống can thiệp: thu hồi thông báo' if is_intervention else 'Đã thu hồi thông báo',
+            subject_user=rec_su.issuer_user_id if is_intervention else None,
+        )
         rec_su._tp_emit_bus_update('announcement_revoked')
         return {'ok': True, 'id': rec_su.id, 'state': 'revoked'}
 
@@ -1505,6 +1580,105 @@ class TpAnnouncement(models.Model):
         if att:
             att.unlink()
         return {'ok': True}
+
+    def action_takeover(self, reason=''):
+        """System admin takes over a DRAFT whose author is locked or lost publish rights.
+
+        Published announcements are never re-owned (the issuer shown to recipients stays true);
+        they are handled by a logged intervention (new version / revoke with reason).
+        """
+        self.ensure_one()
+        rec_su = self.sudo()
+        self.env.cr.execute('SELECT id FROM tp_announcement WHERE id = %s FOR UPDATE', [rec_su.id])
+        rec_su.invalidate_recordset()
+        user = self.env.user
+        if not rec_su._tp_is_sysadmin(user, lock=True):
+            raise AccessError(_('Chỉ Admin hệ thống (Admin gốc) mới được tiếp quản thông báo.'))
+        clean_reason = (reason or '').strip()
+        if not clean_reason:
+            raise ValidationError(_('Vui lòng nhập lý do tiếp quản bản nháp.'))
+        if rec_su.state != 'draft':
+            raise UserError(_('Chỉ tiếp quản bản nháp. Thông báo đã phát được xử lý bằng Cập nhật phiên bản hoặc Thu hồi kèm lý do.'))
+        if rec_su.issuer_user_id.id == user.id:
+            raise UserError(_('Bản nháp này đã thuộc về bạn.'))
+        if not rec_su._tp_needs_takeover():
+            raise UserError(_('Người soạn vẫn còn quyền phát; chỉ tiếp quản khi người soạn bị khóa hoặc mất quyền phát.'))
+        old_issuer = rec_su.issuer_user_id
+        emp = employee_for_user_in_company(self.env, user, rec_su.company_id)
+        internal_ctx(rec_su).write({
+            'issuer_user_id': user.id,
+            'issuing_department_id': emp.department_id.id if emp and emp.department_id else False,
+            'draft_token': False,
+        })
+        rec_su._tp_add_history(
+            'takeover', actor=user, reason=clean_reason,
+            summary=f'Tiếp quản bản nháp của {old_issuer.name}', subject_user=old_issuer,
+        )
+        rec_su._tp_emit_bus_update('announcement_takeover', target_user_ids=[old_issuer.id], include_admins=True)
+        return {'ok': True, 'id': rec_su.id, 'issuer_user_id': user.id}
+
+    @api.model
+    def tp_takeover_announcement(self, ann_id, reason=''):
+        rec = self.sudo().browse(int(ann_id or 0)).exists()
+        if not rec or rec.company_id != self.env.company:
+            raise UserError(_('Không tìm thấy bản nháp cần tiếp quản.'))
+        return rec.with_user(self.env.user).action_takeover(reason=reason)
+
+    @api.model
+    def tp_announcement_admin_log(self, filters=None):
+        """Module-wide administration log (system admin only, read-only, newest first)."""
+        user = self.env.user
+        company = self.env.company
+        if not is_announcement_admin(user, company=company, lock=False):
+            raise AccessError(_('Chỉ Admin hệ thống (Admin gốc) mới được xem Nhật ký quản trị thông báo.'))
+        filters = filters or {}
+        Hist = self.env['tp.announcement.history'].sudo()
+        domain = ['|', ('company_id', '=', company.id), '&', ('company_id', '=', False),
+                  ('announcement_id.company_id', '=', company.id)]
+        actor_id = int(filters.get('actor_id') or 0)
+        if actor_id:
+            domain.append(('actor_id', '=', actor_id))
+        action_f = (filters.get('action') or 'all').strip()
+        if action_f == 'grant':
+            domain.append(('action_type', 'like', 'grant_'))
+        elif action_f == 'announcement':
+            domain.append(('action_type', 'not like', 'grant_'))
+        elif action_f in HISTORY_ACTION_LABELS:
+            domain.append(('action_type', '=', action_f))
+        dt_from = self._tp_parse_date_filter(filters.get('date_from'), end_of_day=False)
+        dt_to = self._tp_parse_date_filter(filters.get('date_to'), end_of_day=True)
+        if dt_from:
+            domain.append(('created_at', '>=', dt_from))
+        if dt_to:
+            domain.append(('created_at', '<=', dt_to))
+        rows = Hist.search(domain, order='id desc')
+        q_fold = fold_text((filters.get('search') or '').strip())
+        if q_fold:
+            rows = rows.filtered(lambda h: q_fold in fold_text(' '.join([
+                h.object_label or '', h.announcement_id.name or '', h.announcement_id.code or '',
+                h.actor_name_snap or '', h.reason or '', h.summary or '', h.detail or '',
+                h.subject_user_id.name or '',
+            ])))
+        page = max(1, int(filters.get('page') or 1))
+        page_size = min(100, max(10, int(filters.get('page_size') or 30)))
+        total = len(rows)
+        max_page = max(1, -(-total // page_size))
+        page = min(page, max_page)
+        start = (page - 1) * page_size
+        actors = {}
+        for h in Hist.search([('company_id', '=', company.id)]):
+            if h.actor_id:
+                actors[h.actor_id.id] = h.actor_name_snap or h.actor_id.name
+        return {
+            'items': [Hist._tp_serialize_log(h) for h in rows[start:start + page_size]],
+            'total': total,
+            'page': page,
+            'page_size': page_size,
+            'filter_options': {
+                'actors': sorted([{'id': k, 'name': v} for k, v in actors.items()], key=lambda x: fold_text(x['name'])),
+                'actions': [{'key': k, 'label': v} for k, v in HISTORY_ACTION_OPTIONS if k != 'migration'],
+            },
+        }
 
     # ------------------------------------------------------------------
     # Explicit Read & Acknowledgement Actions (strictly separated!)
@@ -1693,7 +1867,7 @@ class TpAnnouncement(models.Model):
         return f'Cá nhân: {_join(names) or "—"}'
 
     @api.model
-    def _tp_serialize_list_card(self, rec, rrow=None, is_admin=False, user=None):
+    def _tp_serialize_list_card(self, rec, rrow=None, is_admin=False, user=None, takeover_cache=None):
         u = user or self.env.user
         flags = self._tp_compute_row_flags(rec, rrow)
         is_issuer = rec.issuer_user_id.id == u.id
@@ -1709,6 +1883,9 @@ class TpAnnouncement(models.Model):
         seen_count = sum(1 for r in recip_rows if r.seen_version >= rec.version)
         req_ver = rec.required_ack_version or (rec.version if rec.require_ack else 0)
         acked_count = sum(1 for r in recip_rows if rec.require_ack and r.ack_version >= req_ver)
+        now = fields.Datetime.now()
+        needs_takeover = bool(is_admin and not is_issuer and takeover_cache is not None
+                              and rec._tp_needs_takeover(cache=takeover_cache))
 
         return {
             'id': rec.id,
@@ -1726,9 +1903,13 @@ class TpAnnouncement(models.Model):
             'state': rec.state,
             'state_label': STATE_LABELS.get(rec.state, rec.state),
             'version': rec.version,
+            'is_superseded': rec.state == 'superseded' or (rec.state != 'draft' and rec.version > 1),
             'require_ack': bool(rec.require_ack),
             'ack_deadline': fmt_dt(self.env, rec.ack_deadline) if rec.ack_deadline else '',
+            'is_overdue': bool(flags['need_ack'] and rec.ack_deadline and rec.ack_deadline < now),
             'published_at': fmt_dt(self.env, rec.published_at) if rec.published_at else '',
+            'updated_at': fmt_dt(self.env, rec.write_date) if rec.write_date else '',
+            'created_at': fmt_dt(self.env, rec.create_date) if rec.create_date else '',
             'revoked_at': fmt_dt(self.env, rec.revoked_at) if rec.revoked_at else '',
             'revoke_reason': rec.revoke_reason or '',
             'excerpt': plain_excerpt,
@@ -1740,16 +1921,92 @@ class TpAnnouncement(models.Model):
             'is_seen': flags['is_recipient'] and (not flags['is_unread']) and rec.state == 'published',
             'need_ack': flags['need_ack'],
             'is_acked': flags['is_acked'],
+            'acked_at': fmt_dt(self.env, rrow.acked_at) if flags['is_acked'] and rrow and rrow.acked_at else '',
             'total_recipients': total_recips,
             'seen_count': seen_count,
             'acked_count': acked_count,
             'scope_summary': rec.scope_summary_snapshot or '',
+            'is_issuer': is_issuer,
             'can_manage': rec._tp_can_manage(user=u, lock=False),
+            'needs_takeover': needs_takeover,
+            'can_takeover': needs_takeover and rec.state == 'draft',
         }
 
     @api.model
+    def _tp_nav_counts(self, user, company, auth):
+        """Sidebar badges & visibility. Personal counts never include admin-only visibility."""
+        Recip = self.env['tp.announcement.recipient'].sudo()
+        rrows = Recip.search([('company_id', '=', company.id), ('user_id', '=', user.id)])
+        now = fields.Datetime.now()
+        unread = need_ack = overdue = 0
+        for rr in rrows:
+            a = rr.announcement_id
+            if a.state != 'published':
+                continue
+            f = self._tp_compute_row_flags(a, rr)
+            if f['is_unread']:
+                unread += 1
+            if f['need_ack']:
+                need_ack += 1
+                if a.ack_deadline and a.ack_deadline < now:
+                    overdue += 1
+        Ann = self.env['tp.announcement'].sudo()
+        own = [('company_id', '=', company.id), ('issuer_user_id', '=', user.id)]
+        draft_count = Ann.search_count(own + [('state', '=', 'draft')])
+        sent_count = Ann.search_count(own + [('state', '!=', 'draft')])
+        nav = {
+            'unread_count': unread,
+            'need_ack_count': need_ack,
+            'overdue_count': overdue,
+            'draft_count': draft_count,
+            'sent_count': sent_count,
+            'can_publish': bool(auth['can_publish']),
+            'show_publish_group': bool(auth['can_publish'] or draft_count or sent_count),
+            'is_announcement_admin': bool(auth['is_admin']),
+            'is_delegated_admin': bool(auth.get('is_delegated_admin')),
+            'can_manage_grants': bool(auth['can_manage_grants']),
+            'can_view_audit': bool(auth.get('can_view_audit')),
+            'has_grant': bool(auth['has_grant']),
+            'takeover_count': 0,
+        }
+        if auth['is_admin']:
+            cache = {}
+            others = Ann.search([
+                ('company_id', '=', company.id),
+                ('state', 'in', ('draft', 'published')),
+                ('issuer_user_id', '!=', user.id),
+            ])
+            nav['takeover_count'] = sum(1 for a in others if a._tp_needs_takeover(cache=cache))
+        return nav, rrows
+
+    @api.model
+    def tp_announcement_nav_data(self):
+        """Lightweight sidebar payload (badges + which groups to show)."""
+        user = self.env.user
+        company = self.env.company
+        ok_acct, _c, reason = check_eligible_internal_account(self.env, user, company)
+        if not ok_acct:
+            raise AccessError(_('Tài khoản hiện tại không đủ điều kiện truy cập: %s.', reason))
+        auth = effective_publish_authority(self.env, user, company=company, lock=False)
+        nav, _rrows = self._tp_nav_counts(user, company, auth)
+        return {'nav': nav, 'authority': auth}
+
+    _LIST_MODES = ('inbox', 'ack', 'drafts', 'sent', 'all')
+    _LIST_TABS = {
+        'inbox': ('all', 'unread', 'read'),
+        'ack': ('pending', 'overdue', 'acked'),
+        'drafts': ('all',),
+        'sent': ('all', 'active', 'revoked', 'superseded'),
+        'all': ('all', 'draft', 'published', 'revoked', 'takeover'),
+    }
+
+    @api.model
     def tp_announcement_list_data(self, filters=None):
-        """Unified workspace data for tabs: my / sent / all."""
+        """Workspace lists (ANN-ADMIN-003).
+
+        Modes: ``inbox`` (alias ``my``) personal received, ``ack`` personal acknowledgements,
+        ``drafts`` / ``sent`` own items, ``all`` company-wide administration (system admin only).
+        """
         filters = filters or {}
         user = self.env.user
         company = self.env.company
@@ -1758,72 +2015,64 @@ class TpAnnouncement(models.Model):
             raise AccessError(_('Tài khoản hiện tại không đủ điều kiện truy cập: %s.', reason))
 
         auth = effective_publish_authority(self.env, user, company=company, lock=False)
-        mode = (filters.get('mode') or 'my').strip()
+        mode = (filters.get('mode') or 'inbox').strip()
+        mode = {'my': 'inbox'}.get(mode, mode)
         if mode == 'all' and not auth['is_admin']:
-            raise AccessError(_('Chỉ Quản trị viên mới được xem danh sách Quản lý toàn bộ thông báo.'))
-        if mode not in ('my', 'sent', 'all'):
-            mode = 'my'
+            raise AccessError(_('Chỉ Admin hệ thống (Admin gốc) mới được xem Toàn bộ thông báo.'))
+        if mode not in self._LIST_MODES:
+            mode = 'inbox'
+        is_admin_mode = mode == 'all'
 
-        Ann = self.env['tp.announcement'].sudo()
-        Recip = self.env['tp.announcement.recipient'].sudo()
+        tab = (filters.get('tab') or '').strip()
+        if mode == 'inbox' and not tab:
+            legacy = (filters.get('read_state') or 'all').strip()
+            tab = legacy if legacy in ('unread', 'read') else 'all'
+        if tab not in self._LIST_TABS[mode]:
+            tab = self._LIST_TABS[mode][0]
 
-        sent_count = Ann.search_count([
-            ('company_id', '=', company.id),
-            ('issuer_user_id', '=', user.id),
-        ])
-
-        # Build recipient lookup for logged-in user in this company
-        my_rrows = Recip.search([
-            ('company_id', '=', company.id),
-            ('user_id', '=', user.id),
-        ])
+        nav, my_rrows = self._tp_nav_counts(user, company, auth)
         rrow_by_ann_id = {r.announcement_id.id: r for r in my_rrows}
+        Ann = self.env['tp.announcement'].sudo()
 
-        if mode == 'my':
+        if mode in ('inbox', 'ack'):
             domain = [
                 ('company_id', '=', company.id),
                 ('state', 'in', ('published', 'revoked')),
                 ('id', 'in', list(rrow_by_ann_id.keys()) or [0]),
             ]
+            if mode == 'ack':
+                domain.append(('require_ack', '=', True))
+        elif mode == 'drafts':
+            domain = [('company_id', '=', company.id), ('issuer_user_id', '=', user.id), ('state', '=', 'draft')]
         elif mode == 'sent':
-            domain = [
-                ('company_id', '=', company.id),
-                ('issuer_user_id', '=', user.id),
-            ]
-        else:  # 'all' (admin)
+            domain = [('company_id', '=', company.id), ('issuer_user_id', '=', user.id), ('state', '!=', 'draft')]
+        else:
             domain = [('company_id', '=', company.id)]
-
         candidates = Ann.search(domain, order='published_at desc, id desc')
 
-        # Compute base unread/need_ack badge counts from 'my' scope regardless of current tab
-        unread_total = 0
-        need_ack_total = 0
-        for ann_id, rr in rrow_by_ann_id.items():
-            a = rr.announcement_id
-            if a.state == 'published':
-                if rr.seen_version < a.version:
-                    unread_total += 1
-                req_ver = a.required_ack_version or (a.version if a.require_ack else 0)
-                if a.require_ack and rr.ack_version < req_ver:
-                    need_ack_total += 1
-
-        # Apply DEC-044 filters consistently before paginating
         q_fold = fold_text((filters.get('search') or '').strip())
-        read_state = (filters.get('read_state') or 'all').strip()
-        ack_state = (filters.get('ack_state') or 'all').strip()
         category_f = (filters.get('category') or 'all').strip()
         priority_f = (filters.get('priority') or 'all').strip()
         status_f = (filters.get('status') or 'all').strip()
+        scope_f = (filters.get('scope') or 'all').strip()
         issuer_id_f = int(filters.get('issuer_id') or 0)
+        dept_id_f = int(filters.get('department_id') or 0)
+        ack_state = (filters.get('ack_state') or 'all').strip()
         dt_from = self._tp_parse_date_filter(filters.get('date_from'), end_of_day=False)
         dt_to = self._tp_parse_date_filter(filters.get('date_to'), end_of_day=True)
         page = max(1, int(filters.get('page') or 1))
         page_size = min(50, max(5, int(filters.get('page_size') or 15)))
+        now = fields.Datetime.now()
+        takeover_cache = {} if is_admin_mode else None
 
         issuers_seen = {}
+        depts_seen = {}
+        tab_counts = dict.fromkeys(self._LIST_TABS[mode], 0)
         matched = []
         for rec in candidates:
             issuers_seen[rec.issuer_user_id.id] = rec.issuer_user_id.name
+            if rec.issuing_department_id:
+                depts_seen[rec.issuing_department_id.id] = rec.issuing_department_id.name
             rrow = rrow_by_ann_id.get(rec.id)
             flags = self._tp_compute_row_flags(rec, rrow)
 
@@ -1833,23 +2082,23 @@ class TpAnnouncement(models.Model):
                 continue
             if priority_f != 'all' and rec.priority != priority_f:
                 continue
+            if scope_f != 'all' and rec.audience_scope != scope_f:
+                continue
             if issuer_id_f and rec.issuer_user_id.id != issuer_id_f:
                 continue
-            if (read_state == 'unread' and not flags['is_unread']) or (read_state == 'read' and (flags['is_unread'] or rec.state != 'published')):
+            if dept_id_f and rec.issuing_department_id.id != dept_id_f:
                 continue
             if (ack_state == 'need_ack' and not flags['need_ack']) or (ack_state == 'acked' and not flags['is_acked']):
                 continue
             if ack_state == 'no_ack' and rec.require_ack:
                 continue
-
             cmp_dt = rec.published_at or rec.create_date
             if dt_from and cmp_dt and cmp_dt < dt_from:
                 continue
             if dt_to and cmp_dt and cmp_dt > dt_to:
                 continue
-
             if q_fold:
-                tombstone = rec.state == 'revoked' and not auth['is_admin'] and rec.issuer_user_id.id != user.id
+                tombstone = rec.state == 'revoked' and not is_admin_mode and rec.issuer_user_id.id != user.id
                 text = (rec.revoke_reason or '') if tombstone else self._tp_plain_excerpt(rec, limit=2000)
                 hay = fold_text(' '.join([
                     rec.code or '', rec.name or '', rec.issuer_user_id.name or '',
@@ -1857,39 +2106,77 @@ class TpAnnouncement(models.Model):
                 ]))
                 if q_fold not in hay:
                     continue
-            matched.append((flags['is_unread'], rec.published_at or rec.create_date, rec.id, rec, rrow))
 
-        # My tab: unread first, then newest; Sent/All: newest first (drafts by creation time)
-        if mode == 'my':
-            matched.sort(key=lambda t: (0 if t[0] else 1, -(t[1].timestamp() if t[1] else 0), -t[2]))
-        else:
-            matched.sort(key=lambda t: (-(t[1].timestamp() if t[1] else 0), -t[2]))
+            # Which in-page tabs this row belongs to (counts ignore the active tab).
+            is_overdue = bool(flags['need_ack'] and rec.ack_deadline and rec.ack_deadline < now)
+            if mode == 'inbox':
+                keys = ['all', 'unread' if flags['is_unread'] else ('read' if rec.state == 'published' else None)]
+            elif mode == 'ack':
+                keys = ['pending' if flags['need_ack'] else None, 'overdue' if is_overdue else None,
+                        'acked' if flags['is_acked'] else None]
+            elif mode == 'sent':
+                keys = ['all', {'published': 'active', 'revoked': 'revoked'}.get(rec.state),
+                        'superseded' if (rec.state == 'superseded' or rec.version > 1) else None]
+            elif mode == 'all':
+                keys = ['all', rec.state if rec.state in ('draft', 'published', 'revoked') else None,
+                        'takeover' if (rec.issuer_user_id.id != user.id
+                                       and rec._tp_needs_takeover(cache=takeover_cache)) else None]
+            else:
+                keys = ['all']
+            keys = [k for k in keys if k]
+            for k in keys:
+                tab_counts[k] = tab_counts.get(k, 0) + 1
+            if tab not in keys:
+                continue
 
+            if mode == 'ack' and tab in ('pending', 'overdue'):
+                deadline = rec.ack_deadline.timestamp() if rec.ack_deadline else float('inf')
+                sort_key = (deadline, -rec.id)
+            elif mode == 'inbox':
+                cmp_ts = cmp_dt.timestamp() if cmp_dt else 0
+                sort_key = (0 if flags['is_unread'] else 1, -cmp_ts, -rec.id)
+            elif mode == 'drafts':
+                sort_key = (-(rec.write_date.timestamp() if rec.write_date else 0), -rec.id)
+            else:
+                sort_key = (-(cmp_dt.timestamp() if cmp_dt else 0), -rec.id)
+            matched.append((sort_key, rec, rrow))
+
+        matched.sort(key=lambda t: t[0])
         total = len(matched)
         max_page = max(1, -(-total // page_size))
         page = min(page, max_page)
         start = (page - 1) * page_size
         # Serialize only the visible page (recipient counters are per row and not needed for others).
         page_items = [
-            self._tp_serialize_list_card(t[3], rrow=t[4], is_admin=auth['is_admin'], user=user)
+            self._tp_serialize_list_card(
+                t[1], rrow=t[2], is_admin=is_admin_mode, user=user, takeover_cache=takeover_cache,
+            )
             for t in matched[start:start + page_size]
         ]
 
         return {
             'mode': mode,
+            'tab': tab,
+            'tab_counts': tab_counts,
             'items': page_items,
             'total': total,
             'page': page,
             'page_size': page_size,
-            'unread_count': unread_total,
-            'need_ack_count': need_ack_total,
-            'can_show_sent_tab': bool(auth['can_publish'] or sent_count > 0),
+            'unread_count': nav['unread_count'],
+            'need_ack_count': nav['need_ack_count'],
+            'nav': nav,
+            'can_show_sent_tab': nav['show_publish_group'],
             'authority': auth,
             'filter_options': {
                 'categories': [{'key': k, 'label': v} for k, v in CATEGORY_OPTIONS],
                 'priorities': [{'key': k, 'label': v} for k, v in PRIORITY_OPTIONS],
+                'scopes': [{'key': k, 'label': v} for k, v in SCOPE_OPTIONS],
                 'issuers': sorted(
                     [{'id': k, 'name': v} for k, v in issuers_seen.items()],
+                    key=lambda x: fold_text(x['name']),
+                ),
+                'departments': sorted(
+                    [{'id': k, 'name': v} for k, v in depts_seen.items()],
                     key=lambda x: fold_text(x['name']),
                 ),
             },
@@ -1978,18 +2265,10 @@ class TpAnnouncement(models.Model):
         can_view_tracking = rec._tp_is_tracking_allowed(user)
         history_items = []
         if can_view_tracking:
-            history_items = [
-                {
-                    'id': h.id,
-                    'action_type': h.action_type,
-                    'version': h.version,
-                    'actor_name': h.actor_name_snap or (h.actor_id.name if h.actor_id else ''),
-                    'created_at': fmt_dt(self.env, h.created_at),
-                    'reason': h.reason or '',
-                    'summary': h.summary or '',
-                }
-                for h in rec.history_ids.sudo().sorted('id', reverse=True)
-            ]
+            Hist = self.env['tp.announcement.history']
+            history_items = [Hist._tp_serialize_log(h) for h in rec.history_ids.sudo().sorted('id', reverse=True)]
+        needs_takeover = bool(is_admin and not is_issuer and rec._tp_needs_takeover())
+        can_revise = rec._tp_can_revise_or_revoke(user=user, lock=False)
 
         my_ack = self.env['tp.announcement.ack'].sudo().search([
             ('announcement_id', '=', rec.id),
@@ -2054,6 +2333,14 @@ class TpAnnouncement(models.Model):
             'acked_at': fmt_dt(self.env, my_ack.acked_at) if my_ack else (fmt_dt(self.env, rrow.acked_at) if flags['is_acked'] and rrow and rrow.acked_at else ''),
             'had_previous_version_ack': had_prev_ack,
             'can_manage': rec._tp_can_manage(user=user, lock=False),
+            'is_issuer': is_issuer,
+            'can_edit_draft': rec.state == 'draft' and is_issuer and rec._tp_can_manage(user=user, lock=False),
+            'can_revise': can_revise,
+            'can_revoke': can_revise,
+            'is_intervention': bool(can_revise and not is_issuer),
+            'needs_takeover': needs_takeover,
+            'can_takeover': needs_takeover and rec.state == 'draft',
+            'is_admin_view': bool(is_admin and not is_issuer and not flags['is_recipient']),
             'can_view_tracking': can_view_tracking,
             'authority': auth,
             'limits': public_limits(),
@@ -2387,26 +2674,72 @@ class TpAnnouncementVersion(models.Model):
 
 
 class TpAnnouncementHistory(models.Model):
-    """Nhật ký phát hành, cập nhật, thu hồi và can thiệp quản trị."""
+    """Nhật ký phát hành, cập nhật, thu hồi, can thiệp, tiếp quản và sổ cấp quyền (bất biến)."""
 
     _name = 'tp.announcement.history'
     _description = 'Lịch sử thao tác thông báo'
     _order = 'id desc'
 
-    announcement_id = fields.Many2one('tp.announcement', required=True, ondelete='cascade', index=True)
-    action_type = fields.Selection([
-        ('publish', 'Phát hành'),
-        ('revise', 'Cập nhật phiên bản'),
-        ('revoke', 'Thu hồi'),
-        ('admin_intervene', 'Quản trị can thiệp'),
-        ('migration', 'Chốt dữ liệu nâng cấp'),
-    ], required=True)
+    # Optional since ANN-ADMIN-003: grant-ledger entries have no announcement. ``set null`` keeps the
+    # log row (with its object label) even if a taken-over draft is later deleted by its owner.
+    announcement_id = fields.Many2one('tp.announcement', ondelete='set null', index=True)
+    company_id = fields.Many2one('res.company', string='Công ty', index=True)
+    grant_id = fields.Many2one('tp.announcement.grant', string='Bản cấp quyền', ondelete='set null', index=True)
+    subject_user_id = fields.Many2one('res.users', string='Người liên quan')
+    object_label = fields.Char(string='Đối tượng')
+    action_type = fields.Selection(HISTORY_ACTION_OPTIONS, required=True, index=True)
     version = fields.Integer(default=1)
-    actor_id = fields.Many2one('res.users', string='Người thực hiện')
+    actor_id = fields.Many2one('res.users', string='Người thực hiện', index=True)
     actor_name_snap = fields.Char(string='Tên người thực hiện')
-    created_at = fields.Datetime(required=True, default=fields.Datetime.now)
+    created_at = fields.Datetime(required=True, default=fields.Datetime.now, index=True)
     reason = fields.Text()
     summary = fields.Char()
+    detail = fields.Text(string='Thay đổi')
+
+    @api.model
+    def _tp_log(self, action_type, actor=None, company=None, announcement=None, grant=None,
+                subject_user=None, object_label='', reason='', summary='', detail=''):
+        """Append one immutable log row (trusted backend callers only)."""
+        u = actor or self.env.user
+        comp = company or (announcement and announcement.company_id) or (grant and grant.company_id) or self.env.company
+        if announcement and not object_label:
+            object_label = ' · '.join(p for p in (announcement.code or '', announcement.name or '') if p)
+        return internal_ctx(self.sudo()).create({
+            'announcement_id': announcement.id if announcement else False,
+            'company_id': comp.id if comp else False,
+            'grant_id': grant.id if grant else False,
+            'subject_user_id': subject_user.id if subject_user else False,
+            'object_label': (object_label or '')[:250],
+            'action_type': action_type,
+            'version': announcement.version if announcement else 0,
+            'actor_id': u.id,
+            'actor_name_snap': u.name,
+            'created_at': fields.Datetime.now(),
+            'reason': (reason or '').strip(),
+            'summary': (summary or '').strip()[:250],
+            'detail': (detail or '').strip(),
+        })
+
+    @api.model
+    def _tp_serialize_log(self, h):
+        ann = h.announcement_id
+        return {
+            'id': h.id,
+            'action_type': h.action_type,
+            'action_label': HISTORY_ACTION_LABELS.get(h.action_type, h.action_type),
+            'action_group': 'grant' if (h.action_type or '').startswith('grant_') else 'announcement',
+            'version': h.version,
+            'actor_id': h.actor_id.id or False,
+            'actor_name': h.actor_name_snap or (h.actor_id.name if h.actor_id else ''),
+            'created_at': fmt_dt(self.env, h.created_at),
+            'reason': h.reason or '',
+            'summary': h.summary or '',
+            'detail': h.detail or '',
+            'object_label': h.object_label or (' · '.join(p for p in (ann.code or '', ann.name or '') if p) if ann else ''),
+            'announcement_id': ann.id or False,
+            'grant_id': h.grant_id.id or False,
+            'subject_user_name': h.subject_user_id.name if h.subject_user_id else '',
+        }
 
     @api.model_create_multi
     def create(self, vals_list):

@@ -83,8 +83,25 @@ def is_internal_env(env):
 
 
 def is_announcement_admin(user, company=None, lock=False):
-    """Return True if user is live Original Admin or active Delegated Admin for company."""
-    return is_live_admin_user(user, company=company, lock=lock)
+    """Announcement ADMINISTRATION (ANN-ADMIN-003): live Original/System Admin only.
+
+    A Delegated (Full) Admin is never an announcement administrator: no company-wide list,
+    no grant ledger, no admin log, no takeover/intervention on other people's announcements
+    and no reading of private announcements not addressed to them. Identified through
+    ``_tp_is_original_admin()`` (group ``tp_admin_delegation.group_original_admin`` and no live
+    delegation grant), never by login, id or ``base.group_system`` alone.
+    """
+    if not is_live_admin_user(user, company=company, lock=lock):
+        return False
+    is_original = getattr(user.sudo(), '_tp_is_original_admin', None)
+    return bool(is_original and is_original())
+
+
+def is_delegated_publisher_admin(user, company=None, lock=False):
+    """True for a live Delegated Full Admin (keeps company-wide publishing, no administration)."""
+    return bool(is_live_admin_user(user, company=company, lock=lock)) and not is_announcement_admin(
+        user, company=company, lock=False,
+    )
 
 
 def is_technical_or_system_bot(env, user):
@@ -240,8 +257,12 @@ def effective_publish_authority(env, user, company=None, lock=False):
     if lock:
         env.cr.execute('SELECT id FROM res_users WHERE id = %s FOR SHARE', [user.id])
 
-    is_admin = bool(is_announcement_admin(user, company=comp, lock=lock))
-    is_orig = bool(getattr(user, '_tp_is_original_admin', lambda: False)()) if is_admin else False
+    is_live = bool(is_live_admin_user(user, company=comp, lock=lock))
+    is_sysadmin = is_live and bool(is_announcement_admin(user, company=comp, lock=False))
+    is_delegated = is_live and not is_sysadmin
+    # Both live admin kinds keep their existing unrestricted PUBLISHING; only the original/system
+    # admin administers the module (ANN-ADMIN-003).
+    unrestricted = is_live
 
     now = fields.Datetime.now()
     Grant = env['tp.announcement.grant'].sudo()
@@ -268,8 +289,8 @@ def effective_publish_authority(env, user, company=None, lock=False):
     dept_grants = active_grants.filtered(lambda g: g.allow_departments)
     comp_grants = active_grants.filtered(lambda g: g.allow_company)
 
-    users_unrestricted = is_admin or any(not g.limit_by_department for g in user_grants)
-    depts_unrestricted = is_admin or any(not g.limit_by_department for g in dept_grants)
+    users_unrestricted = unrestricted or any(not g.limit_by_department for g in user_grants)
+    depts_unrestricted = unrestricted or any(not g.limit_by_department for g in dept_grants)
 
     allowed_user_dept_ids = sorted({
         d.id for g in user_grants for d in g.department_ids
@@ -283,21 +304,28 @@ def effective_publish_authority(env, user, company=None, lock=False):
 
     return {
         'company_id': comp.id,
-        'is_admin': is_admin,
-        'is_original_admin': is_orig,
+        # ``is_admin`` means ANNOUNCEMENT ADMINISTRATOR (original/system admin) since ANN-ADMIN-003.
+        'is_admin': is_sysadmin,
+        'is_announcement_admin': is_sysadmin,
+        'is_original_admin': is_sysadmin,
+        'is_live_admin': is_live,
+        'is_delegated_admin': is_delegated,
+        'publish_unrestricted': unrestricted,
         'has_grant': has_grant,
-        'can_publish': is_admin or has_grant,
-        'can_manage_all': is_admin,
-        'can_manage_grants': is_admin,
-        'allow_users': is_admin or bool(user_grants),
-        'allow_departments': is_admin or bool(dept_grants),
-        'allow_company': is_admin or bool(comp_grants),
+        'can_publish': unrestricted or has_grant,
+        'can_manage_all': is_sysadmin,
+        'can_manage_grants': is_sysadmin,
+        'can_view_audit': is_sysadmin,
+        'can_takeover': is_sysadmin,
+        'allow_users': unrestricted or bool(user_grants),
+        'allow_departments': unrestricted or bool(dept_grants),
+        'allow_company': unrestricted or bool(comp_grants),
         'users_limit_by_department': not users_unrestricted,
         'allowed_user_department_ids': [] if users_unrestricted else allowed_user_dept_ids,
         'depts_limit_by_department': not depts_unrestricted,
         'allowed_dept_scope_ids': [] if depts_unrestricted else allowed_dept_scope_ids,
-        'limit_by_department': (not is_admin) and not (users_unrestricted and depts_unrestricted),
-        'allowed_department_ids': [] if is_admin else union_dept_ids,
+        'limit_by_department': (not unrestricted) and not (users_unrestricted and depts_unrestricted),
+        'allowed_department_ids': [] if unrestricted else union_dept_ids,
         'grant_ids': active_grants.ids,
     }
 
@@ -306,11 +334,17 @@ def _empty_authority(company):
     return {
         'company_id': company.id if company else False,
         'is_admin': False,
+        'is_announcement_admin': False,
         'is_original_admin': False,
+        'is_live_admin': False,
+        'is_delegated_admin': False,
+        'publish_unrestricted': False,
         'has_grant': False,
         'can_publish': False,
         'can_manage_all': False,
         'can_manage_grants': False,
+        'can_view_audit': False,
+        'can_takeover': False,
         'allow_users': False,
         'allow_departments': False,
         'allow_company': False,
@@ -429,17 +463,53 @@ class TpAnnouncementGrant(models.Model):
 
     @api.model
     def _assert_admin_actor(self, target_user=None, lock=True):
+        """Grant ledger is managed ONLY by the live Original/System Admin (ANN-ADMIN-003).
+
+        Delegated admins are refused here even when calling the RPC directly.
+        """
         actor = self.env.user
         company = self.env.company
         if not is_announcement_admin(actor, company=company, lock=lock):
-            raise AccessError(_('Chỉ Quản trị viên còn hiệu lực mới được quản lý Quyền phát thông báo.'))
-        if target_user:
-            if lock:
-                self.env.cr.execute('SELECT id FROM res_users WHERE id = %s FOR UPDATE', [target_user.id])
-            if not actor._tp_is_original_admin():
-                if target_user._tp_is_original_admin() or target_user._tp_has_live_admin_grant(company=company, lock=lock):
-                    raise AccessError(_('Admin ủy quyền không được chỉnh sửa hoặc thu hồi quyền trên tài khoản Admin gốc hay Admin ủy quyền khác.'))
+            raise AccessError(_('Chỉ Admin hệ thống (Admin gốc) mới được quản lý Quyền phát thông báo.'))
+        if target_user and lock:
+            self.env.cr.execute('SELECT id FROM res_users WHERE id = %s FOR UPDATE', [target_user.id])
         return actor, company
+
+    @api.model
+    def _grant_scope_text(self, rec):
+        parts = []
+        if rec.allow_users:
+            parts.append('Cá nhân')
+        if rec.allow_departments:
+            parts.append('Phòng ban')
+        if rec.allow_company:
+            parts.append('Toàn công ty')
+        scope = ', '.join(parts) or '—'
+        if rec.limit_by_department and (rec.allow_users or rec.allow_departments):
+            depts = ', '.join(rec.department_ids.sorted('name').mapped('name')) or '—'
+            scope += f' · giới hạn phòng: {depts}'
+        return scope
+
+    @api.model
+    def _grant_snapshot(self, rec):
+        return {
+            'Phạm vi': self._grant_scope_text(rec),
+            'Hiệu lực từ': fmt_dt(self.env, rec.date_start) if rec.date_start else '—',
+            'Hết hạn': fmt_dt(self.env, rec.date_end) if rec.date_end else 'Không thời hạn',
+        }
+
+    @api.model
+    def _grant_log(self, rec, action_type, reason='', summary='', detail=''):
+        self.env['tp.announcement.history']._tp_log(
+            action_type,
+            company=rec.company_id,
+            grant=rec,
+            subject_user=rec.user_id,
+            object_label=f'{rec.name} · {rec.user_id.name}',
+            reason=reason,
+            summary=summary,
+            detail=detail,
+        )
 
     @api.model
     def _parse_dt_input(self, raw_val):
@@ -523,8 +593,8 @@ class TpAnnouncementGrant(models.Model):
 
     @api.model
     def tp_announcement_grant_list_data(self, filters=None):
-        """Admin-only list, filter & pagination for grant ledger."""
-        actor, company = self._assert_admin_actor(lock=True)
+        """System-admin-only list, filter & pagination for grant ledger."""
+        _actor, company = self._assert_admin_actor(lock=True)
         filters = filters or {}
         search_q = fold_text((filters.get('search') or '').strip())
         status_filter = (filters.get('status') or 'all').strip()
@@ -571,9 +641,6 @@ class TpAnnouncementGrant(models.Model):
         eligible_users = eligible_internal_users_in_company(self.env, company)
         user_options = []
         for u in eligible_users:
-            if not actor._tp_is_original_admin():
-                if u._tp_is_original_admin() or u._tp_has_live_admin_grant(company=company):
-                    continue
             emp = employee_for_user_in_company(self.env, u, company)
             user_options.append({
                 'id': u.id,
@@ -603,6 +670,8 @@ class TpAnnouncementGrant(models.Model):
     def tp_save_announcement_grant(self, payload):
         """Create or update an active/scheduled announcement grant (Admin only)."""
         payload = payload or {}
+        # Authorise before validating anything, so a non-admin learns nothing from the payload checks.
+        self._assert_admin_actor(lock=False)
         grant_id = int(payload.get('id') or 0)
         Grant = self.env['tp.announcement.grant'].sudo()
 
@@ -643,21 +712,105 @@ class TpAnnouncementGrant(models.Model):
             if not rec or rec.company_id != company:
                 raise UserError(_('Không tìm thấy bản ghi cấp quyền.'))
             self.env.cr.execute('SELECT id FROM tp_announcement_grant WHERE id = %s FOR UPDATE', [rec.id])
+            rec.invalidate_recordset()
             if rec.revoked:
                 raise UserError(_('Không thể chỉnh sửa bản cấp quyền đã bị thu hồi; hãy tạo cấp quyền mới.'))
             if rec.user_id != target_user:
-                self._assert_admin_actor(target_user=rec.user_id, lock=True)
+                raise ValidationError(_('Không đổi người được cấp trên bản cấp quyền đã có; hãy thu hồi và cấp mới.'))
+            change_reason = (payload.get('change_reason') or '').strip()
+            if not change_reason:
+                raise ValidationError(_('Vui lòng nhập lý do thay đổi quyền phát thông báo.'))
+            before = self._grant_snapshot(rec)
+            old_end = rec.date_end
+            vals.pop('grant_reason', None)  # the original grant note is kept; the change reason goes to the log
             internal_ctx(rec).write(vals)
+            after = self._grant_snapshot(rec)
+            changes = [f'{k}: {before[k]} → {after[k]}' for k in before if before[k] != after[k]]
+            if not changes:
+                return {'ok': True, 'unchanged': True, 'grant': self._serialize_grant(rec)}
+            only_end = all(k == 'Hết hạn' for k in before if before[k] != after[k])
+            extended = only_end and (not rec.date_end or (old_end and rec.date_end > old_end))
+            self._grant_log(
+                rec, 'grant_extend' if extended else 'grant_update', reason=change_reason,
+                summary='Gia hạn quyền phát thông báo' if extended else 'Sửa phạm vi/hiệu lực quyền phát thông báo',
+                detail='\n'.join(changes),
+            )
             self._notify_user_permission_changed(target_user, rec.id, 'updated')
             return {'ok': True, 'grant': self._serialize_grant(rec)}
 
+        if not reason:
+            raise ValidationError(_('Vui lòng nhập lý do hoặc ghi chú khi cấp quyền phát thông báo.'))
         vals.update({
             'granted_by_id': actor.id,
             'granted_at': fields.Datetime.now(),
         })
         rec = internal_ctx(Grant).create(vals)
+        snap = self._grant_snapshot(rec)
+        self._grant_log(
+            rec, 'grant_create', reason=reason, summary='Cấp quyền phát thông báo',
+            detail='\n'.join(f'{k}: {v}' for k, v in snap.items()),
+        )
         self._notify_user_permission_changed(target_user, rec.id, 'granted')
         return {'ok': True, 'grant': self._serialize_grant(rec)}
+
+    @api.model
+    def tp_extend_announcement_grant(self, grant_id, date_end=False, reason=''):
+        """Extend (or make open-ended) a non-revoked grant with a mandatory reason."""
+        _actor, company = self._assert_admin_actor(lock=True)
+        clean_reason = (reason or '').strip()
+        if not clean_reason:
+            raise ValidationError(_('Vui lòng nhập lý do gia hạn quyền phát thông báo.'))
+        rec = self.env['tp.announcement.grant'].sudo().browse(int(grant_id or 0)).exists()
+        if not rec or rec.company_id != company:
+            raise UserError(_('Không tìm thấy bản ghi cấp quyền cần gia hạn.'))
+        self.env.cr.execute('SELECT id FROM tp_announcement_grant WHERE id = %s FOR UPDATE', [rec.id])
+        rec.invalidate_recordset()
+        if rec.revoked:
+            raise UserError(_('Quyền đã bị thu hồi; hãy cấp quyền mới thay vì gia hạn.'))
+        new_end = self._parse_dt_input(date_end)
+        now = fields.Datetime.now()
+        if new_end and new_end <= now:
+            raise ValidationError(_('Thời điểm hết hạn mới phải sau thời điểm hiện tại.'))
+        if new_end and rec.date_end and new_end <= rec.date_end:
+            raise ValidationError(_('Gia hạn phải lùi thời điểm hết hạn về sau hạn hiện tại.'))
+        if not new_end and not rec.date_end:
+            raise ValidationError(_('Quyền này đang không thời hạn, không cần gia hạn.'))
+        before = self._grant_snapshot(rec)['Hết hạn']
+        internal_ctx(rec).write({'date_end': new_end})
+        after = self._grant_snapshot(rec)['Hết hạn']
+        self._grant_log(
+            rec, 'grant_extend', reason=clean_reason, summary='Gia hạn quyền phát thông báo',
+            detail=f'Hết hạn: {before} → {after}',
+        )
+        self._notify_user_permission_changed(rec.user_id, rec.id, 'updated')
+        return {'ok': True, 'grant': self._serialize_grant(rec)}
+
+    @api.model
+    def tp_announcement_grant_history(self, grant_id):
+        """Read-only change history of one grant (system admin only)."""
+        _actor, company = self._assert_admin_actor(lock=False)
+        rec = self.env['tp.announcement.grant'].sudo().browse(int(grant_id or 0)).exists()
+        if not rec or rec.company_id != company:
+            raise UserError(_('Không tìm thấy bản ghi cấp quyền.'))
+        rows = self.env['tp.announcement.history'].sudo().search([('grant_id', '=', rec.id)], order='id desc')
+        return {
+            'grant': self._serialize_grant(rec),
+            'items': [self.env['tp.announcement.history']._tp_serialize_log(h) for h in rows],
+        }
+
+    @api.model
+    def tp_my_announcement_grants(self):
+        """Caller's OWN publish scope (any internal user): grants that are active or scheduled."""
+        user = self.env.user
+        company = self.env.company
+        rows = self.env['tp.announcement.grant'].sudo().search([
+            ('user_id', '=', user.id), ('company_id', '=', company.id), ('revoked', '=', False),
+        ], order='id desc')
+        items = [self._serialize_grant(r) for r in rows if r.state in ('active', 'scheduled')]
+        for it in items:
+            # Holders see their own scope, not the admin's internal note.
+            it.pop('grant_reason', None)
+        return {'items': items}
 
     @api.model
     def tp_revoke_announcement_grant(self, grant_id, reason=''):
@@ -683,5 +836,9 @@ class TpAnnouncementGrant(models.Model):
             'revoked_at': fields.Datetime.now(),
             'revoke_reason': clean_reason,
         })
+        self._grant_log(
+            rec, 'grant_revoke', reason=clean_reason, summary='Thu hồi quyền phát thông báo',
+            detail=f'Phạm vi bị thu hồi: {self._grant_scope_text(rec)}',
+        )
         self._notify_user_permission_changed(rec.user_id, rec.id, 'revoked')
         return {'ok': True, 'grant': self._serialize_grant(rec)}

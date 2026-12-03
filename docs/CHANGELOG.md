@@ -1,5 +1,28 @@
 # TANPHAT ONE — Nhật ký thay đổi
 
+## CHG-20261203-007 — 2026-12-03 — ANN-ADMIN-003: thanh bên Thông báo theo mẫu phòng ban, sửa tận gốc cuộn chuột, quản trị Thông báo chỉ Admin gốc (`tp_digital_office 20.0.2.2.0`)
+
+- Quyền ([DEC-075](DECISIONS.md)):
+  - `is_announcement_admin()` chỉ còn đúng với Admin gốc (`_tp_is_original_admin`). Bỏ 6 dòng ACL `group_full_admin` của `tp.announcement*`.
+  - Admin ủy quyền mất Toàn bộ thông báo, sổ quyền phát, Nhật ký quản trị, tiếp quản/can thiệp. Họ vẫn giữ quyền phát, hộp thư, xác nhận và lịch sử của mình.
+  - Các RPC quản trị trả `AccessError`, `tp_save_announcement_grant` kiểm quyền trước dữ liệu.
+  - Thêm tiếp quản bản nháp (bắt buộc lý do), can thiệp có lý do, Nhật ký quản trị chỉ đọc, sửa phạm vi/gia hạn/lịch sử quyền bắt buộc lý do, "Quyền phát của tôi".
+  - Migration `20.0.2.2.0` chỉ điền `tp_announcement_history.company_id`; không thu quyền hay grant nào.
+- Giao diện:
+  - Một thanh bên theo mẫu Request: Soạn · Hộp thư · Phát thông báo · Quản trị · Liên quan, có badge. Máy tính đầy đủ/thu gọn (ghi nhớ), tablet dạng rail, di động dạng ngăn kéo (backdrop/Esc/trả focus).
+  - Mỗi mục có URL `?muc=`; F5/Back/Forward hoạt động. Bỏ 4 tab ngang.
+  - Trạng thái rỗng tách rõ từng loại; hộp thoại giữ và trả focus.
+- Cuộn chuột:
+  - Gốc lỗi: `.o_action_manager` là `overflow:hidden` mà shell cũ cao theo nội dung.
+  - Sửa: shell `height:100%`, chỉ `main.tp-ann-main` cuộn. Không dùng listener wheel toàn cục, không `overflow !important` cho body; CSS chỉ dưới `.tp-ann-shell`.
+- Kiểm local (`tp_tanphat_test`, dữ liệu giả, DB đã khôi phục):
+  - `ruff` `0` lỗi trên tệp đã sửa; JS/XML hợp lệ.
+  - Odoo: `-u tp_digital_office,tp_admin_delegation,tp_web_home --test-tags /tp_digital_office,/tp_admin_delegation,/tp_web_home` đạt `0 failed, 0 error(s) of 91 tests`, migration `20.0.2.2.0` chạy sạch.
+  - Playwright lăn chuột thật trên 8 khung nhìn/zoom (360/390/768/1024/1366/1440, 125/150 %): danh sách, chi tiết dài, bảng rộng đều cuộn, `window.scrollY=0`, một vùng cuộn chính.
+  - Ma trận quyền 5 vai (UI + RPC) và luồng soạn/rời trang/F5/Back/Forward/tiếp quản/can thiệp/sửa phạm vi/gia hạn/lịch sử: đạt, `0` lỗi console.
+  - Kiểm chéo 6 phân hệ (Biên bản họp, Đề nghị, Nhân sự, Kho thiết bị, Chấm công, KH-KD): không có `.tp-ann-shell`, `0` lỗi console; rời Thông báo sang Biên bản họp bằng thanh bên thì navbar/menu người dùng hiện lại, Back quay về Thông báo.
+  - Xem [nghiệm thu](demo/ANN_ADMIN_003_ACCEPTANCE.md) và [runbook](../ops/runbooks/ANN_ADMIN_003_DEPLOY_AND_ROLLBACK.md).
+
 ## CHG-20261203-006 — 2026-12-03 — ATT-LOC-001: biên nhận deploy PC server và kiểm tra public (`96db0e79`)
 
 - Fast-forward `server-pc` (`tp_tanphat_dev`) lên `96db0e79` sau backup (`tp_tanphat_dev.dump` `16.303.524` B, `17.713` dòng TOC + `filestore.tar.gz` `10.856.326` B + `source-pre.tar.gz` `11.356.548` B); giữ nguyên `custom_addons/tp_reporting/static/src/shell.js` (`0895E6BC...123C`).

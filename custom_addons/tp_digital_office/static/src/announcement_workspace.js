@@ -1,12 +1,25 @@
 /** @odoo-module */
-import { Component, markup, onMounted, onWillStart, onWillUnmount, proxy, signal, useProps } from "@odoo/owl";
+import {
+    Component,
+    markup,
+    onMounted,
+    onPatched,
+    onWillStart,
+    onWillUnmount,
+    proxy,
+    signal,
+    usePlugin,
+    useProps,
+} from "@odoo/owl";
 import { browser } from "@web/core/browser/browser";
 import { router } from "@web/core/browser/router";
 import { ConfirmationDialog } from "@web/core/confirmation_dialog/confirmation_dialog";
 import { registry } from "@web/core/registry";
+import { UIPlugin } from "@web/core/ui/ui_plugin";
 import { useService } from "@web/core/utils/hooks";
 import { uuid } from "@web/core/utils/strings";
 import { useSetupAction } from "@web/search/action_hook";
+import { TpUserAccountMenu } from "@tp_web_home/identity/user_account_menu";
 import { InlineErrors } from "@tp_web_home/validation/inline_errors";
 import { saveError } from "@tp_web_home/validation/validation";
 import { TpAnnRichEditor } from "./announcement_editor";
@@ -19,13 +32,80 @@ import {
     TpAnnFileBox,
 } from "./announcement_files";
 
-const STATE_STORAGE_KEY = "tp_do_ann_workspace_state_v1";
+// ANN-ADMIN-003 — Thông báo workspace: one sidebar (like KH-KD / Nhân sự / Request), one scroll root.
+const MEMO_STORAGE_KEY = "tp_do_ann_sections_v2";
 const PRESET_STORAGE_KEY = "tp_do_ann_preset_v1";
 const COMPOSE_STORAGE_KEY = "tp_do_ann_compose_draft_v1";
+const PREFS_STORAGE_KEY = "tp_do_ann.prefs.v1";
+const ROUTE_ACTION_KEYS = ["thong-bao-noi-bo", "tp_digital_office.action_announcements", "tp_digital_office.announcements"];
+const BASE_URL = "/app/van-phong-so/thong-bao";
+const MODAL_FOCUSABLE = "a[href], button:not([disabled]), input:not([disabled]):not([type=hidden]), select:not([disabled]), textarea:not([disabled])";
 
-const READ_LABELS = { unread: "Chưa đọc", read: "Đã xem" };
-const ACK_LABELS = { need_ack: "Cần xác nhận", acked: "Đã xác nhận", no_ack: "Không yêu cầu xác nhận" };
-const STATUS_FILTER_LABELS = { published: "Đã phát hành", revoked: "Đã thu hồi", draft: "Bản nháp" };
+/** Every sidebar item has a URL key (?muc=...) so F5, Back/Forward and new tabs reopen it. */
+export const ANN_SECTIONS = {
+    inbox: {
+        slug: "nhan",
+        title: "Thông báo nhận",
+        icon: "inbox",
+        desc: "Thông báo gửi tới bạn. Mở thông báo để ghi nhận “Đã xem”.",
+        tabs: [["all", "Tất cả"], ["unread", "Chưa đọc"], ["read", "Đã xem"]],
+    },
+    ack: {
+        slug: "can-xac-nhan",
+        title: "Cần xác nhận",
+        icon: "task_alt",
+        desc: "Thông báo yêu cầu bạn bấm “Xác nhận đã đọc”. Đã xem chưa phải là đã xác nhận.",
+        tabs: [["pending", "Chờ xác nhận"], ["overdue", "Quá hạn"], ["acked", "Đã xác nhận"]],
+    },
+    drafts: {
+        slug: "ban-nhap",
+        title: "Bản nháp",
+        icon: "drafts",
+        desc: "Thông báo bạn đang soạn. Người nhận chưa thấy bản nháp.",
+        tabs: [],
+    },
+    sent: {
+        slug: "da-phat",
+        title: "Đã phát",
+        icon: "send",
+        desc: "Thông báo bạn đã phát và tình hình tiếp nhận.",
+        tabs: [["all", "Tất cả"], ["active", "Đang hiệu lực"], ["revoked", "Đã thu hồi"], ["superseded", "Đã thay thế"]],
+    },
+    all: {
+        slug: "toan-bo",
+        title: "Toàn bộ thông báo",
+        icon: "stacks",
+        desc: "Quản trị mọi thông báo của công ty. Mọi can thiệp bắt buộc lý do và được ghi Nhật ký quản trị.",
+        tabs: [["all", "Tất cả"], ["published", "Đang hiệu lực"], ["draft", "Bản nháp"], ["revoked", "Đã thu hồi"], ["takeover", "Cần tiếp quản"]],
+    },
+    grants: {
+        slug: "quyen-phat",
+        title: "Quyền phát thông báo",
+        icon: "key",
+        desc: "Sổ cấp quyền phát thông báo. Chỉ Admin hệ thống được cấp, sửa phạm vi, gia hạn hoặc thu hồi.",
+        tabs: [],
+    },
+    log: {
+        slug: "nhat-ky",
+        title: "Nhật ký quản trị",
+        icon: "manage_history",
+        desc: "Chỉ đọc. Ghi lại cấp quyền, tiếp quản, can thiệp, phát hành, phiên bản và thu hồi.",
+        tabs: [],
+    },
+};
+const LIST_SECTIONS = ["inbox", "ack", "drafts", "sent", "all"];
+const SLUG_TO_SECTION = Object.fromEntries(Object.entries(ANN_SECTIONS).map(([k, v]) => [v.slug, k]));
+const DEFAULT_TAB = { inbox: "all", ack: "pending", drafts: "all", sent: "all", all: "all", grants: "all", log: "all" };
+
+const annPrefs = proxy({ collapsed: false });
+try {
+    const raw = browser.localStorage.getItem(PREFS_STORAGE_KEY);
+    if (raw) {
+        Object.assign(annPrefs, { collapsed: Boolean(JSON.parse(raw).collapsed) });
+    }
+} catch {
+    // storage unavailable
+}
 
 function nowLocalIsoMinutes() {
     const d = new Date();
@@ -38,22 +118,33 @@ function fmtIsoDate(iso) {
     return m ? `${m[3]}/${m[2]}/${m[1]}` : iso || "";
 }
 
+function isModifiedClick(ev) {
+    return Boolean(ev.ctrlKey || ev.metaKey || ev.shiftKey || ev.altKey || (ev.button !== undefined && ev.button !== 0));
+}
+
 function emptyFilters() {
     return {
         search: "",
-        read_state: "all",
-        ack_state: "all",
         category: "all",
         priority: "all",
-        status: "all",
+        scope: "all",
         issuer_id: "0",
+        department_id: "0",
         date_from: "",
         date_to: "",
     };
 }
 
+function emptyMemo(section) {
+    return { tab: DEFAULT_TAB[section] || "all", filters: emptyFilters(), page: 1, pageSize: 15, filtersOpen: false, scrollY: 0 };
+}
+
 function emptyGrantFilters() {
     return { search: "", status: "all", scope: "all", department_id: "0" };
+}
+
+function emptyLogFilters() {
+    return { search: "", actor_id: "0", action: "all", date_from: "", date_to: "" };
 }
 
 function emptyTrackingFilters() {
@@ -90,6 +181,8 @@ function emptyGrantForm() {
         date_start_iso: nowLocalIsoMinutes(),
         date_end_iso: "",
         grant_reason: "",
+        original_reason: "",
+        change_reason: "",
     };
 }
 
@@ -110,7 +203,7 @@ function emptyReviseForm() {
 
 export class TpAnnouncementCenter extends Component {
     static template = "tp_digital_office.AnnouncementCenter";
-    static components = { InlineErrors, TpAnnRichEditor, TpAnnFileBox, TpAnnAttachmentGrid };
+    static components = { InlineErrors, TpAnnRichEditor, TpAnnFileBox, TpAnnAttachmentGrid, TpUserAccountMenu };
     props = useProps();
 
     setup() {
@@ -119,14 +212,20 @@ export class TpAnnouncementCenter extends Component {
         this.notification = useService("notification");
         this.busService = useService("bus_service");
         this.dialog = useService("dialog");
+        this.ui = usePlugin(UIPlugin);
         this.rootRef = signal.ref();
+        this.mainRef = signal.ref();
+        this.sbRef = signal.ref();
+        this.menuBtnRef = signal.ref();
+        this.prefs = annPrefs;
+        this.SECTIONS = ANN_SECTIONS;
 
         this.KIND_BADGES = KIND_BADGES;
         this.KIND_LABELS = KIND_LABELS;
         this.composeQueue = new AnnUploadQueue({ orm: this.orm });
         this.reviseQueue = new AnnUploadQueue({ orm: this.orm, stage: true });
 
-        this._savedScroll = 0;
+        this._memo = this._readMemo();
         this._busHandler = null;
         this._seenPendingId = null;
         this._searchTimer = null;
@@ -134,41 +233,56 @@ export class TpAnnouncementCenter extends Component {
         this._recipSeq = 0;
         this._autoSaveTimer = null;
         this._leaveDialogOpen = false;
+        this._listSeq = 0;
+        this._presetOpenId = null;
 
         this.state = proxy({
-            mobileNavOpen: false,
-            sidebarExpanded: false,
+            drawer: false,
             loading: true,
             busy: false,
             loadError: null,
+            forbidden: false,
 
             viewMode: "list", // list | compose | detail
-            subtab: "my", // my | sent | all | grants
+            section: "inbox",
+            tab: "all",
 
+            nav: {
+                unread_count: 0,
+                need_ack_count: 0,
+                overdue_count: 0,
+                draft_count: 0,
+                sent_count: 0,
+                can_publish: false,
+                show_publish_group: false,
+                is_announcement_admin: false,
+                can_manage_grants: false,
+                can_view_audit: false,
+                has_grant: false,
+                takeover_count: 0,
+            },
+            navLoaded: false,
             authority: {
                 can_publish: false,
                 can_manage_all: false,
                 can_manage_grants: false,
                 is_admin: false,
+                publish_unrestricted: false,
+                has_grant: false,
                 allow_users: false,
                 allow_departments: false,
                 allow_company: false,
-                users_limit_by_department: true,
-                allowed_user_department_ids: [],
-                depts_limit_by_department: true,
-                allowed_dept_scope_ids: [],
             },
-            canShowSentTab: false,
-            unreadCount: 0,
-            needAckCount: 0,
+            myGrants: null,
 
             items: [],
             total: 0,
+            tabCounts: {},
             page: 1,
             pageSize: 15,
             filters: emptyFilters(),
             filtersOpen: false,
-            filterOptions: { categories: [], priorities: [], issuers: [] },
+            filterOptions: { categories: [], priorities: [], scopes: [], issuers: [], departments: [] },
 
             grantItems: [],
             grantTotal: 0,
@@ -192,6 +306,17 @@ export class TpAnnouncementCenter extends Component {
             revokeGrantErrors: [],
             revokeGrantServerError: null,
             revokeGrantAttempt: 0,
+            extendModal: null,
+            grantHistory: null,
+
+            logItems: [],
+            logTotal: 0,
+            logPage: 1,
+            logPageSize: 30,
+            logFilters: emptyLogFilters(),
+            logOptions: { actors: [], actions: [] },
+
+            takeoverModal: null,
 
             // Compose
             composeCtx: null,
@@ -222,6 +347,7 @@ export class TpAnnouncementCenter extends Component {
 
             // Detail
             detail: null,
+            detailTab: "content",
             detailStaleBanner: false,
             tracking: null,
             trackingFilters: emptyTrackingFilters(),
@@ -253,7 +379,7 @@ export class TpAnnouncementCenter extends Component {
                     if (ok) {
                         this._leaveCompose();
                     } else {
-                        router.pushState({ resId: "new" }); // Back was pressed: the user stays on compose
+                        router.pushState({ resId: "new", muc: this._slug() }); // Back was pressed: stay on compose
                     }
                     return ok;
                 }
@@ -262,7 +388,7 @@ export class TpAnnouncementCenter extends Component {
                     if (ok) {
                         this._closeRevise();
                     } else if (this.state.detail) {
-                        router.pushState({ resId: this.state.detail.id });
+                        router.pushState({ resId: this.state.detail.id, muc: this._slug() });
                     }
                     return ok;
                 }
@@ -277,28 +403,43 @@ export class TpAnnouncementCenter extends Component {
         });
 
         onWillStart(async () => {
-            this._restorePersistedPresetOrState();
+            const explicit = this._resolveEntry();
+            await this._loadNav();
+            this._guardSection(explicit);
             const target = this._extractRouteTarget();
             if (target.mode === "compose") {
-                await this._loadList({ silent: true });
                 await this.openCompose(this._rememberedComposeDraft(), { skipRoute: true });
             } else if (target.mode === "detail" && target.resId) {
-                await this._loadList({ silent: true });
                 await this.openDetail(target.resId, { skipRoute: true });
             } else {
-                await this._refreshCurrentSubtab();
+                await this._refreshCurrent();
+                this._setRoute(false);
+                if (this._presetOpenId) {
+                    const openId = this._presetOpenId;
+                    this._presetOpenId = null;
+                    await this.openDetail(openId);
+                }
             }
         });
+
+        // Dialog focus: move focus into a dialog when it opens, give it back to the opener when it closes.
+        this._modalEl = null;
+        this._modalReturn = null;
+        onPatched(() => this._syncModalFocus());
 
         onMounted(() => {
             this._busHandler = (ev) => this._onBusEvent(ev.detail || ev);
             this.busService.subscribe("tp_digital_office/announcement_updated", this._busHandler);
             if (this.state.viewMode === "list") {
-                this._restoreScroll();
+                this._setRoute(false);
+                this._scrollTo(this._memoFor(this.state.section).scrollY || 0);
             }
         });
 
         onWillUnmount(() => {
+            if (this.state.viewMode === "list") {
+                this._saveMemo(this._currentScroll());
+            }
             browser.clearTimeout(this._searchTimer);
             browser.clearTimeout(this._recipTimer);
             browser.clearTimeout(this._autoSaveTimer);
@@ -326,7 +467,13 @@ export class TpAnnouncementCenter extends Component {
     }
 
     initials(name) {
-        const words = String(name || "").trim().split(/\s+/).filter(Boolean);
+        // Letters only: "Nguyễn Văn A (thử nghiệm)" → "VA"; brackets and digits never become initials.
+        const words = String(name || "")
+            .replace(/\([^)]*\)/g, " ")
+            .trim()
+            .split(/\s+/)
+            .map((w) => w.replace(/[^\p{L}]/gu, ""))
+            .filter(Boolean);
         if (!words.length) {
             return "?";
         }
@@ -341,6 +488,19 @@ export class TpAnnouncementCenter extends Component {
 
     grantTone(state) {
         return { active: "green", scheduled: "blue", expired: "muted", revoked: "red" }[state] || "muted";
+    }
+
+    logTone(action) {
+        if (action === "revoke" || action === "grant_revoke") {
+            return "red";
+        }
+        if (action === "admin_intervene" || action === "takeover") {
+            return "orange";
+        }
+        if (action === "publish" || action === "grant_create") {
+            return "green";
+        }
+        return "blue";
     }
 
     grantStatusTabs() {
@@ -363,41 +523,36 @@ export class TpAnnouncementCenter extends Component {
         return hit ? hit.label : key;
     }
 
+    sectionInfo(key = null) {
+        return ANN_SECTIONS[key || this.state.section] || ANN_SECTIONS.inbox;
+    }
+
+    _isAccessError(err) {
+        const name = err?.data?.name || err?.exceptionName || "";
+        return name === "odoo.exceptions.AccessError";
+    }
+
+    isListSection() {
+        return LIST_SECTIONS.includes(this.state.section);
+    }
+
+    /** The one vertical scroll container of the workspace (no window/body scrolling, no wheel hacks). */
     _scroller() {
-        const root = this.rootRef();
-        let el = root ? root.parentElement : null;
-        while (el && el !== document.body) {
-            const oy = getComputedStyle(el).overflowY;
-            if ((oy === "auto" || oy === "scroll") && el.scrollHeight > el.clientHeight) {
-                return el;
-            }
-            el = el.parentElement;
-        }
-        return document.scrollingElement || document.documentElement;
+        return this.mainRef();
     }
 
     _currentScroll() {
-        try {
-            return this._scroller().scrollTop || 0;
-        } catch {
-            return 0;
-        }
+        const el = this._scroller();
+        return el ? el.scrollTop || 0 : 0;
     }
 
     _scrollTo(y) {
-        browser.setTimeout(() => {
-            try {
-                this._scroller().scrollTop = y;
-            } catch {
-                // ignore
+        browser.requestAnimationFrame(() => {
+            const el = this._scroller();
+            if (el) {
+                el.scrollTop = y || 0;
             }
-        }, 30);
-    }
-
-    _restoreScroll() {
-        if (this._savedScroll > 0) {
-            this._scrollTo(this._savedScroll);
-        }
+        });
     }
 
     _confirmLeave(body, { title = "Rời trang?", confirmLabel = "Rời trang", cancelLabel = "Ở lại" } = {}) {
@@ -427,175 +582,334 @@ export class TpAnnouncementCenter extends Component {
     }
 
     // ------------------------------------------------------------------
-    // Filters (list) — kept in sessionStorage across detail, F5, Back/Forward
+    // Sidebar (same pattern as KH-KD / Nhân sự / Request: full, rail, mobile drawer)
     // ------------------------------------------------------------------
-    hasActiveFilters() {
-        return this.activeFilterChips().length > 0;
+    mode() {
+        const size = this.ui.size();
+        return size <= 1 ? "mobile" : size <= 3 ? "tablet" : "desktop";
     }
 
-    advancedFilterCount() {
-        const f = this.state.filters;
-        let n = 0;
-        for (const key of ["category", "priority", "status"]) {
-            if (f[key] !== "all") {
-                n += 1;
+    rail() {
+        return !this.state.drawer && this.railLayout();
+    }
+
+    /** Grid column width: stays at rail width while the tablet drawer overlays it. */
+    railLayout() {
+        return this.mode() === "tablet" || (this.mode() === "desktop" && annPrefs.collapsed);
+    }
+
+    toggleCollapse() {
+        annPrefs.collapsed = !annPrefs.collapsed;
+        try {
+            browser.localStorage.setItem(PREFS_STORAGE_KEY, JSON.stringify({ collapsed: annPrefs.collapsed }));
+        } catch {
+            // storage unavailable
+        }
+    }
+
+    openDrawer() {
+        this.state.drawer = true;
+        browser.setTimeout(() => {
+            const first = this.sbRef()?.querySelector(".tp-ann-sb-leaf.is-active, .tp-ann-sb-leaf, button");
+            first?.focus();
+        }, 40);
+    }
+
+    closeDrawer({ restoreFocus = true } = {}) {
+        if (!this.state.drawer) {
+            return;
+        }
+        this.state.drawer = false;
+        if (restoreFocus) {
+            browser.setTimeout(() => this.menuBtnRef()?.focus(), 20);
+        }
+    }
+
+    onSidebarKeydown(ev) {
+        if (!this.state.drawer) {
+            return;
+        }
+        if (ev.key === "Escape") {
+            ev.preventDefault();
+            this.closeDrawer();
+            return;
+        }
+        if (ev.key === "Tab") {
+            const nodes = [...(this.sbRef()?.querySelectorAll("a[href], button:not([disabled])") || [])].filter(
+                (n) => n.offsetParent !== null
+            );
+            if (!nodes.length) {
+                return;
+            }
+            const first = nodes[0];
+            const last = nodes[nodes.length - 1];
+            if (ev.shiftKey && document.activeElement === first) {
+                ev.preventDefault();
+                last.focus();
+            } else if (!ev.shiftKey && document.activeElement === last) {
+                ev.preventDefault();
+                first.focus();
             }
         }
-        if (f.issuer_id !== "0") {
-            n += 1;
-        }
-        if (f.date_from) {
-            n += 1;
-        }
-        if (f.date_to) {
-            n += 1;
-        }
-        return n;
     }
 
-    activeFilterChips() {
-        const f = this.state.filters;
-        const o = this.state.filterOptions;
-        const chips = [];
-        if ((f.search || "").trim()) {
-            chips.push({ key: "search", label: `Từ khóa: “${f.search.trim()}”` });
+    sectionAllowed(section) {
+        const n = this.state.nav;
+        switch (section) {
+            case "inbox":
+            case "ack":
+                return true;
+            case "drafts":
+            case "sent":
+                return Boolean(n.show_publish_group);
+            case "all":
+                return Boolean(n.is_announcement_admin);
+            case "grants":
+                return Boolean(n.can_manage_grants);
+            case "log":
+                return Boolean(n.can_view_audit);
         }
-        if (f.read_state !== "all" && this.state.subtab === "my") {
-            chips.push({ key: "read_state", label: READ_LABELS[f.read_state] || f.read_state });
-        }
-        if (f.ack_state !== "all") {
-            chips.push({ key: "ack_state", label: ACK_LABELS[f.ack_state] || f.ack_state });
-        }
-        if (f.category !== "all") {
-            chips.push({ key: "category", label: `Nhóm: ${this.labelOf(o.categories, f.category)}` });
-        }
-        if (f.priority !== "all") {
-            chips.push({ key: "priority", label: `Mức độ: ${this.labelOf(o.priorities, f.priority)}` });
-        }
-        if (f.status !== "all") {
-            chips.push({ key: "status", label: `Trạng thái: ${STATUS_FILTER_LABELS[f.status] || f.status}` });
-        }
-        if (f.issuer_id !== "0") {
-            const iu = (o.issuers || []).find((i) => String(i.id) === String(f.issuer_id));
-            chips.push({ key: "issuer_id", label: `Người phát: ${iu ? iu.name : f.issuer_id}` });
-        }
-        if (f.date_from) {
-            chips.push({ key: "date_from", label: `Từ ${fmtIsoDate(f.date_from)}` });
-        }
-        if (f.date_to) {
-            chips.push({ key: "date_to", label: `Đến ${fmtIsoDate(f.date_to)}` });
-        }
-        return chips;
+        return false;
     }
 
-    dateRangeError() {
-        const f = this.state.filters;
-        if (f.date_from && f.date_to && f.date_from > f.date_to) {
-            return "“Từ ngày” phải trước hoặc bằng “Đến ngày”.";
+    sidebarGroups() {
+        const n = this.state.nav;
+        const leaf = (key, badge = 0, tone = "is-primary") => ({
+            key,
+            name: ANN_SECTIONS[key].title,
+            icon: ANN_SECTIONS[key].icon,
+            href: this.sectionHref(key),
+            badge,
+            tone,
+        });
+        const groups = [
+            {
+                key: "box",
+                label: "Hộp thư",
+                items: [
+                    leaf("inbox", n.unread_count, "is-primary"),
+                    leaf("ack", n.need_ack_count, n.overdue_count ? "is-danger" : "is-warn"),
+                ],
+            },
+        ];
+        if (this.sectionAllowed("drafts")) {
+            groups.push({
+                key: "publish",
+                label: "Phát thông báo",
+                items: [leaf("drafts", n.draft_count, "is-neutral"), leaf("sent")],
+            });
         }
-        return "";
-    }
-
-    toggleAdvancedFilters() {
-        this.state.filtersOpen = !this.state.filtersOpen;
-        this._saveListState();
-    }
-
-    clearFilter(key) {
-        this.state.filters[key] = emptyFilters()[key];
-        this.onFilterChange();
-    }
-
-    setFilter(key, value) {
-        this.state.filters[key] = value;
-        this.onFilterChange();
-    }
-
-    onFilterChange(key = null, ev = null) {
-        if (key && ev) {
-            this.state.filters[key] = ev.target.value;
+        if (n.is_announcement_admin) {
+            const admin = [leaf("all", n.takeover_count, "is-warn")];
+            if (n.can_manage_grants) {
+                admin.push(leaf("grants"));
+            }
+            if (n.can_view_audit) {
+                admin.push(leaf("log"));
+            }
+            groups.push({ key: "admin", label: "Quản trị", items: admin });
         }
-        this.state.page = 1;
-        this._saveListState();
-        if (this.dateRangeError()) {
+        groups.push({
+            key: "related",
+            label: "Liên quan",
+            items: [
+                { key: "minutes", name: "Biên bản họp", icon: "description", href: "/app/van-phong-so/bien-ban-hop", external: true },
+                { key: "home", name: "Về trang chủ", icon: "home", href: "/app/trang-chu", external: true },
+            ],
+        });
+        return groups;
+    }
+
+    isLeafActive(leaf) {
+        return !leaf.external && leaf.key === this.state.section && this.state.viewMode !== "compose";
+    }
+
+    badgeText(n) {
+        return n > 99 ? "99+" : String(n);
+    }
+
+    sectionHref(section) {
+        return `${BASE_URL}?muc=${ANN_SECTIONS[section].slug}`;
+    }
+
+    async onLeafClick(ev, leaf) {
+        if (isModifiedClick(ev)) {
+            return; // the browser opens the URL in a new tab
+        }
+        ev.preventDefault();
+        if (leaf.key === "minutes") {
+            this.closeDrawer({ restoreFocus: false });
+            this.action.doAction("tp_digital_office.action_meeting_minutes", { clearBreadcrumbs: true });
             return;
         }
-        this._loadList();
+        if (leaf.key === "home") {
+            this.closeDrawer({ restoreFocus: false });
+            this.action.doAction("tp_web_home.action_home", { clearBreadcrumbs: true });
+            return;
+        }
+        this.closeDrawer({ restoreFocus: false });
+        await this.navigate(leaf.key);
     }
 
-    onSearchInput(ev) {
-        this.state.filters.search = ev.target.value || "";
-        browser.clearTimeout(this._searchTimer);
-        this._searchTimer = browser.setTimeout(() => {
+    async onComposeClick() {
+        this.closeDrawer({ restoreFocus: false });
+        await this.openNewCompose();
+    }
+
+    // ------------------------------------------------------------------
+    // Section memo (filters, tab, page, scroll) — kept per section in sessionStorage
+    // ------------------------------------------------------------------
+    _readMemo() {
+        try {
+            const raw = browser.sessionStorage.getItem(MEMO_STORAGE_KEY);
+            const parsed = raw ? JSON.parse(raw) : {};
+            return parsed && typeof parsed === "object" ? parsed : {};
+        } catch {
+            return {};
+        }
+    }
+
+    _memoFor(section) {
+        const saved = (this._memo.sections || {})[section];
+        const base = emptyMemo(section);
+        if (!saved) {
+            return base;
+        }
+        return { ...base, ...saved, filters: { ...base.filters, ...(saved.filters || {}) } };
+    }
+
+    _applyMemo(section) {
+        const m = this._memoFor(section);
+        this.state.section = section;
+        this.state.tab = m.tab;
+        this.state.filters = m.filters;
+        this.state.page = m.page || 1;
+        this.state.pageSize = m.pageSize || 15;
+        this.state.filtersOpen = Boolean(m.filtersOpen);
+        if (section === "grants" && m.grantFilters) {
+            this.state.grantFilters = { ...emptyGrantFilters(), ...m.grantFilters };
+            this.state.grantPage = m.page || 1;
+        }
+        if (section === "log" && m.logFilters) {
+            this.state.logFilters = { ...emptyLogFilters(), ...m.logFilters };
+            this.state.logPage = m.page || 1;
+        }
+    }
+
+    _saveMemo(scroll = null) {
+        const section = this.state.section;
+        const prev = this._memoFor(section);
+        const entry = {
+            tab: this.state.tab,
+            filters: { ...this.state.filters },
+            page: this.state.page,
+            pageSize: this.state.pageSize,
+            filtersOpen: this.state.filtersOpen,
+            scrollY: scroll === null ? prev.scrollY || 0 : scroll,
+        };
+        if (section === "grants") {
+            entry.grantFilters = { ...this.state.grantFilters };
+            entry.page = this.state.grantPage;
+        }
+        if (section === "log") {
+            entry.logFilters = { ...this.state.logFilters };
+            entry.page = this.state.logPage;
+        }
+        this._memo = { ...this._memo, current: section, sections: { ...(this._memo.sections || {}), [section]: entry } };
+        try {
+            browser.sessionStorage.setItem(MEMO_STORAGE_KEY, JSON.stringify(this._memo));
+        } catch {
+            // ignore storage errors
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Entry: URL (?muc=), presets from home/bell/KPI, remembered section
+    // ------------------------------------------------------------------
+    _routeState() {
+        const cur = router.current || {};
+        const act = this.props?.action || {};
+        const keys = [...ROUTE_ACTION_KEYS, act.path, act.id, act.xml_id].filter(Boolean).map(String);
+        return keys.includes(String(cur.action || "")) ? cur : {};
+    }
+
+    _presetToSection(p) {
+        if (!p || typeof p !== "object") {
+            return null;
+        }
+        if (p.section && ANN_SECTIONS[p.section]) {
+            return { section: p.section, tab: p.tab || DEFAULT_TAB[p.section] };
+        }
+        if (p.ack_state === "need_ack") {
+            return { section: "ack", tab: "pending" };
+        }
+        const legacy = { my: "inbox", sent: "sent", all: "all", grants: "grants" }[p.subtab] || "inbox";
+        if (legacy === "inbox") {
+            const tab = { unread: "unread", read: "read" }[p.read_state] || "all";
+            return { section: "inbox", tab };
+        }
+        return { section: legacy, tab: DEFAULT_TAB[legacy] };
+    }
+
+    /** Returns true when the section was asked for explicitly (URL or preset), false when remembered. */
+    _resolveEntry() {
+        let preset = null;
+        try {
+            const raw = browser.sessionStorage.getItem(PRESET_STORAGE_KEY);
+            if (raw) {
+                browser.sessionStorage.removeItem(PRESET_STORAGE_KEY);
+                preset = JSON.parse(raw);
+            }
+        } catch {
+            preset = null;
+        }
+        const ctxPreset = this.props?.action?.context?.tp_preset_filter;
+        const usePreset = preset || (ctxPreset && typeof ctxPreset === "object" ? ctxPreset : null);
+        if (usePreset) {
+            const target = this._presetToSection(usePreset);
+            this._applyMemo(target.section);
+            this.state.tab = target.tab;
             this.state.page = 1;
-            this._saveListState();
-            this._loadList({ silent: true });
-        }, 300);
-    }
-
-    onSearchKeyup(ev) {
-        if (ev.key === "Enter") {
-            browser.clearTimeout(this._searchTimer);
-            this.onFilterChange();
+            if (usePreset.open_id) {
+                this._presetOpenId = Number(usePreset.open_id) || null;
+            }
+            this._saveMemo(0);
+            return true;
         }
-    }
-
-    resetFilters() {
-        this.state.filters = emptyFilters();
-        this.state.page = 1;
-        this._saveListState();
-        this._loadList();
-    }
-
-    showUnreadOnly() {
-        if (this.state.subtab !== "my") {
-            this.state.subtab = "my";
+        const slug = this._routeState().muc;
+        if (slug && SLUG_TO_SECTION[slug]) {
+            this._applyMemo(SLUG_TO_SECTION[slug]);
+            return true;
         }
-        this.setFilter("read_state", "unread");
+        const remembered = this._memo.current;
+        this._applyMemo(remembered && ANN_SECTIONS[remembered] ? remembered : "inbox");
+        return false;
     }
 
-    showNeedAck() {
-        this.state.subtab = "my";
-        this.setFilter("ack_state", "need_ack");
-    }
-
-    showAllMyAnnouncements() {
-        this.state.subtab = "my";
-        this.state.filters.read_state = "all";
-        this.state.page = 1;
-        this._saveListState();
-        this._loadList();
-    }
-
-    changePage(delta) {
-        const maxP = this.totalPages(this.state.total, this.state.pageSize);
-        const next = Math.min(maxP, Math.max(1, this.state.page + delta));
-        if (next === this.state.page) {
+    _guardSection(explicit) {
+        if (!this.state.navLoaded || this.sectionAllowed(this.state.section)) {
+            this.state.forbidden = false;
             return;
         }
-        this.state.page = next;
-        this._saveListState();
-        this._loadList();
-        this._scrollTo(0);
+        if (explicit) {
+            this.state.forbidden = true; // honest "no permission" page for a direct URL
+        } else {
+            this._applyMemo("inbox");
+            this.state.forbidden = false;
+        }
     }
 
-    onPageSizeChange(ev) {
-        this.state.pageSize = Number(ev.target.value || 15);
-        this.state.page = 1;
-        this._saveListState();
-        this._loadList();
-    }
-
-    // ------------------------------------------------------------------
-    // URL & session state
-    // ------------------------------------------------------------------
     _extractRouteTarget() {
+        if (this._presetOpenId) {
+            return { mode: "list", resId: null };
+        }
+        const route = this._routeState();
         const candidates = [
             this.props?.resId,
             this.props?.action?.params?.resId,
             this.props?.action?.context?.tp_announcement_id,
             this.props?.action?.params?.announcement_id,
-            router.current?.resId,
+            route.resId,
         ];
         for (const c of candidates) {
             if (c === "new" || c === "tao-moi") {
@@ -617,89 +931,20 @@ export class TpAnnouncementCenter extends Component {
         return { mode: "list", resId: null };
     }
 
-    _restorePersistedPresetOrState() {
-        try {
-            const rawPreset = browser.sessionStorage.getItem(PRESET_STORAGE_KEY);
-            if (rawPreset) {
-                browser.sessionStorage.removeItem(PRESET_STORAGE_KEY);
-                const preset = JSON.parse(rawPreset);
-                if (preset.subtab) {
-                    this.state.subtab = preset.subtab;
-                }
-                if (preset.read_state) {
-                    this.state.filters.read_state = preset.read_state;
-                }
-                if (preset.ack_state) {
-                    this.state.filters.ack_state = preset.ack_state;
-                }
-                if (preset.open_id) {
-                    this._presetOpenId = Number(preset.open_id);
-                }
-                this._saveListState();
-                return;
-            }
-            const ctxFilter = this.props?.action?.context?.tp_preset_filter;
-            if (ctxFilter && typeof ctxFilter === "object") {
-                if (ctxFilter.subtab) {
-                    this.state.subtab = ctxFilter.subtab;
-                }
-                if (ctxFilter.read_state) {
-                    this.state.filters.read_state = ctxFilter.read_state;
-                }
-                if (ctxFilter.ack_state) {
-                    this.state.filters.ack_state = ctxFilter.ack_state;
-                }
-                this._saveListState();
-                return;
-            }
-            const rawSaved = browser.sessionStorage.getItem(STATE_STORAGE_KEY);
-            if (rawSaved) {
-                const saved = JSON.parse(rawSaved);
-                if (saved.subtab) {
-                    this.state.subtab = saved.subtab;
-                }
-                if (saved.page) {
-                    this.state.page = saved.page;
-                }
-                if (saved.pageSize) {
-                    this.state.pageSize = saved.pageSize;
-                }
-                if (saved.filters) {
-                    this.state.filters = { ...emptyFilters(), ...saved.filters };
-                }
-                this.state.filtersOpen = Boolean(saved.filtersOpen);
-                this._savedScroll = Number(saved.scrollY || 0);
-            }
-        } catch {
-            // ignore corrupted storage
-        }
-    }
-
-    _saveListState(scroll = null) {
-        try {
-            browser.sessionStorage.setItem(STATE_STORAGE_KEY, JSON.stringify({
-                subtab: this.state.subtab,
-                page: this.state.page,
-                pageSize: this.state.pageSize,
-                filters: { ...this.state.filters },
-                filtersOpen: this.state.filtersOpen,
-                scrollY: scroll === null ? this._savedScroll || 0 : scroll,
-            }));
-        } catch {
-            // ignore storage errors
-        }
+    _slug() {
+        return this.sectionInfo().slug;
     }
 
     /**
-     * Keep the URL in sync (/thong-bao, /thong-bao/tao-moi, /thong-bao/<id>) through the action's
-     * own state, so the action service writes it (also on first load) and Back/Forward/F5 reopen it.
+     * URL = /thong-bao?muc=<mục>, /thong-bao/tao-moi, /thong-bao/<id>?muc=<mục>; written through the
+     * action state so the action service pushes it (also on first load) and Back/Forward/F5 reopen it.
      */
-    _setRouteResId(resId) {
+    _setRoute(resId) {
         try {
             if (this.props.updateActionState) {
-                this.props.updateActionState({ resId: resId || false });
+                this.props.updateActionState({ resId: resId || false, muc: this._slug() });
             } else {
-                router.pushState({ resId: resId || undefined });
+                router.pushState({ resId: resId || undefined, muc: this._slug() });
             }
         } catch {
             // URL sync is best effort; the screen state stays correct.
@@ -727,28 +972,250 @@ export class TpAnnouncementCenter extends Component {
     }
 
     // ------------------------------------------------------------------
-    // Sidebar
+    // Navigation between sections
     // ------------------------------------------------------------------
-    toggleSidebar() {
-        const isTablet = window.innerWidth >= 768 && window.innerWidth < 1280;
-        if (isTablet) {
-            this.state.sidebarExpanded = !this.state.sidebarExpanded;
-        } else {
-            this.state.mobileNavOpen = !this.state.mobileNavOpen;
+    async _confirmLeaveCurrent() {
+        if (this.state.viewMode === "compose") {
+            if (!(await this._confirmLeaveCompose())) {
+                return false;
+            }
+            this._leaveCompose();
+        }
+        if (this.state.viewMode === "detail" && this._reviseUnsaved() && !(await this._confirmLeave(this._reviseLeaveMessage()))) {
+            return false;
+        }
+        this._closeRevise();
+        return true;
+    }
+
+    async navigate(section, { tab = null } = {}) {
+        if (!(await this._confirmLeaveCurrent())) {
+            return;
+        }
+        if (this.state.viewMode === "list") {
+            this._saveMemo(this._currentScroll());
+        }
+        const same = section === this.state.section && this.state.viewMode === "list" && !tab;
+        this._applyMemo(section);
+        if (tab) {
+            this.state.tab = tab;
+            this.state.page = 1;
+        }
+        this.state.viewMode = "list";
+        this.state.detail = null;
+        this.state.forbidden = !this.sectionAllowed(section);
+        this._saveMemo();
+        this._setRoute(false);
+        await this._refreshCurrent();
+        this._scrollTo(same ? 0 : this._memoFor(section).scrollY || 0);
+    }
+
+    async setTab(tab) {
+        if (tab === this.state.tab) {
+            return;
+        }
+        this.state.tab = tab;
+        this.state.page = 1;
+        this._saveMemo(0);
+        await this._loadList();
+        this._scrollTo(0);
+    }
+
+    tabCount(tab) {
+        return (this.state.tabCounts || {})[tab] || 0;
+    }
+
+    tabTone(tab) {
+        if (this.state.section === "inbox" && tab === "unread") {
+            return "is-blue";
+        }
+        if (this.state.section === "ack" && tab === "overdue") {
+            return "is-red";
+        }
+        if (this.state.section === "ack" && tab === "pending") {
+            return "is-orange";
+        }
+        if (this.state.section === "all" && tab === "takeover") {
+            return "is-orange";
+        }
+        return "";
+    }
+
+    async retryLoad() {
+        if (this.state.viewMode === "detail" && this.state.detail?.id) {
+            return this.reloadDetailNow();
+        }
+        return this._refreshCurrent();
+    }
+
+    // ------------------------------------------------------------------
+    // Filters (list sections)
+    // ------------------------------------------------------------------
+    hasActiveFilters() {
+        return this.activeFilterChips().length > 0;
+    }
+
+    advancedFilterCount() {
+        const f = this.state.filters;
+        let n = 0;
+        for (const key of ["category", "priority", "scope"]) {
+            if (f[key] !== "all") {
+                n += 1;
+            }
+        }
+        for (const key of ["issuer_id", "department_id"]) {
+            if (f[key] !== "0") {
+                n += 1;
+            }
+        }
+        if (f.date_from) {
+            n += 1;
+        }
+        if (f.date_to) {
+            n += 1;
+        }
+        return n;
+    }
+
+    activeFilterChips() {
+        const f = this.state.filters;
+        const o = this.state.filterOptions;
+        const chips = [];
+        if ((f.search || "").trim()) {
+            chips.push({ key: "search", label: `Từ khóa: “${f.search.trim()}”` });
+        }
+        if (f.category !== "all") {
+            chips.push({ key: "category", label: `Nhóm: ${this.labelOf(o.categories, f.category)}` });
+        }
+        if (f.priority !== "all") {
+            chips.push({ key: "priority", label: `Mức độ: ${this.labelOf(o.priorities, f.priority)}` });
+        }
+        if (f.scope !== "all") {
+            chips.push({ key: "scope", label: `Phạm vi: ${this.labelOf(o.scopes, f.scope)}` });
+        }
+        if (f.issuer_id !== "0") {
+            const iu = (o.issuers || []).find((i) => String(i.id) === String(f.issuer_id));
+            chips.push({ key: "issuer_id", label: `Người phát: ${iu ? iu.name : f.issuer_id}` });
+        }
+        if (f.department_id !== "0") {
+            const dp = (o.departments || []).find((i) => String(i.id) === String(f.department_id));
+            chips.push({ key: "department_id", label: `Đơn vị phát: ${dp ? dp.name : f.department_id}` });
+        }
+        if (f.date_from) {
+            chips.push({ key: "date_from", label: `Từ ${fmtIsoDate(f.date_from)}` });
+        }
+        if (f.date_to) {
+            chips.push({ key: "date_to", label: `Đến ${fmtIsoDate(f.date_to)}` });
+        }
+        return chips;
+    }
+
+    dateRangeError() {
+        const f = this.state.filters;
+        if (f.date_from && f.date_to && f.date_from > f.date_to) {
+            return "“Từ ngày” phải trước hoặc bằng “Đến ngày”.";
+        }
+        return "";
+    }
+
+    toggleAdvancedFilters() {
+        this.state.filtersOpen = !this.state.filtersOpen;
+        this._saveMemo();
+    }
+
+    clearFilter(key) {
+        this.state.filters[key] = emptyFilters()[key];
+        this.onFilterChange();
+    }
+
+    onFilterChange(key = null, ev = null) {
+        if (key && ev) {
+            this.state.filters[key] = ev.target.value;
+        }
+        this.state.page = 1;
+        this._saveMemo(0);
+        if (this.dateRangeError()) {
+            return;
+        }
+        this._loadList();
+    }
+
+    onSearchInput(ev) {
+        this.state.filters.search = ev.target.value || "";
+        browser.clearTimeout(this._searchTimer);
+        this._searchTimer = browser.setTimeout(() => {
+            this.state.page = 1;
+            this._saveMemo(0);
+            this._loadList({ silent: true });
+        }, 300);
+    }
+
+    onSearchKeyup(ev) {
+        if (ev.key === "Enter") {
+            browser.clearTimeout(this._searchTimer);
+            this.onFilterChange();
         }
     }
 
-    closeMobileNav() {
-        this.state.mobileNavOpen = false;
+    resetFilters() {
+        this.state.filters = emptyFilters();
+        this.state.page = 1;
+        this._saveMemo(0);
+        this._loadList();
     }
 
-    goHome() {
-        this.action.doAction("tp_web_home.action_home", { clearBreadcrumbs: true });
+    changePage(delta) {
+        const maxP = this.totalPages(this.state.total, this.state.pageSize);
+        const next = Math.min(maxP, Math.max(1, this.state.page + delta));
+        if (next === this.state.page) {
+            return;
+        }
+        this.state.page = next;
+        this._saveMemo(0);
+        this._loadList();
+        this._scrollTo(0);
     }
 
-    openMinutesWorkspace() {
-        this.state.mobileNavOpen = false;
-        this.action.doAction("tp_digital_office.action_meeting_minutes", { clearBreadcrumbs: true });
+    onPageSizeChange(ev) {
+        this.state.pageSize = Number(ev.target.value || 15);
+        this.state.page = 1;
+        this._saveMemo(0);
+        this._loadList();
+    }
+
+    /** Which empty state applies (distinct: none / all read / no filter match / no permission / error). */
+    emptyKind() {
+        if (this.hasActiveFilters()) {
+            return "filtered";
+        }
+        const s = this.state.section;
+        if (s === "inbox" && this.state.tab === "unread" && (this.state.tabCounts.all || 0) > 0) {
+            return "all_read";
+        }
+        if (s === "ack" && this.state.tab !== "acked" && (this.state.tabCounts.acked || 0) > 0) {
+            return "all_acked";
+        }
+        return "none";
+    }
+
+    emptyTitle(section) {
+        return {
+            inbox: "Chưa có thông báo nào gửi tới bạn",
+            ack: "Không có thông báo cần xác nhận",
+            drafts: "Chưa có bản nháp",
+            sent: "Bạn chưa phát thông báo nào",
+            all: "Chưa có thông báo nào",
+        }[section] || "Chưa có dữ liệu";
+    }
+
+    emptyText(section) {
+        return {
+            inbox: "Thông báo mới sẽ hiện ở đây kèm chấm xanh “Chưa đọc”.",
+            ack: "Khi người phát yêu cầu xác nhận, thông báo sẽ hiện ở đây.",
+            drafts: "Bản nháp xuất hiện khi bạn bấm Lưu nháp trong trang soạn.",
+            sent: "Thông báo đã phát và tình hình tiếp nhận sẽ hiện ở đây.",
+            all: "Không có thông báo nào ở trạng thái này.",
+        }[section] || "";
     }
 
     // ------------------------------------------------------------------
@@ -767,108 +1234,131 @@ export class TpAnnouncementCenter extends Component {
             }
         }
         if (this.state.viewMode === "list") {
-            await this._refreshCurrentSubtab({ silent: true });
-        } else if (this.state.viewMode === "detail" && this.state.detail?.id === payload.announcement_id) {
-            if (kind === "announcement_revised" || kind === "announcement_revoked") {
-                this.state.detailStaleBanner = true;
-                if (kind === "announcement_revoked" && !this.state.reviseBoxOpen) {
-                    await this.openDetail(this.state.detail.id, { skipRoute: true, skipMarkSeen: true, keepScroll: true });
+            await this._refreshCurrent({ silent: true });
+        } else {
+            await this._loadNav();
+            if (this.state.viewMode === "detail" && this.state.detail?.id === payload.announcement_id) {
+                if (kind === "announcement_revised" || kind === "announcement_revoked" || kind === "announcement_takeover") {
+                    this.state.detailStaleBanner = true;
+                    if (kind === "announcement_revoked" && !this.state.reviseBoxOpen) {
+                        await this.openDetail(this.state.detail.id, { skipRoute: true, skipMarkSeen: true, keepScroll: true });
+                    }
+                } else if (kind === "announcement_acked" && this.state.detail.can_view_tracking) {
+                    await this._loadTracking({ silent: true });
                 }
-            } else if (kind === "announcement_acked" && this.state.detail.can_view_tracking) {
-                await this._loadTracking({ silent: true });
             }
-        } else if (this.state.viewMode !== "list") {
-            this._loadList({ silent: true });
         }
     }
 
     // ------------------------------------------------------------------
-    // Subtabs & list loading
+    // Loading
     // ------------------------------------------------------------------
-    async switchSubtab(targetSubtab) {
-        if (this.state.viewMode === "compose") {
-            if (!(await this._confirmLeaveCompose())) {
-                return;
-            }
-            this._leaveCompose();
+    _applyNav(nav, authority) {
+        if (nav) {
+            Object.assign(this.state.nav, nav);
+            this.state.navLoaded = true;
         }
-        if (this.state.viewMode === "detail" && this._reviseUnsaved() && !(await this._confirmLeave(this._reviseLeaveMessage()))) {
+        if (authority) {
+            this.state.authority = authority;
+        }
+    }
+
+    async _loadNav() {
+        try {
+            const res = await this.orm.silent.call("tp.announcement", "tp_announcement_nav_data", []);
+            this._applyNav(res.nav, res.authority);
+        } catch {
+            // keep last known badges; the lists still load with their own nav payload
+        }
+    }
+
+    async _refreshCurrent(opts = {}) {
+        if (this.state.forbidden) {
+            this.state.loading = false;
             return;
         }
-        this._closeRevise();
-        this.state.subtab = targetSubtab;
-        this.state.viewMode = "list";
-        this.state.detail = null;
-        this.state.page = 1;
-        this.state.grantPage = 1;
-        this._savedScroll = 0;
-        this._saveListState(0);
-        this._setRouteResId(false);
-        await this._refreshCurrentSubtab();
-    }
-
-    async _refreshCurrentSubtab(opts = {}) {
-        if (this.state.subtab === "grants") {
-            await this._loadGrants(opts);
+        const s = this.state.section;
+        if (s === "grants") {
+            await Promise.all([this._loadGrants(opts), this._loadNav()]);
+        } else if (s === "log") {
+            await Promise.all([this._loadLog(opts), this._loadNav()]);
         } else {
             await this._loadList(opts);
+        }
+        if ((s === "drafts" || s === "sent") && this.state.nav.has_grant && !this.state.authority.publish_unrestricted) {
+            this._loadMyGrants();
+        }
+    }
+
+    async _loadMyGrants() {
+        if (this.state.myGrants) {
+            return;
+        }
+        try {
+            const res = await this.orm.silent.call("tp.announcement.grant", "tp_my_announcement_grants", []);
+            this.state.myGrants = res.items || [];
+        } catch {
+            this.state.myGrants = [];
         }
     }
 
     async _loadList(opts = {}) {
+        if (!this.isListSection()) {
+            return;
+        }
+        const seq = ++this._listSeq;
         if (!opts.silent) {
             this.state.loading = true;
         }
         this.state.loadError = null;
+        const section = this.state.section;
         try {
             const f = this.state.filters;
             const res = await this.orm.call("tp.announcement", "tp_announcement_list_data", [{
-                mode: this.state.subtab === "grants" ? "my" : this.state.subtab,
+                mode: section,
+                tab: this.state.tab,
                 search: f.search,
-                read_state: this.state.subtab === "my" ? f.read_state : "all",
-                ack_state: f.ack_state,
                 category: f.category,
                 priority: f.priority,
-                status: f.status,
+                scope: f.scope,
                 issuer_id: Number(f.issuer_id || 0),
+                department_id: Number(f.department_id || 0),
                 date_from: this.dateRangeError() ? "" : f.date_from,
                 date_to: this.dateRangeError() ? "" : f.date_to,
                 page: this.state.page,
                 page_size: this.state.pageSize,
             }]);
+            if (seq !== this._listSeq || section !== this.state.section) {
+                return; // a newer request (or another section) won
+            }
             this.state.items = res.items || [];
             this.state.total = res.total || 0;
             this.state.page = res.page || 1;
-            this.state.unreadCount = res.unread_count || 0;
-            this.state.needAckCount = res.need_ack_count || 0;
-            this.state.canShowSentTab = Boolean(res.can_show_sent_tab);
-            if (res.authority) {
-                this.state.authority = res.authority;
-            }
+            this.state.tab = res.tab || this.state.tab;
+            this.state.tabCounts = res.tab_counts || {};
+            this._applyNav(res.nav, res.authority);
             if (res.filter_options) {
-                this.state.filterOptions = res.filter_options;
-            }
-            if ((this.state.subtab === "all" && !this.state.authority.can_manage_all)
-                || (this.state.subtab === "sent" && !this.state.canShowSentTab)) {
-                this.state.subtab = "my";
-                this._saveListState();
-                await this._loadList({ silent: true });
-                return;
-            }
-            if (this._presetOpenId) {
-                const openId = this._presetOpenId;
-                this._presetOpenId = null;
-                await this.openDetail(openId);
+                this.state.filterOptions = { ...this.state.filterOptions, ...res.filter_options };
             }
         } catch (err) {
-            this.state.loadError = saveError(err, { verb: "tải danh sách thông báo", write: false });
+            if (seq !== this._listSeq) {
+                return;
+            }
+            const e = saveError(err, { verb: "tải danh sách thông báo", write: false });
+            if (this._isAccessError(err)) {
+                this.state.forbidden = true;
+            } else {
+                this.state.loadError = e;
+            }
         } finally {
-            this.state.loading = false;
+            if (seq === this._listSeq) {
+                this.state.loading = false;
+            }
         }
     }
 
     onRowClick(ev, item) {
-        if (ev.ctrlKey || ev.metaKey || ev.shiftKey || ev.button === 1) {
+        if (isModifiedClick(ev)) {
             return; // let the browser open the detail URL in a new tab
         }
         ev.preventDefault();
@@ -876,7 +1366,7 @@ export class TpAnnouncementCenter extends Component {
     }
 
     rowHref(item) {
-        return `/app/van-phong-so/thong-bao/${item.id}`;
+        return `${BASE_URL}/${item.id}?muc=${this._slug()}`;
     }
 
     // ------------------------------------------------------------------
@@ -903,9 +1393,14 @@ export class TpAnnouncementCenter extends Component {
 
     async openCompose(draftId = null, opts = {}) {
         const id = Number(draftId) > 0 ? Number(draftId) : 0;
+        if (this.state.viewMode === "compose" && !opts.force) {
+            if (!(await this._confirmLeaveCompose())) {
+                return;
+            }
+            this._leaveCompose();
+        }
         if (this.state.viewMode === "list") {
-            this._savedScroll = this._currentScroll();
-            this._saveListState(this._savedScroll);
+            this._saveMemo(this._currentScroll());
         }
         this.state.loading = true;
         this.state.loadError = null;
@@ -939,7 +1434,7 @@ export class TpAnnouncementCenter extends Component {
         if (id) {
             try {
                 const d = await this.orm.call("tp.announcement", "tp_announcement_detail_data", [id]);
-                if (d.state !== "draft") {
+                if (d.state !== "draft" || !d.can_edit_draft) {
                     this.state.loading = false;
                     this._rememberComposeDraft(0);
                     await this.openDetail(d.id, { skipRoute: opts.skipRoute });
@@ -968,19 +1463,26 @@ export class TpAnnouncementCenter extends Component {
         } else if (!auth.allow_users) {
             form.audience_scope = auth.allow_departments ? "departments" : auth.allow_company ? "company" : "users";
         }
+        if (!id && this.sectionAllowed("drafts") && !["drafts", "sent"].includes(this.state.section)) {
+            this._applyMemo("drafts"); // compose belongs to "Phát thông báo"
+        }
         this.state.annForm = form;
         this.composeQueue.reset({ limits: ctx?.limits, attachments, targetId: form.id });
         this.state.savedSignature = this._formSignature();
         this.state.composeKey += 1;
         this.state.viewMode = "compose";
+        this.state.detail = null;
         this.state.loading = false;
         this._rememberComposeDraft(form.id);
-        this._setRouteResId("new");
+        this._setRoute("new");
         this._scrollTo(0);
         if (auth.allow_users) {
             this.searchRecipientCandidates("");
         }
         this._scheduleRecipientInfo(0);
+        if (auth.has_grant && !auth.publish_unrestricted) {
+            this._loadMyGrants();
+        }
     }
 
     _formSignature() {
@@ -1079,6 +1581,18 @@ export class TpAnnouncementCenter extends Component {
             return "";
         }
         return `${c.queued} tệp đang chờ trong trình duyệt. Tệp sẽ tự tải lên ngay khi có tiêu đề và nội dung (hoặc khi bạn bấm Lưu nháp).`;
+    }
+
+    /** Publishing stays blocked while any file is waiting, uploading or failed. */
+    publishBlockedReason() {
+        const c = this.composeQueue.counts();
+        if (c.uploading || (c.queued && this.state.annForm.id)) {
+            return `Đang tải ${c.uploading + c.queued} tệp — chờ tải xong rồi mới phát.`;
+        }
+        if (c.failed) {
+            return `${c.failed} tệp tải thất bại — Thử lại hoặc Bỏ tệp trước khi phát.`;
+        }
+        return "";
     }
 
     setAnnField(key, value) {
@@ -1347,6 +1861,7 @@ export class TpAnnouncementCenter extends Component {
                     { type: pending ? "info" : "success" }
                 );
             }
+            this._loadNav();
             return true;
         } catch (err) {
             this.state.formServerError = saveError(err, { verb: "lưu bản nháp" });
@@ -1475,8 +1990,12 @@ export class TpAnnouncementCenter extends Component {
             this.notification.add(`Đã phát thông báo tới ${count} người${filePart}.`, {
                 type: "success",
             });
-            this.state.subtab = "sent";
-            this._saveListState(0);
+            if (this.sectionAllowed("sent") || this.state.authority.can_publish) {
+                this._applyMemo("sent");
+                this.state.tab = "all";
+                this.state.page = 1;
+                this._saveMemo(0);
+            }
             await this.openDetail(res.id);
         } catch (err) {
             pc.error = saveError(err, { verb: "phát thông báo" });
@@ -1491,8 +2010,7 @@ export class TpAnnouncementCenter extends Component {
     // ------------------------------------------------------------------
     async openDetail(annId, opts = {}) {
         if (this.state.viewMode === "list") {
-            this._savedScroll = this._currentScroll();
-            this._saveListState(this._savedScroll);
+            this._saveMemo(this._currentScroll());
         }
         const keepY = opts.keepScroll ? this._currentScroll() : 0;
         this.state.loading = !opts.silent;
@@ -1502,11 +2020,15 @@ export class TpAnnouncementCenter extends Component {
         this._closeRevise();
         this.state.trackingFilters = emptyTrackingFilters();
         this.state.trackingPage = 1;
+        if (!opts.keepTab) {
+            this.state.detailTab = "content";
+        }
         try {
             const detail = await this.orm.call("tp.announcement", "tp_announcement_detail_data", [Number(annId)]);
             this.state.detail = detail;
             this.state.viewMode = "detail";
-            this._setRouteResId(detail.id);
+            this.state.forbidden = false;
+            this._setRoute(detail.id);
             if (detail.can_view_tracking && detail.state !== "draft") {
                 await this._loadTracking({ silent: true });
             } else {
@@ -1519,7 +2041,12 @@ export class TpAnnouncementCenter extends Component {
             }
         } catch (err) {
             this.state.loadError = saveError(err, { verb: "mở chi tiết thông báo", write: false });
-            this.state.viewMode = "list";
+            if (this.state.viewMode !== "detail") {
+                this.state.viewMode = "list";
+                if (!this.state.items.length && this.isListSection()) {
+                    this._loadList({ silent: true });
+                }
+            }
         } finally {
             this.state.loading = false;
         }
@@ -1540,7 +2067,7 @@ export class TpAnnouncementCenter extends Component {
                 this.state.detail.is_unread = false;
                 this.state.detail.is_seen = true;
                 this.state.detail.seen_at = res.last_seen_at || res.first_seen_at;
-                await this._loadList({ silent: true });
+                await this._loadNav();
             }
         } catch {
             // never fake the seen state on failure
@@ -1549,28 +2076,31 @@ export class TpAnnouncementCenter extends Component {
         }
     }
 
+    setDetailTab(tab) {
+        this.state.detailTab = tab;
+        if (tab === "recipients" && !this.state.tracking) {
+            this._loadTracking();
+        }
+    }
+
     async reloadDetailNow() {
         if (this.state.detail?.id) {
-            await this.openDetail(this.state.detail.id, { skipRoute: true });
+            await this.openDetail(this.state.detail.id, { skipRoute: true, keepTab: true });
         }
     }
 
     async backToList() {
-        if (this.state.viewMode === "compose") {
-            if (!(await this._confirmLeaveCompose())) {
-                return;
-            }
-            this._leaveCompose();
-        } else if (this._reviseUnsaved() && !(await this._confirmLeave(this._reviseLeaveMessage()))) {
+        if (!(await this._confirmLeaveCurrent())) {
             return;
         }
-        this._closeRevise();
         this.state.viewMode = "list";
         this.state.detail = null;
         this.state.revokeBoxOpen = false;
-        this._setRouteResId(false);
-        await this._refreshCurrentSubtab();
-        this._restoreScroll();
+        this.state.loadError = null;
+        this.state.forbidden = !this.sectionAllowed(this.state.section);
+        this._setRoute(false);
+        await this._refreshCurrent();
+        this._scrollTo(this._memoFor(this.state.section).scrollY || 0);
     }
 
     async acknowledgeDetail() {
@@ -1588,7 +2118,7 @@ export class TpAnnouncementCenter extends Component {
                 d.is_seen = true;
                 d.acked_at = res.acked_at;
                 this.notification.add("Đã xác nhận đọc thông báo.", { type: "success" });
-                await this._loadList({ silent: true });
+                await this._loadNav();
             }
         } catch (err) {
             this.notification.add(saveError(err, { verb: "xác nhận đã đọc" }).message, { type: "warning" });
@@ -1602,26 +2132,89 @@ export class TpAnnouncementCenter extends Component {
         return this.openCompose(this.state.detail?.id);
     }
 
-    async deleteDraft() {
-        const d = this.state.detail;
-        if (!d || d.state !== "draft" || this.state.busy) {
-            return;
+    async deleteDraftItem(item) {
+        if (!item || item.state !== "draft" || this.state.busy) {
+            return false;
         }
-        const ok = await this._confirmLeave(`Xóa bản nháp "${d.name}" và ${d.attachments.length} tệp đính kèm? Thao tác này không thể hoàn tác.`, {
+        const files = item.attachment_count ?? (item.attachments || []).length;
+        const ok = await this._confirmLeave(`Xóa bản nháp "${item.name}" và ${files} tệp đính kèm? Thao tác này không thể hoàn tác.`, {
             title: "Xóa bản nháp?",
             confirmLabel: "Xóa bản nháp",
             cancelLabel: "Giữ lại",
         });
         if (!ok) {
+            return false;
+        }
+        this.state.busy = true;
+        try {
+            await this.orm.call("tp.announcement", "tp_delete_draft", [item.id]);
+            this.notification.add("Đã xóa bản nháp thông báo.", { type: "success" });
+            return true;
+        } catch (err) {
+            this.notification.add(saveError(err, { verb: "xóa bản nháp" }).message, { type: "warning" });
+            return false;
+        } finally {
+            this.state.busy = false;
+        }
+    }
+
+    async deleteDraft() {
+        if (await this.deleteDraftItem(this.state.detail)) {
+            await this.backToList();
+        }
+    }
+
+    async deleteDraftRow(item) {
+        if (await this.deleteDraftItem(item)) {
+            await this._refreshCurrent({ silent: true });
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Takeover (system admin only; draft of a publisher who lost rights)
+    // ------------------------------------------------------------------
+    openTakeover(item) {
+        this.state.takeoverModal = {
+            id: item.id,
+            name: item.name,
+            issuer_name: item.issuer_name,
+            reason: "",
+            errors: [],
+            serverError: null,
+            attempt: 0,
+        };
+    }
+
+    closeTakeover() {
+        if (!this.state.busy) {
+            this.state.takeoverModal = null;
+        }
+    }
+
+    async submitTakeover() {
+        const tm = this.state.takeoverModal;
+        if (!tm || this.state.busy) {
+            return;
+        }
+        tm.errors = (tm.reason || "").trim()
+            ? []
+            : [{ id: "tp_ann_takeover_reason", label: "Lý do tiếp quản", location: "Tiếp quản bản nháp", message: "Bắt buộc nhập lý do tiếp quản." }];
+        tm.serverError = null;
+        tm.attempt += 1;
+        if (tm.errors.length) {
             return;
         }
         this.state.busy = true;
         try {
-            await this.orm.call("tp.announcement", "tp_delete_draft", [d.id]);
-            this.notification.add("Đã xóa bản nháp thông báo.", { type: "success" });
-            await this.backToList();
+            await this.orm.call("tp.announcement", "tp_takeover_announcement", [tm.id, tm.reason.trim()]);
+            this.state.takeoverModal = null;
+            this.notification.add("Đã tiếp quản bản nháp. Bạn là người phát mới; thao tác đã ghi Nhật ký quản trị.", { type: "success" });
+            this.state.busy = false;
+            await this._loadNav();
+            await this.openCompose(tm.id, { force: true });
         } catch (err) {
-            this.notification.add(saveError(err, { verb: "xóa bản nháp" }).message, { type: "warning" });
+            tm.serverError = saveError(err, { verb: "tiếp quản bản nháp" });
+            tm.attempt += 1;
         } finally {
             this.state.busy = false;
         }
@@ -1667,6 +2260,7 @@ export class TpAnnouncementCenter extends Component {
             return;
         }
         this.state.revokeBoxOpen = false;
+        this.state.detailTab = "content";
         this.state.reviseErrors = [];
         this.state.reviseServerError = null;
         this.state.reviseAttempt = 0;
@@ -1734,7 +2328,7 @@ export class TpAnnouncementCenter extends Component {
             errors.push({ id: "tp_ann_revise_body", label: "Nội dung", location: "Phiên bản mới", message: "Nội dung không được để trống." });
         }
         if (!(rf.reason || "").trim()) {
-            errors.push({ id: "tp_ann_revise_reason", label: "Lý do cập nhật", location: "Phiên bản mới", message: "Vui lòng nhập lý do cập nhật phiên bản." });
+            errors.push({ id: "tp_ann_revise_reason", label: "Lý do cập nhật", location: "Phiên bản mới", message: d.is_intervention ? "Bắt buộc nhập lý do can thiệp của Admin hệ thống." : "Vui lòng nhập lý do cập nhật phiên bản." });
         }
         const q = this.reviseQueue.counts();
         if (q.failed) {
@@ -1790,6 +2384,7 @@ export class TpAnnouncementCenter extends Component {
         this.state.revokeBoxOpen = !this.state.revokeBoxOpen;
         if (this.state.revokeBoxOpen) {
             this._closeRevise();
+            this.state.detailTab = "content";
         }
         this.state.revokeReason = "";
         this.state.revokeErrors = [];
@@ -1829,7 +2424,7 @@ export class TpAnnouncementCenter extends Component {
     // ------------------------------------------------------------------
     async _loadTracking(opts = {}) {
         const d = this.state.detail;
-        if (!d || !d.can_view_tracking) {
+        if (!d || !d.can_view_tracking || d.state === "draft") {
             return;
         }
         if (!opts.silent) {
@@ -1887,7 +2482,78 @@ export class TpAnnouncementCenter extends Component {
     }
 
     // ------------------------------------------------------------------
-    // Publish grants (admin only — enforced by the server)
+    // Administration log (system admin only — enforced by the server)
+    // ------------------------------------------------------------------
+    async _loadLog(opts = {}) {
+        if (!opts.silent) {
+            this.state.loading = true;
+        }
+        this.state.loadError = null;
+        const lf = this.state.logFilters;
+        try {
+            const res = await this.orm.call("tp.announcement", "tp_announcement_admin_log", [{
+                search: lf.search,
+                actor_id: Number(lf.actor_id || 0),
+                action: lf.action,
+                date_from: lf.date_from,
+                date_to: lf.date_to,
+                page: this.state.logPage,
+                page_size: this.state.logPageSize,
+            }]);
+            this.state.logItems = res.items || [];
+            this.state.logTotal = res.total || 0;
+            this.state.logPage = res.page || 1;
+            this.state.logOptions = res.filter_options || this.state.logOptions;
+        } catch (err) {
+            if (this._isAccessError(err)) {
+                this.state.forbidden = true;
+            } else {
+                this.state.loadError = saveError(err, { verb: "tải Nhật ký quản trị", write: false });
+            }
+        } finally {
+            this.state.loading = false;
+        }
+    }
+
+    onLogFilterField(key, value) {
+        this.state.logFilters[key] = value;
+        this.state.logPage = 1;
+        this._saveMemo(0);
+        browser.clearTimeout(this._logTimer);
+        this._logTimer = browser.setTimeout(() => this._loadLog({ silent: key === "search" }), key === "search" ? 300 : 0);
+    }
+
+    logFiltersActive() {
+        const lf = this.state.logFilters;
+        return Boolean((lf.search || "").trim() || lf.actor_id !== "0" || lf.action !== "all" || lf.date_from || lf.date_to);
+    }
+
+    resetLogFilters() {
+        this.state.logFilters = emptyLogFilters();
+        this.state.logPage = 1;
+        this._saveMemo(0);
+        this._loadLog();
+    }
+
+    changeLogPage(delta) {
+        const maxP = this.totalPages(this.state.logTotal, this.state.logPageSize);
+        const next = Math.min(maxP, Math.max(1, this.state.logPage + delta));
+        if (next !== this.state.logPage) {
+            this.state.logPage = next;
+            this._saveMemo(0);
+            this._loadLog();
+            this._scrollTo(0);
+        }
+    }
+
+    openLogObject(h) {
+        if (h.announcement_id) {
+            this.openDetail(h.announcement_id);
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Publish grants (system admin only — enforced by the server)
     // ------------------------------------------------------------------
     async _loadGrants(opts = {}) {
         if (!opts.silent) {
@@ -1909,7 +2575,11 @@ export class TpAnnouncementCenter extends Component {
             this.state.grantUserOptions = res.user_options || [];
             this.state.grantDeptOptions = res.department_options || [];
         } catch (err) {
-            this.state.loadError = saveError(err, { verb: "tải danh sách quyền phát thông báo", write: false });
+            if (this._isAccessError(err)) {
+                this.state.forbidden = true;
+            } else {
+                this.state.loadError = saveError(err, { verb: "tải danh sách quyền phát thông báo", write: false });
+            }
         } finally {
             this.state.loading = false;
         }
@@ -1918,6 +2588,7 @@ export class TpAnnouncementCenter extends Component {
     onGrantFilterField(key, value) {
         this.state.grantFilters[key] = value;
         this.state.grantPage = 1;
+        this._saveMemo(0);
         browser.clearTimeout(this._grantTimer);
         this._grantTimer = browser.setTimeout(() => this._loadGrants({ silent: key === "search" }), key === "search" ? 300 : 0);
     }
@@ -1925,6 +2596,7 @@ export class TpAnnouncementCenter extends Component {
     resetGrantFilters() {
         this.state.grantFilters = emptyGrantFilters();
         this.state.grantPage = 1;
+        this._saveMemo(0);
         this._loadGrants();
     }
 
@@ -1938,6 +2610,7 @@ export class TpAnnouncementCenter extends Component {
         const next = Math.min(maxP, Math.max(1, this.state.grantPage + delta));
         if (next !== this.state.grantPage) {
             this.state.grantPage = next;
+            this._saveMemo(0);
             this._loadGrants();
         }
     }
@@ -1989,6 +2662,7 @@ export class TpAnnouncementCenter extends Component {
         this.state.grantDeptQuery = "";
         if (grant) {
             this.state.grantForm = {
+                ...emptyGrantForm(),
                 id: grant.id,
                 user_id: String(grant.user_id),
                 allow_users: Boolean(grant.allow_users),
@@ -1998,7 +2672,7 @@ export class TpAnnouncementCenter extends Component {
                 department_ids: [...(grant.department_ids || [])],
                 date_start_iso: grant.date_start_iso || nowLocalIsoMinutes(),
                 date_end_iso: grant.date_end_iso || "",
-                grant_reason: grant.grant_reason || "",
+                original_reason: grant.grant_reason || "",
             };
         } else {
             this.state.grantForm = emptyGrantForm();
@@ -2007,7 +2681,9 @@ export class TpAnnouncementCenter extends Component {
     }
 
     closeGrantModal() {
-        this.state.grantModalOpen = false;
+        if (!this.state.busy) {
+            this.state.grantModalOpen = false;
+        }
     }
 
     setGrantField(key, value) {
@@ -2042,7 +2718,10 @@ export class TpAnnouncementCenter extends Component {
         if (gf.date_end_iso && gf.date_start_iso && gf.date_end_iso <= gf.date_start_iso) {
             errors.push({ id: "tp_grant_end", label: "Hết hạn lúc", location: "Cấp quyền", message: "Thời điểm hết hạn phải sau thời điểm bắt đầu." });
         }
-        if (!(gf.grant_reason || "").trim()) {
+        if (gf.id && !(gf.change_reason || "").trim()) {
+            errors.push({ id: "tp_grant_change_reason", label: "Lý do thay đổi", location: "Sửa quyền", message: "Vui lòng nhập lý do thay đổi quyền phát." });
+        }
+        if (!gf.id && !(gf.grant_reason || "").trim()) {
             errors.push({ id: "tp_grant_reason", label: "Lý do cấp quyền", location: "Cấp quyền", message: "Vui lòng nhập lý do cấp quyền." });
         }
         this.state.grantErrors = errors;
@@ -2053,7 +2732,7 @@ export class TpAnnouncementCenter extends Component {
         }
         this.state.busy = true;
         try {
-            await this.orm.call("tp.announcement.grant", "tp_save_announcement_grant", [{
+            const payload = {
                 id: gf.id || 0,
                 user_id: Number(gf.user_id),
                 allow_users: Boolean(gf.allow_users),
@@ -2063,9 +2742,18 @@ export class TpAnnouncementCenter extends Component {
                 department_ids: [...gf.department_ids],
                 date_start: gf.date_start_iso || false,
                 date_end: gf.date_end_iso || false,
-                grant_reason: gf.grant_reason.trim(),
-            }]);
-            this.notification.add(gf.id ? "Đã cập nhật quyền phát thông báo." : "Đã cấp quyền phát thông báo.", { type: "success" });
+            };
+            if (gf.id) {
+                payload.change_reason = gf.change_reason.trim();
+            } else {
+                payload.grant_reason = gf.grant_reason.trim();
+            }
+            const res = await this.orm.call("tp.announcement.grant", "tp_save_announcement_grant", [payload]);
+            let msg = "Đã cấp quyền phát thông báo.";
+            if (gf.id) {
+                msg = res?.unchanged ? "Không có thay đổi nào để lưu." : "Đã cập nhật quyền phát thông báo.";
+            }
+            this.notification.add(msg, { type: res?.unchanged ? "info" : "success" });
             this.state.grantModalOpen = false;
             await this._loadGrants();
         } catch (err) {
@@ -2073,6 +2761,85 @@ export class TpAnnouncementCenter extends Component {
         } finally {
             this.state.busy = false;
         }
+    }
+
+    openExtendModal(grant) {
+        this.state.extendModal = {
+            grant,
+            date_end_iso: grant.date_end_iso || "",
+            unlimited: false,
+            reason: "",
+            errors: [],
+            serverError: null,
+            attempt: 0,
+        };
+    }
+
+    closeExtendModal() {
+        if (!this.state.busy) {
+            this.state.extendModal = null;
+        }
+    }
+
+    async submitExtend() {
+        const em = this.state.extendModal;
+        if (!em || this.state.busy) {
+            return;
+        }
+        const errors = [];
+        if (!em.unlimited && !em.date_end_iso) {
+            errors.push({ id: "tp_grant_extend_end", label: "Hết hạn mới", location: "Gia hạn", message: "Chọn thời điểm hết hạn mới hoặc chọn Không thời hạn." });
+        } else if (!em.unlimited && em.grant.date_end_iso && em.date_end_iso <= em.grant.date_end_iso) {
+            errors.push({ id: "tp_grant_extend_end", label: "Hết hạn mới", location: "Gia hạn", message: "Hạn mới phải sau hạn hiện tại." });
+        }
+        if (!(em.reason || "").trim()) {
+            errors.push({ id: "tp_grant_extend_reason", label: "Lý do gia hạn", location: "Gia hạn", message: "Vui lòng nhập lý do gia hạn." });
+        }
+        em.errors = errors;
+        em.serverError = null;
+        em.attempt += 1;
+        if (errors.length) {
+            return;
+        }
+        this.state.busy = true;
+        try {
+            await this.orm.call("tp.announcement.grant", "tp_extend_announcement_grant", [
+                em.grant.id,
+                em.unlimited ? false : em.date_end_iso,
+                em.reason.trim(),
+            ]);
+            this.notification.add("Đã gia hạn quyền phát thông báo.", { type: "success" });
+            this.state.extendModal = null;
+            await this._loadGrants();
+        } catch (err) {
+            em.serverError = saveError(err, { verb: "gia hạn quyền phát" });
+            em.attempt += 1;
+        } finally {
+            this.state.busy = false;
+        }
+    }
+
+    async openGrantHistory(grant) {
+        this.state.grantHistory = { loading: true, grant, items: [], error: "" };
+        try {
+            const res = await this.orm.call("tp.announcement.grant", "tp_announcement_grant_history", [grant.id]);
+            if (this.state.grantHistory) {
+                this.state.grantHistory.grant = res.grant || grant;
+                this.state.grantHistory.items = res.items || [];
+            }
+        } catch (err) {
+            if (this.state.grantHistory) {
+                this.state.grantHistory.error = saveError(err, { verb: "tải lịch sử cấp quyền", write: false }).message;
+            }
+        } finally {
+            if (this.state.grantHistory) {
+                this.state.grantHistory.loading = false;
+            }
+        }
+    }
+
+    closeGrantHistory() {
+        this.state.grantHistory = null;
     }
 
     openRevokeGrantModal(grant) {
@@ -2085,7 +2852,9 @@ export class TpAnnouncementCenter extends Component {
     }
 
     closeRevokeGrantModal() {
-        this.state.revokeGrantModalOpen = false;
+        if (!this.state.busy) {
+            this.state.revokeGrantModalOpen = false;
+        }
     }
 
     async submitRevokeGrant() {
@@ -2115,6 +2884,58 @@ export class TpAnnouncementCenter extends Component {
             this.state.revokeGrantServerError = saveError(err, { verb: "thu hồi quyền phát thông báo" });
         } finally {
             this.state.busy = false;
+        }
+    }
+
+    /** Esc closes the top-most dialog of this workspace; Tab stays inside it. */
+    onModalKeydown(ev, close) {
+        if (ev.key === "Escape") {
+            ev.stopPropagation();
+            close();
+            return;
+        }
+        if (ev.key !== "Tab") {
+            return;
+        }
+        const modal = ev.currentTarget.querySelector(".tp-ann-modal");
+        const nodes = [...(modal?.querySelectorAll(MODAL_FOCUSABLE) || [])].filter((n) => n.offsetParent !== null);
+        if (!nodes.length) {
+            return;
+        }
+        const first = nodes[0];
+        const last = nodes[nodes.length - 1];
+        if (ev.shiftKey && document.activeElement === first) {
+            ev.preventDefault();
+            last.focus();
+        } else if (!ev.shiftKey && document.activeElement === last) {
+            ev.preventDefault();
+            first.focus();
+        }
+    }
+
+    _syncModalFocus() {
+        const modals = this.rootRef()?.querySelectorAll(".tp-ann-modal") || [];
+        const top = modals.length ? modals[modals.length - 1] : null;
+        if (top === this._modalEl) {
+            return;
+        }
+        const prev = this._modalEl;
+        this._modalEl = top;
+        if (top) {
+            if (!prev) {
+                const active = document.activeElement;
+                this._modalReturn = active && active !== document.body ? active : null;
+            }
+            const field = top.querySelector(
+                "textarea:not([disabled]), input:not([disabled]):not([type=hidden]):not([type=checkbox]):not([type=radio]), select:not([disabled])"
+            );
+            (field || top.querySelector("button:not([disabled])"))?.focus();
+        } else if (this._modalReturn) {
+            const back = this._modalReturn;
+            this._modalReturn = null;
+            if (back.isConnected) {
+                back.focus();
+            }
         }
     }
 }

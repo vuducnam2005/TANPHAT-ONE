@@ -6,6 +6,8 @@ from odoo import Command, fields
 from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.tests import TransactionCase, tagged
 
+from .common import free_employee_code
+
 
 @tagged('post_install', '-at_install')
 class TestDigitalOffice(TransactionCase):
@@ -66,6 +68,7 @@ class TestDigitalOffice(TransactionCase):
             'parent_id': parent.id if parent else False,
             'user_id': user.id,
             'date_version': fields.Date.today(),
+            'tp_employee_code': free_employee_code(cls.env),
         })
 
     def test_01_mandatory_case_05_meeting_minute_issues_task_once_and_protects_revision(self):
@@ -360,7 +363,8 @@ class TestDigitalOffice(TransactionCase):
         self.assertIn('27/11/2026 09:00', detail['meeting_date_display'])
 
     def test_05_grant_policies_delegated_admin_and_immediate_revocation(self):
-        """Delegated admin protections, immediate recalculation on admin revoke, and immediate block on grant revoke."""
+        """ANN-ADMIN-003: only the original/system admin manages grants; delegated admins are refused
+        at the RPC level; immediate recalculation on admin revoke and immediate block on grant revoke."""
         base_group = self.env.ref('base.group_user')
         user_del1 = self._make_user('do.del1', 'Admin Ủy Quyền 1', [base_group.id])
         user_del2 = self._make_user('do.del2', 'Admin Ủy Quyền 2', [base_group.id])
@@ -370,8 +374,20 @@ class TestDigitalOffice(TransactionCase):
         self.env['tp.admin.delegation'].with_user(self.admin)._change(user_del1, self.company, 'grant', 'Test del1')
         self.env['tp.admin.delegation'].with_user(self.admin)._change(user_del2, self.company, 'grant', 'Test del2')
 
-        # Delegated admin can grant a regular user
-        g_eng = self.env['tp.announcement.grant'].with_user(user_del1).tp_save_announcement_grant({
+        # Delegated admin can NOT manage the grant ledger anymore (list / create / revoke / extend / history)
+        Grant = self.env['tp.announcement.grant']
+        with self.assertRaises(AccessError):
+            Grant.with_user(user_del1).tp_announcement_grant_list_data({})
+        with self.assertRaises(AccessError):
+            Grant.with_user(user_del1).tp_save_announcement_grant({
+                'user_id': self.user_eng.id,
+                'allow_users': True,
+                'limit_by_department': True,
+                'department_ids': [self.dept_eng.id],
+                'grant_reason': 'Admin ủy quyền thử cấp quyền',
+            })
+        # The original admin grants instead
+        g_eng = Grant.with_user(self.admin).tp_save_announcement_grant({
             'user_id': self.user_eng.id,
             'allow_users': True,
             'allow_departments': False,
@@ -381,22 +397,18 @@ class TestDigitalOffice(TransactionCase):
             'grant_reason': 'Ủy quyền gửi cá nhân trong phòng',
         })
         self.assertTrue(g_eng['ok'])
-
-        # Delegated admin CANNOT create/modify grants targeting Original Admin or Peer Delegated Admin
         with self.assertRaises(AccessError):
-            self.env['tp.announcement.grant'].with_user(user_del1).tp_save_announcement_grant({
-                'user_id': self.admin.id,
-                'allow_company': True,
-                'limit_by_department': False,
-                'grant_reason': 'Không hợp lệ trên admin gốc',
-            })
+            Grant.with_user(user_del1).tp_revoke_announcement_grant(g_eng['grant']['id'], 'Admin ủy quyền thử thu')
         with self.assertRaises(AccessError):
-            self.env['tp.announcement.grant'].with_user(user_del1).tp_save_announcement_grant({
-                'user_id': user_del2.id,
-                'allow_company': True,
-                'limit_by_department': False,
-                'grant_reason': 'Không hợp lệ trên admin đồng cấp',
-            })
+            Grant.with_user(user_del2).tp_extend_announcement_grant(g_eng['grant']['id'], False, 'Thử gia hạn')
+        with self.assertRaises(AccessError):
+            Grant.with_user(user_del2).tp_announcement_grant_history(g_eng['grant']['id'])
+        # Delegated admin keeps publishing (existing right), but sees no admin tooling
+        auth_del = self.env['tp.announcement'].with_user(user_del1).tp_announcement_nav_data()
+        self.assertTrue(auth_del['nav']['can_publish'])
+        self.assertFalse(auth_del['nav']['is_announcement_admin'])
+        self.assertFalse(auth_del['nav']['can_manage_grants'])
+        self.assertTrue(auth_del['authority']['is_delegated_admin'])
 
         # Grant user_del1 a separate users-only announcement grant before revoking admin delegation
         self.env['tp.announcement.grant'].with_user(self.admin).tp_save_announcement_grant({
@@ -475,6 +487,7 @@ class TestDigitalOffice(TransactionCase):
             'company_id': self.company.id,
             'department_id': self.dept_eng.id,
             'date_version': date.today(),
+            'tp_employee_code': free_employee_code(self.env),
         })
         user_locked = self._make_user('do.locked', 'Tài khoản Bị Khóa', [base_group.id])
         self._make_employee(user_locked, self.dept_eng)

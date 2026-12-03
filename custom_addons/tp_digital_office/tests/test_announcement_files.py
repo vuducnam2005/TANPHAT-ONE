@@ -13,6 +13,7 @@ from odoo import Command, fields
 from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.tests import HttpCase, tagged
 
+from .common import free_employee_code
 from odoo.addons.tp_digital_office.models import announcement as ann_module
 from odoo.addons.tp_digital_office.models.announcement_files import (
     MAX_FILE_BYTES,
@@ -103,6 +104,7 @@ class TestAnnouncementFiles(HttpCase):
         cls.env['hr.employee'].create({
             'name': name, 'company_id': cls.company.id, 'department_id': dept.id,
             'user_id': user.id, 'date_version': fields.Date.today(),
+            'tp_employee_code': free_employee_code(cls.env),
         })
         return user
 

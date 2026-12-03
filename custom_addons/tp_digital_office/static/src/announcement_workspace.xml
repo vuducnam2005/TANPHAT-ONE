@@ -1,452 +1,718 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <templates xml:space="preserve">
-    <t t-name="tp_digital_office.AnnouncementCenter">
-        <div class="tp-do-shell tp-ann-shell" t-ref="this.rootRef">
-            <div t-if="this.state.mobileNavOpen" class="tp-do-backdrop" t-on-click="this.closeMobileNav"/>
+    <!-- ANN-ADMIN-003: one sidebar (pattern of KH-KD / Nhân sự / Request) + one scroll root (main). -->
+    <t t-name="tp_digital_office.AnnouncementSidebar">
+        <t t-set="nav" t-value="this.state.nav"/>
+        <div t-if="this.state.drawer" class="tp-ann-sb-backdrop" aria-hidden="true" t-on-click="() => this.closeDrawer()"/>
+        <aside id="tp_ann_sidebar" class="tp-ann-sb"
+               t-att-class="{'is-rail': this.rail(), 'is-drawer': this.state.drawer, 'is-hidden': this.mode() === 'mobile' and !this.state.drawer}"
+               t-att-role="this.state.drawer ? 'dialog' : null"
+               t-att-aria-modal="this.state.drawer ? 'true' : null"
+               aria-label="Điều hướng Thông báo"
+               t-ref="this.sbRef" t-on-keydown="this.onSidebarKeydown">
+            <div class="tp-ann-sb-head">
+                <span class="tp-ann-sb-mark" aria-hidden="true">TB</span>
+                <span class="tp-ann-sb-title">Thông báo</span>
+                <button t-if="this.state.drawer" type="button" class="tp-ann-sb-icon" title="Đóng menu" aria-label="Đóng menu"
+                        t-on-click="() => this.closeDrawer()">
+                    <i class="oi" data-icon="close" aria-hidden="true"/>
+                </button>
+                <button t-elif="this.mode() === 'desktop'" type="button" class="tp-ann-sb-icon"
+                        t-att-title="this.rail() ? 'Mở rộng thanh bên' : 'Thu gọn thanh bên'"
+                        t-att-aria-label="this.rail() ? 'Mở rộng thanh bên' : 'Thu gọn thanh bên'"
+                        t-att-aria-expanded="this.rail() ? 'false' : 'true'"
+                        t-on-click="this.toggleCollapse">
+                    <i class="oi" t-att-data-icon="this.rail() ? 'left_panel_open' : 'left_panel_close'" aria-hidden="true"/>
+                </button>
+                <button t-elif="this.mode() === 'tablet'" type="button" class="tp-ann-sb-icon" title="Mở menu đầy đủ" aria-label="Mở menu đầy đủ"
+                        aria-controls="tp_ann_sidebar" t-ref="this.menuBtnRef" t-on-click="() => this.openDrawer()">
+                    <i class="oi" data-icon="left_panel_open" aria-hidden="true"/>
+                </button>
+            </div>
 
-            <!-- Văn phòng số navigation (shared with Meeting minutes) -->
-            <aside class="tp-do-sidebar"
-                   t-att-class="{'is-open': this.state.mobileNavOpen, 'is-expanded': this.state.sidebarExpanded, 'is-rail': !this.state.sidebarExpanded}">
-                <div class="tp-do-sidebar-top">
-                    <button type="button" class="tp-do-home-btn" t-on-click="this.goHome" title="Trang chủ TANPHAT ONE">
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
-                        <span class="tp-do-nav-label">Trang chủ</span>
-                    </button>
-                    <button type="button" class="tp-do-rail-btn" t-on-click="this.toggleSidebar" title="Mở rộng / Thu gọn thanh điều hướng" aria-label="Mở rộng hoặc thu gọn thanh điều hướng">
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
-                    </button>
+            <div t-if="nav.can_publish" class="tp-ann-sb-cta">
+                <div class="tp-ann-sb-section-lbl">Thông báo</div>
+                <button type="button" class="tp-ann-sb-compose" t-att-class="{'is-active': this.state.viewMode === 'compose'}"
+                        t-att-title="this.rail() ? 'Soạn thông báo' : null" t-on-click="this.onComposeClick">
+                    <i class="oi tp-ann-sb-ico" data-icon="edit_square" aria-hidden="true"/>
+                    <span class="tp-ann-sb-label">Soạn thông báo</span>
+                </button>
+            </div>
+
+            <nav class="tp-ann-sb-nav" aria-label="Danh mục Thông báo">
+                <div t-foreach="this.sidebarGroups()" t-as="grp" t-key="grp.key" class="tp-ann-sb-section">
+                    <div class="tp-ann-sb-section-lbl" t-esc="grp.label"/>
+                    <ul class="tp-ann-sb-list">
+                        <li t-foreach="grp.items" t-as="leaf" t-key="leaf.key">
+                            <a class="tp-ann-sb-leaf" t-att-href="leaf.href"
+                               t-att-class="{'is-active': this.isLeafActive(leaf)}"
+                               t-att-title="this.rail() ? (leaf.badge ? leaf.name + ' (' + leaf.badge + ')' : leaf.name) : null"
+                               t-att-aria-current="this.isLeafActive(leaf) ? 'page' : null"
+                               t-on-click="(ev) => this.onLeafClick(ev, leaf)">
+                                <i class="oi tp-ann-sb-ico" t-att-data-icon="leaf.icon" aria-hidden="true"/>
+                                <span class="tp-ann-sb-label" t-esc="leaf.name"/>
+                                <span t-if="leaf.badge" class="tp-ann-sb-badge" t-att-class="leaf.tone"
+                                      t-att-aria-label="leaf.badge + ' mục'"><t t-esc="this.badgeText(leaf.badge)"/></span>
+                            </a>
+                        </li>
+                    </ul>
                 </div>
-                <div class="tp-do-brand-title">VĂN PHÒNG SỐ</div>
-                <button type="button" class="tp-do-nav-item is-active" aria-current="page" t-on-click="() => this.switchSubtab('my')">
-                    <span class="tp-do-nav-icon">
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
-                    </span>
-                    <span class="tp-do-nav-label">Thông báo nội bộ</span>
-                </button>
-                <button type="button" class="tp-do-nav-item" t-on-click="this.openMinutesWorkspace">
-                    <span class="tp-do-nav-icon">
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
-                    </span>
-                    <span class="tp-do-nav-label">Biên bản họp &amp; Đầu việc</span>
-                </button>
-            </aside>
+            </nav>
 
-            <main class="tp-do-main tp-ann-main">
+            <div class="tp-ann-sb-foot">
+                <TpUserAccountMenu collapsed="this.rail()"
+                                   onBeforeOpenProfile="() => this.closeDrawer({restoreFocus: false})"
+                                   onBeforeLogout="() => this.closeDrawer({restoreFocus: false})"/>
+            </div>
+        </aside>
+    </t>
+
+    <t t-name="tp_digital_office.AnnouncementEmpty">
+        <div class="tp-ann-empty" t-att-class="'is-' + kind" role="status">
+            <span class="tp-ann-empty-ico" aria-hidden="true"><i class="oi" t-att-data-icon="icon"/></span>
+            <strong t-esc="heading"/>
+            <span t-if="text" t-esc="text"/>
+            <t t-out="0"/>
+        </div>
+    </t>
+
+    <t t-name="tp_digital_office.AnnouncementCenter">
+        <div class="tp-ann-shell" t-ref="this.rootRef"
+             t-att-class="{'is-mobile': this.mode() === 'mobile', 'is-rail': this.railLayout(), 'has-drawer': this.state.drawer}">
+            <t t-call="tp_digital_office.AnnouncementSidebar"/>
+
+            <main class="tp-ann-main" t-ref="this.mainRef" aria-live="off">
+                <div t-if="this.mode() === 'mobile'" class="tp-ann-mobilebar">
+                    <button type="button" class="tp-ann-menu-toggle" t-ref="this.menuBtnRef"
+                            aria-controls="tp_ann_sidebar" t-att-aria-expanded="this.state.drawer ? 'true' : 'false'"
+                            t-on-click="() => this.openDrawer()">
+                        <i class="oi" data-icon="menu" aria-hidden="true"/>
+                        <span>Menu Thông báo</span>
+                        <span t-if="this.state.nav.unread_count" class="tp-ann-sb-badge is-primary"><t t-esc="this.badgeText(this.state.nav.unread_count)"/></span>
+                    </button>
+                    <span class="tp-ann-mobilebar-title">
+                        <t t-if="this.state.viewMode === 'compose'">Soạn thông báo</t>
+                        <t t-else="" t-esc="this.sectionInfo().title"/>
+                    </span>
+                </div>
                 <div t-if="this.state.loading" class="tp-ann-topload" role="progressbar" aria-label="Đang tải"/>
 
-                <div t-if="this.state.loadError" class="tp-ann-alert is-error" role="alert">
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
-                    <div>
-                        <strong><t t-esc="this.state.loadError.title"/></strong>
-                        <div><t t-esc="this.state.loadError.message"/></div>
-                    </div>
-                </div>
-
-                <!-- ============================ A. LIST ============================ -->
-                <t t-if="this.state.viewMode === 'list'">
-                    <header class="tp-ann-head">
-                        <div class="tp-ann-head-main">
-                            <button type="button" class="tp-do-mobile-toggle" t-on-click="this.toggleSidebar" aria-label="Mở menu Văn phòng số">
-                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
-                            </button>
-                            <div>
-                                <h1 class="tp-ann-title">Thông báo</h1>
-                                <p class="tp-ann-desc">Thông báo nội bộ từ ban điều hành và các phòng ban.</p>
-                            </div>
+                <div class="tp-ann-page">
+                    <div t-if="this.state.loadError" class="tp-ann-alert is-error" role="alert">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+                        <div>
+                            <strong><t t-esc="this.state.loadError.title"/></strong>
+                            <div><t t-esc="this.state.loadError.message"/></div>
                         </div>
-                        <div class="tp-ann-head-actions">
-                            <button t-if="this.state.unreadCount" type="button" class="tp-ann-chip-btn is-blue" t-on-click="this.showUnreadOnly"
-                                    title="Lọc thông báo chưa đọc">
-                                <span class="tp-ann-dot" aria-hidden="true"/>
-                                <span><t t-esc="this.state.unreadCount"/> chưa đọc</span>
-                            </button>
-                            <button t-if="this.state.needAckCount" type="button" class="tp-ann-chip-btn is-orange"
-                                    t-on-click="this.showNeedAck"
-                                    title="Lọc thông báo cần xác nhận">
-                                <span><t t-esc="this.state.needAckCount"/> cần xác nhận</span>
-                            </button>
-                            <button t-if="this.state.subtab === 'grants' and this.state.authority.can_manage_grants"
-                                    type="button" class="tp-do-btn" t-on-click="() => this.openGrantModal(null)">
-                                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15.5 7.5 2.3 2.3a1 1 0 0 0 1.4 0l2.1-2.1a1 1 0 0 0 0-1.4L19 4"/><path d="m21 2-9.6 9.6"/><circle cx="7.5" cy="15.5" r="5.5"/></svg>
-                                <span>Cấp quyền phát</span>
-                            </button>
-                            <button t-if="this.state.authority.can_publish" type="button" class="tp-do-btn tp-do-btn-primary" t-on-click="this.openNewCompose">
-                                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-                                <span>Soạn thông báo</span>
-                            </button>
-                        </div>
-                    </header>
-
-                    <div class="tp-ann-tabs" role="tablist" aria-label="Nhóm thông báo">
-                        <button type="button" role="tab" class="tp-ann-tab" t-att-class="{'is-active': this.state.subtab === 'my'}"
-                                t-att-aria-selected="this.state.subtab === 'my' ? 'true' : 'false'" t-on-click="() => this.switchSubtab('my')">
-                            Thông báo của tôi
-                            <span t-if="this.state.unreadCount" class="tp-ann-tab-count" t-att-aria-label="this.state.unreadCount + ' chưa đọc'"><t t-esc="this.state.unreadCount"/></span>
-                        </button>
-                        <button t-if="this.state.canShowSentTab" type="button" role="tab" class="tp-ann-tab" t-att-class="{'is-active': this.state.subtab === 'sent'}"
-                                t-att-aria-selected="this.state.subtab === 'sent' ? 'true' : 'false'" t-on-click="() => this.switchSubtab('sent')">
-                            Đã gửi
-                        </button>
-                        <button t-if="this.state.authority.can_manage_all" type="button" role="tab" class="tp-ann-tab" t-att-class="{'is-active': this.state.subtab === 'all'}"
-                                t-att-aria-selected="this.state.subtab === 'all' ? 'true' : 'false'" t-on-click="() => this.switchSubtab('all')">
-                            Quản lý toàn bộ
-                        </button>
-                        <button t-if="this.state.authority.can_manage_grants" type="button" role="tab" class="tp-ann-tab" t-att-class="{'is-active': this.state.subtab === 'grants'}"
-                                t-att-aria-selected="this.state.subtab === 'grants' ? 'true' : 'false'" t-on-click="() => this.switchSubtab('grants')">
-                            Quyền phát
-                        </button>
+                        <button type="button" class="tp-do-btn" t-on-click="this.retryLoad">Tải lại</button>
                     </div>
 
-                    <!-- Announcement lists -->
-                    <section t-if="this.state.subtab !== 'grants'" class="tp-ann-panel is-flush" role="tabpanel">
-                        <t t-set="f" t-value="this.state.filters"/>
-                        <div class="tp-ann-filters">
-                            <div class="tp-ann-search">
-                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-                                <input type="search" id="tp_ann_search" class="tp-ann-search-input" aria-label="Tìm thông báo"
-                                       placeholder="Tìm tiêu đề, nội dung, mã thông báo…"
-                                       t-att-value="f.search" t-on-input="this.onSearchInput" t-on-keyup="this.onSearchKeyup"/>
+                    <!-- ============================ A. SECTION PAGES ============================ -->
+                    <t t-if="this.state.viewMode === 'list'">
+                        <t t-set="sec" t-value="this.sectionInfo()"/>
+                        <header class="tp-ann-head">
+                            <div class="tp-ann-head-text">
+                                <h1 class="tp-ann-title">
+                                    <span class="tp-ann-title-ico" aria-hidden="true"><i class="oi" t-att-data-icon="sec.icon"/></span>
+                                    <span t-esc="sec.title"/>
+                                </h1>
+                                <p class="tp-ann-desc" t-esc="sec.desc"/>
                             </div>
-                            <div t-if="this.state.subtab === 'my'" class="tp-ann-seg" role="group" aria-label="Trạng thái đọc">
-                                <button t-foreach="[['all', 'Tất cả'], ['unread', 'Chưa đọc'], ['read', 'Đã xem']]" t-as="opt" t-key="opt[0]"
-                                        type="button" class="tp-ann-seg-btn" t-att-class="{'is-active': f.read_state === opt[0]}"
-                                        t-att-aria-pressed="f.read_state === opt[0] ? 'true' : 'false'"
-                                        t-on-click="() => this.setFilter('read_state', opt[0])">
-                                    <t t-esc="opt[1]"/>
+                            <div class="tp-ann-head-actions">
+                                <button t-if="this.state.section === 'grants' and this.state.nav.can_manage_grants and !this.state.forbidden"
+                                        type="button" class="tp-do-btn tp-do-btn-primary" t-on-click="() => this.openGrantModal(null)">
+                                    <i class="oi" data-icon="key" aria-hidden="true"/>
+                                    <span>Cấp quyền phát</span>
+                                </button>
+                                <button t-if="['drafts', 'sent'].includes(this.state.section) and this.state.nav.can_publish"
+                                        type="button" class="tp-do-btn tp-do-btn-primary" t-on-click="this.openNewCompose">
+                                    <i class="oi" data-icon="edit_square" aria-hidden="true"/>
+                                    <span>Soạn thông báo</span>
                                 </button>
                             </div>
-                            <select class="tp-do-select tp-ann-filter-select" aria-label="Lọc theo xác nhận" t-att-value="f.ack_state"
-                                    t-on-change="(ev) => this.onFilterChange('ack_state', ev)">
-                                <option value="all">Mọi trạng thái xác nhận</option>
-                                <option value="need_ack">Cần xác nhận</option>
-                                <option value="acked">Đã xác nhận</option>
-                                <option value="no_ack">Không yêu cầu xác nhận</option>
-                            </select>
-                            <button type="button" class="tp-do-btn tp-ann-adv-btn" aria-controls="tp_ann_adv"
-                                    t-att-class="{'is-active': this.state.filtersOpen}"
-                                    t-att-aria-expanded="this.state.filtersOpen ? 'true' : 'false'" t-on-click="this.toggleAdvancedFilters">
-                                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
-                                <span>Bộ lọc nâng cao</span>
-                                <span t-if="this.advancedFilterCount()" class="tp-ann-count-badge"><t t-esc="this.advancedFilterCount()"/></span>
-                            </button>
-                        </div>
+                        </header>
 
-                        <div t-if="this.state.filtersOpen" id="tp_ann_adv" class="tp-ann-adv">
-                            <label class="tp-ann-adv-field">
-                                <span>Nhóm thông báo</span>
-                                <select class="tp-do-select" t-att-value="f.category" t-on-change="(ev) => this.onFilterChange('category', ev)">
-                                    <option value="all">Tất cả nhóm</option>
-                                    <option t-foreach="this.state.filterOptions.categories || []" t-as="c" t-key="c.key" t-att-value="c.key"><t t-esc="c.label"/></option>
-                                </select>
-                            </label>
-                            <label class="tp-ann-adv-field">
-                                <span>Mức độ</span>
-                                <select class="tp-do-select" t-att-value="f.priority" t-on-change="(ev) => this.onFilterChange('priority', ev)">
-                                    <option value="all">Mọi mức độ</option>
-                                    <option t-foreach="this.state.filterOptions.priorities || []" t-as="p" t-key="p.key" t-att-value="p.key"><t t-esc="p.label"/></option>
-                                </select>
-                            </label>
-                            <label t-if="this.state.subtab !== 'sent'" class="tp-ann-adv-field">
-                                <span>Người phát</span>
-                                <select class="tp-do-select" t-att-value="f.issuer_id" t-on-change="(ev) => this.onFilterChange('issuer_id', ev)">
-                                    <option value="0">Tất cả người phát</option>
-                                    <option t-foreach="this.state.filterOptions.issuers || []" t-as="iu" t-key="iu.id" t-att-value="iu.id"><t t-esc="iu.name"/></option>
-                                </select>
-                            </label>
-                            <label class="tp-ann-adv-field">
-                                <span>Trạng thái</span>
-                                <select class="tp-do-select" t-att-value="f.status" t-on-change="(ev) => this.onFilterChange('status', ev)">
-                                    <option value="all">Mọi trạng thái</option>
-                                    <option value="published">Đã phát hành</option>
-                                    <option value="revoked">Đã thu hồi</option>
-                                    <option t-if="this.state.subtab !== 'my'" value="draft">Bản nháp</option>
-                                </select>
-                            </label>
-                            <label class="tp-ann-adv-field">
-                                <span>Từ ngày</span>
-                                <input type="date" class="tp-do-input" t-att-value="f.date_from" t-att-aria-invalid="this.dateRangeError() ? 'true' : 'false'"
-                                       t-on-change="(ev) => this.onFilterChange('date_from', ev)"/>
-                            </label>
-                            <label class="tp-ann-adv-field">
-                                <span>Đến ngày</span>
-                                <input type="date" class="tp-do-input" t-att-value="f.date_to" t-att-aria-invalid="this.dateRangeError() ? 'true' : 'false'"
-                                       t-on-change="(ev) => this.onFilterChange('date_to', ev)"/>
-                            </label>
-                            <div t-if="this.dateRangeError()" class="tp-ann-field-error" role="alert"><t t-esc="this.dateRangeError()"/></div>
-                        </div>
-
-                        <div class="tp-ann-active">
-                            <span class="tp-ann-result-count" aria-live="polite">
-                                <t t-if="this.state.loading">Đang tải…</t>
-                                <t t-else=""><t t-esc="this.state.total"/> thông báo</t>
-                            </span>
-                            <t t-if="this.hasActiveFilters()">
-                                <span class="tp-ann-active-label">Đang lọc:</span>
-                                <button t-foreach="this.activeFilterChips()" t-as="chip" t-key="chip.key" type="button" class="tp-ann-chip"
-                                        t-att-aria-label="'Bỏ lọc ' + chip.label" t-on-click="() => this.clearFilter(chip.key)">
-                                    <span><t t-esc="chip.label"/></span>
-                                    <span class="tp-ann-chip-x" aria-hidden="true">×</span>
-                                </button>
-                                <button type="button" class="tp-ann-link-btn" t-on-click="this.resetFilters">Xóa bộ lọc</button>
+                        <t t-if="this.state.forbidden">
+                            <t t-call="tp_digital_office.AnnouncementEmpty"
+                               kind="'forbidden'"
+                               icon="'admin_panel_settings'"
+                               heading="'Bạn không có quyền xem mục này'"
+                               text="'Mục này chỉ dành cho người có quyền tương ứng. Nếu cần, liên hệ Admin hệ thống.'">
+                                <button type="button" class="tp-do-btn" t-on-click="() => this.navigate('inbox')">Về Thông báo nhận</button>
                             </t>
-                        </div>
+                        </t>
+                        <t t-elif="this.isListSection()">
+                            <t t-set="f" t-value="this.state.filters"/>
+                            <t t-set="fo" t-value="this.state.filterOptions"/>
+                            <t t-set="s" t-value="this.state.section"/>
 
-                        <!-- Loading skeleton (first load only) -->
-                        <div t-if="this.state.loading and !this.state.items.length" class="tp-ann-skeleton" aria-hidden="true">
-                            <div t-foreach="[1, 2, 3, 4]" t-as="sk" t-key="sk" class="tp-ann-skel-row">
-                                <span class="tp-ann-skel is-title"/>
-                                <span class="tp-ann-skel is-line"/>
-                                <span class="tp-ann-skel is-meta"/>
+                            <div t-if="['drafts', 'sent'].includes(s) and !this.state.nav.can_publish" class="tp-ann-alert is-warn" role="status">
+                                <i class="oi" data-icon="warning" aria-hidden="true"/>
+                                <div><strong>Bạn hiện không có quyền phát thông báo.</strong> Bạn vẫn xem được bản nháp và thông báo đã phát của mình (chỉ đọc). Admin hệ thống có thể tiếp quản bản nháp còn dở.</div>
                             </div>
-                        </div>
+                            <section t-if="['drafts', 'sent'].includes(s) and this.state.myGrants and this.state.myGrants.length" class="tp-ann-scope-info" aria-label="Quyền phát của tôi">
+                                <i class="oi" data-icon="verified_user" aria-hidden="true"/>
+                                <div>
+                                    <strong>Quyền phát của tôi</strong>
+                                    <div t-foreach="this.state.myGrants" t-as="mg" t-key="mg.id" class="tp-ann-scope-info-row">
+                                        Phát theo <t t-esc="mg.scope_label"/>
+                                        <t t-if="mg.limit_by_department and mg.department_summary"> · trong <t t-esc="mg.department_summary"/></t>
+                                        · hiệu lực <t t-esc="mg.date_start"/> → <t t-esc="mg.date_end"/>
+                                        <span t-if="mg.state === 'scheduled'" class="tp-ann-badge is-blue">Chưa đến hiệu lực</span>
+                                    </div>
+                                    <div class="tp-ann-muted">Quyền phát không phải quyền quản trị; bạn không cấp lại quyền cho người khác.</div>
+                                </div>
+                            </section>
 
-                        <!-- Empty state -->
-                        <div t-elif="!this.state.items.length" class="tp-ann-empty">
-                            <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
-                            <t t-if="this.hasActiveFilters()">
-                                <strong>Không có thông báo khớp bộ lọc.</strong>
-                                <button type="button" class="tp-do-btn" t-on-click="this.resetFilters">Xóa bộ lọc</button>
-                            </t>
-                            <t t-elif="this.state.subtab === 'sent'">
-                                <strong>Bạn chưa gửi thông báo nào.</strong>
-                                <button t-if="this.state.authority.can_publish" type="button" class="tp-do-btn tp-do-btn-primary" t-on-click="this.openNewCompose">Soạn thông báo</button>
-                            </t>
-                            <t t-else="">
-                                <strong>Chưa có thông báo nào.</strong>
-                                <span>Thông báo gửi tới bạn sẽ hiện ở đây.</span>
-                            </t>
-                        </div>
+                            <div t-if="sec.tabs.length" class="tp-ann-tabs" role="tablist" t-att-aria-label="sec.title">
+                                <button t-foreach="sec.tabs" t-as="tb" t-key="tb[0]" type="button" role="tab" class="tp-ann-tab"
+                                        t-att-class="{'is-active': this.state.tab === tb[0]}"
+                                        t-att-aria-selected="this.state.tab === tb[0] ? 'true' : 'false'"
+                                        t-on-click="() => this.setTab(tb[0])">
+                                    <span t-esc="tb[1]"/>
+                                    <span class="tp-ann-tab-count" t-att-class="this.tabTone(tb[0])"><t t-esc="this.tabCount(tb[0])"/></span>
+                                </button>
+                            </div>
 
-                        <!-- My announcements: divider rows -->
-                        <ul t-elif="this.state.subtab === 'my'" class="tp-ann-rows" t-att-class="{'is-refreshing': this.state.loading}">
-                            <li t-foreach="this.state.items" t-as="it" t-key="it.id">
-                                <a class="tp-ann-row" t-att-href="this.rowHref(it)" t-on-click="(ev) => this.onRowClick(ev, it)"
-                                   t-att-class="{'is-unread': it.is_unread, 'is-revoked': it.state === 'revoked'}">
-                                    <span class="tp-ann-row-dot" aria-hidden="true"/>
-                                    <span class="tp-ann-row-main">
-                                        <span class="tp-ann-row-title">
-                                            <span t-if="it.priority === 'important'" class="tp-ann-prio">
-                                                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
-                                                Quan trọng
-                                            </span>
-                                            <span class="tp-ann-row-name"><t t-esc="it.name"/></span>
-                                        </span>
-                                        <span t-if="it.excerpt" class="tp-ann-row-excerpt"><t t-esc="it.excerpt"/></span>
-                                        <span class="tp-ann-row-meta">
-                                            <span class="tp-ann-row-issuer"><t t-esc="it.issuer_name"/></span>
-                                            <span t-if="it.issuing_department_name"><t t-esc="it.issuing_department_name"/></span>
-                                            <span t-if="it.category_label"><t t-esc="it.category_label"/></span>
-                                            <span t-if="it.attachment_count" class="tp-ann-clip" t-att-title="it.attachment_count + ' tệp đính kèm'">
-                                                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
-                                                <t t-esc="it.attachment_count"/> tệp
-                                            </span>
-                                        </span>
+                            <section class="tp-ann-panel is-flush" role="tabpanel">
+                                <div class="tp-ann-filters">
+                                    <div class="tp-ann-search">
+                                        <i class="oi" data-icon="search" aria-hidden="true"/>
+                                        <input type="search" id="tp_ann_search" class="tp-ann-search-input" aria-label="Tìm thông báo"
+                                               placeholder="Tìm tiêu đề, nội dung, mã thông báo…"
+                                               t-att-value="f.search" t-on-input="this.onSearchInput" t-on-keyup="this.onSearchKeyup"/>
+                                    </div>
+                                    <button type="button" class="tp-do-btn tp-ann-adv-btn" aria-controls="tp_ann_adv"
+                                            t-att-class="{'is-active': this.state.filtersOpen}"
+                                            t-att-aria-expanded="this.state.filtersOpen ? 'true' : 'false'" t-on-click="this.toggleAdvancedFilters">
+                                        <i class="oi" data-icon="tune" aria-hidden="true"/>
+                                        <span>Bộ lọc</span>
+                                        <span t-if="this.advancedFilterCount()" class="tp-ann-count-badge"><t t-esc="this.advancedFilterCount()"/></span>
+                                    </button>
+                                </div>
+
+                                <div t-if="this.state.filtersOpen" id="tp_ann_adv" class="tp-ann-adv">
+                                    <label t-if="['inbox', 'ack', 'all'].includes(s)" class="tp-ann-adv-field">
+                                        <span>Người phát</span>
+                                        <select class="tp-do-select" t-att-value="f.issuer_id" t-on-change="(ev) => this.onFilterChange('issuer_id', ev)">
+                                            <option value="0">Tất cả người phát</option>
+                                            <option t-foreach="fo.issuers || []" t-as="iu" t-key="iu.id" t-att-value="iu.id"><t t-esc="iu.name"/></option>
+                                        </select>
+                                    </label>
+                                    <label t-if="s === 'all'" class="tp-ann-adv-field">
+                                        <span>Đơn vị phát</span>
+                                        <select class="tp-do-select" t-att-value="f.department_id" t-on-change="(ev) => this.onFilterChange('department_id', ev)">
+                                            <option value="0">Tất cả đơn vị</option>
+                                            <option t-foreach="fo.departments || []" t-as="dp" t-key="dp.id" t-att-value="dp.id"><t t-esc="dp.name"/></option>
+                                        </select>
+                                    </label>
+                                    <label t-if="['drafts', 'sent', 'all'].includes(s)" class="tp-ann-adv-field">
+                                        <span>Phạm vi gửi</span>
+                                        <select class="tp-do-select" t-att-value="f.scope" t-on-change="(ev) => this.onFilterChange('scope', ev)">
+                                            <option value="all">Mọi phạm vi</option>
+                                            <option t-foreach="fo.scopes || []" t-as="sc" t-key="sc.key" t-att-value="sc.key"><t t-esc="sc.label"/></option>
+                                        </select>
+                                    </label>
+                                    <label class="tp-ann-adv-field">
+                                        <span>Mức độ</span>
+                                        <select class="tp-do-select" t-att-value="f.priority" t-on-change="(ev) => this.onFilterChange('priority', ev)">
+                                            <option value="all">Mọi mức độ</option>
+                                            <option t-foreach="fo.priorities || []" t-as="p" t-key="p.key" t-att-value="p.key"><t t-esc="p.label"/></option>
+                                        </select>
+                                    </label>
+                                    <label class="tp-ann-adv-field">
+                                        <span>Nhóm thông báo</span>
+                                        <select class="tp-do-select" t-att-value="f.category" t-on-change="(ev) => this.onFilterChange('category', ev)">
+                                            <option value="all">Tất cả nhóm</option>
+                                            <option t-foreach="fo.categories || []" t-as="c" t-key="c.key" t-att-value="c.key"><t t-esc="c.label"/></option>
+                                        </select>
+                                    </label>
+                                    <label class="tp-ann-adv-field">
+                                        <span>Từ ngày</span>
+                                        <input type="date" class="tp-do-input" t-att-value="f.date_from" t-att-aria-invalid="this.dateRangeError() ? 'true' : 'false'"
+                                               t-on-change="(ev) => this.onFilterChange('date_from', ev)"/>
+                                    </label>
+                                    <label class="tp-ann-adv-field">
+                                        <span>Đến ngày</span>
+                                        <input type="date" class="tp-do-input" t-att-value="f.date_to" t-att-aria-invalid="this.dateRangeError() ? 'true' : 'false'"
+                                               t-on-change="(ev) => this.onFilterChange('date_to', ev)"/>
+                                    </label>
+                                    <div t-if="this.dateRangeError()" class="tp-ann-field-error" role="alert"><t t-esc="this.dateRangeError()"/></div>
+                                </div>
+
+                                <div class="tp-ann-active">
+                                    <span class="tp-ann-result-count" aria-live="polite">
+                                        <t t-if="this.state.loading">Đang tải…</t>
+                                        <t t-else=""><t t-esc="this.state.total"/> thông báo</t>
                                     </span>
-                                    <span class="tp-ann-row-side">
-                                        <time class="tp-ann-row-time"><t t-esc="it.published_at"/></time>
-                                        <span class="tp-ann-row-badges">
-                                            <span t-if="it.state === 'revoked'" class="tp-ann-badge is-red">Đã thu hồi</span>
-                                            <span t-elif="it.is_unread" class="tp-ann-badge is-blue">Chưa đọc</span>
-                                            <span t-if="it.need_ack" class="tp-ann-badge is-orange">Cần xác nhận</span>
-                                            <span t-elif="it.require_ack and it.is_acked" class="tp-ann-badge is-green">Đã xác nhận</span>
-                                        </span>
-                                    </span>
-                                </a>
-                            </li>
-                        </ul>
+                                    <t t-if="this.hasActiveFilters()">
+                                        <span class="tp-ann-active-label">Đang lọc:</span>
+                                        <button t-foreach="this.activeFilterChips()" t-as="chip" t-key="chip.key" type="button" class="tp-ann-chip"
+                                                t-att-aria-label="'Bỏ lọc ' + chip.label" t-on-click="() => this.clearFilter(chip.key)">
+                                            <span><t t-esc="chip.label"/></span>
+                                            <span class="tp-ann-chip-x" aria-hidden="true">×</span>
+                                        </button>
+                                        <button type="button" class="tp-ann-link-btn" t-on-click="this.resetFilters">Xóa bộ lọc</button>
+                                    </t>
+                                </div>
 
-                        <!-- Sent / Manage all: table (cards under 768px) -->
-                        <div t-else="" class="tp-ann-table-wrap" t-att-class="{'is-refreshing': this.state.loading}">
-                            <table class="tp-ann-table is-sent">
-                                <thead>
-                                    <tr>
-                                        <th scope="col">Tiêu đề</th>
-                                        <th scope="col">Đối tượng</th>
-                                        <th scope="col">Thời gian phát</th>
-                                        <th scope="col" class="is-num">Tệp</th>
-                                        <th scope="col">Tiếp nhận</th>
-                                        <th scope="col">Trạng thái</th>
-                                        <th scope="col" class="is-actions">Thao tác</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    <tr t-foreach="this.state.items" t-as="it" t-key="it.id">
-                                        <td data-label="Tiêu đề" class="is-title">
-                                            <a class="tp-ann-cell-title" t-att-href="this.rowHref(it)" t-on-click="(ev) => this.onRowClick(ev, it)">
-                                                <span t-if="it.priority === 'important'" class="tp-ann-prio" title="Quan trọng">
-                                                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
-                                                    <span class="tp-ann-sr">Quan trọng</span>
+                                <!-- Loading skeleton (first load only) -->
+                                <div t-if="this.state.loading and !this.state.items.length" class="tp-ann-skeleton" aria-hidden="true">
+                                    <div t-foreach="[1, 2, 3, 4]" t-as="sk" t-key="sk" class="tp-ann-skel-row">
+                                        <span class="tp-ann-skel is-title"/>
+                                        <span class="tp-ann-skel is-line"/>
+                                        <span class="tp-ann-skel is-meta"/>
+                                    </div>
+                                </div>
+
+                                <!-- Distinct empty states -->
+                                <t t-elif="!this.state.items.length and !this.state.loadError">
+                                    <t t-set="ek" t-value="this.emptyKind()"/>
+                                    <t t-if="ek === 'filtered'">
+                                        <t t-call="tp_digital_office.AnnouncementEmpty"
+                                           kind="'filtered'"
+                                           icon="'search'"
+                                           heading="'Không có thông báo khớp bộ lọc'"
+                                           text="'Thử bỏ bớt điều kiện lọc hoặc đổi từ khóa.'">
+                                            <button type="button" class="tp-do-btn" t-on-click="this.resetFilters">Xóa bộ lọc</button>
+                                        </t>
+                                    </t>
+                                    <t t-elif="ek === 'all_read'">
+                                        <t t-call="tp_digital_office.AnnouncementEmpty"
+                                           kind="'done'"
+                                           icon="'task_alt'"
+                                           heading="'Bạn đã đọc hết thông báo'"
+                                           text="'Không còn thông báo chưa đọc.'">
+                                            <button type="button" class="tp-do-btn" t-on-click="() => this.setTab('all')">Xem tất cả thông báo</button>
+                                        </t>
+                                    </t>
+                                    <t t-elif="ek === 'all_acked'">
+                                        <t t-call="tp_digital_office.AnnouncementEmpty"
+                                           kind="'done'"
+                                           icon="'task_alt'"
+                                           heading="this.state.tab === 'overdue' ? 'Không có thông báo quá hạn xác nhận' : 'Bạn đã xác nhận hết'"
+                                           text="'Không còn thông báo nào chờ bạn xác nhận.'"/>
+                                    </t>
+                                    <t t-else="">
+                                        <t t-call="tp_digital_office.AnnouncementEmpty"
+                                           kind="'none'"
+                                           icon="sec.icon"
+                                           heading="this.emptyTitle(s)"
+                                           text="this.emptyText(s)">
+                                            <button t-if="['drafts', 'sent'].includes(s) and this.state.nav.can_publish" type="button" class="tp-do-btn tp-do-btn-primary" t-on-click="this.openNewCompose">Soạn thông báo</button>
+                                        </t>
+                                    </t>
+                                </t>
+
+                                <!-- Thông báo nhận: divider rows -->
+                                <ul t-elif="s === 'inbox'" class="tp-ann-rows" t-att-class="{'is-refreshing': this.state.loading}">
+                                    <li t-foreach="this.state.items" t-as="it" t-key="it.id">
+                                        <a class="tp-ann-row" t-att-href="this.rowHref(it)" t-on-click="(ev) => this.onRowClick(ev, it)"
+                                           t-att-class="{'is-unread': it.is_unread, 'is-revoked': it.state === 'revoked'}">
+                                            <span class="tp-ann-row-dot" aria-hidden="true"/>
+                                            <span class="tp-ann-row-main">
+                                                <span class="tp-ann-row-title">
+                                                    <span t-if="it.priority === 'important'" class="tp-ann-prio">
+                                                        <i class="oi" data-icon="priority_high" aria-hidden="true"/>Quan trọng
+                                                    </span>
+                                                    <span class="tp-ann-row-name"><t t-esc="it.name"/></span>
                                                 </span>
-                                                <t t-esc="it.name"/>
-                                            </a>
-                                            <div class="tp-ann-cell-sub">
-                                                <t t-esc="it.code"/>
-                                                <t t-if="this.state.subtab === 'all'"> · <t t-esc="it.issuer_name"/></t>
-                                                <t t-if="it.version > 1"> · v<t t-esc="it.version"/></t>
-                                            </div>
-                                        </td>
-                                        <td data-label="Đối tượng">
-                                            <span class="tp-ann-audience-cell" t-att-title="it.audience_full"><t t-esc="it.audience_label || it.audience_scope_label"/></span>
-                                        </td>
-                                        <td data-label="Thời gian phát" class="is-nowrap"><t t-esc="it.published_at || '—'"/></td>
-                                        <td data-label="Tệp" class="is-num">
-                                            <t t-if="it.attachment_count">
-                                                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
-                                                <t t-esc="it.attachment_count"/>
-                                            </t>
-                                            <span t-else="" class="tp-ann-muted">—</span>
-                                        </td>
-                                        <td data-label="Tiếp nhận">
-                                            <t t-if="it.state !== 'draft' and it.total_recipients">
-                                                <div class="tp-ann-meter" t-att-title="'Đã xem ' + it.seen_count + '/' + it.total_recipients">
-                                                    <span t-att-style="'width:' + this.pct(it.seen_count, it.total_recipients) + '%'"/>
-                                                </div>
-                                                <div class="tp-ann-cell-sub">
-                                                    Đã xem <t t-esc="it.seen_count"/>/<t t-esc="it.total_recipients"/>
-                                                    <t t-if="it.require_ack"> · Xác nhận <t t-esc="it.acked_count"/>/<t t-esc="it.total_recipients"/></t>
-                                                </div>
-                                            </t>
-                                            <span t-else="" class="tp-ann-muted">—</span>
-                                        </td>
-                                        <td data-label="Trạng thái">
-                                            <span class="tp-ann-badge" t-att-class="'is-' + this.stateTone(it.state)"><t t-esc="it.state_label"/></span>
-                                        </td>
-                                        <td data-label="Thao tác" class="is-actions">
-                                            <button type="button" class="tp-ann-link-btn" t-on-click="() => this.openDetail(it.id)">Xem</button>
-                                            <button t-if="it.state === 'draft'" type="button" class="tp-ann-link-btn" t-on-click="() => this.openCompose(it.id)">Sửa nháp</button>
-                                        </td>
-                                    </tr>
-                                </tbody>
-                            </table>
-                        </div>
-
-                        <div class="tp-ann-pager" t-if="this.state.total > 0">
-                            <span class="tp-ann-muted">
-                                Trang <t t-esc="this.state.page"/> / <t t-esc="this.totalPages(this.state.total, this.state.pageSize)"/>
-                            </span>
-                            <label class="tp-ann-pager-size">
-                                <span>Mỗi trang</span>
-                                <select class="tp-do-select" t-att-value="this.state.pageSize" t-on-change="this.onPageSizeChange">
-                                    <option value="15">15</option>
-                                    <option value="30">30</option>
-                                    <option value="50">50</option>
-                                </select>
-                            </label>
-                            <div class="tp-ann-pager-btns">
-                                <button type="button" class="tp-do-btn" t-att-disabled="this.state.page &lt;= 1" t-on-click="() => this.changePage(-1)">Trước</button>
-                                <button type="button" class="tp-do-btn" t-att-disabled="this.state.page &gt;= this.totalPages(this.state.total, this.state.pageSize)" t-on-click="() => this.changePage(1)">Sau</button>
-                            </div>
-                        </div>
-                    </section>
-
-                    <!-- D. Publish grants (admin only, enforced server side) -->
-                    <section t-else="" class="tp-ann-panel is-flush" role="tabpanel">
-                        <p class="tp-ann-note">
-                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
-                            <span>Quyền phát thông báo <strong>không phải quyền quản trị (admin)</strong>. Người được cấp chỉ phát được thông báo trong phạm vi và thời hạn ghi dưới đây.</span>
-                        </p>
-                        <div class="tp-ann-strip" role="group" aria-label="Lọc theo trạng thái quyền">
-                            <button t-foreach="this.grantStatusTabs()" t-as="gs" t-key="gs.key" type="button" class="tp-ann-strip-btn"
-                                    t-att-class="{'is-active': this.state.grantFilters.status === gs.key}"
-                                    t-att-aria-pressed="this.state.grantFilters.status === gs.key ? 'true' : 'false'"
-                                    t-on-click="() => this.onGrantFilterField('status', gs.key)">
-                                <span><t t-esc="gs.label"/></span>
-                                <span class="tp-ann-strip-count"><t t-esc="gs.count"/></span>
-                            </button>
-                        </div>
-                        <div class="tp-ann-filters">
-                            <div class="tp-ann-search">
-                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-                                <input type="search" class="tp-ann-search-input" aria-label="Tìm quyền phát"
-                                       placeholder="Tìm tên, mã NV, phòng ban, lý do…"
-                                       t-att-value="this.state.grantFilters.search"
-                                       t-on-input="(ev) => this.onGrantFilterField('search', ev.target.value)"/>
-                            </div>
-                            <select class="tp-do-select tp-ann-filter-select" aria-label="Lọc theo phạm vi" t-att-value="this.state.grantFilters.scope"
-                                    t-on-change="(ev) => this.onGrantFilterField('scope', ev.target.value)">
-                                <option value="all">Mọi phạm vi</option>
-                                <option value="users">Cá nhân</option>
-                                <option value="departments">Phòng ban</option>
-                                <option value="company">Toàn công ty</option>
-                            </select>
-                            <select class="tp-do-select tp-ann-filter-select" aria-label="Lọc theo phòng ban" t-att-value="this.state.grantFilters.department_id"
-                                    t-on-change="(ev) => this.onGrantFilterField('department_id', ev.target.value)">
-                                <option value="0">Tất cả phòng ban</option>
-                                <option t-foreach="this.state.grantDeptOptions" t-as="gd" t-key="gd.id" t-att-value="gd.id"><t t-esc="gd.name"/></option>
-                            </select>
-                            <button t-if="this.grantFiltersActive()" type="button" class="tp-ann-link-btn" t-on-click="this.resetGrantFilters">Xóa bộ lọc</button>
-                        </div>
-
-                        <div t-if="!this.state.grantItems.length and !this.state.loading" class="tp-ann-empty">
-                            <strong t-if="this.grantFiltersActive()">Không có quyền phát khớp bộ lọc.</strong>
-                            <strong t-else="">Chưa cấp quyền phát thông báo cho ai.</strong>
-                        </div>
-                        <div t-else="" class="tp-ann-table-wrap" t-att-class="{'is-refreshing': this.state.loading}">
-                            <table class="tp-ann-table is-grants">
-                                <thead>
-                                    <tr>
-                                        <th scope="col">Người được cấp</th>
-                                        <th scope="col">Phạm vi</th>
-                                        <th scope="col">Phòng ban được gửi</th>
-                                        <th scope="col">Hiệu lực</th>
-                                        <th scope="col">Trạng thái</th>
-                                        <th scope="col" class="is-actions">Thao tác</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    <tr t-foreach="this.state.grantItems" t-as="g" t-key="g.id">
-                                        <td data-label="Người được cấp" class="is-title">
-                                            <strong><t t-esc="g.user_name"/></strong>
-                                            <div class="tp-ann-cell-sub">
-                                                <t t-if="g.employee_code"><t t-esc="g.employee_code"/> · </t>
-                                                <t t-esc="g.user_department_name || g.user_login"/>
-                                            </div>
-                                            <div t-if="g.grant_reason" class="tp-ann-cell-sub is-reason" t-att-title="g.grant_reason"><t t-esc="g.grant_reason"/></div>
-                                        </td>
-                                        <td data-label="Phạm vi">
-                                            <span class="tp-ann-scope-tags">
-                                                <span t-foreach="this.grantScopeChips(g)" t-as="sc" t-key="sc" class="tp-ann-tag"><t t-esc="sc"/></span>
+                                                <span t-if="it.excerpt" class="tp-ann-row-excerpt"><t t-esc="it.excerpt"/></span>
+                                                <span class="tp-ann-row-meta">
+                                                    <span class="tp-ann-row-issuer"><t t-esc="it.issuer_name"/></span>
+                                                    <span t-if="it.issuing_department_name"><t t-esc="it.issuing_department_name"/></span>
+                                                    <span t-if="it.attachment_count" class="tp-ann-clip" t-att-title="it.attachment_count + ' tệp đính kèm'">
+                                                        <i class="oi" data-icon="attach_file" aria-hidden="true"/><t t-esc="it.attachment_count"/> tệp
+                                                    </span>
+                                                </span>
                                             </span>
-                                        </td>
-                                        <td data-label="Phòng ban được gửi"><t t-esc="g.department_summary"/></td>
-                                        <td data-label="Hiệu lực" class="is-nowrap">
-                                            <div>Từ <t t-esc="g.date_start"/></div>
-                                            <div class="tp-ann-cell-sub">Đến <t t-esc="g.date_end"/></div>
-                                        </td>
-                                        <td data-label="Trạng thái">
-                                            <span class="tp-ann-badge" t-att-class="'is-' + this.grantTone(g.state)"><t t-esc="g.state_label"/></span>
-                                            <div class="tp-ann-cell-sub">Cấp bởi <t t-esc="g.granted_by_name"/></div>
-                                            <div t-if="g.revoked and g.revoke_reason" class="tp-ann-cell-sub is-danger">Lý do thu hồi: <t t-esc="g.revoke_reason"/></div>
-                                        </td>
-                                        <td data-label="Thao tác" class="is-actions">
-                                            <t t-if="!g.revoked">
-                                                <button type="button" class="tp-ann-link-btn" t-on-click="() => this.openGrantModal(g)">Sửa</button>
-                                                <button type="button" class="tp-ann-link-btn is-danger" t-on-click="() => this.openRevokeGrantModal(g)">Thu hồi</button>
-                                            </t>
-                                            <span t-else="" class="tp-ann-cell-sub"><t t-esc="g.revoked_at"/></span>
-                                        </td>
-                                    </tr>
-                                </tbody>
-                            </table>
-                        </div>
-                        <div class="tp-ann-pager" t-if="this.state.grantTotal > this.state.grantPageSize">
-                            <span class="tp-ann-muted">Trang <t t-esc="this.state.grantPage"/> / <t t-esc="this.totalPages(this.state.grantTotal, this.state.grantPageSize)"/></span>
-                            <div class="tp-ann-pager-btns">
-                                <button type="button" class="tp-do-btn" t-att-disabled="this.state.grantPage &lt;= 1" t-on-click="() => this.changeGrantPage(-1)">Trước</button>
-                                <button type="button" class="tp-do-btn" t-att-disabled="this.state.grantPage &gt;= this.totalPages(this.state.grantTotal, this.state.grantPageSize)" t-on-click="() => this.changeGrantPage(1)">Sau</button>
-                            </div>
-                        </div>
-                    </section>
-                </t>
+                                            <span class="tp-ann-row-side">
+                                                <time class="tp-ann-row-time"><t t-esc="it.published_at"/></time>
+                                                <span class="tp-ann-row-badges">
+                                                    <span t-if="it.state === 'revoked'" class="tp-ann-badge is-red">Đã thu hồi</span>
+                                                    <span t-elif="it.is_unread" class="tp-ann-badge is-blue">Chưa đọc</span>
+                                                    <span t-if="it.need_ack and it.is_overdue" class="tp-ann-badge is-red">Quá hạn xác nhận</span>
+                                                    <span t-elif="it.need_ack" class="tp-ann-badge is-orange">Cần xác nhận</span>
+                                                    <span t-elif="it.require_ack and it.is_acked" class="tp-ann-badge is-green">Đã xác nhận</span>
+                                                </span>
+                                            </span>
+                                        </a>
+                                    </li>
+                                </ul>
 
-                <!-- ============================ B. COMPOSE ============================ -->
+                                <!-- Cần xác nhận -->
+                                <div t-elif="s === 'ack'" class="tp-ann-table-wrap" t-att-class="{'is-refreshing': this.state.loading}">
+                                    <table class="tp-ann-table is-ack">
+                                        <thead>
+                                            <tr>
+                                                <th scope="col">Thông báo</th>
+                                                <th scope="col">Người phát</th>
+                                                <th scope="col">Hạn xác nhận</th>
+                                                <th scope="col">Trạng thái</th>
+                                                <th scope="col" class="is-actions">Thao tác</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            <tr t-foreach="this.state.items" t-as="it" t-key="it.id" t-att-class="{'is-overdue': it.is_overdue}">
+                                                <td data-label="Thông báo" class="is-title">
+                                                    <a class="tp-ann-cell-title" t-att-href="this.rowHref(it)" t-on-click="(ev) => this.onRowClick(ev, it)">
+                                                        <span t-if="it.priority === 'important'" class="tp-ann-prio" title="Quan trọng"><i class="oi" data-icon="priority_high" aria-hidden="true"/><span class="tp-ann-sr">Quan trọng</span></span>
+                                                        <t t-esc="it.name"/>
+                                                    </a>
+                                                    <div class="tp-ann-cell-sub"><t t-esc="it.code"/><t t-if="it.published_at"> · phát <t t-esc="it.published_at"/></t></div>
+                                                </td>
+                                                <td data-label="Người phát">
+                                                    <div><t t-esc="it.issuer_name"/></div>
+                                                    <div class="tp-ann-cell-sub"><t t-esc="it.issuing_department_name"/></div>
+                                                </td>
+                                                <td data-label="Hạn xác nhận" class="is-nowrap">
+                                                    <span t-if="it.ack_deadline" t-att-class="{'tp-ann-text-red': it.is_overdue}"><t t-esc="it.ack_deadline"/></span>
+                                                    <span t-else="" class="tp-ann-muted">Không đặt hạn</span>
+                                                </td>
+                                                <td data-label="Trạng thái">
+                                                    <span t-if="it.is_acked" class="tp-ann-badge is-green">Đã xác nhận</span>
+                                                    <span t-elif="it.is_overdue" class="tp-ann-badge is-red">Quá hạn</span>
+                                                    <span t-else="" class="tp-ann-badge is-orange">Chờ xác nhận</span>
+                                                    <div t-if="it.is_acked and it.acked_at" class="tp-ann-cell-sub">Lúc <t t-esc="it.acked_at"/></div>
+                                                    <div t-elif="it.is_seen" class="tp-ann-cell-sub">Đã xem, chưa xác nhận</div>
+                                                    <div t-elif="it.is_unread" class="tp-ann-cell-sub">Chưa mở</div>
+                                                </td>
+                                                <td data-label="Thao tác" class="is-actions">
+                                                    <a t-if="!it.is_acked" class="tp-do-btn tp-do-btn-primary is-sm" t-att-href="this.rowHref(it)" t-on-click="(ev) => this.onRowClick(ev, it)">Mở để xác nhận</a>
+                                                    <a t-else="" class="tp-ann-link-btn" t-att-href="this.rowHref(it)" t-on-click="(ev) => this.onRowClick(ev, it)">Xem</a>
+                                                </td>
+                                            </tr>
+                                        </tbody>
+                                    </table>
+                                </div>
+
+                                <!-- Bản nháp -->
+                                <div t-elif="s === 'drafts'" class="tp-ann-table-wrap" t-att-class="{'is-refreshing': this.state.loading}">
+                                    <table class="tp-ann-table is-drafts">
+                                        <thead>
+                                            <tr>
+                                                <th scope="col">Tiêu đề</th>
+                                                <th scope="col">Đối tượng dự kiến</th>
+                                                <th scope="col" class="is-num">File</th>
+                                                <th scope="col">Cập nhật gần nhất</th>
+                                                <th scope="col" class="is-actions">Thao tác</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            <tr t-foreach="this.state.items" t-as="it" t-key="it.id">
+                                                <td data-label="Tiêu đề" class="is-title">
+                                                    <a class="tp-ann-cell-title" t-att-href="this.rowHref(it)" t-on-click="(ev) => this.onRowClick(ev, it)">
+                                                        <span t-if="it.priority === 'important'" class="tp-ann-prio" title="Quan trọng"><i class="oi" data-icon="priority_high" aria-hidden="true"/><span class="tp-ann-sr">Quan trọng</span></span>
+                                                        <t t-esc="it.name"/>
+                                                    </a>
+                                                    <div class="tp-ann-cell-sub"><t t-esc="it.code"/><t t-if="it.require_ack"> · yêu cầu xác nhận</t></div>
+                                                </td>
+                                                <td data-label="Đối tượng dự kiến">
+                                                    <span class="tp-ann-audience-cell" t-att-title="it.audience_full"><t t-esc="it.audience_label || it.audience_scope_label"/></span>
+                                                </td>
+                                                <td data-label="File" class="is-num">
+                                                    <t t-if="it.attachment_count"><i class="oi" data-icon="attach_file" aria-hidden="true"/><t t-esc="it.attachment_count"/></t>
+                                                    <span t-else="" class="tp-ann-muted">—</span>
+                                                </td>
+                                                <td data-label="Cập nhật gần nhất" class="is-nowrap"><t t-esc="it.updated_at || '—'"/></td>
+                                                <td data-label="Thao tác" class="is-actions">
+                                                    <button t-if="it.can_manage" type="button" class="tp-ann-link-btn" t-on-click="() => this.openCompose(it.id)">Tiếp tục soạn</button>
+                                                    <button type="button" class="tp-ann-link-btn" t-on-click="() => this.openDetail(it.id)">Xem trước</button>
+                                                    <button t-if="it.can_manage" type="button" class="tp-ann-link-btn is-danger" t-att-disabled="this.state.busy" t-on-click="() => this.deleteDraftRow(it)">Xóa nháp</button>
+                                                </td>
+                                            </tr>
+                                        </tbody>
+                                    </table>
+                                </div>
+
+                                <!-- Đã phát / Toàn bộ thông báo -->
+                                <div t-else="" class="tp-ann-table-wrap" t-att-class="{'is-refreshing': this.state.loading}">
+                                    <table class="tp-ann-table is-sent" t-att-class="{'is-admin': s === 'all'}">
+                                        <thead>
+                                            <tr>
+                                                <th scope="col">Tiêu đề</th>
+                                                <th t-if="s === 'all'" scope="col">Người phát</th>
+                                                <th scope="col">Đối tượng</th>
+                                                <th scope="col">Thời gian phát</th>
+                                                <th scope="col" class="is-num">File</th>
+                                                <th scope="col">Tiếp nhận</th>
+                                                <th scope="col">Trạng thái</th>
+                                                <th scope="col" class="is-actions">Thao tác</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            <tr t-foreach="this.state.items" t-as="it" t-key="it.id">
+                                                <td data-label="Tiêu đề" class="is-title">
+                                                    <a class="tp-ann-cell-title" t-att-href="this.rowHref(it)" t-on-click="(ev) => this.onRowClick(ev, it)">
+                                                        <span t-if="it.priority === 'important'" class="tp-ann-prio" title="Quan trọng"><i class="oi" data-icon="priority_high" aria-hidden="true"/><span class="tp-ann-sr">Quan trọng</span></span>
+                                                        <t t-esc="it.name"/>
+                                                    </a>
+                                                    <div class="tp-ann-cell-sub">
+                                                        <t t-esc="it.code"/>
+                                                        <t t-if="it.version > 1"> · v<t t-esc="it.version"/></t>
+                                                    </div>
+                                                </td>
+                                                <td t-if="s === 'all'" data-label="Người phát" class="is-who">
+                                                    <div><t t-esc="it.issuer_name"/></div>
+                                                    <div class="tp-ann-cell-sub"><t t-esc="it.issuing_department_name"/></div>
+                                                </td>
+                                                <td data-label="Đối tượng">
+                                                    <span class="tp-ann-audience-cell" t-att-title="it.audience_full"><t t-esc="it.audience_label || it.audience_scope_label"/></span>
+                                                </td>
+                                                <td data-label="Thời gian phát" class="is-nowrap"><t t-esc="it.published_at || '—'"/></td>
+                                                <td data-label="File" class="is-num">
+                                                    <t t-if="it.attachment_count"><i class="oi" data-icon="attach_file" aria-hidden="true"/><t t-esc="it.attachment_count"/></t>
+                                                    <span t-else="" class="tp-ann-muted">—</span>
+                                                </td>
+                                                <td data-label="Tiếp nhận">
+                                                    <t t-if="it.state !== 'draft' and it.total_recipients">
+                                                        <div class="tp-ann-meter" t-att-title="'Đã xem ' + it.seen_count + '/' + it.total_recipients">
+                                                            <span t-att-style="'width:' + this.pct(it.seen_count, it.total_recipients) + '%'"/>
+                                                        </div>
+                                                        <div class="tp-ann-cell-sub">Đã xem <t t-esc="it.seen_count"/>/<t t-esc="it.total_recipients"/></div>
+                                                        <div t-if="it.require_ack" class="tp-ann-cell-sub">Đã xác nhận <t t-esc="it.acked_count"/>/<t t-esc="it.total_recipients"/></div>
+                                                    </t>
+                                                    <span t-else="" class="tp-ann-muted">—</span>
+                                                </td>
+                                                <td data-label="Trạng thái">
+                                                    <span class="tp-ann-badge" t-att-class="'is-' + this.stateTone(it.state)"><t t-esc="it.state_label"/></span>
+                                                    <span t-if="it.is_superseded and it.state === 'published'" class="tp-ann-badge is-blue" title="Đã có phiên bản mới thay thế">v<t t-esc="it.version"/></span>
+                                                    <span t-if="it.needs_takeover" class="tp-ann-badge is-orange" title="Người phát không còn quyền phát">Cần tiếp quản</span>
+                                                </td>
+                                                <td data-label="Thao tác" class="is-actions">
+                                                    <a class="tp-ann-link-btn" t-att-href="this.rowHref(it)" t-on-click="(ev) => this.onRowClick(ev, it)">Xem</a>
+                                                    <button t-if="it.can_takeover" type="button" class="tp-ann-link-btn is-orange" t-on-click="() => this.openTakeover(it)">Tiếp quản</button>
+                                                </td>
+                                            </tr>
+                                        </tbody>
+                                    </table>
+                                </div>
+
+                                <div class="tp-ann-pager" t-if="this.state.total > 0">
+                                    <span class="tp-ann-muted">
+                                        Trang <t t-esc="this.state.page"/> / <t t-esc="this.totalPages(this.state.total, this.state.pageSize)"/>
+                                    </span>
+                                    <label class="tp-ann-pager-size">
+                                        <span>Mỗi trang</span>
+                                        <select class="tp-do-select" t-att-value="this.state.pageSize" t-on-change="this.onPageSizeChange">
+                                            <option value="15">15</option>
+                                            <option value="30">30</option>
+                                            <option value="50">50</option>
+                                        </select>
+                                    </label>
+                                    <div class="tp-ann-pager-btns">
+                                        <button type="button" class="tp-do-btn" t-att-disabled="this.state.page &lt;= 1" t-on-click="() => this.changePage(-1)">Trước</button>
+                                        <button type="button" class="tp-do-btn" t-att-disabled="this.state.page &gt;= this.totalPages(this.state.total, this.state.pageSize)" t-on-click="() => this.changePage(1)">Sau</button>
+                                    </div>
+                                </div>
+                            </section>
+                        </t>
+                        <t t-elif="this.state.section === 'grants'">
+                            <!-- Quyền phát thông báo (system admin only; enforced server side) -->
+                            <p class="tp-ann-note is-boxed">
+                                <i class="oi" data-icon="info" aria-hidden="true"/>
+                                <span>Quyền phát thông báo <strong>không phải quyền quản trị</strong>. Người được cấp chỉ phát trong phạm vi và thời hạn ghi dưới đây và không thể cấp lại cho người khác. Mọi thay đổi bắt buộc lý do và được ghi Nhật ký quản trị.</span>
+                            </p>
+                            <section class="tp-ann-panel is-flush">
+                                <div class="tp-ann-strip" role="group" aria-label="Lọc theo trạng thái quyền">
+                                    <button t-foreach="this.grantStatusTabs()" t-as="gs" t-key="gs.key" type="button" class="tp-ann-strip-btn"
+                                            t-att-class="{'is-active': this.state.grantFilters.status === gs.key}"
+                                            t-att-aria-pressed="this.state.grantFilters.status === gs.key ? 'true' : 'false'"
+                                            t-on-click="() => this.onGrantFilterField('status', gs.key)">
+                                        <span><t t-esc="gs.label"/></span>
+                                        <span class="tp-ann-strip-count"><t t-esc="gs.count"/></span>
+                                    </button>
+                                </div>
+                                <div class="tp-ann-filters">
+                                    <div class="tp-ann-search">
+                                        <i class="oi" data-icon="search" aria-hidden="true"/>
+                                        <input type="search" class="tp-ann-search-input" aria-label="Tìm quyền phát"
+                                               placeholder="Tìm tên, mã NV, phòng ban, lý do…"
+                                               t-att-value="this.state.grantFilters.search"
+                                               t-on-input="(ev) => this.onGrantFilterField('search', ev.target.value)"/>
+                                    </div>
+                                    <select class="tp-do-select tp-ann-filter-select" aria-label="Lọc theo phạm vi" t-att-value="this.state.grantFilters.scope"
+                                            t-on-change="(ev) => this.onGrantFilterField('scope', ev.target.value)">
+                                        <option value="all">Mọi phạm vi</option>
+                                        <option value="users">Cá nhân</option>
+                                        <option value="departments">Phòng ban</option>
+                                        <option value="company">Toàn công ty</option>
+                                    </select>
+                                    <select class="tp-do-select tp-ann-filter-select" aria-label="Lọc theo phòng ban" t-att-value="this.state.grantFilters.department_id"
+                                            t-on-change="(ev) => this.onGrantFilterField('department_id', ev.target.value)">
+                                        <option value="0">Tất cả phòng ban</option>
+                                        <option t-foreach="this.state.grantDeptOptions" t-as="gd" t-key="gd.id" t-att-value="gd.id"><t t-esc="gd.name"/></option>
+                                    </select>
+                                    <button t-if="this.grantFiltersActive()" type="button" class="tp-ann-link-btn" t-on-click="this.resetGrantFilters">Xóa bộ lọc</button>
+                                </div>
+
+                                <t t-if="!this.state.grantItems.length and !this.state.loading and !this.state.loadError">
+                                    <t t-call="tp_digital_office.AnnouncementEmpty"
+                                       kind="this.grantFiltersActive() ? 'filtered' : 'none'"
+                                       icon="this.grantFiltersActive() ? 'search' : 'key'"
+                                       heading="this.grantFiltersActive() ? 'Không có quyền phát khớp bộ lọc' : 'Chưa cấp quyền phát thông báo cho ai'"
+                                       text="this.grantFiltersActive() ? 'Thử đổi trạng thái hoặc từ khóa.' : 'Bấm Cấp quyền phát để cho phép một người phát thông báo trong phạm vi xác định.'"/>
+                                </t>
+                                <div t-else="" class="tp-ann-table-wrap" t-att-class="{'is-refreshing': this.state.loading}">
+                                    <table class="tp-ann-table is-grants">
+                                        <thead>
+                                            <tr>
+                                                <th scope="col">Người được cấp</th>
+                                                <th scope="col">Phạm vi</th>
+                                                <th scope="col">Phòng ban</th>
+                                                <th scope="col">Hiệu lực</th>
+                                                <th scope="col">Người cấp</th>
+                                                <th scope="col">Trạng thái</th>
+                                                <th scope="col" class="is-actions">Thao tác</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            <tr t-foreach="this.state.grantItems" t-as="g" t-key="g.id">
+                                                <td data-label="Người được cấp" class="is-title">
+                                                    <strong><t t-esc="g.user_name"/></strong>
+                                                    <div class="tp-ann-cell-sub">
+                                                        <t t-if="g.employee_code"><t t-esc="g.employee_code"/> · </t>
+                                                        <t t-esc="g.user_department_name || g.user_login"/>
+                                                    </div>
+                                                    <div t-if="g.grant_reason" class="tp-ann-cell-sub is-reason" t-att-title="g.grant_reason">Lý do: <t t-esc="g.grant_reason"/></div>
+                                                </td>
+                                                <td data-label="Phạm vi">
+                                                    <span class="tp-ann-scope-tags">
+                                                        <span t-foreach="this.grantScopeChips(g)" t-as="sc" t-key="sc" class="tp-ann-tag"><t t-esc="sc"/></span>
+                                                    </span>
+                                                </td>
+                                                <td data-label="Phòng ban" class="is-dept"><t t-esc="g.department_summary"/></td>
+                                                <td data-label="Hiệu lực" class="is-nowrap">
+                                                    <div>Từ <t t-esc="g.date_start"/></div>
+                                                    <div class="tp-ann-cell-sub"><t t-if="g.date_end_iso">Đến <t t-esc="g.date_end"/></t><t t-else="">Không thời hạn</t></div>
+                                                </td>
+                                                <td data-label="Người cấp" class="is-who">
+                                                    <div><t t-esc="g.granted_by_name"/></div>
+                                                    <div class="tp-ann-cell-sub"><t t-esc="g.granted_at"/></div>
+                                                </td>
+                                                <td data-label="Trạng thái" class="is-state">
+                                                    <span class="tp-ann-badge" t-att-class="'is-' + this.grantTone(g.state)"><t t-esc="g.state_label"/></span>
+                                                    <div t-if="g.revoked" class="tp-ann-cell-sub is-danger">
+                                                        <t t-if="g.revoked_by_name"><t t-esc="g.revoked_by_name"/> · </t><t t-esc="g.revoked_at"/>
+                                                        <t t-if="g.revoke_reason"> · <t t-esc="g.revoke_reason"/></t>
+                                                    </div>
+                                                </td>
+                                                <td data-label="Thao tác" class="is-actions">
+                                                    <t t-if="!g.revoked">
+                                                        <button type="button" class="tp-ann-link-btn" t-on-click="() => this.openGrantModal(g)">Sửa phạm vi</button>
+                                                        <button t-if="g.date_end_iso" type="button" class="tp-ann-link-btn" t-on-click="() => this.openExtendModal(g)">Gia hạn</button>
+                                                        <button type="button" class="tp-ann-link-btn is-danger" t-on-click="() => this.openRevokeGrantModal(g)">Thu hồi</button>
+                                                    </t>
+                                                    <button type="button" class="tp-ann-link-btn" t-on-click="() => this.openGrantHistory(g)">Lịch sử</button>
+                                                </td>
+                                            </tr>
+                                        </tbody>
+                                    </table>
+                                </div>
+                                <div class="tp-ann-pager" t-if="this.state.grantTotal > this.state.grantPageSize">
+                                    <span class="tp-ann-muted">Trang <t t-esc="this.state.grantPage"/> / <t t-esc="this.totalPages(this.state.grantTotal, this.state.grantPageSize)"/></span>
+                                    <div class="tp-ann-pager-btns">
+                                        <button type="button" class="tp-do-btn" t-att-disabled="this.state.grantPage &lt;= 1" t-on-click="() => this.changeGrantPage(-1)">Trước</button>
+                                        <button type="button" class="tp-do-btn" t-att-disabled="this.state.grantPage &gt;= this.totalPages(this.state.grantTotal, this.state.grantPageSize)" t-on-click="() => this.changeGrantPage(1)">Sau</button>
+                                    </div>
+                                </div>
+                            </section>
+                        </t>
+                        <t t-elif="this.state.section === 'log'">
+                            <!-- Nhật ký quản trị (system admin only, read-only) -->
+                            <section class="tp-ann-panel is-flush">
+                                <t t-set="lf" t-value="this.state.logFilters"/>
+                                <div class="tp-ann-filters">
+                                    <div class="tp-ann-search">
+                                        <i class="oi" data-icon="search" aria-hidden="true"/>
+                                        <input type="search" class="tp-ann-search-input" aria-label="Tìm trong nhật ký"
+                                               placeholder="Tìm đối tượng, lý do, nội dung thay đổi…"
+                                               t-att-value="lf.search" t-on-input="(ev) => this.onLogFilterField('search', ev.target.value)"/>
+                                    </div>
+                                    <select class="tp-do-select tp-ann-filter-select" aria-label="Lọc theo người thực hiện" t-att-value="lf.actor_id"
+                                            t-on-change="(ev) => this.onLogFilterField('actor_id', ev.target.value)">
+                                        <option value="0">Mọi người thực hiện</option>
+                                        <option t-foreach="this.state.logOptions.actors || []" t-as="la" t-key="la.id" t-att-value="la.id"><t t-esc="la.name"/></option>
+                                    </select>
+                                    <select class="tp-do-select tp-ann-filter-select" aria-label="Lọc theo hành động" t-att-value="lf.action"
+                                            t-on-change="(ev) => this.onLogFilterField('action', ev.target.value)">
+                                        <option value="all">Mọi hành động</option>
+                                        <option value="grant">Nhóm: Quyền phát</option>
+                                        <option value="announcement">Nhóm: Thông báo</option>
+                                        <option t-foreach="this.state.logOptions.actions || []" t-as="lo" t-key="lo.key" t-att-value="lo.key"><t t-esc="lo.label"/></option>
+                                    </select>
+                                    <label class="tp-ann-inline-date">
+                                        <span>Từ</span>
+                                        <input type="date" class="tp-do-input" t-att-value="lf.date_from" t-on-change="(ev) => this.onLogFilterField('date_from', ev.target.value)"/>
+                                    </label>
+                                    <label class="tp-ann-inline-date">
+                                        <span>Đến</span>
+                                        <input type="date" class="tp-do-input" t-att-value="lf.date_to" t-on-change="(ev) => this.onLogFilterField('date_to', ev.target.value)"/>
+                                    </label>
+                                    <button t-if="this.logFiltersActive()" type="button" class="tp-ann-link-btn" t-on-click="this.resetLogFilters">Xóa bộ lọc</button>
+                                </div>
+                                <div class="tp-ann-active">
+                                    <span class="tp-ann-result-count" aria-live="polite"><t t-esc="this.state.logTotal"/> mục nhật ký · chỉ đọc</span>
+                                </div>
+                                <t t-if="!this.state.logItems.length and !this.state.loading and !this.state.loadError">
+                                    <t t-call="tp_digital_office.AnnouncementEmpty"
+                                       kind="this.logFiltersActive() ? 'filtered' : 'none'"
+                                       icon="this.logFiltersActive() ? 'search' : 'manage_history'"
+                                       heading="this.logFiltersActive() ? 'Không có mục nhật ký khớp bộ lọc' : 'Chưa có mục nhật ký nào'"
+                                       text="this.logFiltersActive() ? 'Thử đổi người thực hiện, hành động hoặc khoảng thời gian.' : 'Các thao tác quản trị thông báo sẽ được ghi ở đây.'"/>
+                                </t>
+                                <div t-else="" class="tp-ann-table-wrap" t-att-class="{'is-refreshing': this.state.loading}">
+                                    <table class="tp-ann-table is-log">
+                                        <thead>
+                                            <tr>
+                                                <th scope="col">Thời gian</th>
+                                                <th scope="col">Người thực hiện</th>
+                                                <th scope="col">Hành động</th>
+                                                <th scope="col">Đối tượng</th>
+                                                <th scope="col">Thay đổi</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            <tr t-foreach="this.state.logItems" t-as="h" t-key="h.id">
+                                                <td data-label="Thời gian" class="is-nowrap"><t t-esc="h.created_at"/></td>
+                                                <td data-label="Người thực hiện"><t t-esc="h.actor_name"/></td>
+                                                <td data-label="Hành động">
+                                                    <span class="tp-ann-badge" t-att-class="'is-' + this.logTone(h.action_type)"><t t-esc="h.action_label"/></span>
+                                                </td>
+                                                <td data-label="Đối tượng" class="is-title">
+                                                    <button t-if="h.announcement_id" type="button" class="tp-ann-link-btn is-inline" t-on-click="() => this.openLogObject(h)"><t t-esc="h.object_label"/></button>
+                                                    <span t-else=""><t t-esc="h.object_label"/></span>
+                                                    <div t-if="h.version" class="tp-ann-cell-sub">Phiên bản v<t t-esc="h.version"/></div>
+                                                    <div t-if="h.subject_user_name" class="tp-ann-cell-sub">Liên quan: <t t-esc="h.subject_user_name"/></div>
+                                                </td>
+                                                <td data-label="Thay đổi" class="is-change">
+                                                    <div><t t-esc="h.summary"/></div>
+                                                    <div t-if="h.detail" class="tp-ann-log-detail"><t t-esc="h.detail"/></div>
+                                                    <div t-if="h.reason" class="tp-ann-cell-sub">Lý do: <em><t t-esc="h.reason"/></em></div>
+                                                </td>
+                                            </tr>
+                                        </tbody>
+                                    </table>
+                                </div>
+                                <div class="tp-ann-pager" t-if="this.state.logTotal > this.state.logPageSize">
+                                    <span class="tp-ann-muted">Trang <t t-esc="this.state.logPage"/> / <t t-esc="this.totalPages(this.state.logTotal, this.state.logPageSize)"/></span>
+                                    <div class="tp-ann-pager-btns">
+                                        <button type="button" class="tp-do-btn" t-att-disabled="this.state.logPage &lt;= 1" t-on-click="() => this.changeLogPage(-1)">Trước</button>
+                                        <button type="button" class="tp-do-btn" t-att-disabled="this.state.logPage &gt;= this.totalPages(this.state.logTotal, this.state.logPageSize)" t-on-click="() => this.changeLogPage(1)">Sau</button>
+                                    </div>
+                                </div>
+                            </section>
+                        </t>
+                    </t>
+
+                    <!-- ============================ B. COMPOSE ============================ -->
                 <t t-elif="this.state.viewMode === 'compose'">
                     <t t-set="af" t-value="this.state.annForm"/>
                     <t t-set="auth" t-value="this.state.authority"/>
                     <div class="tp-ann-backbar">
                         <button type="button" class="tp-ann-back" t-on-click="this.backToList">
-                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
-                            <span>Thông báo</span>
+                            <i class="oi" data-icon="arrow_back" aria-hidden="true"/>
+                            <span t-esc="this.sectionInfo().title"/>
                         </button>
                     </div>
                     <header class="tp-ann-head is-compose">
@@ -514,6 +780,15 @@
                         </div>
 
                         <aside class="tp-ann-compose-side">
+                            <section t-if="this.state.myGrants and this.state.myGrants.length and !auth.publish_unrestricted" class="tp-ann-scope-info" aria-label="Quyền phát của tôi">
+                                <i class="oi" data-icon="verified_user" aria-hidden="true"/>
+                                <div>
+                                    <strong>Phạm vi bạn được phát</strong>
+                                    <div t-foreach="this.state.myGrants" t-as="mg" t-key="mg.id" class="tp-ann-scope-info-row">
+                                        <t t-esc="mg.scope_label"/><t t-if="mg.limit_by_department and mg.department_summary"> · <t t-esc="mg.department_summary"/></t> · <t t-if="mg.date_end_iso">đến <t t-esc="mg.date_end"/></t><t t-else="">không thời hạn</t>
+                                    </div>
+                                </div>
+                            </section>
                             <section class="tp-ann-panel">
                                 <h2 class="tp-ann-h2">Người phát</h2>
                                 <div class="tp-ann-issuer" t-if="this.state.composeCtx?.issuer">
@@ -694,6 +969,9 @@
                             <span class="tp-ann-status-dot" aria-hidden="true"/>
                             <span><t t-esc="st.text"/></span>
                         </div>
+                        <div t-if="this.publishBlockedReason()" class="tp-ann-block-reason" role="status">
+                            <i class="oi" data-icon="block" aria-hidden="true"/><span t-esc="this.publishBlockedReason()"/>
+                        </div>
                         <div class="tp-ann-actionbar-btns">
                             <button type="button" class="tp-do-btn" t-att-disabled="this.state.saving or this.state.publishing or !auth.can_publish"
                                     t-on-click="() => this.saveDraft()">
@@ -704,7 +982,7 @@
                                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
                                 <span>Xem trước</span>
                             </button>
-                            <button type="button" class="tp-do-btn tp-do-btn-primary" t-att-disabled="this.state.publishing or this.state.saving or !auth.can_publish"
+                            <button type="button" class="tp-do-btn tp-do-btn-primary" t-att-disabled="this.state.publishing or this.state.saving or !auth.can_publish or this.publishBlockedReason()"
                                     t-on-click="this.publishAnnouncement">
                                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
                                 <span><t t-if="this.state.publishing">Đang chuẩn bị…</t><t t-else="">Phát thông báo</t></span>
@@ -713,42 +991,79 @@
                     </div>
                 </t>
 
-                <!-- ============================ C. DETAIL ============================ -->
-                <t t-elif="this.state.viewMode === 'detail' and this.state.detail">
-                    <t t-set="d" t-value="this.state.detail"/>
-                    <div class="tp-ann-backbar">
-                        <button type="button" class="tp-ann-back" t-on-click="this.backToList">
-                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
-                            <span>Thông báo</span>
-                        </button>
-                        <div t-if="d.can_manage" class="tp-ann-backbar-actions">
-                            <t t-if="d.state === 'draft'">
-                                <button type="button" class="tp-do-btn tp-do-btn-danger" t-att-disabled="this.state.busy" t-on-click="this.deleteDraft">Xóa nháp</button>
-                                <button type="button" class="tp-do-btn" t-on-click="this.editDraftFromDetail">Sửa nháp</button>
-                                <button type="button" class="tp-do-btn tp-do-btn-primary" t-on-click="this.publishFromDetail">Phát thông báo…</button>
-                            </t>
-                            <t t-elif="d.state === 'published'">
-                                <button type="button" class="tp-do-btn" t-att-class="{'is-active': this.state.reviseBoxOpen}" t-on-click="this.toggleReviseBox">
-                                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
-                                    <span>Cập nhật phiên bản</span>
-                                </button>
-                                <button type="button" class="tp-do-btn tp-do-btn-danger" t-on-click="this.toggleRevokeBox">
-                                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/></svg>
-                                    <span>Thu hồi</span>
-                                </button>
-                            </t>
+                    <!-- ============================ C. DETAIL ============================ -->
+                    <t t-elif="this.state.viewMode === 'detail' and this.state.detail">
+                        <t t-set="d" t-value="this.state.detail"/>
+                        <div class="tp-ann-backbar">
+                            <button type="button" class="tp-ann-back" t-on-click="this.backToList">
+                                <i class="oi" data-icon="arrow_back" aria-hidden="true"/>
+                                <span t-esc="this.sectionInfo().title"/>
+                            </button>
+                            <div class="tp-ann-backbar-actions">
+                                <t t-if="d.state === 'draft'">
+                                    <t t-if="d.can_edit_draft">
+                                        <button type="button" class="tp-do-btn tp-do-btn-danger" t-att-disabled="this.state.busy" t-on-click="this.deleteDraft">Xóa nháp</button>
+                                        <button type="button" class="tp-do-btn" t-on-click="this.editDraftFromDetail">Tiếp tục soạn</button>
+                                        <button type="button" class="tp-do-btn tp-do-btn-primary" t-on-click="this.publishFromDetail">Phát thông báo…</button>
+                                    </t>
+                                    <button t-if="d.can_takeover" type="button" class="tp-do-btn tp-do-btn-warn" t-on-click="() => this.openTakeover(d)">
+                                        <i class="oi" data-icon="admin_panel_settings" aria-hidden="true"/>
+                                        <span>Tiếp quản bản nháp…</span>
+                                    </button>
+                                </t>
+                                <t t-elif="d.state === 'published'">
+                                    <button t-if="d.can_revise" type="button" class="tp-do-btn" t-att-class="{'is-active': this.state.reviseBoxOpen}" t-on-click="this.toggleReviseBox">
+                                        <i class="oi" data-icon="edit_square" aria-hidden="true"/>
+                                        <span><t t-if="d.is_intervention">Can thiệp: phiên bản mới</t><t t-else="">Cập nhật phiên bản</t></span>
+                                    </button>
+                                    <button t-if="d.can_revoke" type="button" class="tp-do-btn tp-do-btn-danger" t-on-click="this.toggleRevokeBox">
+                                        <i class="oi" data-icon="block" aria-hidden="true"/>
+                                        <span><t t-if="d.is_intervention">Can thiệp: thu hồi</t><t t-else="">Thu hồi</t></span>
+                                    </button>
+                                </t>
+                            </div>
                         </div>
-                    </div>
 
-                    <div t-if="this.state.detailStaleBanner" class="tp-ann-alert is-info" role="status">
+                        <div t-if="d.is_intervention" class="tp-ann-alert is-warn" role="note">
+                            <i class="oi" data-icon="admin_panel_settings" aria-hidden="true"/>
+                            <div><strong>Bạn đang xem thông báo của <t t-esc="d.issuer_name"/> với quyền Admin hệ thống.</strong> Cập nhật phiên bản hoặc thu hồi là can thiệp quản trị: bắt buộc lý do, không sửa âm thầm, và được ghi Nhật ký quản trị.</div>
+                        </div>
+                        <div t-elif="d.state === 'draft' and d.needs_takeover" class="tp-ann-alert is-warn" role="note">
+                            <i class="oi" data-icon="warning" aria-hidden="true"/>
+                            <div><strong>Người phát <t t-esc="d.issuer_name"/> không còn quyền phát thông báo.</strong> Bản nháp chỉ xem được. <t t-if="d.can_takeover">Admin hệ thống có thể tiếp quản (bắt buộc lý do) để soạn tiếp và phát.</t></div>
+                        </div>
+                        <div t-elif="d.state === 'draft' and d.is_admin_view" class="tp-ann-alert is-info" role="note">
+                            <i class="oi" data-icon="visibility" aria-hidden="true"/>
+                            <div>Bản nháp của <strong><t t-esc="d.issuer_name"/></strong>. Admin hệ thống chỉ xem; không sửa hoặc phát thay người soạn.</div>
+                        </div>
+
+                        <div t-if="this.state.detailStaleBanner" class="tp-ann-alert is-info" role="status">
                         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
                         <div><strong>Thông báo vừa được cập nhật.</strong> Tải lại để đọc nội dung mới nhất.</div>
                         <button type="button" class="tp-do-btn tp-do-btn-primary" t-on-click="this.reloadDetailNow">Tải nội dung mới</button>
                     </div>
 
-                    <!-- Revoke -->
+                        <div t-if="d.can_view_tracking" class="tp-ann-tabs is-detail" role="tablist" aria-label="Chi tiết thông báo">
+                            <button type="button" role="tab" class="tp-ann-tab" t-att-class="{'is-active': this.state.detailTab === 'content'}"
+                                    t-att-aria-selected="this.state.detailTab === 'content' ? 'true' : 'false'" t-on-click="() => this.setDetailTab('content')">
+                                <i class="oi" data-icon="article" aria-hidden="true"/><span>Nội dung</span>
+                            </button>
+                            <button t-if="d.state !== 'draft'" type="button" role="tab" class="tp-ann-tab" t-att-class="{'is-active': this.state.detailTab === 'recipients'}"
+                                    t-att-aria-selected="this.state.detailTab === 'recipients' ? 'true' : 'false'" t-on-click="() => this.setDetailTab('recipients')">
+                                <i class="oi" data-icon="group" aria-hidden="true"/><span>Người nhận</span>
+                                <span t-if="this.state.tracking" class="tp-ann-tab-count"><t t-esc="this.state.tracking.total_recipients"/></span>
+                            </button>
+                            <button type="button" role="tab" class="tp-ann-tab" t-att-class="{'is-active': this.state.detailTab === 'history'}"
+                                    t-att-aria-selected="this.state.detailTab === 'history' ? 'true' : 'false'" t-on-click="() => this.setDetailTab('history')">
+                                <i class="oi" data-icon="history" aria-hidden="true"/><span>Lịch sử &amp; phiên bản</span>
+                                <span t-if="d.version > 1" class="tp-ann-tab-count">v<t t-esc="d.version"/></span>
+                            </button>
+                        </div>
+
+                        <t t-if="!d.can_view_tracking or this.state.detailTab === 'content'">
+                            <!-- Revoke -->
                     <section t-if="this.state.revokeBoxOpen" class="tp-ann-panel is-danger" aria-labelledby="tp_ann_revoke_h">
-                        <h2 id="tp_ann_revoke_h" class="tp-ann-h2 is-danger">Thu hồi thông báo</h2>
+                        <h2 id="tp_ann_revoke_h" class="tp-ann-h2 is-danger"><t t-if="d.is_intervention">Can thiệp: </t>Thu hồi thông báo</h2>
                         <p class="tp-ann-hint">Người nhận chỉ còn thấy thông tin thu hồi, không mở hay tải được nội dung và tệp. Lịch sử vẫn được giữ.</p>
                         <InlineErrors errors="this.state.revokeErrors" server="this.state.revokeServerError" attempt="this.state.revokeAttempt"/>
                         <div class="tp-ann-field">
@@ -761,12 +1076,11 @@
                             <button type="button" class="tp-do-btn tp-do-btn-danger" t-att-disabled="this.state.busy" t-on-click="this.submitRevoke">Thu hồi thông báo</button>
                         </div>
                     </section>
-
-                    <!-- Revise: new version -->
+                            <!-- Revise: new version -->
                     <section t-if="this.state.reviseBoxOpen" class="tp-ann-panel tp-ann-revise" aria-labelledby="tp_ann_revise_h">
                         <t t-set="rf" t-value="this.state.reviseForm"/>
                         <t t-set="rsum" t-value="this.reviseFileSummary()"/>
-                        <h2 id="tp_ann_revise_h" class="tp-ann-h2">Cập nhật thành phiên bản v<t t-esc="d.version + 1"/></h2>
+                        <h2 id="tp_ann_revise_h" class="tp-ann-h2"><t t-if="d.is_intervention">Can thiệp: </t>Cập nhật thành phiên bản v<t t-esc="d.version + 1"/></h2>
                         <p class="tp-ann-hint">Người nhận sẽ thấy nội dung mới. Phiên bản v<t t-esc="d.version"/> và tệp của nó vẫn giữ trong Lịch sử phiên bản.</p>
                         <InlineErrors errors="this.state.reviseErrors" server="this.state.reviseServerError" attempt="this.state.reviseAttempt"/>
                         <div class="tp-ann-field">
@@ -832,7 +1146,7 @@
                             <span>Thay đổi quan trọng — mọi người phải xác nhận lại phiên bản mới</span>
                         </label>
                         <div class="tp-ann-field">
-                            <label class="tp-ann-label" for="tp_ann_revise_reason">Lý do cập nhật <span class="tp-do-req" aria-hidden="true">*</span></label>
+                            <label class="tp-ann-label" for="tp_ann_revise_reason"><t t-if="d.is_intervention">Lý do can thiệp</t><t t-else="">Lý do cập nhật</t> <span class="tp-do-req" aria-hidden="true">*</span></label>
                             <textarea id="tp_ann_revise_reason" rows="2" class="tp-do-textarea" placeholder="Ví dụ: Bổ sung phụ lục, sửa ngày áp dụng…"
                                       t-att-value="rf.reason" t-on-input="(ev) => this.setReviseField('reason', ev.target.value)"/>
                         </div>
@@ -843,8 +1157,7 @@
                             </button>
                         </div>
                     </section>
-
-                    <!-- Reader -->
+                            <!-- Reader -->
                     <article class="tp-ann-reader" aria-labelledby="tp_ann_reader_title">
                         <div class="tp-ann-tags">
                             <span t-if="d.priority === 'important'" class="tp-ann-prio is-tag">
@@ -909,8 +1222,35 @@
                             Đã xem lúc <t t-esc="d.seen_at"/>
                         </p>
                     </article>
-
-                    <!-- Recipient tracking (issuer/admin; server enforced) -->
+                            <t t-if="!d.can_view_tracking">
+                                <!-- Version history -->
+                    <section t-if="d.versions and d.versions.length > 1" class="tp-ann-panel" aria-labelledby="tp_ann_ver_h">
+                        <h2 id="tp_ann_ver_h" class="tp-ann-h2">Lịch sử phiên bản</h2>
+                        <div class="tp-ann-versions">
+                            <details t-foreach="d.versions" t-as="ver" t-key="ver.id" class="tp-ann-version">
+                                <summary>
+                                    <strong>v<t t-esc="ver.version"/></strong>
+                                    <span class="tp-ann-muted"><t t-esc="ver.created_at"/><t t-if="ver.actor_name"> · <t t-esc="ver.actor_name"/></t></span>
+                                    <span t-if="ver.change_reason" class="tp-ann-version-reason"><t t-esc="ver.change_reason"/></span>
+                                    <span t-if="ver.attachments and ver.attachments.length" class="tp-ann-clip"><t t-esc="ver.attachments.length"/> tệp</span>
+                                </summary>
+                                <div class="tp-ann-version-body">
+                                    <div class="tp-ann-version-title"><t t-esc="ver.name"/></div>
+                                    <div class="tp-ann-body-html" t-out="this.safeMarkup(ver.body_html)"/>
+                                    <TpAnnAttachmentGrid t-if="ver.attachments and ver.attachments.length" attachments="ver.attachments" compact="true"
+                                                         title="'Tệp của phiên bản v' + ver.version"/>
+                                </div>
+                            </details>
+                        </div>
+                    </section>
+                            </t>
+                        </t>
+                        <t t-elif="this.state.detailTab === 'recipients'">
+                            <div t-if="!this.state.tracking" class="tp-ann-panel tp-ann-muted">
+                                <t t-if="this.state.trackingLoading">Đang tải danh sách người nhận…</t>
+                                <t t-else="">Không tải được danh sách người nhận. <button type="button" class="tp-ann-link-btn" t-on-click="() => this._loadTracking()">Thử lại</button></t>
+                            </div>
+                            <!-- Recipient tracking (issuer/admin; server enforced) -->
                     <section t-if="d.can_view_tracking and this.state.tracking" class="tp-ann-panel is-flush" aria-labelledby="tp_ann_track_h">
                         <t t-set="tk" t-value="this.state.tracking"/>
                         <div class="tp-ann-panel-head">
@@ -991,8 +1331,9 @@
                             </div>
                         </div>
                     </section>
-
-                    <!-- Version history -->
+                        </t>
+                        <t t-else="">
+                            <!-- Version history -->
                     <section t-if="d.versions and d.versions.length > 1" class="tp-ann-panel" aria-labelledby="tp_ann_ver_h">
                         <h2 id="tp_ann_ver_h" class="tp-ann-h2">Lịch sử phiên bản</h2>
                         <div class="tp-ann-versions">
@@ -1012,23 +1353,35 @@
                             </details>
                         </div>
                     </section>
-
-                    <!-- Audit log -->
-                    <section t-if="d.can_view_tracking and d.history and d.history.length" class="tp-ann-panel" aria-labelledby="tp_ann_hist_h">
-                        <h2 id="tp_ann_hist_h" class="tp-ann-h2">Nhật ký</h2>
-                        <ol class="tp-ann-history">
-                            <li t-foreach="d.history" t-as="h" t-key="h.id">
-                                <span class="tp-ann-history-time"><t t-esc="h.created_at"/></span>
-                                <span><strong><t t-esc="h.actor_name"/></strong> · v<t t-esc="h.version"/> · <t t-esc="h.summary"/><t t-if="h.reason"> — <em><t t-esc="h.reason"/></em></t></span>
-                            </li>
-                        </ol>
-                    </section>
-                </t>
+                            <section t-if="d.history and d.history.length" class="tp-ann-panel" aria-labelledby="tp_ann_hist_h">
+                                <h2 id="tp_ann_hist_h" class="tp-ann-h2">Nhật ký thông báo</h2>
+                                <ol class="tp-ann-history">
+                                    <li t-foreach="d.history" t-as="h" t-key="h.id">
+                                        <span class="tp-ann-history-time"><t t-esc="h.created_at"/></span>
+                                        <span>
+                                            <span class="tp-ann-badge" t-att-class="'is-' + this.logTone(h.action_type)"><t t-esc="h.action_label"/></span>
+                                            <strong><t t-esc="h.actor_name"/></strong> · v<t t-esc="h.version"/> · <t t-esc="h.summary"/>
+                                            <t t-if="h.detail"> <span class="tp-ann-log-detail is-inline">(<t t-esc="h.detail"/>)</span></t>
+                                            <t t-if="h.reason"> — <em><t t-esc="h.reason"/></em></t>
+                                        </span>
+                                    </li>
+                                </ol>
+                            </section>
+                            <t t-if="!(d.history and d.history.length) and !(d.versions and d.versions.length > 1)">
+                                <t t-call="tp_digital_office.AnnouncementEmpty"
+                                   kind="'none'"
+                                   icon="'history'"
+                                   heading="'Chưa có lịch sử'"
+                                   text="'Phát hành, phiên bản mới và thu hồi sẽ được ghi ở đây.'"/>
+                            </t>
+                        </t>
+                    </t>
+                </div>
             </main>
 
             <!-- ============================ Preview (writes nothing) ============================ -->
             <div t-if="this.state.previewOpen" class="tp-ann-modal-backdrop" t-on-click="(ev) => ev.target === ev.currentTarget and this.closePreview()"
-                 t-on-keydown="(ev) => ev.key === 'Escape' and this.closePreview()">
+                 t-on-keydown="(ev) => this.onModalKeydown(ev, () => this.closePreview())">
                 <div class="tp-ann-modal is-wide" role="dialog" aria-modal="true" aria-labelledby="tp_ann_preview_h">
                     <div class="tp-ann-modal-head">
                         <h2 id="tp_ann_preview_h" class="tp-ann-h2">Bản xem trước</h2>
@@ -1086,7 +1439,7 @@
             <!-- ============================ Publish confirmation ============================ -->
             <t t-if="this.state.publishConfirm">
                 <t t-set="pc" t-value="this.state.publishConfirm"/>
-                <div class="tp-ann-modal-backdrop" t-on-keydown="(ev) => ev.key === 'Escape' and this.closePublishConfirm()">
+                <div class="tp-ann-modal-backdrop" t-on-keydown="(ev) => this.onModalKeydown(ev, () => this.closePublishConfirm())">
                     <div class="tp-ann-modal" role="dialog" aria-modal="true" aria-labelledby="tp_ann_pub_h">
                         <div class="tp-ann-modal-head">
                             <h2 id="tp_ann_pub_h" class="tp-ann-h2">Phát thông báo?</h2>
@@ -1158,11 +1511,11 @@
             </t>
 
             <!-- ============================ Grant modal ============================ -->
-            <div t-if="this.state.grantModalOpen" class="tp-ann-modal-backdrop" t-on-keydown="(ev) => ev.key === 'Escape' and this.closeGrantModal()">
+            <div t-if="this.state.grantModalOpen" class="tp-ann-modal-backdrop" t-on-keydown="(ev) => this.onModalKeydown(ev, () => this.closeGrantModal())">
                 <t t-set="gf" t-value="this.state.grantForm"/>
                 <div class="tp-ann-modal is-wide" role="dialog" aria-modal="true" aria-labelledby="tp_grant_h">
                     <div class="tp-ann-modal-head">
-                        <h2 id="tp_grant_h" class="tp-ann-h2"><t t-if="gf.id">Sửa quyền phát thông báo</t><t t-else="">Cấp quyền phát thông báo</t></h2>
+                        <h2 id="tp_grant_h" class="tp-ann-h2"><t t-if="gf.id">Sửa phạm vi quyền phát</t><t t-else="">Cấp quyền phát thông báo</t></h2>
                         <button type="button" class="tp-ann-icon-close" aria-label="Đóng" t-on-click="this.closeGrantModal">
                             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
                         </button>
@@ -1262,11 +1615,23 @@
                                        t-on-input="(ev) => this.setGrantField('date_end_iso', ev.target.value)"/>
                             </div>
                         </div>
-                        <div class="tp-ann-field">
+                        <div t-if="!gf.id" class="tp-ann-field">
                             <label class="tp-ann-label" for="tp_grant_reason">Lý do cấp quyền <span class="tp-do-req" aria-hidden="true">*</span></label>
                             <textarea id="tp_grant_reason" rows="2" class="tp-do-textarea" t-att-value="gf.grant_reason"
                                       t-on-input="(ev) => this.setGrantField('grant_reason', ev.target.value)"/>
                         </div>
+                        <t t-else="">
+                            <div t-if="gf.original_reason" class="tp-ann-field">
+                                <span class="tp-ann-label">Lý do cấp ban đầu</span>
+                                <div class="tp-ann-readonly"><t t-esc="gf.original_reason"/></div>
+                            </div>
+                            <div class="tp-ann-field">
+                                <label class="tp-ann-label" for="tp_grant_change_reason">Lý do thay đổi <span class="tp-do-req" aria-hidden="true">*</span></label>
+                                <textarea id="tp_grant_change_reason" rows="2" class="tp-do-textarea" t-att-value="gf.change_reason"
+                                          placeholder="Ví dụ: Mở rộng sang phòng ban mới, gia hạn theo quyết định…"
+                                          t-on-input="(ev) => this.setGrantField('change_reason', ev.target.value)"/>
+                            </div>
+                        </t>
                     </div>
                     <div class="tp-ann-modal-foot">
                         <button type="button" class="tp-do-btn" t-on-click="this.closeGrantModal">Hủy</button>
@@ -1278,7 +1643,7 @@
             </div>
 
             <!-- ============================ Revoke grant modal ============================ -->
-            <div t-if="this.state.revokeGrantModalOpen" class="tp-ann-modal-backdrop" t-on-keydown="(ev) => ev.key === 'Escape' and this.closeRevokeGrantModal()">
+            <div t-if="this.state.revokeGrantModalOpen" class="tp-ann-modal-backdrop" t-on-keydown="(ev) => this.onModalKeydown(ev, () => this.closeRevokeGrantModal())">
                 <div class="tp-ann-modal" role="dialog" aria-modal="true" aria-labelledby="tp_revoke_grant_h">
                     <div class="tp-ann-modal-head">
                         <h2 id="tp_revoke_grant_h" class="tp-ann-h2 is-danger">Thu hồi quyền phát</h2>
@@ -1297,6 +1662,100 @@
                     <div class="tp-ann-modal-foot">
                         <button type="button" class="tp-do-btn" t-on-click="this.closeRevokeGrantModal">Hủy</button>
                         <button type="button" class="tp-do-btn tp-do-btn-danger" t-att-disabled="this.state.busy" t-on-click="this.submitRevokeGrant">Thu hồi quyền</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ============================ Extend grant ============================ -->
+            <div t-if="this.state.extendModal" class="tp-ann-modal-backdrop" t-on-keydown="(ev) => this.onModalKeydown(ev, () => this.closeExtendModal())">
+                <t t-set="em" t-value="this.state.extendModal"/>
+                <div class="tp-ann-modal" role="dialog" aria-modal="true" aria-labelledby="tp_grant_extend_h">
+                    <div class="tp-ann-modal-head">
+                        <h2 id="tp_grant_extend_h" class="tp-ann-h2">Gia hạn quyền phát</h2>
+                        <button type="button" class="tp-ann-icon-close" aria-label="Đóng" t-on-click="this.closeExtendModal">
+                            <i class="oi" data-icon="close" aria-hidden="true"/>
+                        </button>
+                    </div>
+                    <div class="tp-ann-modal-body">
+                        <p><strong><t t-esc="em.grant.user_name"/></strong> · hạn hiện tại: <t t-esc="em.grant.date_end"/></p>
+                        <InlineErrors errors="em.errors" server="em.serverError" attempt="em.attempt"/>
+                        <label class="tp-ann-check">
+                            <input type="checkbox" t-att-checked="em.unlimited" t-on-change="(ev) => { em.unlimited = ev.target.checked; }"/>
+                            <span>Không thời hạn</span>
+                        </label>
+                        <div t-if="!em.unlimited" class="tp-ann-field">
+                            <label class="tp-ann-label" for="tp_grant_extend_end">Hết hạn mới <span class="tp-do-req" aria-hidden="true">*</span></label>
+                            <input id="tp_grant_extend_end" type="datetime-local" class="tp-do-input" t-att-value="em.date_end_iso"
+                                   t-on-input="(ev) => { em.date_end_iso = ev.target.value; }"/>
+                        </div>
+                        <div class="tp-ann-field">
+                            <label class="tp-ann-label" for="tp_grant_extend_reason">Lý do gia hạn <span class="tp-do-req" aria-hidden="true">*</span></label>
+                            <textarea id="tp_grant_extend_reason" rows="2" class="tp-do-textarea" t-att-value="em.reason"
+                                      t-on-input="(ev) => { em.reason = ev.target.value; }"/>
+                        </div>
+                    </div>
+                    <div class="tp-ann-modal-foot">
+                        <button type="button" class="tp-do-btn" t-on-click="this.closeExtendModal">Hủy</button>
+                        <button type="button" class="tp-do-btn tp-do-btn-primary" t-att-disabled="this.state.busy" t-on-click="this.submitExtend">Gia hạn</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ============================ Grant history (read-only) ============================ -->
+            <div t-if="this.state.grantHistory" class="tp-ann-modal-backdrop" t-on-keydown="(ev) => this.onModalKeydown(ev, () => this.closeGrantHistory())">
+                <t t-set="gh" t-value="this.state.grantHistory"/>
+                <div class="tp-ann-modal is-wide" role="dialog" aria-modal="true" aria-labelledby="tp_grant_hist_h">
+                    <div class="tp-ann-modal-head">
+                        <h2 id="tp_grant_hist_h" class="tp-ann-h2">Lịch sử quyền phát · <t t-esc="gh.grant.user_name"/></h2>
+                        <button type="button" class="tp-ann-icon-close" aria-label="Đóng" t-on-click="this.closeGrantHistory">
+                            <i class="oi" data-icon="close" aria-hidden="true"/>
+                        </button>
+                    </div>
+                    <div class="tp-ann-modal-body">
+                        <div t-if="gh.loading" class="tp-ann-muted">Đang tải lịch sử…</div>
+                        <div t-elif="gh.error" class="tp-ann-alert is-error" role="alert"><div><t t-esc="gh.error"/></div></div>
+                        <p t-elif="!gh.items.length" class="tp-ann-muted">Chưa có thay đổi nào được ghi cho quyền này.</p>
+                        <ol t-else="" class="tp-ann-history">
+                            <li t-foreach="gh.items" t-as="h" t-key="h.id">
+                                <span class="tp-ann-history-time"><t t-esc="h.created_at"/></span>
+                                <span>
+                                    <span class="tp-ann-badge" t-att-class="'is-' + this.logTone(h.action_type)"><t t-esc="h.action_label"/></span>
+                                    <strong><t t-esc="h.actor_name"/></strong> · <t t-esc="h.summary"/>
+                                    <div t-if="h.detail" class="tp-ann-log-detail"><t t-esc="h.detail"/></div>
+                                    <div t-if="h.reason" class="tp-ann-cell-sub">Lý do: <em><t t-esc="h.reason"/></em></div>
+                                </span>
+                            </li>
+                        </ol>
+                    </div>
+                    <div class="tp-ann-modal-foot">
+                        <button type="button" class="tp-do-btn" t-on-click="this.closeGrantHistory">Đóng</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ============================ Takeover (system admin) ============================ -->
+            <div t-if="this.state.takeoverModal" class="tp-ann-modal-backdrop" t-on-keydown="(ev) => this.onModalKeydown(ev, () => this.closeTakeover())">
+                <t t-set="tm" t-value="this.state.takeoverModal"/>
+                <div class="tp-ann-modal" role="dialog" aria-modal="true" aria-labelledby="tp_ann_takeover_h">
+                    <div class="tp-ann-modal-head">
+                        <h2 id="tp_ann_takeover_h" class="tp-ann-h2">Tiếp quản bản nháp</h2>
+                        <button type="button" class="tp-ann-icon-close" aria-label="Đóng" t-att-disabled="this.state.busy" t-on-click="this.closeTakeover">
+                            <i class="oi" data-icon="close" aria-hidden="true"/>
+                        </button>
+                    </div>
+                    <div class="tp-ann-modal-body">
+                        <p>“<strong><t t-esc="tm.name"/></strong>” của <t t-esc="tm.issuer_name"/>. Người phát này không còn quyền phát thông báo.</p>
+                        <p class="tp-ann-hint">Sau khi tiếp quản, bạn trở thành người phát của bản nháp; người soạn cũ không sửa được nữa. Thao tác được ghi Nhật ký quản trị.</p>
+                        <InlineErrors errors="tm.errors" server="tm.serverError" attempt="tm.attempt"/>
+                        <div class="tp-ann-field">
+                            <label class="tp-ann-label" for="tp_ann_takeover_reason">Lý do tiếp quản <span class="tp-do-req" aria-hidden="true">*</span></label>
+                            <textarea id="tp_ann_takeover_reason" rows="2" class="tp-do-textarea" t-att-value="tm.reason"
+                                      t-on-input="(ev) => { tm.reason = ev.target.value; }"/>
+                        </div>
+                    </div>
+                    <div class="tp-ann-modal-foot">
+                        <button type="button" class="tp-do-btn" t-att-disabled="this.state.busy" t-on-click="this.closeTakeover">Hủy</button>
+                        <button type="button" class="tp-do-btn tp-do-btn-primary" t-att-disabled="this.state.busy" t-on-click="this.submitTakeover">Tiếp quản</button>
                     </div>
                 </div>
             </div>
