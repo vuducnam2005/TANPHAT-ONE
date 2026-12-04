@@ -5,6 +5,20 @@
      click handlers and structure stay native. -->
 <templates xml:space="preserve">
 
+    <t t-inherit="web.WebClient" t-inherit-mode="extension">
+        <xpath expr="//t[@t-if='!this.state.fullscreen']" position="before">
+            <div t-if="!this.state.fullscreen and this.tpEnv.is_dev_review"
+                 class="tp-dev-env-bar"
+                 role="region"
+                 aria-label="Nhận diện môi trường phát triển"
+                 t-translation="off">
+                <span class="tp-dev-env-pill">MÔI TRƯỜNG PHÁT TRIỂN / REVIEW</span>
+                <span class="tp-dev-env-note">Dữ liệu thử nghiệm cách ly — Không ảnh hưởng bản chính thức</span>
+                <span t-if="this.tpEnv.version" class="tp-dev-env-ver" t-out="'Phiên bản: ' + this.tpEnv.version"/>
+            </div>
+        </xpath>
+    </t>
+
     <t t-inherit="web.NavBar.AppsMenu" t-inherit-mode="extension">
         <xpath expr="//a[hasclass('o_menu_toggle')]" position="attributes">
             <attribute name="href">/app</attribute>

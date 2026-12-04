@@ -1,0 +1,76 @@
+name: tanphat-prod
+
+services:
+  db:
+    image: postgres:16-bullseye
+    container_name: tp-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: postgres
+      POSTGRES_USER: ${TP_PROD_DB_USER:-tp_odoo}
+      POSTGRES_PASSWORD: ${TP_PROD_DB_PASSWORD:?TP_PROD_DB_PASSWORD is required}
+    volumes:
+      - tp_pgdata:/var/lib/postgresql/data
+    ports:
+      - "127.0.0.1:5433:5432"
+    networks:
+      - tanphat-prod-net
+    mem_limit: 3g
+    cpus: 1.5
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${TP_PROD_DB_USER:-tp_odoo} -d tp_tanphat_dev"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+    logging:
+      driver: local
+      options:
+        max-size: "50m"
+        max-file: "5"
+
+  odoo:
+    image: tanphat-one-prod:${TP_RELEASE_TAG:?TP_RELEASE_TAG is required}
+    container_name: tp-prod-odoo
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      TP_ENV_MODE: production
+      TP_BUILD_VERSION: ${TP_RELEASE_TAG}
+      TP_GIT_SHA: ${TP_GIT_SHA:?TP_GIT_SHA is required}
+      TP_AI_SECRETS_FILE: /run/tp-secrets/ai_secrets.json
+      TP_ENTI_SECRETS_FILE: /run/tp-secrets/enti_secrets.json
+    volumes:
+      - ./config/odoo.conf:/etc/odoo/odoo.conf:ro
+      - ./secrets:/run/tp-secrets
+      - ./secrets:/workspace/.local
+      - ./data/filestore:/var/lib/odoo/filestore
+      - ./data/sessions:/var/lib/odoo/sessions
+    ports:
+      - "127.0.0.1:8069:8069"
+    networks:
+      - tanphat-prod-net
+    mem_limit: 4g
+    cpus: 2.5
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8069/web/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      start_period: 45s
+      retries: 3
+    logging:
+      driver: local
+      options:
+        max-size: "50m"
+        max-file: "5"
+
+volumes:
+  tp_pgdata:
+    external: true
+    name: tanphat-one_tp_pgdata
+
+networks:
+  tanphat-prod-net:
+    name: tanphat-prod-net
+    driver: bridge

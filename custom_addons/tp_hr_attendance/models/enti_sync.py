@@ -20,6 +20,7 @@ from datetime import date, timedelta
 
 from odoo import api, fields, models
 from odoo.exceptions import AccessError, UserError
+from odoo.tools import config
 
 from .attendance_common import DEFAULT_TZ, internal, local_today
 from .enti_client import (
@@ -99,19 +100,48 @@ def _error_text(exc):
     return f"Lỗi xử lý dữ liệu ENTI ({type(exc).__name__}); giữ nguyên dữ liệu cũ."
 
 
+def _enti_secrets_file_path():
+    explicit = (os.environ.get("TP_ENTI_SECRETS_FILE") or "").strip()
+    return explicit if explicit else SECRETS_FILE_PATH
+
+
+def _is_enti_neutralized(env):
+    """Return True when live ENTI sync is locked for DEV/REVIEW or neutralized databases."""
+    if (os.environ.get("TP_ENV_MODE") or "").strip().lower() in ("dev", "review", "dev_review", "staging"):
+        Param = env["ir.config_parameter"].sudo()
+        if (Param.get_param("tp_hr_attendance.enti_allow_sandbox") or "").strip().lower() not in ("1", "true", "yes"):
+            return True
+    try:
+        Param = env["ir.config_parameter"].sudo()
+        if (Param.get_param("tp_hr_attendance.enti_neutralized") or "").strip().lower() in ("1", "true", "yes"):
+            return True
+        if not odoo_test_enabled() and (Param.get_param("database.is_neutralized") or "").strip().lower() in ("1", "true", "yes"):
+            if (Param.get_param("tp_hr_attendance.enti_allow_sandbox") or "").strip().lower() not in ("1", "true", "yes"):
+                return True
+    except Exception:  # noqa: BLE001
+        return False
+    return False
+
+
+def odoo_test_enabled():
+    return bool(config.get("test_enable"))
+
+
 def _get_enti_credentials(env):
     """Retrieve credentials securely without exposing them in logs or to browser.
 
     Checks:
-    1. .local/enti_secrets.json on disk
+    1. .local/enti_secrets.json on disk (or TP_ENTI_SECRETS_FILE)
     2. Environment variables: ENTI_PHONE, ENTI_PASSWORD, ENTI_APP_KEY
     3. ir.config_parameter (system parameters)
     """
+    if _is_enti_neutralized(env):
+        return None, None, None
     phone, password, app_key = None, None, None
 
     # Check local secrets file
     try:
-        norm_path = os.path.abspath(SECRETS_FILE_PATH)
+        norm_path = os.path.abspath(_enti_secrets_file_path())
         if os.path.isfile(norm_path):
             with open(norm_path, encoding="utf-8") as f:
                 data = json.load(f)
@@ -147,6 +177,8 @@ def _get_enti_credentials(env):
 
 def _save_enti_credentials(env, phone, password, app_key=None):
     """Update non-secret ENTI phone parameter first, then write local secrets file and purge DB secrets."""
+    if _is_enti_neutralized(env):
+        raise UserError(env._("Môi trường DEV/REVIEW đã khóa đồng bộ ENTI thật để bảo vệ dữ liệu chính thức."))
     Param = env["ir.config_parameter"].sudo()
     set_val = getattr(Param, "set_str", None) or getattr(Param, "set_param", None)
     if set_val:
@@ -155,7 +187,7 @@ def _save_enti_credentials(env, phone, password, app_key=None):
     wrote_local = False
     effective_app_key = (app_key or "").strip()
     try:
-        norm_path = os.path.abspath(SECRETS_FILE_PATH)
+        norm_path = os.path.abspath(_enti_secrets_file_path())
         if not effective_app_key and os.path.isfile(norm_path):
             try:
                 with open(norm_path, encoding="utf-8") as prev_f:
@@ -270,6 +302,9 @@ class AttendanceSourceEnti(models.Model):
 
     def _tp_enti_entry(self):
         """Cached client entry for this source; a credential change starts a fresh client (fresh login)."""
+        if _is_enti_neutralized(self.env):
+            msg = "Đồng bộ ENTI thật đã bị vô hiệu hóa trên môi trường DEV/REVIEW."
+            raise EntiNotConfigured(msg)
         phone, password, app_key = _get_enti_credentials(self.env)
         if not phone or not password:
             msg = "Chưa cấu hình tài khoản ENTI trên máy chủ (tệp bí mật, biến môi trường hoặc tham số hệ thống)."
@@ -416,6 +451,8 @@ class AttendanceSourceEnti(models.Model):
     def _tp_cron_enti_sync(self):
         """Cron entry point. Inside the cron it keeps polling "today" every few seconds for about one minute,
         committing after every round, then re-arms itself so the next run starts right after the other jobs."""
+        if _is_enti_neutralized(self.env):
+            return
         in_cron = bool(self.env.context.get("cron_id"))
         interval, window = self._tp_fast_settings() if in_cron else (0, 0)
         deadline = time.monotonic() + window

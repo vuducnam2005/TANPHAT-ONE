@@ -1,0 +1,77 @@
+name: tanphat-dev
+
+services:
+  db:
+    image: postgres:16-bullseye
+    container_name: tp-dev-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: postgres
+      POSTGRES_USER: ${TP_DEV_PG_SUPERUSER:-tp_dev_pgadmin}
+      POSTGRES_PASSWORD: ${TP_DEV_PG_SUPERPASS:?TP_DEV_PG_SUPERPASS is required}
+    volumes:
+      - tp_dev_pgdata:/var/lib/postgresql/data
+    ports:
+      - "127.0.0.1:5434:5432"
+    networks:
+      - tanphat-dev-net
+    mem_limit: 1g
+    cpus: 1.0
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${TP_DEV_PG_SUPERUSER:-tp_dev_pgadmin} -d postgres"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+    logging:
+      driver: local
+      options:
+        max-size: "20m"
+        max-file: "3"
+
+  odoo:
+    image: tanphat-one-odoo:latest
+    container_name: tp-dev-odoo
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    command: ["python3", "odoo-bin", "-c", "/etc/odoo/odoo.conf"]
+    environment:
+      TP_ENV_MODE: dev_review
+      TP_BUILD_VERSION: ${TP_DEV_VERSION:-dev}
+      TP_GIT_SHA: ${TP_DEV_SHA:-dev}
+      TP_AI_SECRETS_FILE: /run/tp-dev-secrets/ai_secrets.json
+      TP_ENTI_SECRETS_FILE: /run/tp-dev-secrets/enti_secrets.json
+      TP_DEV_ACCESS_POLICY_FILE: /run/tp-dev-secrets/dev_access_policy.json
+    volumes:
+      - C:/Projects/TANPHAT-ONE:/workspace:ro
+      - ./config/odoo.conf:/etc/odoo/odoo.conf:ro
+      - ./secrets:/run/tp-dev-secrets:ro
+      - ./data/filestore:/var/lib/odoo/filestore
+      - ./data/sessions:/var/lib/odoo/sessions
+    ports:
+      - "127.0.0.1:8079:8069"
+    networks:
+      - tanphat-dev-net
+    mem_limit: 2g
+    cpus: 1.2
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8069/web/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      start_period: 45s
+      retries: 3
+    logging:
+      driver: local
+      options:
+        max-size: "30m"
+        max-file: "3"
+
+volumes:
+  tp_dev_pgdata:
+    name: tanphat-dev_tp_dev_pgdata
+
+networks:
+  tanphat-dev-net:
+    name: tanphat-dev-net
+    driver: bridge

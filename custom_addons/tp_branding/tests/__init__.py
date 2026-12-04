@@ -1,2 +1,2 @@
 # Part of TANPHAT ONE. License LGPL-3 (see LICENSE of the Odoo distribution).
-from . import test_brand_urls, test_branding_http
+from . import test_brand_urls, test_branding_http, test_env_info

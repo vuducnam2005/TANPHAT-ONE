@@ -1,6 +1,68 @@
 // Part of TANPHAT ONE. License LGPL-3 (see LICENSE of the Odoo distribution).
 // T-0008 (F-0011, F-0027, F-0030): Friendly 404/MissingRecord action + smooth empty loading state.
 
+// Environment indicator bar (strictly rendered only in DEV/REVIEW mode)
+.tp-dev-env-bar {
+    flex: 0 0 auto;
+    width: 100%;
+    min-height: 28px;
+    padding: 4px 12px;
+    background: #92400E;
+    color: #FFFBEB;
+    border-bottom: 1px solid #F59E0B;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    font-family: var(--tp-font-sans, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif);
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.35;
+    z-index: 1040;
+}
+
+.tp-dev-env-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 1px 8px;
+    border-radius: 999px;
+    background: #FEF3C7;
+    color: #78350F;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.03em;
+    white-space: nowrap;
+}
+
+.tp-dev-env-note {
+    color: #FEF3C7;
+}
+
+.tp-dev-env-ver {
+    display: inline-flex;
+    align-items: center;
+    padding: 1px 7px;
+    border-radius: 4px;
+    background: rgba(0, 0, 0, 0.24);
+    color: #FFFFFF;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 11px;
+    white-space: nowrap;
+}
+
+@media (max-width: 639.98px) {
+    .tp-dev-env-bar {
+        padding: 3px 8px;
+        gap: 6px;
+        font-size: 11px;
+    }
+
+    .tp-dev-env-note {
+        display: none;
+    }
+}
+
 .tp-not-found-shell {
     min-height: calc(100vh - var(--tp-ui-navbar-h, 56px));
     display: flex;

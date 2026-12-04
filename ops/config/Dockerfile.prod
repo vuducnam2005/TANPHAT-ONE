@@ -1,0 +1,48 @@
+FROM python:3.12-slim-bookworm
+
+ENV DEBIAN_FRONTEND=noninteractive
+ENV PYTHONUNBUFFERED=1
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential \
+    libpq-dev \
+    libldap2-dev \
+    libsasl2-dev \
+    libxml2-dev \
+    libxslt1-dev \
+    zlib1g-dev \
+    libjpeg-dev \
+    curl \
+    git \
+    postgresql-client \
+    wkhtmltopdf \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /workspace
+
+# Pre-install python packages for fast layer caching
+COPY requirements.txt /workspace/
+RUN pip install --no-cache-dir -r requirements.txt
+
+# Bake immutable release source into the image (no host code bind-mount in production)
+COPY odoo-bin setup.py setup.cfg MANIFEST.in /workspace/
+COPY odoo /workspace/odoo
+COPY addons /workspace/addons
+COPY custom_addons /workspace/custom_addons
+
+ARG TP_BUILD_VERSION=production
+ARG TP_GIT_SHA=unknown
+
+ENV TP_ENV_MODE=production \
+    TP_BUILD_VERSION=${TP_BUILD_VERSION} \
+    TP_GIT_SHA=${TP_GIT_SHA}
+
+RUN mkdir -p /workspace/.local /var/lib/odoo/filestore /var/lib/odoo/sessions /etc/odoo \
+    && chmod -R a-w /workspace/odoo /workspace/addons /workspace/custom_addons
+
+EXPOSE 8069
+
+HEALTHCHECK --interval=30s --timeout=10s --start-period=45s --retries=3 \
+    CMD curl -fsS http://127.0.0.1:8069/web/health || exit 1
+
+CMD ["python3", "odoo-bin", "-c", "/etc/odoo/odoo.conf"]

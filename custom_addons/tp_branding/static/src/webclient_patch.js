@@ -14,6 +14,7 @@ import { rpcBus } from "@web/core/network/rpc";
 import { registry } from "@web/core/registry";
 import { useService } from "@web/core/utils/hooks";
 import { patch } from "@web/core/utils/patch";
+import { session } from "@web/session";
 import { WebClient } from "@web/webclient/webclient";
 import { APP_PATH, LEGACY_APP_PATH } from "@tp_branding/brand_urls";
 import { HOME_MENU_XMLID } from "@tp_web_home/home/home_catalog";
@@ -160,6 +161,10 @@ async function openNotFoundOrHome(webClient, requestedPath, kind = "unknown_rout
 }
 
 const webClientPatch = {
+    get tpEnv() {
+        return session.tp_env || {};
+    },
+
     async _loadDefaultApp() {
         const reqPath = this._tpBootRequestedPath || "";
         if (reqPath && !isHomeOrRootPath(reqPath.split("?")[0])) {

@@ -2,8 +2,8 @@
 """PDF print & verification export for ``tp.request`` (ReportLab + bundled Roboto + QR, no wkhtmltopdf)."""
 
 from io import BytesIO
-from markupsafe import escape
 
+from markupsafe import escape
 from reportlab.graphics.barcode.qr import QrCodeWidget
 from reportlab.graphics.shapes import Drawing
 from reportlab.lib import colors
@@ -16,7 +16,7 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
-from odoo import _, api, fields, models
+from odoo import api, fields, models
 from odoo.tools.misc import file_path
 
 FONT = 'TpReqRoboto'
@@ -67,7 +67,8 @@ class TpRequestPdfRenderer(models.AbstractModel):
         Req = self.env['tp.request']
         rec = Req.browse(int(request_id or 0)).exists()
         if not rec:
-            raise ValueError('Request not found')
+            msg = 'Request not found'
+            raise ValueError(msg)
         rec.check_access('read')
 
         # Build canonical ACL-redacted detail payload directly via tp_detail_data
@@ -92,11 +93,17 @@ class TpRequestPdfRenderer(models.AbstractModel):
         ver = detail.get('content_version') or rec.content_version or 1
         qr_target = f'{base}/app/de-nghi/ho-so/{rec.id}?v={ver}'
 
+        ir_http = self.env['ir.http']
+        env_info = ir_http._tp_env_info() if hasattr(ir_http, '_tp_env_info') else {}
+        is_dev_review = bool(env_info.get('is_dev_review'))
+
         watermark_text = ''
         if detail.get('approval_state') == 'invalidated':
             watermark_text = 'ĐÃ VÔ HIỆU LỰC'
         elif detail.get('approval_state') != 'approved':
             watermark_text = 'CHƯA PHÊ DUYỆT'
+        if is_dev_review:
+            watermark_text = f'{watermark_text} · BẢN THỬ DEV/REVIEW' if watermark_text else 'BẢN THỬ NGHIỆM DEV/REVIEW'
 
         buf = BytesIO()
         doc = SimpleDocTemplate(
@@ -127,6 +134,24 @@ class TpRequestPdfRenderer(models.AbstractModel):
             canvas.restoreState()
 
         story = []
+        if is_dev_review:
+            s_dev = ParagraphStyle(
+                'tp_dev_notice',
+                fontName=FONT_BOLD,
+                fontSize=8.5,
+                leading=12,
+                alignment=TA_CENTER,
+                textColor=colors.HexColor('#92400E'),
+            )
+            dev_tbl = Table([[_p('MÔI TRƯỜNG PHÁT TRIỂN / REVIEW — TÀI LIỆU XUẤT THỬ NGHIỆM (KHÔNG CÓ GIÁ TRỊ CHÍNH THỨC)', s_dev)]], colWidths=[usable_w])
+            dev_tbl.setStyle(TableStyle([
+                ('BOX', (0, 0), (-1, -1), 0.9, colors.HexColor('#D97706')),
+                ('BACKGROUND', (0, 0), (-1, -1), colors.HexColor('#FFFBEB')),
+                ('TOPPADDING', (0, 0), (-1, -1), 5),
+                ('BOTTOMPADDING', (0, 0), (-1, -1), 5),
+            ]))
+            story.append(dev_tbl)
+            story.append(Spacer(1, 6))
 
         # 1. Header Banner + QR
         qr_box = _qr_drawing(qr_target, size_mm=23)

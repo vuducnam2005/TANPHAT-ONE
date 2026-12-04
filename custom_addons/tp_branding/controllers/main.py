@@ -13,6 +13,8 @@ behaviour of web, auth_signup, auth_totp(_mail), portal, mail and bus.
   local relative URLs (see :mod:`..brand_urls`).
 """
 
+import hashlib
+import hmac as py_hmac
 from urllib.parse import quote
 
 from odoo import http
@@ -38,6 +40,7 @@ from odoo.addons.tp_branding.brand_urls import (
     native_url,
     url_path,
 )
+from odoo.addons.tp_branding.env_info import _load_dev_access_policy, is_dev_review_env
 from odoo.addons.web.controllers.utils import is_user_internal
 from odoo.addons.web.controllers.webmanifest import WebManifest
 
@@ -160,6 +163,43 @@ class BrandHome(AuthSignupHome, TotpHome, PortalHome):
         if legacy:
             return legacy
         return tp_brand_location(super().web_auth_reset_password(*args, **kw))
+
+    @http.route('/robots.txt', type='http', auth='none')
+    def robots(self, **kwargs):
+        if is_dev_review_env(request.env):
+            return request.make_response(
+                'User-agent: *\nDisallow: /\n',
+                headers=[
+                    ('Content-Type', 'text/plain; charset=utf-8'),
+                    ('X-Robots-Tag', 'noindex, nofollow, noarchive'),
+                ],
+            )
+        return super().robots(**kwargs)
+
+    @http.route('/tp-dev-gate', type='http', auth='none', methods=['POST'], csrf=False)
+    def tp_dev_gate_unlock(self, token='', redirect='/dang-nhap', **kwargs):
+        if not is_dev_review_env(request.env):
+            return request.not_found()
+        policy = _load_dev_access_policy() or {}
+        gate_hash = (policy.get('gate_token_sha256') or '').strip().lower()
+        cookie_secret = (policy.get('cookie_hmac_secret') or '').strip()
+        if not gate_hash or not cookie_secret or not token:
+            return request.redirect('/dang-nhap')
+        candidate = hashlib.sha256(token.strip().encode('utf-8')).hexdigest().lower()
+        if not py_hmac.compare_digest(candidate, gate_hash):
+            return request.make_response('Mã xác thực cổng review không hợp lệ.', status=403)
+        target = redirect if is_local_url(redirect) else '/dang-nhap'
+        resp = request.redirect(target, code=303, local=True)
+        sig = py_hmac.new(cookie_secret.encode('utf-8'), gate_hash.encode('utf-8'), hashlib.sha256).hexdigest()
+        resp.set_cookie(
+            'tp_dev_review_gate',
+            sig,
+            max_age=86400 * 7,
+            httponly=True,
+            secure=request.httprequest.scheme == 'https',
+            samesite='Lax',
+        )
+        return resp
 
 
 class BrandSession(SessionWebsite):

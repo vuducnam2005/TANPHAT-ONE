@@ -1,5 +1,6 @@
 # Part of TANPHAT ONE. License LGPL-3 (see LICENSE of the Odoo distribution).
 """Backend OpenAI-compatible AI gateway client, retry/fallback policy, and response sanitizer."""
+import os
 import re
 import time
 import uuid
@@ -7,6 +8,7 @@ import uuid
 import requests
 
 from odoo import _, api, models
+from odoo.tools import config
 
 _SAFE_LEAK_PATTERNS = (
     (re.compile(r'\b9\s*router\b', re.I), 'hệ thống điều phối'),
@@ -70,8 +72,22 @@ class TpAiAssistantGateway(models.AbstractModel):
         return requests
 
     @api.model
+    def _tp_check_ai_not_neutralized(self):
+        Param = self.env['ir.config_parameter'].sudo()
+        if (Param.get_param('tp_ai.allow_dev_sandbox') or '').strip().lower() in ('1', 'true', 'yes'):
+            return
+        err_code = 'disabled_dev'
+        if (os.environ.get('TP_ENV_MODE') or '').strip().lower() in ('dev', 'review', 'dev_review', 'staging'):
+            raise AiGatewayError(err_code, _('Tích hợp AI ngoài đã mặc định tắt trên môi trường DEV/REVIEW để tránh dùng khóa production hoặc phát sinh chi phí.'))
+        if (Param.get_param('tp_ai.neutralized') or '').strip().lower() in ('1', 'true', 'yes'):
+            raise AiGatewayError(err_code, _('Tích hợp AI ngoài đã mặc định tắt trên cơ sở dữ liệu thử nghiệm (neutralized).'))
+        if not config.get('test_enable') and (Param.get_param('database.is_neutralized') or '').strip().lower() in ('1', 'true', 'yes'):
+            raise AiGatewayError(err_code, _('Tích hợp AI ngoài đã mặc định tắt trên cơ sở dữ liệu thử nghiệm (neutralized).'))
+
+    @api.model
     def _tp_gateway_models(self):
         """Query gateway /models cleanly from backend only (never from browser)."""
+        self._tp_check_ai_not_neutralized()
         cfg = self._tp_runtime_config()
         if not cfg['base_url'] or not cfg['api_key']:
             err_code = 'not_configured'
@@ -108,6 +124,7 @@ class TpAiAssistantGateway(models.AbstractModel):
     @api.model
     def _tp_gateway_chat_once(self, cfg, model_id, messages, tools=None, max_tokens=1400):
         """Perform a single OpenAI-compatible POST /chat/completions request using header auth."""
+        self._tp_check_ai_not_neutralized()
         url = f"{cfg['base_url']}/chat/completions"
         headers = {
             'Authorization': f"Bearer {cfg['api_key']}",

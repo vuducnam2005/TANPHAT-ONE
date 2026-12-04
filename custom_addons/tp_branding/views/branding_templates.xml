@@ -5,11 +5,36 @@
      the approved UI-LOGIN-002 layout untouched (only titles/hrefs/labels). -->
 <odoo>
 
-    <!-- SSR title fallback of every page rendered with web.layout
-         (webclient boot, frontend, 403/404, offline). -->
+    <!-- SSR title fallback, DEV/REVIEW meta & banner of every page rendered with web.layout -->
     <template id="layout_brand_title" inherit_id="web.layout" priority="99">
+        <xpath expr="//head/title" position="before">
+            <t t-set="tp_env" t-value="request.env['ir.http']._tp_env_info() if (request and getattr(request, 'env', None) and getattr(request, 'cr', None)) else {}"/>
+            <t t-set="tp_is_dev_review" t-value="bool(tp_env.get('is_dev_review'))"/>
+            <t t-set="tp_raw_title" t-value="title or 'TANPHAT ONE'"/>
+            <t t-set="tp_final_title" t-value="('[DEV/REVIEW] ' + tp_raw_title) if (tp_is_dev_review and not str(tp_raw_title).startswith('[DEV/REVIEW]')) else tp_raw_title"/>
+            <meta t-if="tp_is_dev_review" name="robots" content="noindex, nofollow, noarchive"/>
+        </xpath>
         <xpath expr="//head/title" position="attributes">
-            <attribute name="t-out">title or 'TANPHAT ONE'</attribute>
+            <attribute name="t-out">tp_final_title</attribute>
+        </xpath>
+        <xpath expr="//body" position="inside">
+            <div t-if="tp_is_dev_review and (not body_classname or 'o_web_client' not in body_classname)"
+                 class="tp-dev-ssr-banner"
+                 role="region"
+                 aria-label="Nhận diện môi trường phát triển"
+                 t-translation="off"
+                 style="position:fixed;top:0;left:0;right:0;z-index:2147483000;background:#92400e;color:#fffbeb;border-bottom:1px solid #f59e0b;padding:5px 12px;font:600 12px/1.35 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap;text-align:center;box-shadow:0 2px 8px rgba(0,0,0,0.18);">
+                <span style="background:#fef3c7;color:#78350f;padding:1px 8px;border-radius:999px;font-weight:800;letter-spacing:0.03em;font-size:11px;">MÔI TRƯỜNG PHÁT TRIỂN / REVIEW</span>
+                <span>Dữ liệu cách ly thử nghiệm — Không ảnh hưởng bản chính thức</span>
+                <span t-if="tp_env.get('version')" style="font-family:ui-monospace,Consolas,monospace;font-size:11px;background:rgba(0,0,0,0.22);padding:1px 7px;border-radius:4px;" t-out="'Phiên bản: ' + str(tp_env.get('version'))"/>
+            </div>
+        </xpath>
+    </template>
+
+    <!-- Replace native English neutralize banner so DEV/REVIEW shows only the unified Vietnamese TANPHAT ONE banner -->
+    <template id="neutralize_banner_brand" inherit_id="web.neutralize_banner" priority="99">
+        <xpath expr="//span[@id='oe_neutralize_banner']/.." position="replace">
+            <span id="oe_neutralize_banner" class="d-none" aria-hidden="true" t-translation="off">MÔI TRƯỜNG PHÁT TRIỂN / REVIEW</span>
         </xpath>
     </template>
 
@@ -128,16 +153,32 @@
         </xpath>
     </template>
 
-    <!-- Title (and PDF metadata title) of generated reports -->
+    <!-- Title (and PDF metadata title) + DEV/REVIEW watermark of generated reports -->
     <template id="report_layout_brand" inherit_id="web.report_layout" priority="99">
+        <xpath expr="//head/title/t" position="before">
+            <t t-set="tp_rep_env" t-value="request.env['ir.http']._tp_env_info() if (request and getattr(request, 'env', None) and getattr(request, 'cr', None)) else {}"/>
+            <t t-set="tp_rep_dev" t-value="bool(tp_rep_env.get('is_dev_review'))"/>
+        </xpath>
         <xpath expr="//head/title/t" position="attributes">
-            <attribute name="t-out">title or 'TANPHAT ONE'</attribute>
+            <attribute name="t-out">('[DEV/REVIEW] ' + (title or 'TANPHAT ONE')) if tp_rep_dev else (title or 'TANPHAT ONE')</attribute>
+        </xpath>
+        <xpath expr="//body" position="inside">
+            <t t-if="tp_rep_dev">
+                <div t-translation="off" style="border:2px dashed #b45309;background:#fffbeb;color:#92400e;padding:6px 12px;margin:0 0 10px 0;text-align:center;font:700 11px/1.4 sans-serif;">
+                    MÔI TRƯỜNG PHÁT TRIỂN / REVIEW — TÀI LIỆU XUẤT THỬ NGHIỆM (KHÔNG CÓ GIÁ TRỊ HỒ SƠ CHÍNH THỨC)
+                    <t t-if="tp_rep_env.get('version')"> · Phiên bản: <t t-out="tp_rep_env.get('version')"/></t>
+                </div>
+            </t>
         </xpath>
     </template>
 
     <template id="report_preview_layout_brand" inherit_id="web.report_preview_layout" priority="99">
+        <xpath expr="//head/title/t" position="before">
+            <t t-set="tp_prev_env" t-value="request.env['ir.http']._tp_env_info() if (request and getattr(request, 'env', None) and getattr(request, 'cr', None)) else {}"/>
+            <t t-set="tp_prev_dev" t-value="bool(tp_prev_env.get('is_dev_review'))"/>
+        </xpath>
         <xpath expr="//head/title/t" position="attributes">
-            <attribute name="t-out">title or 'TANPHAT ONE'</attribute>
+            <attribute name="t-out">('[DEV/REVIEW] ' + (title or 'TANPHAT ONE')) if tp_prev_dev else (title or 'TANPHAT ONE')</attribute>
         </xpath>
     </template>
 

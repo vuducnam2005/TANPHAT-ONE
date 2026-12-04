@@ -1,0 +1,389 @@
+"""Guarded DEV/REVIEW database & filestore sanitization, PII anonymization, and review account setup.
+
+IMPORTANT:
+- This script NEVER connects to or modifies Production (`tp_tanphat_dev` / `tp-postgres` / port 5433).
+- It has NO code path to push DEV data back to Production.
+- Must be executed while `tp-dev-odoo` HTTP server is STOPPED (`--no-http --stop-after-init --max-cron-threads=0`).
+"""
+# ruff: noqa: T201, BLE001, EM101, EM102, PLC0415, COM812, C401
+import json
+import os
+import secrets
+import uuid
+from pathlib import Path
+
+FORBIDDEN_DB_NAMES = frozenset({'tp_tanphat_dev', 'postgres', 'template0', 'template1'})
+FORBIDDEN_DB_HOSTS = frozenset({'tp-postgres'})
+FORBIDDEN_DB_PORTS = frozenset({'5433', 5433})
+ALLOWED_DEV_DB_NAMES = frozenset({'tp_tanphat_review'})
+
+
+def assert_safe_dev_target(*, dbname, db_host, db_port, env_mode, filestore_root=''):
+    """Raise RuntimeError immediately if any parameter points at Production or an unknown target."""
+    clean_db = (dbname or '').strip()
+    clean_host = (db_host or '').strip().lower()
+    clean_port = str(db_port or '').strip()
+    clean_mode = (env_mode or '').strip().lower()
+    clean_fs = str(filestore_root or '').strip().lower()
+
+    if not clean_db or clean_db in FORBIDDEN_DB_NAMES or 'prod' in clean_db.lower():
+        raise RuntimeError(f'BLOCKED: Refusing to run DEV refresh against protected database "{clean_db}".')
+    if clean_db not in ALLOWED_DEV_DB_NAMES:
+        raise RuntimeError(f'BLOCKED: Database "{clean_db}" is not in ALLOWED_DEV_DB_NAMES {sorted(ALLOWED_DEV_DB_NAMES)}.')
+    if clean_host in FORBIDDEN_DB_HOSTS or 'prod' in clean_host:
+        raise RuntimeError(f'BLOCKED: Refusing to run DEV refresh against protected DB host "{clean_host}".')
+    if clean_port in FORBIDDEN_DB_PORTS:
+        raise RuntimeError(f'BLOCKED: Refusing to run DEV refresh on production DB port "{clean_port}".')
+    if clean_mode in ('prod', 'production'):
+        raise RuntimeError('BLOCKED: TP_ENV_MODE is production; DEV refresh is strictly forbidden.')
+    if 'tanphat-prod' in clean_fs:
+        raise RuntimeError(f'BLOCKED: Filestore path "{filestore_root}" points inside TANPHAT-prod.')
+
+
+def _table_exists(cr, table_name):
+    cr.execute(
+        "SELECT 1 FROM information_schema.tables WHERE table_schema='public' AND table_name=%s",
+        [table_name],
+    )
+    return bool(cr.fetchone())
+
+
+def _table_columns(cr, table_name):
+    cr.execute(
+        "SELECT column_name FROM information_schema.columns WHERE table_schema='public' AND table_name=%s",
+        [table_name],
+    )
+    return {r[0] for r in cr.fetchall()}
+
+
+def run_dev_sanitization_in_odoo(env, *, filestore_root='/var/lib/odoo/filestore', accounts_out_path='', build_version='dev'):
+    """Execute deep neutralization, PII anonymization, blob scrubbing, and review account provisioning."""
+    from odoo.tools import config
+
+    dbname = env.cr.dbname
+    assert_safe_dev_target(
+        dbname=dbname,
+        db_host=config.get('db_host') or '',
+        db_port=config.get('db_port') or '',
+        env_mode=os.environ.get('TP_ENV_MODE') or 'dev_review',
+        filestore_root=filestore_root,
+    )
+
+    cr = env.cr
+    summary = {'dbname': dbname}
+
+    # 1. Rotate database identity & enforce DEV/REVIEW config parameters
+    Param = env['ir.config_parameter'].sudo()
+    Param.set_param('database.is_neutralized', 'True')
+    Param.set_param('database.secret', secrets.token_urlsafe(36))
+    Param.set_param('database.uuid', str(uuid.uuid4()))
+    Param.set_param('web.base.url', 'https://tpone.tadic.vn')
+    Param.set_param('web.base.url.freeze', 'True')
+    Param.set_param('tp_env.mode', 'dev_review')
+    Param.set_param('tp_env.build_version', build_version)
+    Param.set_param('tp_hr_attendance.enti_neutralized', 'True')
+    Param.set_param('tp_ai.enabled', 'False')
+    Param.set_param('tp_ai.neutralized', 'True')
+
+    for secret_key in (
+        'tp_hr_attendance.enti_phone',
+        'tp_hr_attendance.enti_password',
+        'tp_hr_attendance.enti_app_key',
+        'tp_ai.api_key',
+        'mail.web_push_vapid_private_key',
+        'mail.web_push_vapid_public_key',
+        'mail.sfu_server_key',
+    ):
+        Param.search([('key', '=', secret_key)]).unlink()
+
+    # 2. Wipe active sessions, passkeys, API keys, TOTP devices, mail queues & AI conversation logs
+    for tbl in (
+        'tp_user_active_session',
+        'auth_passkey_key',
+        'res_users_apikeys',
+        'mail_mail',
+        'tp_ai_message',
+        'tp_ai_conversation',
+        'tp_ai_audit_log',
+    ):
+        if _table_exists(cr, tbl):
+            cr.execute(f'DELETE FROM "{tbl}"')
+
+    if _table_exists(cr, 'auth_totp_device'):
+        cr.execute('DELETE FROM "auth_totp_device"')
+    if 'totp_secret' in _table_columns(cr, 'res_users'):
+        cr.execute('UPDATE res_users SET totp_secret = NULL WHERE totp_secret IS NOT NULL')
+
+    # 3. Disable outbound mail servers, webhooks, external crons, and ENTI live sources
+    if _table_exists(cr, 'ir_mail_server'):
+        cr.execute('UPDATE ir_mail_server SET active = false, smtp_user = NULL, smtp_pass = NULL')
+        cr.execute(
+            """
+            INSERT INTO ir_mail_server (name, smtp_port, smtp_host, smtp_encryption, active, smtp_authentication)
+            SELECT 'dev-review-sink', 9, '127.0.0.1', 'none', true, 'login'
+            WHERE NOT EXISTS (SELECT 1 FROM ir_mail_server WHERE name = 'dev-review-sink')
+            """
+        )
+    if _table_exists(cr, 'ir_act_server') and 'webhook_url' in _table_columns(cr, 'ir_act_server'):
+        cr.execute("UPDATE ir_act_server SET webhook_url = 'http://127.0.0.1:9/disabled-dev-webhook' WHERE webhook_url IS NOT NULL")
+
+    if _table_exists(cr, 'tp_hr_attendance_source'):
+        cr.execute("UPDATE tp_hr_attendance_source SET live_enabled = false, state = 'paused', credential_ref = NULL")
+
+    cr.execute(
+        """
+        UPDATE ir_cron
+           SET active = false
+         WHERE id NOT IN (
+               SELECT res_id FROM ir_model_data
+                WHERE model = 'ir.cron' AND module = 'base' AND name = 'autovacuum_job'
+         )
+        """
+    )
+
+    # 4. Scrub personal employee photos, user/partner avatars (non-company), ENTI images & HR contract files
+    company_partner_ids = set(
+        r[0] for r in (cr.execute('SELECT partner_id FROM res_company WHERE partner_id IS NOT NULL') or cr.fetchall())
+    )
+    if _table_exists(cr, 'tp_hr_attendance_enti_employee_image'):
+        cr.execute('DELETE FROM tp_hr_attendance_enti_employee_image')
+    if _table_exists(cr, 'tp_hr_contract_document'):
+        cr.execute('DELETE FROM tp_hr_contract_document')
+
+    cr.execute(
+        """
+        SELECT id, store_fname
+          FROM ir_attachment
+         WHERE res_model IN ('hr.employee', 'hr.employee.public', 'tp.hr.attendance.enti.employee.image', 'tp.hr.contract.document')
+            OR (res_model IN ('res.users', 'res.partner') AND res_field LIKE 'image_%%'
+                AND (res_model != 'res.partner' OR res_id != ALL(%s)))
+        """,
+        [list(company_partner_ids) or [0]],
+    )
+    removed_atts = cr.fetchall()
+    removed_att_ids = [r[0] for r in removed_atts]
+    candidate_fnames = {r[1] for r in removed_atts if r[1]}
+    if removed_att_ids:
+        cr.execute('DELETE FROM ir_attachment WHERE id = ANY(%s)', [removed_att_ids])
+
+    # Remove blob files on DEV filestore only if no remaining ir_attachment references them
+    deleted_blobs = 0
+    db_fs_dir = Path(filestore_root) / dbname
+    if candidate_fnames and db_fs_dir.is_dir():
+        cr.execute('SELECT DISTINCT store_fname FROM ir_attachment WHERE store_fname = ANY(%s)', [list(candidate_fnames)])
+        still_used = {r[0] for r in cr.fetchall()}
+        for rel in candidate_fnames - still_used:
+            target_file = (db_fs_dir / rel).resolve()
+            if str(target_file).startswith(str(db_fs_dir.resolve())) and target_file.is_file():
+                target_file.unlink()
+                deleted_blobs += 1
+    summary['scrubbed_attachments'] = len(removed_att_ids)
+    summary['deleted_filestore_blobs'] = deleted_blobs
+
+    # 5. Anonymize employee PII, wages, CCCD, private addresses, bank accounts & ENTI mapping PII
+    emp_cols = _table_columns(cr, 'hr_employee')
+    cr.execute('SELECT id, coalesce(tp_employee_code, \'\'), user_id, work_contact_id FROM hr_employee ORDER BY id')
+    emp_rows = cr.fetchall()
+    emp_partner_map = {}
+    emp_user_map = {}
+    for emp_id, emp_code, user_id, contact_id in emp_rows:
+        tag = emp_code.strip() if emp_code and emp_code.strip() else f'NV{emp_id:03d}'
+        anon_name = f'Nhân sự thử nghiệm {tag}'
+        anon_email = f'{tag.lower()}@dev-review.invalid'
+        anon_phone = f'090000{emp_id:04d}'
+        sets = ['name = %s', 'work_email = %s', 'work_phone = %s']
+        vals = [anon_name, anon_email, anon_phone]
+        for nul_col in ('mobile_phone', 'private_email', 'private_phone', 'place_of_birth', 'emergency_contact', 'emergency_phone'):
+            if nul_col in emp_cols:
+                sets.append(f'{nul_col} = NULL')
+        if 'birthday' in emp_cols:
+            sets.append("birthday = '1990-01-01'")
+        vals.append(emp_id)
+        cr.execute(f'UPDATE hr_employee SET {", ".join(sets)} WHERE id = %s', vals)
+        if contact_id and contact_id not in company_partner_ids:
+            emp_partner_map[contact_id] = (anon_name, anon_email, anon_phone)
+        if user_id:
+            emp_user_map[user_id] = (anon_name, anon_email)
+
+    if _table_exists(cr, 'hr_version'):
+        ver_cols = _table_columns(cr, 'hr_version')
+        ver_sets = []
+        for nul_col in ('identification_id', 'private_street', 'private_street2', 'private_city', 'private_zip'):
+            if nul_col in ver_cols:
+                ver_sets.append(f'{nul_col} = NULL')
+        if 'wage' in ver_cols:
+            ver_sets.append('wage = 0')
+        if 'tp_wage_confirmed' in ver_cols:
+            ver_sets.append('tp_wage_confirmed = false')
+        if ver_sets:
+            cr.execute(f'UPDATE hr_version SET {", ".join(ver_sets)}')
+
+    # Anonymize non-company partners
+    partner_cols = _table_columns(cr, 'res_partner')
+    cr.execute('SELECT id FROM res_partner WHERE id != ALL(%s)', [list(company_partner_ids) or [0]])
+    for (pid,) in cr.fetchall():
+        if pid in emp_partner_map:
+            pname, pemail, pphone = emp_partner_map[pid]
+        else:
+            pname, pemail, pphone = (f'Liên hệ thử nghiệm #{pid}', f'partner.{pid}@dev-review.invalid', None)
+        psets = ['name = %s', 'email = %s', 'phone = %s']
+        pvals = [pname, pemail, pphone]
+        if 'complete_name' in partner_cols:
+            psets.append('complete_name = %s')
+            pvals.append(pname)
+        if 'email_normalized' in partner_cols:
+            psets.append('email_normalized = %s')
+            pvals.append(pemail)
+        for nul_col in ('street', 'street2', 'city', 'zip', 'vat'):
+            if nul_col in partner_cols:
+                psets.append(f'{nul_col} = NULL')
+        pvals.append(pid)
+        cr.execute(f'UPDATE res_partner SET {", ".join(psets)} WHERE id = %s', pvals)
+
+    if _table_exists(cr, 'res_partner_bank'):
+        cr.execute('DELETE FROM res_partner_bank WHERE partner_id != ALL(%s)', [list(company_partner_ids) or [0]])
+
+    if _table_exists(cr, 'tp_hr_attendance_enti_mapping'):
+        mcols = _table_columns(cr, 'tp_hr_attendance_enti_mapping')
+        msets = []
+        for col, expr in (
+            ('enti_name', "'Nhân sự ENTI thử nghiệm #' || id::text"),
+            ('enti_phone', 'NULL'),
+            ('enti_email', 'NULL'),
+            ('raw_json', 'NULL'),
+            ('metadata_json', 'NULL'),
+        ):
+            if col in mcols:
+                msets.append(f'{col} = {expr}')
+        if msets:
+            cr.execute(f'UPDATE tp_hr_attendance_enti_mapping SET {", ".join(msets)}')
+
+    summary['anonymized_employees'] = len(emp_rows)
+
+    # 6. Clear ALL copied production user passwords so real employee credentials do not exist in DEV
+    cr.execute('UPDATE res_users SET password = NULL')
+
+    env.invalidate_all()
+
+    # 7. Provision dedicated DEV/REVIEW role accounts (Supreme Admin password reset + 4 test accounts)
+    Users = env['res.users'].sudo()
+    Employees = env['hr.employee'].sudo()
+    Departments = env['hr.department'].sudo()
+    company = env.ref('base.main_company')
+
+    def _gen_pw():
+        return 'TpDev!' + secrets.token_urlsafe(12)
+
+    # Preserve existing review passwords if refreshing, else generate fresh strong ones
+    existing_creds = {}
+    if accounts_out_path and Path(accounts_out_path).is_file():
+        try:
+            loaded = json.loads(Path(accounts_out_path).read_text(encoding='utf-8'))
+            existing_creds = {a['login']: a['password'] for a in loaded.get('accounts', []) if a.get('login') and a.get('password')}
+        except Exception:
+            existing_creds = {}
+
+    supreme = env.ref('base.user_admin').sudo()
+    supreme_pw = existing_creds.get(supreme.login) or _gen_pw()
+    cr.execute('SELECT id FROM res_users WHERE id = %s', [supreme.id])
+    supreme.with_context(tp_bypass_admin_guard=True).write({'password': supreme_pw})
+
+    # Pick or create a clean department for manager + staff review flows
+    dept = Departments.search([('company_id', '=', company.id), ('active', '=', True)], order='id', limit=1)
+    if not dept:
+        dept = Departments.create({'name': 'Phòng Kỹ thuật (DEV)', 'company_id': company.id})
+
+    base_user_group = env.ref('base.group_user')
+
+    def _ensure_review_actor(login, full_name, code, job_title):
+        pw = existing_creds.get(login) or _gen_pw()
+        user = Users.with_context(active_test=False).search([('login', '=', login)], limit=1)
+        if not user:
+            user = Users.with_context(no_reset_password=True, mail_create_nosubscribe=True).create({
+                'name': full_name,
+                'login': login,
+                'email': f'{login}@dev-review.invalid',
+                'company_id': company.id,
+                'company_ids': [(6, 0, [company.id])],
+                'group_ids': [(6, 0, [base_user_group.id])],
+                'notification_type': 'inbox',
+                'lang': 'vi_VN',
+                'active': True,
+            })
+        else:
+            user.with_context(tp_bypass_admin_guard=True).write({
+                'name': full_name,
+                'active': True,
+                'notification_type': 'inbox',
+            })
+        user.with_context(tp_bypass_admin_guard=True).write({'password': pw})
+
+        emp = Employees.with_context(active_test=False).search([('user_id', '=', user.id), ('company_id', '=', company.id)], limit=1)
+        if not emp:
+            emp = Employees.create({
+                'name': full_name,
+                'tp_employee_code': code,
+                'user_id': user.id,
+                'company_id': company.id,
+                'department_id': dept.id,
+                'job_title': job_title,
+                'work_email': f'{login}@dev-review.invalid',
+            })
+        else:
+            emp.write({'name': full_name, 'department_id': dept.id, 'job_title': job_title, 'active': True})
+        return user, emp, pw
+
+    u_sys, e_sys, pw_sys = _ensure_review_actor('dev.sysadmin', 'Review Admin Hệ Thống', 'TP901', 'Quản trị hệ thống (Review)')
+    u_adm, e_adm, pw_adm = _ensure_review_actor('dev.admin', 'Review Admin Nghiệp Vụ', 'TP902', 'Quản trị nghiệp vụ (Review)')
+    u_mgr, e_mgr, pw_mgr = _ensure_review_actor('dev.manager', 'Review Trưởng Phòng', 'TP903', 'Trưởng phòng (Review)')
+    u_stf, e_stf, pw_stf = _ensure_review_actor('dev.staff', 'Review Nhân Viên', 'TP904', 'Chuyên viên (Review)')
+
+    dept.write({'manager_id': e_mgr.id})
+    e_stf.write({'parent_id': e_mgr.id})
+
+    # Apply official tp.admin.delegation grants as Supreme Admin so all capability hooks & groups match real runtime
+    Delegation = env['tp.admin.delegation'].with_user(supreme).with_company(company)
+    for target_emp, level, reason in (
+        (e_sys, 'system_admin', 'Cấp tài khoản review Admin hệ thống cho môi trường DEV/REVIEW'),
+        (e_adm, 'admin', 'Cấp tài khoản review Admin nghiệp vụ cho môi trường DEV/REVIEW'),
+    ):
+        live = env['tp.admin.delegation'].sudo().search([('user_id', '=', target_emp.user_id.id), ('state', '=', 'active')], limit=1)
+        if not live:
+            wiz = env['tp.admin.delegation.wizard'].with_user(supreme).with_company(company).create({
+                'employee_id': target_emp.id,
+                'grant_choice': level,
+                'reason': reason,
+            })
+            # Bypass interactive password re-prompt inside offline provisioning script
+            Delegation._tp_apply_level_transition(
+                target_emp,
+                target_level=level,
+                reason=reason,
+                source_wizard=wiz,
+            )
+
+    accounts_payload = {
+        'environment': 'dev_review',
+        'url': 'https://tpone.tadic.vn',
+        'database': dbname,
+        'note': 'DEV/REVIEW isolated accounts only. NEVER valid on Production.',
+        'accounts': [
+            {'role': 'supreme_admin', 'login': supreme.login, 'password': supreme_pw},
+            {'role': 'system_admin', 'login': u_sys.login, 'password': pw_sys, 'employee_code': 'TP901'},
+            {'role': 'admin', 'login': u_adm.login, 'password': pw_adm, 'employee_code': 'TP902'},
+            {'role': 'department_manager', 'login': u_mgr.login, 'password': pw_mgr, 'employee_code': 'TP903', 'department': dept.name},
+            {'role': 'staff', 'login': u_stf.login, 'password': pw_stf, 'employee_code': 'TP904', 'department': dept.name},
+        ],
+    }
+    if accounts_out_path:
+        out_p = Path(accounts_out_path)
+        out_p.parent.mkdir(parents=True, exist_ok=True)
+        out_p.write_text(json.dumps(accounts_payload, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
+        try:
+            os.chmod(out_p, 0o600)
+        except OSError:
+            pass
+
+    cr.commit()
+    summary['review_accounts_ready'] = [a['login'] for a in accounts_payload['accounts']]
+    return summary

@@ -1207,8 +1207,11 @@ class AttendanceDayOverview(models.Model):
                     duplicate_days=emp_dups, today=today,
                 ),
             })
+        ir_http = self.env['ir.http']
+        env_info = ir_http._tp_env_info() if hasattr(ir_http, '_tp_env_info') else {}
+        is_dev = bool(env_info.get('is_dev_review'))
         report = {
-            'title': 'BẢNG CÔNG THÁNG',
+            'title': 'BẢNG CÔNG THÁNG [BẢN THỬ NGHIỆM DEV/REVIEW]' if is_dev else 'BẢNG CÔNG THÁNG',
             'period': f'Từ ngày {start:%d/%m/%Y} - Đến ngày {end:%d/%m/%Y}',
             'days': days,
             'groups': groups,
@@ -1218,7 +1221,10 @@ class AttendanceDayOverview(models.Model):
 
     @api.model
     def _tp_book_result(self, name, start, end, content):
-        return {'filename': f'{name}_{start:%d-%m-%Y}_den_{end:%d-%m-%Y}.xlsx',
+        ir_http = self.env['ir.http']
+        env_info = ir_http._tp_env_info() if hasattr(ir_http, '_tp_env_info') else {}
+        prefix = 'DEV-REVIEW_' if env_info.get('is_dev_review') else ''
+        return {'filename': f'{prefix}{name}_{start:%d-%m-%Y}_den_{end:%d-%m-%Y}.xlsx',
                 'data': base64.b64encode(content).decode()}
 
     @api.model

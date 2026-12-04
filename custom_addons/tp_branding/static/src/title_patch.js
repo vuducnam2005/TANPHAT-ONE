@@ -11,6 +11,7 @@
 import { computed } from "@odoo/owl";
 import { TitlePlugin } from "@web/core/browser/title_plugin";
 import { patch } from "@web/core/utils/patch";
+import { session } from "@web/session";
 import { brandTitle } from "@tp_branding/brand_urls";
 
 patch(TitlePlugin.prototype, {
@@ -18,7 +19,8 @@ patch(TitlePlugin.prototype, {
         this.title = computed(() => {
             const prefix = this.prefix() ? this.prefix() + " " : "";
             const name = Object.values(this.titleParts()).join(" - ");
-            return prefix + brandTitle(name);
+            const envPrefix = session.tp_env?.is_dev_review ? "[DEV/REVIEW] " : "";
+            return envPrefix + prefix + brandTitle(name);
         });
         super.setup();
     },
