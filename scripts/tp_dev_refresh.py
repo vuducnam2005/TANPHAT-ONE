@@ -74,16 +74,17 @@ def run_dev_sanitization_in_odoo(env, *, filestore_root='/var/lib/odoo/filestore
 
     # 1. Rotate database identity & enforce DEV/REVIEW config parameters
     Param = env['ir.config_parameter'].sudo()
-    Param.set_param('database.is_neutralized', 'True')
-    Param.set_param('database.secret', secrets.token_urlsafe(36))
-    Param.set_param('database.uuid', str(uuid.uuid4()))
-    Param.set_param('web.base.url', 'https://tpone.tadic.vn')
-    Param.set_param('web.base.url.freeze', 'True')
-    Param.set_param('tp_env.mode', 'dev_review')
-    Param.set_param('tp_env.build_version', build_version)
-    Param.set_param('tp_hr_attendance.enti_neutralized', 'True')
-    Param.set_param('tp_ai.enabled', 'False')
-    Param.set_param('tp_ai.neutralized', 'True')
+    set_cfg = getattr(Param, 'set_str', None) or getattr(Param, 'set_param')
+    set_cfg('database.is_neutralized', 'True')
+    set_cfg('database.secret', secrets.token_urlsafe(36))
+    set_cfg('database.uuid', str(uuid.uuid4()))
+    set_cfg('web.base.url', 'https://tpone.tadic.vn')
+    set_cfg('web.base.url.freeze', 'True')
+    set_cfg('tp_env.mode', 'dev_review')
+    set_cfg('tp_env.build_version', build_version)
+    set_cfg('tp_hr_attendance.enti_neutralized', 'True')
+    set_cfg('tp_ai.enabled', 'False')
+    set_cfg('tp_ai.neutralized', 'True')
 
     for secret_key in (
         'tp_hr_attendance.enti_phone',
@@ -266,10 +267,12 @@ def run_dev_sanitization_in_odoo(env, *, filestore_root='/var/lib/odoo/filestore
     env.invalidate_all()
 
     # 7. Provision dedicated DEV/REVIEW role accounts (Supreme Admin password reset + 4 test accounts)
-    Users = env['res.users'].sudo()
-    Employees = env['hr.employee'].sudo()
-    Departments = env['hr.department'].sudo()
-    company = env.ref('base.main_company')
+    supreme = env.ref('base.user_admin').sudo()
+    sup_env = env(user=supreme.id, su=True)
+    Users = sup_env['res.users']
+    Employees = sup_env['hr.employee']
+    Departments = sup_env['hr.department']
+    company = sup_env.ref('base.main_company')
 
     def _gen_pw():
         return 'TpDev!' + secrets.token_urlsafe(12)
@@ -283,17 +286,15 @@ def run_dev_sanitization_in_odoo(env, *, filestore_root='/var/lib/odoo/filestore
         except Exception:
             existing_creds = {}
 
-    supreme = env.ref('base.user_admin').sudo()
     supreme_pw = existing_creds.get(supreme.login) or _gen_pw()
-    cr.execute('SELECT id FROM res_users WHERE id = %s', [supreme.id])
-    supreme.with_context(tp_bypass_admin_guard=True).write({'password': supreme_pw})
+    supreme.with_user(supreme).sudo().write({'password': supreme_pw})
 
     # Pick or create a clean department for manager + staff review flows
     dept = Departments.search([('company_id', '=', company.id), ('active', '=', True)], order='id', limit=1)
     if not dept:
         dept = Departments.create({'name': 'Phòng Kỹ thuật (DEV)', 'company_id': company.id})
 
-    base_user_group = env.ref('base.group_user')
+    base_user_group = sup_env.ref('base.group_user')
 
     def _ensure_review_actor(login, full_name, code, job_title):
         pw = existing_creds.get(login) or _gen_pw()
@@ -311,12 +312,13 @@ def run_dev_sanitization_in_odoo(env, *, filestore_root='/var/lib/odoo/filestore
                 'active': True,
             })
         else:
-            user.with_context(tp_bypass_admin_guard=True).write({
+            user.write({
                 'name': full_name,
                 'active': True,
                 'notification_type': 'inbox',
+                'company_ids': [(4, company.id)],
             })
-        user.with_context(tp_bypass_admin_guard=True).write({'password': pw})
+        user.write({'password': pw})
 
         emp = Employees.with_context(active_test=False).search([('user_id', '=', user.id), ('company_id', '=', company.id)], limit=1)
         if not emp:
@@ -349,17 +351,13 @@ def run_dev_sanitization_in_odoo(env, *, filestore_root='/var/lib/odoo/filestore
     ):
         live = env['tp.admin.delegation'].sudo().search([('user_id', '=', target_emp.user_id.id), ('state', '=', 'active')], limit=1)
         if not live:
-            wiz = env['tp.admin.delegation.wizard'].with_user(supreme).with_company(company).create({
-                'employee_id': target_emp.id,
-                'grant_choice': level,
-                'reason': reason,
-            })
-            # Bypass interactive password re-prompt inside offline provisioning script
-            Delegation._tp_apply_level_transition(
-                target_emp,
-                target_level=level,
-                reason=reason,
-                source_wizard=wiz,
+            Delegation._change(
+                target_emp.user_id,
+                company,
+                'grant',
+                reason,
+                admin_level=level,
+                source='dev_refresh',
             )
 
     accounts_payload = {
