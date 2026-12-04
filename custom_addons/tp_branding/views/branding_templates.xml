@@ -8,7 +8,7 @@
     <!-- SSR title fallback, DEV/REVIEW meta & banner of every page rendered with web.layout -->
     <template id="layout_brand_title" inherit_id="web.layout" priority="99">
         <xpath expr="//head/title" position="before">
-            <t t-set="tp_env" t-value="request.env['ir.http']._tp_env_info() if (request and getattr(request, 'env', None) and getattr(request, 'cr', None)) else {}"/>
+            <t t-set="tp_env" t-value="env['ir.http']._tp_env_info() if env else {}"/>
             <t t-set="tp_is_dev_review" t-value="bool(tp_env.get('is_dev_review'))"/>
             <t t-set="tp_raw_title" t-value="title or 'TANPHAT ONE'"/>
             <t t-set="tp_final_title" t-value="('[DEV/REVIEW] ' + tp_raw_title) if (tp_is_dev_review and not str(tp_raw_title).startswith('[DEV/REVIEW]')) else tp_raw_title"/>
@@ -156,7 +156,7 @@
     <!-- Title (and PDF metadata title) + DEV/REVIEW watermark of generated reports -->
     <template id="report_layout_brand" inherit_id="web.report_layout" priority="99">
         <xpath expr="//head/title/t" position="before">
-            <t t-set="tp_rep_env" t-value="request.env['ir.http']._tp_env_info() if (request and getattr(request, 'env', None) and getattr(request, 'cr', None)) else {}"/>
+            <t t-set="tp_rep_env" t-value="env['ir.http']._tp_env_info() if env else {}"/>
             <t t-set="tp_rep_dev" t-value="bool(tp_rep_env.get('is_dev_review'))"/>
         </xpath>
         <xpath expr="//head/title/t" position="attributes">
@@ -174,7 +174,7 @@
 
     <template id="report_preview_layout_brand" inherit_id="web.report_preview_layout" priority="99">
         <xpath expr="//head/title/t" position="before">
-            <t t-set="tp_prev_env" t-value="request.env['ir.http']._tp_env_info() if (request and getattr(request, 'env', None) and getattr(request, 'cr', None)) else {}"/>
+            <t t-set="tp_prev_env" t-value="env['ir.http']._tp_env_info() if env else {}"/>
             <t t-set="tp_prev_dev" t-value="bool(tp_prev_env.get('is_dev_review'))"/>
         </xpath>
         <xpath expr="//head/title/t" position="attributes">
