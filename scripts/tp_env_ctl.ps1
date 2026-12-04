@@ -31,7 +31,7 @@ param(
     [string]$ConfirmDataLoss = ''
 )
 
-$ErrorActionPreference = 'Stop'
+$ErrorActionPreference = 'Continue'
 
 $PROD_ROOT = 'C:\TANPHAT-prod'
 $DEV_ROOT  = 'C:\TANPHAT-dev'
@@ -175,7 +175,7 @@ switch ($Command) {
         $lines = Get-Content $envFile | Where-Object { $_ -notmatch '^TP_DEV_(SHA|VERSION)=' }
         $lines += "TP_DEV_SHA=$sha"
         $lines += "TP_DEV_VERSION=dev-$shortSha"
-        $lines | Set-Content -Path $envFile -Encoding UTF8
+        [System.IO.File]::WriteAllText($envFile, (($lines -join "`n") + "`n"), [System.Text.UTF8Encoding]::new($false))
 
         Set-Location $DEV_ROOT
         if ($Modules) {
@@ -256,7 +256,7 @@ switch ($Command) {
         $newLines = $prevLines | Where-Object { $_ -notmatch '^(TP_RELEASE_TAG|TP_GIT_SHA)=' }
         $newLines += "TP_RELEASE_TAG=$ReleaseTag"
         $newLines += "TP_GIT_SHA=$resolvedSha"
-        $newLines | Set-Content -Path $prodEnv -Encoding UTF8
+        [System.IO.File]::WriteAllText($prodEnv, (($newLines -join "`n") + "`n"), [System.Text.UTF8Encoding]::new($false))
 
         Set-Location $PROD_ROOT
         if ($Modules) {
