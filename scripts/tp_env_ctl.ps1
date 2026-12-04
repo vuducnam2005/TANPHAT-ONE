@@ -222,6 +222,7 @@ switch ($Command) {
         tar -xf $tarPath -C $srcDir
         $tarSha256 = (Get-FileHash $tarPath -Algorithm SHA256).Hash
         Remove-Item $tarPath -Force
+        Copy-Item (Join-Path $srcDir 'ops\config\Dockerfile.prod.dockerignore') (Join-Path $srcDir '.dockerignore') -Force
 
         # 3. Build immutable image tanphat-one-prod:<ReleaseTag>
         docker build -f (Join-Path $srcDir 'ops\config\Dockerfile.prod') `

@@ -1,0 +1,12 @@
+# Clean release archive build context for immutable Production image
+.git
+.github
+.local
+.venv
+docker_data
+*.dump
+frontend
+deliverables
+docs
+**/__pycache__
+**/*.pyc
