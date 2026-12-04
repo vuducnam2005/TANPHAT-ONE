@@ -2,14 +2,16 @@
 
 Tài liệu này biến mỗi phiên chat thành một bước có thể tiếp tục. `AGENTS.md` là luật; `docs/PROJECT_STATUS.md` là trạng thái hiện tại; `docs/CHANGELOG.md` là lịch sử thay đổi; tài liệu architecture là quyết định dài hạn.
 
-**Chỉ thị mới17/11/2026:** mỗi hạng mục triển khai hoàn tất thì commit/push
-đúng phạm vi và deploy PCserver hiện có; không bắt buộc qua18079, không xin
-lại quyền push/deploy đã được giao. Đọc [quy trình giao bản liên tục](operations/TP_CONTINUOUS_DELIVERY_POLICY.md).
-Các cổng test DB dưới đây là quy trình mặc định lịch sử; phần bắt buộc18079
-được chỉ thị này thay thế. Vẫn kiểm cú pháp/build phù hợp, sao lưu trước đổi
-dữ liệu/quyền, kiểm nhanh trên môi trường áp/public và ghi phần chưa kiểm;
-không chạy bộ test có fixture/giao dịch giả trên DB đang dùng. Không push
-foreign diff/batch dở hoặc giả workflow PASS khi checkpoint thuộc phiên khác.
+**Chính sách hai môi trường mới nhất (04/12/2026 — DEC-077):** nguyên tắc
+*“làm đến đâu deploy đến đó”* áp dụng cho môi trường **DEV/REVIEW**
+(`https://tpone.tadic.vn`, nhánh `dev`, cổng `127.0.0.1:8079`, DB `tp_tanphat_review`).
+Môi trường **PRODUCTION** (`https://tpdholding.vn`, nhánh `main` + tag `rel-*`,
+cổng `127.0.0.1:8069`, DB `tp_tanphat_dev`) **chỉ nhận phiên bản cụ thể đã kiểm
+tra đạt trên DEV/REVIEW và được chốt phát hành** (thay thế quy tắc 17/11 đẩy thẳng
+mọi commit lên bản chính). Đọc [quy trình giao bản & phân tách môi trường](operations/TP_CONTINUOUS_DELIVERY_POLICY.md)
+và [runbook vận hành 2 môi trường](operations/TP_ENVIRONMENT_SPLIT_AND_RELEASE_RUNBOOK.md).
+Không chạy bộ test có fixture/giao dịch giả trên Production; không push foreign
+diff/batch dở hoặc giả workflow PASS khi checkpoint thuộc phiên khác.
 
 [Skill chung Codex/Claude](../.agents/skills/tanphat-odoo-delivery/SKILL.md) và
 [playbook công cụ](AI_TOOLING_PLAYBOOK.md) bổ sung cách dùng browser/source map

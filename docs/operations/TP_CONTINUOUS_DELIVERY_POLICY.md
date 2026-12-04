@@ -1,86 +1,53 @@
-# Giao bản liên tục — chỉ thị người dùng ngày17/11/2026
+# Chính sách giao bản liên tục DEV/REVIEW & Phát hành có kiểm soát PRODUCTION (cập nhật 04/12/2026 — DEC-077)
 
-Người dùng yêu cầu: **"làm đến đâu thì pushgit và deploy lên pc sever luôn",
-"ko cần test trên cổng18079 nữa"**. Đây là quyền push/deploy cho các hạng mục
-được giao, áp dụng từ chỉ thị này đến khi có chỉ thị mới hơn. Không phải yêu
-cầu xóa DBtest, đưa dữ liệu giả vào server hoặc triển khai các ý tưởng chưa giao code.
+> **Cập nhật quan trọng ngày 04/12/2026 (`ENV-SPLIT-001` / `DEC-077`):**
+> Thay thế hướng dẫn cũ ngày 17/11/2026 về việc đẩy trực tiếp mọi thay đổi lên bản chính thức.
+> - **“Làm đến đâu deploy đến đó”** nay **chỉ áp dụng cho môi trường DEV/REVIEW (`https://tpone.tadic.vn`, nhánh `dev`)**.
+> - **PRODUCTION (`https://tpdholding.vn`, nhánh `main` + tag `rel-YYYYMMDD-NNN`)** **chỉ nhận phiên bản cụ thể đã được kiểm tra và chốt phát hành**, tuyệt đối không tự đẩy mọi commit hoặc thay đổi đang review sang Production.
 
-## Một hạng mục hoàn tất
+Xem kiến trúc chi tiết, sơ đồ, lệnh vận hành và rollback tại [TP_ENVIRONMENT_SPLIT_AND_RELEASE_RUNBOOK.md](TP_ENVIRONMENT_SPLIT_AND_RELEASE_RUNBOOK.md).
 
-Là phần chức năng/sửa lỗi đã thực hiện đủ scope có thể dùng được, hoặc bộ
-tài liệu đã hoàn chỉnh. Chia phần lớn thành hạng mục nhỏ dùng được; không
-đợi toàn module mới giao. Không coi từng dòng code hoặc bản đang lỗi là release.
+---
 
-1. Đọc status và source/server thực tế; giữ checkpoint/diff của batch khác.
-2. Thực hiện đúng scope, kiểm cú pháp/build và hành vi cần thiết. Không bắt
-   mở18079/testDB trước deploy; không tự chuyển bộ test ghi dữ liệu sang main.
-3. Chuẩn bị backup/rollback đúng môi trường trước thay đổi schema/dữ liệu/
-   quyền/tệp; không dùng backup local thay backup server. Kiểm gói source,
-   dependency và cấu hình; không deploy khi đã biết lỗi làm hỏng hệ thống.
-4. Commit file/hunk đúng batch, push lên remote/branch đã cấu hình. Không
-   `git add .`, force-push, reset, nhận diff người khác hoặc push unpushed
-   commit chưa xác định phạm vi. Không đưa secret, dump, filestore, hồ sơ nhân viên lên Git.
-5. Deploy chính bản vừa push lên PCserver hiện có, áp18069 nếu task cần;
-   upgrade/restart đúng service/module có thay đổi. Không copy cả working
-   tree chứa code dở lên server. Nếu chênh lệch baseline/dependency chưa nằm
-   trên Git, xác định và báo đúng trước, không nhận là code mình đã kiểm.
-6. Kiểm public: đăng nhập/session, màn/action vừa đổi, dữ liệu/ảnh/tệp liên
-   quan, lỗi server và quyền truy cập. Không tạo người giả/cấp quyền người
-   thật/CRUD phá dữ liệu để smoke. Lỗi do release thì sửa ngay hoặc rollback.
-   Với asset native, kiểm nội dung JS/CSS do URL bundle mới thực sự phục vụ;
-   Odoo tính phiên bản theo đường dẫn và mtime, không theo hash nội dung.
-   Gói tar phải giữ mtime commit/file mới cho static asset; không để mặc định0
-   hoặc dùng lại mtime cũ cho nội dung mới. Restart/upgrade đơn thuần không
-   bảo đảm vô hiệu hóa bundle cũ. Xem [ca HR](../../ops/runbooks/HR_EMPLOYEE_ORDER_DEPLOY_AND_ROLLBACK.md).
-7. Bàn giao commitSHA, push thành công/thất bại, source SHA/checksum đã deploy,
-   môi trường/version/publicURL, backup, kiểm thực và phần chưa kiểm. Lỗi
-   mạng/SSH/Git credentials thì báo đúng bước lỗi, không nói đã deploy.
+## 1. Luồng giao bản liên tục lên DEV/REVIEW (`tpone.tadic.vn`)
 
-## Phạm vi quyền
+1. Đọc `PROJECT_STATUS.md` và kiểm tra `git status` thực tế; giữ nguyên checkpoint/diff của phiên khác, không `git add .`, không `git reset --hard`.
+2. Thực hiện đúng scope, kiểm cú pháp (`ruff`, XML, `node --check`) và unit test liên quan.
+3. Commit đúng file thuộc phạm vi trên nhánh `dev`, push lên `origin/dev`. Không đưa secret, dump, filestore hoặc dữ liệu nhân sự thật lên Git.
+4. Deploy lên môi trường **DEV/REVIEW** trên `server-pc` bằng công cụ chuẩn:
+   ```powershell
+   powershell -NoProfile -ExecutionPolicy Bypass -File C:\Projects\TANPHAT-ONE\scripts\tp_env_ctl.ps1 deploy-dev -Ref origin/dev -Modules "<module_thay_doi>"
+   ```
+5. Kiểm tra trên DEV/REVIEW: đăng nhập bằng tài khoản review (`dev.staff`, `dev.manager`, `dev.admin`, `dev.sysadmin`), kiểm chức năng, phân quyền, giao diện desktop/mobile, console và bundle JS/CSS mới.
 
-- Không hỏi lại quyền commit/push/deploy từng hạng mục mà người dùng đã giao.
-- Không coi quy tắc rollout là quyền đoán user được cấp admin, xóa dữ liệu
-  ngoài task, mua domain/đổiDNS, mở file private hoặc chốt nghiệp vụ chưa rõ.
-- Ý tưởng/thiết kế/prompt vẫn là tài liệu; không tự code module chỉ vì đã có
-  ý tưởng. Phiên điều phối không tự chuyển vai trò sang code ứng dụng.
-- Test18079 và DBtest được giữ; chỉ sử dụng khi người dùng yêu cầu hoặc cho
-  phép về sau. Không tự thay18079 bằng DB clone/cổngtest khác để lách chỉ thị.
-- Không bỏ kiểm tra cơ bản/cú pháp/ACL chỉ vì bỏ môi trườngtest. Không tuyên
-  bố suite/UAT/audit đạt khi chưa chạy. Không tạo suite mới cho thay đổi tài liệu.
-- Nếu chỉ sửa tài liệu: commit/push và đồng bộ tệp source trên PCserver;
-  không cần restart/upgrade runtime hoặc phục hồi DB. Việc đó không chứng
-  minh các chức năng mô tả trong tài liệu đã được triển khai.
+---
 
-## Môi trường và bảo toàn
+## 2. Luồng phát hành lên PRODUCTION (`tpdholding.vn`)
 
-Theo bàn giao hiện tại: local18069/`tp_tanphat_dev`; test18079 giữ nguyên;
-Docker PCserver `192.168.1.73`, container `tp-odoo`, source
-`C:\Projects\TANPHAT-ONE`, runtime `/workspace/docker.odoo.conf`. Kiểm lại
-trước thao tác. Giữ tunnel/domain/session/config và volume filestore đúng
-DB; không restore test đè main. Không restart tunnel chỉ để deploy source.
+Chỉ thực hiện khi bản thay đổi đã kiểm tra đạt trên DEV/REVIEW và có xác nhận chốt phiên bản phát hành:
 
-Nếu một batch khác đang triển khai: không chiếm checkpoint hoặc deploy code
-dở của họ. Có thể commit riêng policy/docs không chạm application; không
-`ai_workflow finish` thay batch đó. Chủ batch phải tích hợp tài liệu mới khi
-chốt bàn giao, ghi rõ mốc source/runtime thực tế.
+1. Hợp nhất đúng các commit đã duyệt sang `main` (không kéo theo commit đang làm dở trên `dev` nếu chưa nghiệm thu; nếu tách/cherry-pick thì phải kiểm lại chính gói release đó), tạo annotated tag `rel-YYYYMMDD-NNN` và push lên `origin`.
+2. Trên `server-pc`, chạy lệnh phát hành Production tường minh (bắt buộc đủ `-ReleaseTag`, `-CommitSha`, `-ApprovedBy`):
+   ```powershell
+   powershell -NoProfile -ExecutionPolicy Bypass -File C:\Projects\TANPHAT-ONE\scripts\tp_env_ctl.ps1 release-prod `
+       -ReleaseTag rel-YYYYMMDD-NNN `
+       -CommitSha <sha> `
+       -ApprovedBy "<nguoi_duyet>" `
+       -Modules "<module_can_upgrade>"
+   ```
+3. Công cụ tự động:
+   - Backup nhất quán Production (`tp_tanphat_dev` + filestore + cấu hình) vào `C:\TANPHAT-backups\prod-env\<timestamp>\` kèm SHA256 & TOC.
+   - Đóng gói `git archive <sha>` vào `C:\TANPHAT-prod\releases\<tag>\source` và build image bất biến `tanphat-one-prod:<tag>`.
+   - Chạy migration đúng module (`--no-http --stop-after-init --max-cron-threads=0`), khởi động `tp-prod-odoo` trên `127.0.0.1:8069` và kiểm `/web/health` + `X-TP-Env: production`.
+4. Kiểm tra không phá dữ liệu trên `https://tpdholding.vn` (không tạo nhân viên giả, không sửa công/phiếu thật để smoke). Nếu lỗi phát sinh do bản phát hành thì sửa hoặc rollback ngay theo runbook.
 
-## Đồng bộ Git trên PC server (từ 01/12/2026, SOURCE-CLEANUP-002 giai đoạn 1)
+---
 
-Repo `C:\Projects\TANPHAT-ONE` có HEAD trùng commit đã deploy, nên
-`git status` trên server cho biết đúng phần lệch so với Git.
+## 3. Nguyên tắc bảo toàn bắt buộc
 
-1. Trước deploy: `git fetch origin`; `git status --porcelain` phải rỗng. Nếu
-   có lệch, tệp đó là bản chưa commit (của phiên nào) → báo, không ghi đè.
-2. Deploy commit đã push: `git merge --ff-only <sha>` (chỉ ghi tệp đổi giữa
-   HEAD và `<sha>`), hoặc gói tar như cũ rồi `git reset --mixed <sha>` và
-   `git add -- <tệp đã chép>`. Sau deploy `git status` phải rỗng; ghi SHA vào
-   biên nhận. Không chép working tree laptop, không sửa tay trên server.
-3. Server giữ `core.autocrlf=true` (mặc định Git for Windows). `.gitattributes`
-   buộc `*.sh` luôn LF vì script chạy trong container Linux.
-4. Tệp chỉ dành cho server, giữ tại chỗ và ẩn khỏi Git qua `.git/info/exclude`:
-   `start_docker.bat` (tác vụ `RunDocker`), `run_cloudflared.bat`
-   (`RunCloudflared`), `firewall.ps1`, `docker_up.log`; `latest_deploy_full.dump`
-   được compose mount, đã nằm trong `.gitignore`.
-5. Tệp lạ ở gốc repo chuyển vào `C:\TANPHAT-backups\quarantine\<mốc>\` kèm
-   `manifest.json` (SHA256, vị trí gốc), không xóa. Backup trong
-   `C:\TANPHAT-backups` giữ nguyên cho tới khi có quy tắc retention được duyệt.
+- **Phát hành code không phải sao chép database:** tuyệt đối không đồng bộ dữ liệu thử, trạng thái phiếu thử hoặc quyền thử từ DEV sang Production; giữ nguyên mọi dữ liệu phát sinh trên Production.
+- **Tách biệt vật lý trên `server-pc`:**
+  - Production: `C:\TANPHAT-prod`, `tp-prod-odoo` (`127.0.0.1:8069`), `tp-postgres` (`127.0.0.1:5433`), DB `tp_tanphat_dev`, secrets thật tại `C:\TANPHAT-prod\secrets`.
+  - DEV/REVIEW: `C:\TANPHAT-dev` + source `C:\Projects\TANPHAT-ONE` (`:ro`), `tp-dev-odoo` (`127.0.0.1:8079`), `tp-dev-postgres` (`127.0.0.1:5434`), DB `tp_tanphat_review` (role `tp_dev_app` không superuser, đã neutralize & ẩn danh).
+- **Bảo vệ dịch vụ dùng chung:** không tắt/can thiệp `9router` (`localhost:20128`), cụm `retail_ai_*`, Quick Tunnel cổng `8080`, hoặc Windows Service `Cloudflared`. Giữ nguyên local `18069` và `18079` trên laptop.
+- **Quản lý tệp trên `server-pc`:** giữ `.git/info/exclude` cho `start_docker.bat`, `run_cloudflared.bat`, `firewall.ps1`, `docker_up.log`; không sửa tay code trên server; giữ nguyên toàn bộ các bản backup trong `C:\TANPHAT-backups`.

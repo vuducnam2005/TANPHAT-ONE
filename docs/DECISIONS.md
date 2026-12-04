@@ -1,5 +1,20 @@
 # TANPHAT ONE — Sổ quyết định
 
+## DEC-077 — Tách độc lập hai môi trường PRODUCTION (`tpdholding.vn`) và DEV/REVIEW (`tpone.tadic.vn`) & Chính sách phát hành mới (`ENV-SPLIT-001`, 04/12/2026)
+
+**Người dùng chỉ thị trực tiếp** tách hệ thống trên `PAC-PC` (`server-pc`) thành hai môi trường hoàn toàn độc lập và áp dụng chính sách phát hành mới thay thế hướng dẫn ngày 17/11/2026 về việc đẩy thẳng mọi commit lên bản chính:
+
+- **PRODUCTION (`https://tpdholding.vn` → `127.0.0.1:8069`):**
+  - Dành cho lãnh đạo và nhân viên sử dụng chính thức; giữ nguyên database nghiệp vụ thật `tp_tanphat_dev` trên `tp-postgres` (`127.0.0.1:5433`, mạng riêng `tanphat-prod-net`), filestore & session riêng tại `C:\TANPHAT-prod\data\`, secrets tích hợp thật (ENTI, AI) tại `C:\TANPHAT-prod\secrets\`.
+  - Chạy bằng Docker image bất biến định danh theo bản phát hành `tanphat-one-prod:<release_tag>` đóng từ `git archive` tại `C:\TANPHAT-prod\releases\<release_tag>\` (`chmod a-w`), không mount thư mục Git đang phát triển.
+  - **Chính sách phát hành:** chỉ nhận phiên bản cụ thể (`main` + tag `rel-YYYYMMDD-NNN`) đã kiểm tra đạt trên DEV/REVIEW và được xác nhận chốt phát hành qua `scripts/tp_env_ctl.ps1 release-prod` (bắt buộc backup trước mọi lần phát hành).
+- **DEV/REVIEW (`https://tpone.tadic.vn` → `127.0.0.1:8079`):**
+  - Dành cho đội phát triển và người được cấp quyền review; nhận thay đổi liên tục trên nhánh `dev` (*“Làm đến đâu deploy đến đó”* qua `scripts/tp_env_ctl.ps1 deploy-dev`).
+  - Chạy bằng cụm riêng `C:\TANPHAT-dev` (`tp-dev-odoo` giới hạn `2 GB RAM / 1.2 CPU` + PostgreSQL 16 riêng `tp-dev-postgres` trên `127.0.0.1:5434`, mạng riêng `tanphat-dev-net`, database `tp_tanphat_review` với role không superuser `tp_dev_app`, filestore và session riêng).
+  - **An toàn dữ liệu & tích hợp:** làm mới qua `scripts/tp_dev_refresh.py` khi `tp-dev-odoo` đang dừng; chạy `odoo-bin neutralize` chính thức kèm khóa cứng ENTI thật, AI ngoài, SMTP (`127.0.0.1:9`), push, webhook, cron ngoài; xóa toàn bộ ảnh nhân sự/hợp đồng, CCCD, lương, tài khoản ngân hàng, passkey, API key, hàng đợi email và mật khẩu sao chép; ẩn danh nhân sự sang `Nhân sự thử nghiệm TPxxx` và cấp 4 tài khoản review riêng (`dev.sysadmin`, `dev.admin`, `dev.manager`, `dev.staff`).
+  - **Nhận diện & Kiểm soát truy cập (`tp_branding 20.0.2.8.0`):** hiển thị băng rôn `MÔI TRƯỜNG PHÁT TRIỂN / REVIEW` kèm phiên bản, tiền tố tiêu đề `[DEV/REVIEW]`, chặn index (`/robots.txt` `Disallow: /`, `X-Robots-Tag: noindex, nofollow, noarchive`), đóng dấu `DEV-REVIEW_` & watermark trên báo cáo/tệp xuất thử, và lớp cổng kiểm soát truy cập Cloudflare Access + Origin Gate (`TP_DEV_ACCESS_POLICY_FILE`).
+- Runbook chi tiết: [TP_ENVIRONMENT_SPLIT_AND_RELEASE_RUNBOOK.md](operations/TP_ENVIRONMENT_SPLIT_AND_RELEASE_RUNBOOK.md).
+
 ## DEC-076 — Nhiều Admin hệ thống đồng cấp & cấp Admin hệ thống tối cao (`tp_admin_delegation 20.0.3.0.0`, ADMIN-SYSTEM-MULTI-001, 03/12/2026)
 
 **Người dùng yêu cầu trực tiếp** nâng cấp cơ chế phân quyền quản trị để hỗ trợ nhiều **Admin hệ thống** đồng cấp, giữ nguyên mức **Admin** hiện tại (quản trị nghiệp vụ mọi phòng ban nhưng tách khỏi chức năng kỹ thuật/cấp quyền), đồng thời giữ lớp bảo vệ **Admin hệ thống tối cao** cho tài khoản quản trị gốc ban đầu. Quyết định này thay thế phần giới hạn cũ tại `DEC-054` ("chỉ tài khoản admin gốc ban đầu mới được cấp/thu quyền").

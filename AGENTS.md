@@ -16,22 +16,14 @@ Theo yêu cầu trực tiếp ngày 03/12/2026 (DEC-076), hệ thống hỗ tr�
 Xem [DECISIONS.md](docs/DECISIONS.md), [prompt ADMIN-FULL-001](docs/prompts/CLAUDE_ADMIN_FULL_001_SECOND_ADMIN.md) và [nghiệm thu ADMIN-SYSTEM-MULTI-001](docs/demo/ADMIN_SYSTEM_MULTI_001_ACCEPTANCE.md).
 Đã triển khai tại `custom_addons/tp_admin_delegation` **20.0.3.0.0** (cập nhật kèm `tp_hr_attendance 20.0.4.0.13`, `tp_hr_workspace`, `tp_request`). Nhân viên thường vẫn theo quyền cũ.
 
-## Quy tắc người dùng mới nhất — 17/11/2026
+## Chính sách hai môi trường và phát hành mới nhất — 04/12/2026 (DEC-077, thay thế quy tắc đẩy thẳng lên bản chính ngày 17/11/2026)
 
-Theo chỉ thị trực tiếp, sau mỗi hạng mục triển khai đã hoàn tất: commit đúng
-phạm vi, push Git và deploy lên PC server hiện có để người dùng xem ngay,
-không chờ xin lại quyền push/deploy cho cùng hạng mục. **Không bắt buộc kiểm
-thử trên cổng18079 trước khi áp dụng.** Quy tắc này ưu tiên hơn yêu cầu cũ
-"không commit/push", "chỉ test18079" hoặc "chờ xác nhận áp main/server"
-trong prompt/skill/runbook lịch sử, trừ chỉ thị mới hơn của người dùng.
+Theo chỉ thị trực tiếp ngày 04/12/2026 (`ENV-SPLIT-001` / `DEC-077`), hệ thống trên `PAC-PC` (`server-pc`) tách thành **hai môi trường độc lập hoàn toàn**:
 
-Theo [quy trình giao bản liên tục](docs/operations/TP_CONTINUOUS_DELIVERY_POLICY.md):
-giữ kiểm tra cú pháp/build phù hợp, backup đúng môi trường trước thay đổi
-dữ liệu/quyền và kiểm nhanh chức năng/link public sau deploy; lỗi thì sửa
-hoặc rollback. Không seed actor giả/test phá dữ liệu trên main/server, không
-push phần code dở hoặc diff của phiên khác, không đưa secret/filestore vào Git.
-DBtest18079 vẫn giữ để dùng khi được yêu cầu, không tự xóa hoặc tạo DB mới.
-Phiên chính vẫn điều phối; trao đổi ý tưởng chưa phải lệnh tự triển khai ứng dụng.
+- **DEV/REVIEW (`https://tpone.tadic.vn` → `127.0.0.1:8079`, nhánh `dev`, `C:\TANPHAT-dev` + `C:\Projects\TANPHAT-ONE`, DB `tp_tanphat_review` trên `tp-dev-postgres:5434`):** áp dụng nguyên tắc **“Làm đến đâu deploy đến đó”** cho đội phát triển và nhóm người được chỉ định review (`scripts/tp_env_ctl.ps1 deploy-dev`). Dữ liệu đã neutralize & ẩn danh, khóa cứng ENTI thật/AI/SMTP/push/webhook, hiển thị băng rôn `MÔI TRƯỜNG PHÁT TRIỂN / REVIEW` + phiên bản và tiền tố xuất file `DEV-REVIEW_`.
+- **PRODUCTION (`https://tpdholding.vn` → `127.0.0.1:8069`, nhánh `main` + tag `rel-YYYYMMDD-NNN`, `C:\TANPHAT-prod`, DB thật `tp_tanphat_dev` trên `tp-postgres:5433`, image bất biến `tanphat-one-prod:<tag>`):** dành cho lãnh đạo và nhân viên sử dụng chính thức, chạy đồng bộ ENTI thật và dữ liệu thật. **Chỉ nhận phiên bản cụ thể đã kiểm tra đạt trên DEV/REVIEW và được chốt phát hành** (`scripts/tp_env_ctl.ps1 release-prod -ReleaseTag ... -CommitSha ... -ApprovedBy ...`). **Tuyệt đối không tự đẩy mọi commit hoặc thay đổi đang review sang Production.**
+
+Chi tiết kiến trúc, cổng, backup, refresh dữ liệu DEV và rollback xem tại [TP_ENVIRONMENT_SPLIT_AND_RELEASE_RUNBOOK.md](docs/operations/TP_ENVIRONMENT_SPLIT_AND_RELEASE_RUNBOOK.md) và [TP_CONTINUOUS_DELIVERY_POLICY.md](docs/operations/TP_CONTINUOUS_DELIVERY_POLICY.md). Không seed actor giả/phá dữ liệu trên Production, không push code dở hoặc diff của phiên khác, không đưa secret/dump/filestore vào Git. DB `tp_tanphat_test` (`18079`) và local `18069` giữ nguyên trên máy phát triển. Phiên chính vẫn điều phối; trao đổi ý tưởng chưa phải lệnh tự triển khai ứng dụng.
 
 ## 1. Đọc trước khi làm
 
@@ -124,10 +116,12 @@ Màn mới cập nhật bảng đã áp/chưa áp trong quy chuẩn.
    - workflow/tài liệu kiến trúc nếu state, quyền, API, model hoặc quyết định đã đổi.
 7. Kiểm tra `git diff --check`, `git status` và không stage file người dùng không liên quan.
 8. Báo cuối lượt: kết quả, file chính, test, giới hạn còn lại và bước tiếp theo.
-9. Với hạng mục triển khai đã hoàn tất, commit/push đúng scope rồi deploy
-   PCserver và kiểm public theo quy tắc mới17/11; bàn giao commit SHA,
-   phiên bản đã chạy, backup và kết quả. Tài liệu đơn thuần đồng bộ source,
-   không restart/upgrade Odoo khi không có thay đổi runtime.
+9. Với hạng mục đang phát triển hoàn tất, commit/push đúng scope lên nhánh `dev`
+   và deploy môi trường **DEV/REVIEW (`tpone.tadic.vn`)** qua `scripts/tp_env_ctl.ps1 deploy-dev`
+   theo `DEC-077`. **Chỉ phát hành lên PRODUCTION (`tpdholding.vn`)** khi phiên bản
+   cụ thể (`rel-YYYYMMDD-NNN`) đã kiểm tra đạt và được xác nhận chốt phát hành
+   (`release-prod`, tự động backup Production trước khi áp). Tài liệu đơn thuần
+   đồng bộ source, không restart/upgrade Odoo khi không có thay đổi runtime.
 
 Không kết thúc lượt với code đã đổi nhưng status/workflow chưa phản ánh thay đổi. Nếu chưa thể chạy test, ghi lý do cụ thể.
 
