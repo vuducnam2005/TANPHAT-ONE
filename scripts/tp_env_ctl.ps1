@@ -37,12 +37,6 @@ $PROD_ROOT = 'C:\TANPHAT-prod'
 $DEV_ROOT  = 'C:\TANPHAT-dev'
 $DEV_REPO  = 'C:\Projects\TANPHAT-ONE'
 $BK_BASE   = 'C:\TANPHAT-backups'
-
-# Avoid Windows Credential Manager logon-session errors when running Docker over non-interactive SSH
-$tmpDockerCfg = Join-Path $env:TEMP 'tp_docker_nocreds'
-New-Item -ItemType Directory -Path $tmpDockerCfg -Force | Out-Null
-'{}' | Set-Content -Path (Join-Path $tmpDockerCfg 'config.json') -Encoding ASCII
-$env:DOCKER_CONFIG = $tmpDockerCfg
 $env:DOCKER_BUILDKIT = '0'
 
 function Write-Banner([string]$EnvName, [string]$Action) {
@@ -224,13 +218,26 @@ switch ($Command) {
         Remove-Item $tarPath -Force
         Copy-Item (Join-Path $srcDir 'ops\config\Dockerfile.prod.dockerignore') (Join-Path $srcDir '.dockerignore') -Force
 
-        # 3. Build immutable image tanphat-one-prod:<ReleaseTag>
-        docker build -f (Join-Path $srcDir 'ops\config\Dockerfile.prod') `
-            --build-arg "TP_BUILD_VERSION=$ReleaseTag" `
-            --build-arg "TP_GIT_SHA=$resolvedSha" `
-            -t "tanphat-one-prod:$ReleaseTag" `
-            $srcDir
-        if ($LASTEXITCODE -ne 0) { throw "Docker image build failed for tanphat-one-prod:$ReleaseTag" }
+        # 3. Build immutable image tanphat-one-prod:<ReleaseTag> (isolated DOCKER_CONFIG + explicit desktop pipe avoids SSH wincred error)
+        $tmpBuildCfg = Join-Path $env:TEMP 'tp_docker_nocreds'
+        New-Item -ItemType Directory -Path $tmpBuildCfg -Force | Out-Null
+        '{}' | Set-Content -Path (Join-Path $tmpBuildCfg 'config.json') -Encoding ASCII
+        $prevCfg = $env:DOCKER_CONFIG
+        $prevHost = $env:DOCKER_HOST
+        try {
+            $env:DOCKER_CONFIG = $tmpBuildCfg
+            $env:DOCKER_HOST = 'npipe:////./pipe/dockerDesktopLinuxEngine'
+            docker build -f (Join-Path $srcDir 'ops\config\Dockerfile.prod') `
+                --build-arg "TP_BUILD_VERSION=$ReleaseTag" `
+                --build-arg "TP_GIT_SHA=$resolvedSha" `
+                -t "tanphat-one-prod:$ReleaseTag" `
+                $srcDir
+            $buildRc = $LASTEXITCODE
+        } finally {
+            $env:DOCKER_CONFIG = $prevCfg
+            $env:DOCKER_HOST = $prevHost
+        }
+        if ($buildRc -ne 0) { throw "Docker image build failed for tanphat-one-prod:$ReleaseTag" }
 
         $relManifest = [ordered]@{
             release_tag = $ReleaseTag

@@ -149,6 +149,8 @@ def run_dev_sanitization_in_odoo(env, *, filestore_root='/var/lib/odoo/filestore
     if _table_exists(cr, 'tp_hr_attendance_enti_employee_image'):
         cr.execute('DELETE FROM tp_hr_attendance_enti_employee_image')
     if _table_exists(cr, 'tp_hr_contract_document'):
+        if _table_exists(cr, 'hr_version') and 'tp_contract_document_id' in _table_columns(cr, 'hr_version'):
+            cr.execute('UPDATE hr_version SET tp_contract_document_id = NULL WHERE tp_contract_document_id IS NOT NULL')
         cr.execute('DELETE FROM tp_hr_contract_document')
 
     cr.execute(
@@ -165,6 +167,13 @@ def run_dev_sanitization_in_odoo(env, *, filestore_root='/var/lib/odoo/filestore
     removed_att_ids = [r[0] for r in removed_atts]
     candidate_fnames = {r[1] for r in removed_atts if r[1]}
     if removed_att_ids:
+        cr.execute('UPDATE ir_attachment SET original_id = NULL WHERE original_id = ANY(%s)', [removed_att_ids])
+        if _table_exists(cr, 'hr_employee') and 'message_main_attachment_id' in _table_columns(cr, 'hr_employee'):
+            cr.execute('UPDATE hr_employee SET message_main_attachment_id = NULL WHERE message_main_attachment_id = ANY(%s)', [removed_att_ids])
+        if _table_exists(cr, 'hr_employee_skill') and 'tp_attachment_id' in _table_columns(cr, 'hr_employee_skill'):
+            cr.execute('UPDATE hr_employee_skill SET tp_attachment_id = NULL WHERE tp_attachment_id = ANY(%s)', [removed_att_ids])
+        if _table_exists(cr, 'message_attachment_rel'):
+            cr.execute('DELETE FROM message_attachment_rel WHERE attachment_id = ANY(%s)', [removed_att_ids])
         cr.execute('DELETE FROM ir_attachment WHERE id = ANY(%s)', [removed_att_ids])
 
     # Remove blob files on DEV filestore only if no remaining ir_attachment references them
@@ -242,7 +251,17 @@ def run_dev_sanitization_in_odoo(env, *, filestore_root='/var/lib/odoo/filestore
         cr.execute(f'UPDATE res_partner SET {", ".join(psets)} WHERE id = %s', pvals)
 
     if _table_exists(cr, 'res_partner_bank'):
-        cr.execute('DELETE FROM res_partner_bank WHERE partner_id != ALL(%s)', [list(company_partner_ids) or [0]])
+        cr.execute(
+            """
+            UPDATE res_partner_bank
+               SET account_number = '000000' || id::text,
+                   sanitized_account_number = '000000' || id::text,
+                   holder_name = 'Tài khoản thử nghiệm #' || id::text,
+                   note = NULL
+             WHERE partner_id != ALL(%s)
+            """,
+            [list(company_partner_ids) or [0]],
+        )
 
     if _table_exists(cr, 'tp_hr_attendance_enti_mapping'):
         mcols = _table_columns(cr, 'tp_hr_attendance_enti_mapping')
