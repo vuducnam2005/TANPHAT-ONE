@@ -38,6 +38,13 @@ $DEV_ROOT  = 'C:\TANPHAT-dev'
 $DEV_REPO  = 'C:\Projects\TANPHAT-ONE'
 $BK_BASE   = 'C:\TANPHAT-backups'
 
+# Avoid Windows Credential Manager logon-session errors when running Docker over non-interactive SSH
+$tmpDockerCfg = Join-Path $env:TEMP 'tp_docker_nocreds'
+New-Item -ItemType Directory -Path $tmpDockerCfg -Force | Out-Null
+'{}' | Set-Content -Path (Join-Path $tmpDockerCfg 'config.json') -Encoding ASCII
+$env:DOCKER_CONFIG = $tmpDockerCfg
+$env:DOCKER_BUILDKIT = '0'
+
 function Write-Banner([string]$EnvName, [string]$Action) {
     Write-Host "=========================================================="
     Write-Host " TANPHAT ONE OPS :: TARGET = [$EnvName] :: ACTION = $Action"
