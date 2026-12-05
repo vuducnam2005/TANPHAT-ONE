@@ -334,7 +334,7 @@
             </section>
         </div>
 
-        <section class="o_tp_att_admin_panel" aria-labelledby="tp_att_admin_tasks" t-if="this.data.can_review or this.data.can_lock">
+        <section class="o_tp_att_admin_panel" aria-labelledby="tp_att_admin_tasks" t-if="this.data.can_review or this.data.can_lock or this.data.can_admin_edit">
             <header><h2 id="tp_att_admin_tasks">Xử lý công</h2></header>
             <div class="o_tp_att_admin_task_grid">
                 <button t-if="this.data.can_review" type="button" class="btn btn-light" t-on-click="() => this.open('tp_hr_attendance.action_review')">
@@ -343,6 +343,38 @@
                 <button t-if="this.data.can_lock" type="button" class="btn btn-light" t-on-click="() => this.open('tp_hr_attendance.action_periods')">
                     <i class="oi" data-icon="lock" aria-hidden="true"/> Chốt kỳ
                 </button>
+            </div>
+            <div t-if="this.data.can_admin_edit and this.data.employees?.length" class="o_tp_att_admin_quick_day mt-3">
+                <div class="o_tp_att_admin_quick_head">
+                    <h3>Sửa / Xóa công theo ngày (Admin hệ thống)</h3>
+                    <p class="o_tp_att_muted small mb-0">Chọn nhân viên và ngày để sửa giờ vào/ra hoặc xóa toàn bộ công ngày trực tiếp.</p>
+                </div>
+                <div class="o_tp_att_admin_quick_controls">
+                    <label class="o_tp_att_field">
+                        <span>Nhân viên</span>
+                        <select t-on-change="(ev) => this.state.adminEmpId = ev.target.value" aria-label="Chọn nhân viên cần sửa hoặc xóa công">
+                            <option t-foreach="this.data.employees" t-as="emp" t-key="emp.id"
+                                t-att-value="emp.id" t-att-selected="('' + emp.id) === ('' + this.state.adminEmpId)">
+                                <t t-out="emp.name"/><t t-if="emp.code"> (<t t-out="emp.code"/>)</t>
+                            </option>
+                        </select>
+                    </label>
+                    <label class="o_tp_att_field">
+                        <span>Ngày công</span>
+                        <input type="date" t-att-value="this.state.adminDate" t-att-max="this.data.today"
+                            t-on-change="(ev) => this.state.adminDate = ev.target.value" aria-label="Chọn ngày công"/>
+                    </label>
+                    <div class="d-flex flex-wrap gap-2">
+                        <button type="button" class="btn btn-outline-primary" t-att-disabled="!this.selectedAdminEmployee or !this.state.adminDate"
+                            t-on-click="() => this.openAdminEditDay()">
+                            Sửa công
+                        </button>
+                        <button type="button" class="btn btn-outline-danger" t-att-disabled="!this.selectedAdminEmployee or !this.state.adminDate"
+                            t-on-click="() => this.openAdminDeleteDay()">
+                            Xóa công ngày này
+                        </button>
+                    </div>
+                </div>
             </div>
         </section>
 

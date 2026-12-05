@@ -8,16 +8,12 @@ import { saveError } from "@tp_web_home/validation/validation";
 import { formatDate, parseClockToFloat } from "./common";
 
 /**
- * "Sửa chấm công" for the Original Admin only (DEC-068): any past day or today of another person.
- * The day can be changed inside the dialog; the server returns the times now on the sheet, a pending request
- * (must be handled first) and whether the day is in a locked period (the edit becomes an amendment).
- * The out may stay empty (still working): the machine's out completes the day when it arrives. Today's
- * times cannot lie after the current minute (the server's clock, re-checked on save).
- * The server re-checks the right on every call and stores the edit as an approved correction.
+ * Confirmation dialog for explicit System Admin daily attendance deletion (DEC-078).
+ * Always calls ``tp_admin_delete_day`` with mandatory reason, optimistic digest and idempotency token.
  */
-export class AdminEditDayDialog extends Component {
-    static template = "tp_hr_attendance.AdminEditDayDialog";
-    static components = { Dialog, InlineErrors, TpTime24Field };
+export class AdminDeleteDayDialog extends Component {
+    static template = "tp_hr_attendance.AdminDeleteDayDialog";
+    static components = { Dialog, InlineErrors };
     props = useProps();
     operationToken = uuid();
 
@@ -27,6 +23,148 @@ export class AdminEditDayDialog extends Component {
         this.formatDate = formatDate;
         this.infoRequest = 0;
         this.state = proxy({
+            info: this.props.info || null,
+            loadingInfo: !this.props.info,
+            reason: "",
+            confirmLocked: false,
+            busy: false,
+            attempt: 0,
+            serverError: null,
+        });
+        if (!this.props.info) {
+            onWillStart(() => this.loadInfo());
+        }
+    }
+
+    get employee() {
+        return this.state.info?.employee || this.props.employee;
+    }
+
+    get workDate() {
+        return this.state.info?.date || this.props.workDate || "";
+    }
+
+    get dateFullLabel() {
+        const info = this.state.info;
+        if (info?.weekday_full && info?.date_display) {
+            return `${info.weekday_full} · ${info.date_display}`;
+        }
+        return formatDate(this.workDate);
+    }
+
+    get blocked() {
+        const info = this.state.info;
+        return !info || info.future || Boolean(info.pending) || Boolean(info.is_cleared) || !info.can_delete;
+    }
+
+    async loadInfo() {
+        const empId = this.props.employee?.id;
+        const workDate = this.props.workDate;
+        if (!empId || !workDate) {
+            this.state.loadingInfo = false;
+            return;
+        }
+        const request = ++this.infoRequest;
+        this.state.loadingInfo = true;
+        try {
+            const info = await this.orm.call("tp.hr.attendance.correction", "tp_admin_edit_info", [empId, workDate]);
+            if (request !== this.infoRequest) {
+                return;
+            }
+            this.state.info = info;
+            this.state.serverError = null;
+        } catch (error) {
+            if (request === this.infoRequest) {
+                this.state.info = null;
+                this.state.serverError = saveError(error, { verb: "tải dữ liệu công ngày cần xóa" });
+                this.state.attempt++;
+            }
+        } finally {
+            if (request === this.infoRequest) {
+                this.state.loadingInfo = false;
+            }
+        }
+    }
+
+    get fieldErrors() {
+        if (!this.state.attempt) {
+            return [];
+        }
+        const errors = [];
+        if (!this.state.reason.trim()) {
+            errors.push({
+                id: "tp_att_admin_delete_reason",
+                label: "Lý do xóa",
+                message: "Nhập lý do xóa công; lý do được lưu vào nhật ký kiểm toán và nhân viên xem được.",
+            });
+        }
+        if (this.state.info?.locked && !this.state.confirmLocked) {
+            errors.push({
+                id: "tp_att_admin_delete_confirm_locked",
+                label: "Xác nhận kỳ đã chốt",
+                message: "Xác nhận xóa công thuộc kỳ đã chốt để ghi nhận đính chính kỳ.",
+            });
+        }
+        return errors;
+    }
+
+    hasFieldError(id) {
+        return this.fieldErrors.some((err) => err.id === id);
+    }
+
+    async confirmDelete() {
+        if (this.state.busy || this.state.loadingInfo) {
+            return;
+        }
+        this.state.serverError = null;
+        this.state.attempt++;
+        if (this.fieldErrors.length || this.blocked) {
+            return;
+        }
+        this.state.busy = true;
+        try {
+            const res = await this.orm.call("tp.hr.attendance.correction", "tp_admin_delete_day", [
+                this.employee.id,
+                this.workDate,
+                this.state.reason.trim(),
+                this.operationToken,
+                this.state.info?.state_digest || false,
+            ]);
+            const amendNote = res.amendment ? " (đã ghi đính chính kỳ chốt)" : "";
+            this.notification.add(
+                `Đã xóa công ${this.employee.name} ngày ${formatDate(res.work_date)}${amendNote}.`,
+                { type: "success" },
+            );
+            this.props.onDeleted?.(res);
+            this.props.close();
+        } catch (error) {
+            this.state.serverError = saveError(error, { verb: "xóa công ngày" });
+        } finally {
+            this.state.busy = false;
+        }
+    }
+}
+
+/**
+ * "Sửa chấm công" for System Admins (Supreme Admin + delegated System Admins, DEC-068 / DEC-076 / DEC-078).
+ * Supports editing in/out (including leaving out empty for machine completion), inspecting day history,
+ * and launching the explicit "Xóa công ngày này" confirmation dialog when the day has attendance data.
+ */
+export class AdminEditDayDialog extends Component {
+    static template = "tp_hr_attendance.AdminEditDayDialog";
+    static components = { Dialog, InlineErrors, TpTime24Field };
+    props = useProps();
+    operationToken = uuid();
+
+    setup() {
+        this.orm = useService("orm");
+        this.dialog = useService("dialog");
+        this.notification = useService("notification");
+        this.formatDate = formatDate;
+        this.infoRequest = 0;
+        const initEmpId = this.props.employee?.id || this.props.employees?.[0]?.id || 0;
+        this.state = proxy({
+            employeeId: initEmpId,
             workDate: this.props.workDate || "",
             info: null,
             loadingInfo: false,
@@ -44,16 +182,36 @@ export class AdminEditDayDialog extends Component {
         onWillStart(() => this.loadInfo({ prefill: true }));
     }
 
-    get employee() {
-        return this.state.info?.employee || this.props.employee;
+    get employees() {
+        return this.props.employees || [];
     }
+
+    get employee() {
+        if (this.state.info?.employee) {
+            return this.state.info.employee;
+        }
+        if (this.employees.length) {
+            const found = this.employees.find((emp) => emp.id === Number(this.state.employeeId));
+            if (found) {
+                return found;
+            }
+        }
+        return this.props.employee || { id: 0, name: "", code: "" };
+    }
+
     get blocked() {
         const info = this.state.info;
         return !info || info.future || Boolean(info.pending);
     }
 
+    get canDeleteDay() {
+        const info = this.state.info;
+        return Boolean(info && !this.state.loadingInfo && !info.future && !info.pending && info.can_delete);
+    }
+
     async loadInfo({ prefill = false } = {}) {
-        if (!this.state.workDate) {
+        const empId = Number(this.state.employeeId || 0);
+        if (!empId || !this.state.workDate) {
             this.state.info = null;
             return;
         }
@@ -61,7 +219,7 @@ export class AdminEditDayDialog extends Component {
         this.state.loadingInfo = true;
         try {
             const info = await this.orm.call("tp.hr.attendance.correction", "tp_admin_edit_info", [
-                this.props.employee.id,
+                empId,
                 this.state.workDate,
             ]);
             if (request !== this.infoRequest) {
@@ -91,8 +249,17 @@ export class AdminEditDayDialog extends Component {
         }
     }
 
+    onEmployeeChange(ev) {
+        this.state.employeeId = Number(ev.target.value) || 0;
+        this.operationToken = uuid();
+        this.state.serverError = null;
+        return this.loadInfo({ prefill: true });
+    }
+
     onDateChange(ev) {
         this.state.workDate = ev.target.value || "";
+        this.operationToken = uuid();
+        this.state.serverError = null;
         return this.loadInfo({ prefill: true });
     }
 
@@ -143,10 +310,12 @@ export class AdminEditDayDialog extends Component {
         const errors = [];
         const add = (field, label, message) => errors.push({ id: `tp_att_admin_edit_${field}`, label, message });
         const inFloat = parseClockToFloat(this.state.requestedIn);
-        // The time field gives "" (left empty: no out yet) or HH:MM / HH:MM:SS.
         const outPending = Boolean(this.state.outPending);
         const outFloat = !outPending && this.state.requestedOut ? parseClockToFloat(this.state.requestedOut) : null;
         const now = this.nowFloat;
+        if (!this.state.employeeId) {
+            add("employee", "Nhân viên", "Chọn nhân viên cần sửa công.");
+        }
         if (!this.state.workDate) {
             add("date", "Ngày công", "Chọn ngày công cần sửa.");
         } else if (this.state.info?.future) {
@@ -179,6 +348,25 @@ export class AdminEditDayDialog extends Component {
         return this.fieldErrors.some((err) => err.id === `tp_att_admin_edit_${field}`);
     }
 
+    openDeleteDialog() {
+        if (!this.canDeleteDay || this.state.busy) {
+            return;
+        }
+        this.dialog.add(AdminDeleteDayDialog, {
+            employee: this.employee,
+            workDate: this.state.workDate,
+            info: this.state.info,
+            onDeleted: (res) => {
+                if (this.props.onDeleted) {
+                    this.props.onDeleted(res);
+                } else {
+                    this.props.onSaved?.(res);
+                }
+                this.props.close();
+            },
+        });
+    }
+
     async save() {
         if (this.state.busy || this.state.loadingInfo) {
             return;
@@ -194,7 +382,7 @@ export class AdminEditDayDialog extends Component {
             const cleanLoc = (this.state.location || "").trim();
             const applyAll = Boolean(this.state.applyLocationAll);
             const res = await this.orm.call("tp.hr.attendance.correction", "tp_admin_edit_day", [
-                this.props.employee.id,
+                Number(this.state.employeeId),
                 this.state.workDate,
                 parseClockToFloat(this.state.requestedIn),
                 outFloat,
@@ -202,6 +390,7 @@ export class AdminEditDayDialog extends Component {
                 this.operationToken,
                 cleanLoc,
                 applyAll,
+                this.state.info?.state_digest || false,
             ]);
             const times = res.out ? `${res.in}–${res.out}` : `vào ${res.in}, chưa ra`;
             const place = res.location ? ` · ${res.location}` : "";

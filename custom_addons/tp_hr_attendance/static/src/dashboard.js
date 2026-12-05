@@ -4,6 +4,7 @@ import { registry } from "@web/core/registry";
 import { useService } from "@web/core/utils/hooks";
 import { InlineErrors } from "@tp_web_home/validation/inline_errors";
 import { saveError } from "@tp_web_home/validation/validation";
+import { AdminDeleteDayDialog, AdminEditDayDialog } from "./admin_edit";
 import { CHART_COLORS, baseOptions, useLiveChart } from "./charts";
 import { GROUP_COLORS, GROUP_ORDER, STATE_ORDER, attendanceIssue, downloadBase64, formatDate, readStore, stepPeriod, writeStore } from "./common";
 import { GroupDialog } from "./group_dialog";
@@ -468,6 +469,7 @@ export class AttendanceDashboard extends Component {
         const close = this.dialog.add(GroupDialog, {
             group, labels: groups.labels, counts: groups.counts, count: groups.counts[group], date: groups.date,
             scope: () => this.groupScope(),
+            onChanged: () => this.load({ silent: true }),
             register: (dialog) => {
                 this.groupDialogs.add(dialog);
                 return () => this.groupDialogs.delete(dialog);
@@ -480,7 +482,48 @@ export class AttendanceDashboard extends Component {
         this.closeGroup = close;
     }
     openPerson(row) {
-        this.dialog.add(PersonDialog, { params: { employee_id: row.employee_id, mode: "week", date: row.date } });
+        this.dialog.add(PersonDialog, {
+            params: { employee_id: row.employee_id, mode: "week", date: row.date },
+            onChanged: () => this.load({ silent: true }),
+        });
+    }
+    openRecentEdit(row) {
+        if (!this.data?.can_admin_edit || !row?.employee_id || !this.data?.recent_info?.date) {
+            return;
+        }
+        const refresh = () => this.load({ silent: true });
+        this.dialog.add(AdminEditDayDialog, {
+            employee: { id: row.employee_id, name: row.name, code: row.code },
+            workDate: this.data.recent_info.date,
+            onSaved: refresh,
+            onDeleted: refresh,
+        });
+    }
+    editRow(row, ev) {
+        ev?.stopPropagation();
+        if (!this.data?.can_admin_edit || !row?.employee_id || !row?.date) {
+            return;
+        }
+        const refresh = () => this.load({ silent: true });
+        this.dialog.add(AdminEditDayDialog, {
+            employee: { id: row.employee_id, name: row.name, code: row.code },
+            workDate: row.date,
+            currentIn: row.in || "",
+            currentOut: row.out || "",
+            onSaved: refresh,
+            onDeleted: refresh,
+        });
+    }
+    deleteRow(row, ev) {
+        ev?.stopPropagation();
+        if (!this.data?.can_admin_edit || !row?.employee_id || !row?.date || !row.can_delete) {
+            return;
+        }
+        this.dialog.add(AdminDeleteDayDialog, {
+            employee: { id: row.employee_id, name: row.name, code: row.code },
+            workDate: row.date,
+            onDeleted: () => this.load({ silent: true }),
+        });
     }
     openBoard() {
         return this.action.doAction("tp_hr_attendance.action_board");

@@ -35,23 +35,34 @@ from .attendance_common import (
     utc_to_local,
 )
 from .attendance_import import ADVISORY_KEY
+from .attendance_logic import WEEKDAY_FULL_LABELS
 
 STATES = [
     ('draft', 'Nháp'), ('submitted', 'Chờ admin duyệt'), ('withdrawn', 'Đã thu hồi'),
     ('approved', 'Đã duyệt'), ('returned', 'Trả lại'), ('cancelled', 'Đã hủy'),
 ]
+OPERATION_KINDS = [
+    ('adjust', 'Điều chỉnh / sửa giờ'),
+    ('clear_day', 'Xóa công ngày'),
+]
+SOURCE_KIND_LABELS = {
+    'enti': 'API chấm công ENTI',
+    'correction': 'Điều chỉnh / sửa công đã duyệt',
+    'excel': 'Excel máy chấm công',
+    'api': 'API máy chấm công',
+}
 CORRECTION_BUS_TYPE = 'tp_hr_attendance/correction_updated'
 OWNER_FIELDS = {'work_date', 'requested_in', 'requested_out', 'reason', 'evidence_file', 'evidence_name'}
 # Derived on create from the session user's employee; client values are recomputed, never trusted.
 DERIVED_FIELDS = {'employee_id', 'company_id', 'department_id', 'employee_code', 'employee_name'}
 # Values the web client may echo back for a new record; anything else on a system field is refused.
-NEUTRAL = {'state': 'draft', 'name': 'Mới', 'version': 1}
+NEUTRAL = {'state': 'draft', 'name': 'Mới', 'version': 1, 'operation_kind': 'adjust'}
 NO_REVIEWER = ('Chưa có admin (admin gốc hoặc admin được ủy quyền đang hiệu lực) khác bạn để nhận duyệt điều chỉnh công '
                'của công ty này. Vui lòng liên hệ quản trị hệ thống.')
 
 
 def float_clock(value):
-    if not isinstance(value, (int, float)) or not math.isfinite(value) or value < 0 or value >= 24:
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value < 0 or value >= 24:
         return None
     total_seconds = round((value or 0.0) * 3600)
     hours, remainder = divmod(total_seconds, 3600)
@@ -116,8 +127,11 @@ class AttendanceCorrection(models.Model):
     employee_code = fields.Char('Mã TP', readonly=True, default=lambda self: self._tp_own_employee().tp_employee_code)
     employee_name = fields.Char('Người đề nghị', readonly=True, default=lambda self: self._tp_own_employee().name)
     work_date = fields.Date('Ngày công', required=True, index=True)
-    requested_in = fields.Float('Giờ vào đúng', required=True)
-    # Empty only on an admin direct edit (DEC-068): the in time is set, the out follows the machine (see _tp_validate).
+    operation_kind = fields.Selection(
+        OPERATION_KINDS, 'Loại thao tác', default='adjust', required=True, readonly=True, index=True, copy=False,
+    )
+    requested_in = fields.Float('Giờ vào đúng')
+    # Empty only on an admin direct edit (DEC-068) or explicit clear_day (DEC-078); see _tp_validate.
     requested_out = fields.Float('Giờ ra đúng')
     current_in = fields.Char('Giờ vào đang ghi', readonly=True, copy=False)
     current_out = fields.Char('Giờ ra đang ghi', readonly=True, copy=False)
@@ -143,8 +157,11 @@ class AttendanceCorrection(models.Model):
     replaced_times = fields.Char('Giờ gốc được thay', readonly=True, copy=False)
     location = fields.Char('Địa điểm', copy=False)
     replaced_location = fields.Char('Địa điểm cũ', readonly=True, copy=False)
-    admin_edit = fields.Boolean('Admin hệ thống sửa trực tiếp', readonly=True, copy=False,
-                                help='Bản ghi do Admin hệ thống (admin gốc) sửa công trực tiếp, không qua đề nghị của nhân viên (DEC-068).')
+    admin_edit = fields.Boolean('Admin hệ thống thao tác trực tiếp', readonly=True, copy=False,
+                                help='Bản ghi do Admin hệ thống sửa hoặc xóa công trực tiếp, không qua đề nghị của nhân viên (DEC-068/DEC-076/DEC-078).')
+    before_snapshot = fields.Json('Dữ liệu trước thao tác', readonly=True, copy=False)
+    after_snapshot = fields.Json('Dữ liệu sau thao tác', readonly=True, copy=False)
+    source_ref = fields.Char('Tham chiếu nguồn dữ liệu', readonly=True, copy=False)
     version = fields.Integer('Phiên bản', default=1, readonly=True, copy=False)
 
     tp_is_owner = fields.Boolean(compute='_compute_tp_flags')
@@ -231,22 +248,38 @@ class AttendanceCorrection(models.Model):
     def _tp_validate(self):
         today = local_today(DEFAULT_TZ)
         for record in self:
+            if record.work_date and record.work_date > today:
+                raise ValidationError(self.env._('Không đề nghị hoặc điều chỉnh công cho ngày chưa đến.'))
+            if record.operation_kind == 'clear_day':
+                if not record.admin_edit:
+                    raise AccessError(self.env._('Chỉ Admin hệ thống được thực hiện thao tác xóa công ngày.'))
+                continue
             start, end = float_clock(record.requested_in), float_clock(record.requested_out)
             if start is None or end is None:
                 raise ValidationError(self.env._('Giờ vào/ra phải nằm trong ngày (00:00–23:59).'))
             # Only the admin direct edit may leave the out empty; an employee request always gives both times.
             if (record.requested_out or not record.admin_edit) and end <= start:
                 raise ValidationError(self.env._('Giờ ra phải sau giờ vào trong cùng ngày công.'))
-            if record.work_date and record.work_date > today:
-                raise ValidationError(self.env._('Không đề nghị điều chỉnh cho ngày chưa đến.'))
 
     def _tp_log(self, action, **detail):
-        # Times and actors only: the reason, evidence and review note stay on the private request.
+        # For employee self-requests: times and actors only (reason/evidence stay private on the request).
+        # For admin direct edit/delete: explicit audit detail is passed by caller in **detail.
         Log = self.env['tp.hr.attendance.log']
         for record in self:
-            Log._tp_log(record, action, dict({
-                'request': record.name, 'work_date': record.work_date, 'requested_in': clock_label(record.requested_in),
-                'requested_out': out_label(record.requested_out), 'state': record.state, 'version': record.version}, **detail))
+            is_clear = record.operation_kind == 'clear_day'
+            payload = {
+                'request': record.name,
+                'employee_id': record.employee_id.id,
+                'employee_code': record.employee_code or '',
+                'work_date': record.work_date,
+                'operation_kind': record.operation_kind,
+                'requested_in': '' if is_clear else clock_label(record.requested_in),
+                'requested_out': '' if is_clear else out_label(record.requested_out),
+                'state': record.state,
+                'version': record.version,
+            }
+            payload.update(detail)
+            Log._tp_log(record, action, payload)
 
     def _tp_notify_bus(self, event):
         """Notify owner and company admins via bus without leaking private reason/evidence."""
@@ -259,12 +292,13 @@ class AttendanceCorrection(models.Model):
                 'correction_id': record.id,
                 'name': record.name or '',
                 'state': record.state,
+                'operation_kind': record.operation_kind,
                 'work_date': record.work_date.isoformat() if record.work_date else '',
                 'event': event,
             }
             for user in recipients:
                 Bus._sendone(user, CORRECTION_BUS_TYPE, payload)
-            if event == 'approve' and record.work_date:
+            if event in ('approve', 'delete') and record.work_date:
                 group = self.env.ref('base.group_user', raise_if_not_found=False)
                 if group:
                     Bus._sendone(group, 'tp_hr_attendance/updated', {
@@ -494,7 +528,8 @@ class AttendanceCorrection(models.Model):
         """Apply the requested in/out as the day's session, keep the replaced punches inactive, log everything.
 
         Runs in one transaction behind the request row lock and the company import lock; a second
-        approval (retry, double click, other reviewer) finds the state changed and is refused. Any
+        approval (retry, double click, other reviewer) finds the state changed and is refused. A newer
+        admin edit/delete recorded after this request was submitted also blocks silent overwrite. Any
         error rolls the whole transaction back, so the request never shows Approved without the
         session/day rows it produced.
         """
@@ -505,6 +540,28 @@ class AttendanceCorrection(models.Model):
             raise UserError(self.env._('Phiếu không còn chờ duyệt (đã được xử lý trước đó).'))
         self._tp_check_reviewer()
         self._tp_validate()
+        self.env.cr.execute('SELECT pg_advisory_xact_lock(%s, %s)', [ADVISORY_KEY, self.company_id.id])
+        newer = self.sudo().search([
+            ('company_id', '=', self.company_id.id),
+            ('employee_id', '=', self.employee_id.id),
+            ('work_date', '=', self.work_date),
+            ('state', '=', 'approved'),
+            ('id', '!=', self.id),
+        ], order='reviewed_at desc, id desc', limit=1)
+        if newer and self.submitted_at and (
+            (newer.reviewed_at and newer.reviewed_at > self.submitted_at)
+            or (newer.reviewed_at == self.submitted_at and newer.id > self.id)
+        ):
+            act_label = 'xóa công ngày' if newer.operation_kind == 'clear_day' else 'điều chỉnh công'
+            at_str = utc_to_local(newer.reviewed_at).strftime('%H:%M:%S %d/%m/%Y') if newer.reviewed_at else ''
+            raise UserError(self.env._(
+                'Ngày công %(day)s đã có quyết định mới hơn (%(code)s — %(act)s lúc %(at)s) sau khi phiếu này được gửi. '
+                'Không tự ghi đè quyết định mới hơn; vui lòng kiểm tra bảng công và trả lại phiếu nếu không còn phù hợp.',
+                day=self.work_date.strftime('%d/%m/%Y'),
+                code=newer.name,
+                act=act_label,
+                at=at_str,
+            ))
         self._tp_apply_requested_times(note, 'correction_approve')
         self._tp_notify_bus('approve')
         return True
@@ -541,7 +598,12 @@ class AttendanceCorrection(models.Model):
             replaced.write({'active': False, 'superseded_by_id': self.id})
         if same:
             if not same.active:
-                same.write({'active': True, 'superseded_by_id': False})
+                same.write({
+                    'active': True, 'source': 'correction', 'correction_id': self.id,
+                    'superseded_by_id': False, 'superseded_reason': False,
+                })
+            elif same.source != 'correction':
+                same.write({'source': 'correction', 'correction_id': self.id})
             session = same
         elif check_out:
             session = Session.create({
@@ -571,25 +633,52 @@ class AttendanceCorrection(models.Model):
                 })
         else:
             old_location = self.env['tp.hr.attendance.source']._tp_default_location(self.company_id)
+        acted_at = fields.Datetime.now()
+        target_day = day[:1] if day else self.env['tp.hr.attendance.day']
+        after_snapshot = {
+            'operation_kind': 'adjust',
+            'in': clock_label(self.requested_in),
+            'out': out_label(self.requested_out),
+            'location': (self.location or '').strip() if self.admin_edit else (target_day.location_name or ''),
+            'day_id': target_day.id or False,
+            'session_id': session.id or False,
+            'recorded_hours': round(target_day.recorded_hours, 2) if target_day else 0.0,
+            'units': round(target_day.units, 2) if target_day else 0.0,
+            'units_state': target_day.units_state if target_day else '',
+            'data_state': target_day.data_state if target_day else '',
+        }
         vals = {
-            'state': 'approved', 'reviewer_id': self.env.user.id, 'reviewed_at': fields.Datetime.now(), 'review_note': note or False,
-            'version': self.version + 1, 'session_id': session.id or False, 'day_id': day[:1].id or False,
+            'state': 'approved', 'reviewer_id': self.env.user.id, 'reviewed_at': acted_at, 'review_note': note or False,
+            'version': self.version + 1, 'session_id': session.id or False, 'day_id': target_day.id or False,
             'replaced_times': '; '.join(f"{item['in']}–{item['out']} ({sources.get(item['source'], item['source'])})" for item in original) or False,
             'replaced_location': old_location or False,
+            'after_snapshot': after_snapshot,
         }
         if period:
             internal(period).write({'version': period.version + 1})
             vals.update(is_amendment=True, period_id=period.id)
             self.env['tp.hr.attendance.log']._tp_log(period, 'period_amend', {
-                'request': self.name, 'employee_id': self.employee_id.id, 'work_date': self.work_date,
+                'request': self.name, 'operation_kind': 'adjust',
+                'employee_id': self.employee_id.id, 'work_date': self.work_date,
                 'version': period.version, 'original': original,
                 'new': {'in': clock_label(self.requested_in), 'out': out_label(self.requested_out)}})
         internal(self).write(vals)
         self._tp_sync_reviewers()
-        self._tp_log(log_action, original=original, issues_closed=len(issues), amendment=bool(period), **log_detail)
+        extra = dict(log_detail)
+        if self.admin_edit:
+            extra.update({
+                'employee_name': self.employee_name or '',
+                'reason': self.reason or '',
+                'before': self.before_snapshot or {},
+                'after': after_snapshot,
+                'source_ref': self.source_ref or '',
+                'period_name': period.name if period else '',
+                'acted_at': acted_at.isoformat(),
+            })
+        self._tp_log(log_action, original=original, issues_closed=len(issues), amendment=bool(period), **extra)
         return True
 
-    # ------------------------------------------------ admin direct edit
+    # ------------------------------------------------ admin direct edit & delete
     @api.model
     def _tp_is_edit_admin(self, company):
         """Display hint: session user is a System Admin of ``company`` (no lock; actions re-check)."""
@@ -602,12 +691,12 @@ class AttendanceCorrection(models.Model):
 
     @api.model
     def _tp_can_admin_edit(self, company, employee):
-        """Display hint for the day dialog and My Attendance: System Admins edit both self and others (DEC-076)."""
+        """Display hint for the day dialog and My Attendance: System Admins edit/delete both self and others (DEC-076)."""
         return bool(employee and is_original_admin(self.env, company))
 
     @api.model
     def _tp_admin_edit_target(self, employee_id, work_date):
-        """Shared checks of the admin edit: System Admin right, employee of the session company (self or other), valid date."""
+        """Shared checks of admin edit/delete: System Admin right, employee of the session company, valid date."""
         company = self.env.company
         if not is_original_admin(self.env, company):
             require_original_admin(self.env, company)
@@ -619,13 +708,12 @@ class AttendanceCorrection(models.Model):
         except (TypeError, ValueError):
             day_date = False
         if not day_date:
-            raise ValidationError(self.env._('Chọn ngày công cần sửa.'))
+            raise ValidationError(self.env._('Chọn ngày công cần xử lý.'))
         return company, employee, day_date
 
     @api.model
-    def tp_admin_edit_info(self, employee_id, work_date):
-        """What the "Sửa chấm công" dialog shows for any day: times now on the sheet, a pending request, lock."""
-        company, employee, day_date = self._tp_admin_edit_target(employee_id, work_date)
+    def _tp_day_state_snapshot(self, company, employee, day_date):
+        """Inspect canonical, source and lock state for one employee-day; computes optimistic-lock digest."""
         today = local_today(DEFAULT_TZ)
         Day = self.env['tp.hr.attendance.day']
         cell = {}
@@ -633,52 +721,212 @@ class AttendanceCorrection(models.Model):
             cells, _leave = Day._tp_presence(company, [employee.id], day_date, day_date, today)
             cell = cells.get((employee.id, day_date)) or {}
         day = Day.sudo().search([('employee_id', '=', employee.id), ('work_date', '=', day_date)], limit=1)
+        sessions = self.env['tp.hr.attendance.session'].sudo().search([
+            ('employee_id', '=', employee.id), ('work_date', '=', day_date), ('active', '=', True),
+        ], order='check_in, id')
+        issues = self.env['tp.hr.attendance.line'].sudo().search([
+            ('employee_id', '=', employee.id), ('work_date', '=', day_date), ('issue_open', '=', True),
+        ], order='id')
+        events = self.env['tp.hr.attendance.event'].sudo().search([
+            ('company_id', '=', company.id), ('employee_id', '=', employee.id),
+            ('state', '=', 'mapped'), ('local_date', '=', day_date),
+        ], order='timestamp, id')
+        enti_days = self.env['tp.hr.attendance.enti.day'].sudo().search([
+            ('company_id', '=', company.id), ('employee_id', '=', employee.id), ('work_date', '=', day_date),
+            ('state', 'in', ('applied', 'locked_period', 'superseded_correction')),
+        ], order='id')
+        latest_approved = self.sudo().search([
+            ('company_id', '=', company.id), ('employee_id', '=', employee.id),
+            ('work_date', '=', day_date), ('state', '=', 'approved'),
+        ], order='reviewed_at desc, id desc', limit=1)
+        pending = self.sudo().search([
+            ('employee_id', '=', employee.id), ('work_date', '=', day_date), ('state', '=', 'submitted'),
+        ], limit=1)
+        period = self.env['tp.hr.attendance.period'].sudo().search([
+            ('company_id', '=', company.id), ('state', '=', 'locked'),
+            ('date_from', '<=', day_date), ('date_to', '>=', day_date),
+        ], limit=1)
+
+        is_cleared = bool(latest_approved and latest_approved.operation_kind == 'clear_day')
+        has_punched_day = bool(day and (day.in_time or day.out_time or day.source_kind != 'enti'))
+        has_deletable_data = bool(
+            day_date <= today and not is_cleared and (
+                cell.get('in') or cell.get('out') or sessions or issues or has_punched_day
+                or events or (latest_approved and latest_approved.operation_kind != 'clear_day')
+            ),
+        )
+        in_exact = _exact_cell_clock(cell.get('in') or '', cell.get('in_at'))
+        out_exact = _exact_cell_clock(cell.get('out') or '', cell.get('out_at'))
+        source_kind = cell.get('source') or (day.source_kind if day else '') or ('correction' if latest_approved else '')
+        source_label = SOURCE_KIND_LABELS.get(source_kind, '')
+        source_parts = []
+        if sessions:
+            source_parts.append('sessions:' + ','.join(str(s.id) for s in sessions))
+        if day:
+            source_parts.append(f'day:{day.id}({day.source_kind or "excel"})')
+        if enti_days:
+            source_parts.append('enti:' + ','.join(str(r.id) for r in enti_days))
+        if events:
+            source_parts.append('events:' + ','.join(str(e.id) for e in events))
+        if issues:
+            source_parts.append('issues:' + ','.join(str(i.id) for i in issues))
+        if latest_approved:
+            source_parts.append(f'corr:{latest_approved.name}')
+        source_ref = ' | '.join(source_parts)
+
+        before_snapshot = {
+            'state': cell.get('state') or '',
+            'state_label': cell.get('label') or '',
+            'in': cell.get('in') or '',
+            'out': cell.get('out') or '',
+            'in_exact': in_exact,
+            'out_exact': out_exact,
+            'source': source_kind,
+            'day_id': day.id if day else False,
+            'recorded_hours': round(day.recorded_hours, 2) if day else 0.0,
+            'units': round(day.units, 2) if day else 0.0,
+            'units_state': day.units_state if day else '',
+            'late': cell.get('late'),
+            'early': cell.get('early'),
+            'location': cell.get('location') or '',
+            'sessions': [
+                {'id': s.id, 'in': dt_clock(s.check_in), 'out': dt_clock(s.check_out), 'source': s.source}
+                for s in sessions
+            ],
+            'issues': [
+                {'id': i.id, 'kind': i.kind, 'raw_in': i.raw_in or '', 'raw_out': i.raw_out or ''}
+                for i in issues
+            ],
+            'events': [
+                {'id': e.id, 'at': dt_clock(e.timestamp), 'direction': e.direction}
+                for e in events
+            ],
+            'enti_day_ids': enti_days.ids,
+            'latest_correction': {
+                'id': latest_approved.id,
+                'name': latest_approved.name,
+                'operation_kind': latest_approved.operation_kind,
+            } if latest_approved else False,
+            'locked': bool(period),
+        }
+        digest_payload = {
+            'c': company.id, 'e': employee.id, 'd': day_date.isoformat(),
+            'day': [day.id, day.version, day.in_time or '', day.out_time or '', day.source_kind or '', day.data_state or ''] if day else None,
+            'sessions': [(s.id, s.check_in.isoformat(), s.check_out.isoformat(), s.source) for s in sessions],
+            'issues': [(i.id, i.kind, i.raw_in or '', i.raw_out or '') for i in issues],
+            'events': [(e.id, e.timestamp.isoformat(), e.direction) for e in events],
+            'enti': [(r.id, r.vao_dau or '', r.ra_cuoi or '', r.state) for r in enti_days],
+            'corr': [latest_approved.id, latest_approved.version, latest_approved.operation_kind] if latest_approved else None,
+            'pending': pending.id if pending else 0,
+            'locked': period.id if period else 0,
+        }
+        state_digest = hashlib.sha256(json.dumps(digest_payload, sort_keys=True).encode()).hexdigest()[:24]
+        return {
+            'today': today, 'cell': cell, 'day': day, 'sessions': sessions, 'issues': issues,
+            'events': events, 'enti_days': enti_days, 'latest_approved': latest_approved,
+            'pending': pending, 'period': period, 'is_cleared': is_cleared,
+            'has_deletable_data': has_deletable_data, 'in_exact': in_exact, 'out_exact': out_exact,
+            'source_kind': source_kind, 'source_label': source_label, 'source_ref': source_ref,
+            'before_snapshot': before_snapshot, 'state_digest': state_digest,
+        }
+
+    @api.model
+    def tp_admin_edit_info(self, employee_id, work_date):
+        """What the "Sửa chấm công" / "Xóa công ngày này" dialogs show for one employee-day."""
+        company, employee, day_date = self._tp_admin_edit_target(employee_id, work_date)
+        snap = self._tp_day_state_snapshot(company, employee, day_date)
+        today = snap['today']
+        cell = snap['cell']
+        day = snap['day']
         default_location = self.env['tp.hr.attendance.source']._tp_default_location(company)
         if day and day.location_override:
             current_location = day.location_name or ''
         else:
             current_location = (default_location or cell.get('location') or (day.location_name if day else '') or '')
-        pending = self.sudo().search([('employee_id', '=', employee.id), ('work_date', '=', day_date), ('state', '=', 'submitted')], limit=1)
         now_local = utc_to_local(fields.Datetime.now()) if day_date == today else None
+        tz_ctx = self.with_context(tz=DEFAULT_TZ)
+        history_records = self.sudo().search([
+            ('company_id', '=', company.id), ('employee_id', '=', employee.id),
+            ('work_date', '=', day_date), ('state', '=', 'approved'),
+        ], order='reviewed_at desc, id desc', limit=10)
+        history = []
+        for rec in history_records:
+            is_clear = rec.operation_kind == 'clear_day'
+            acted = fields.Datetime.context_timestamp(tz_ctx, rec.reviewed_at).strftime('%H:%M %d/%m/%Y') if rec.reviewed_at else ''
+            history.append({
+                'id': rec.id,
+                'name': rec.name or '',
+                'operation_kind': rec.operation_kind,
+                'action_label': (
+                    'Admin hệ thống đã xóa công' if is_clear
+                    else ('Admin hệ thống đã sửa' if rec.admin_edit else 'Đề nghị điều chỉnh đã duyệt')
+                ),
+                'actor': rec.reviewer_id.name or rec.create_uid.name or '',
+                'acted_at': acted,
+                'in': '' if is_clear else clock_label(rec.requested_in),
+                'out': '' if is_clear else out_label(rec.requested_out),
+                'replaced_times': rec.replaced_times or '',
+                'reason': rec.reason or '',
+                'is_amendment': bool(rec.is_amendment),
+            })
+        latest_approved = snap['latest_approved']
         return {
             'employee': {'id': employee.id, 'name': employee.name or '', 'code': employee.tp_employee_code or ''},
-            'date': day_date.isoformat(), 'today': today.isoformat(), 'future': day_date > today,
+            'date': day_date.isoformat(),
+            'date_display': day_date.strftime('%d/%m/%Y'),
+            'weekday_full': WEEKDAY_FULL_LABELS[day_date.weekday()],
+            'today': today.isoformat(),
+            'future': day_date > today,
             # Today: times after this clock have not happened yet (the server re-checks on save).
             'now': now_local.strftime('%H:%M:%S' if now_local.second else '%H:%M') if now_local else '',
             'now_full': now_local.strftime('%H:%M:%S') if now_local else '',
             'in': cell.get('in') or '', 'out': cell.get('out') or '',
-            'in_exact': _exact_cell_clock(cell.get('in') or '', cell.get('in_at')),
-            'out_exact': _exact_cell_clock(cell.get('out') or '', cell.get('out_at')),
+            'in_exact': snap['in_exact'],
+            'out_exact': snap['out_exact'],
             'location': current_location,
             'default_location': default_location,
             'location_override': bool(day and day.location_override),
             'state_label': cell.get('label') or '',
-            'corrected': cell.get('source') == 'correction', 'pending': pending.name or '',
-            'locked': bool(self.env['tp.hr.attendance.period']._tp_is_locked(company.id, day_date)),
+            'source_label': snap['source_label'],
+            'corrected': cell.get('source') == 'correction' and not snap['is_cleared'],
+            'is_cleared': snap['is_cleared'],
+            'cleared_reason': (latest_approved.reason or '') if snap['is_cleared'] else '',
+            'can_delete': bool(snap['has_deletable_data'] and not snap['pending']),
+            'has_deletable_data': snap['has_deletable_data'],
+            'state_digest': snap['state_digest'],
+            'pending': snap['pending'].name or '',
+            'locked': bool(snap['period']),
+            'period_name': snap['period'].name or '',
+            'history': history,
         }
 
     @api.model
-    def tp_admin_edit_day(self, employee_id, work_date, requested_in, requested_out, reason, operation_token=False, location=None, apply_location_all=False):
-        """Original Admin sets another person's in/out for one day directly (DEC-068).
+    def tp_admin_edit_day(
+        self, employee_id, work_date, requested_in, requested_out, reason,
+        operation_token=False, location=None, apply_location_all=False, expected_digest=False,
+    ):
+        """System Admin sets any employee's in/out for one day directly (DEC-068 / DEC-076 / DEC-078).
 
         Stored as an approved correction flagged ``admin_edit`` (author = reviewer = the admin), so the
         existing guarantees hold: ENTI sync never overwrites the times set here, the old times stay as
         inactive sessions, a locked period needs a note (the reason) and the employee sees the record and
         reason. The out may be left empty (``False``/``None``/``''``): the day shows the in alone (today:
-        still working) and the machine's out completes it when it arrives. Today's times cannot lie after
-        the current minute, so the newest marks stay in real time order. Delegated admins, HR and
-        department heads are refused. A retry with the same token returns the first result instead of
-        editing twice.
+        still working) and the machine's out completes it when it arrives. Empty in+out NEVER simulates
+        deletion; use ``tp_admin_delete_day`` explicitly.
         """
         require_original_admin(self.env, self.env.company)  # under the delegation lock: a concurrent revoke serializes
         if operation_token and (not isinstance(operation_token, str) or not re.fullmatch(r'[0-9a-f]{16}', operation_token)):
             raise ValidationError(self.env._('Mã thao tác lưu không hợp lệ.'))
         company, employee, day_date = self._tp_admin_edit_target(employee_id, work_date)
-        start = None if isinstance(requested_in, bool) else float_clock(requested_in)
+        in_empty = requested_in is None or requested_in is False or (isinstance(requested_in, str) and not requested_in.strip())
+        out_empty = requested_out is None or requested_out is False or (isinstance(requested_out, str) and not requested_out.strip())
+        if in_empty and out_empty:
+            raise ValidationError(self.env._('Không để trống cả giờ vào và giờ ra để xóa công; dùng thao tác "Xóa công ngày này".'))
+        start = None if in_empty or isinstance(requested_in, bool) else float_clock(requested_in)
         if start is None:
             raise ValidationError(self.env._('Nhập giờ vào hợp lệ (00:00–23:59).'))
         # Empty = no out yet. A number 0 is not empty: it is refused below as an out not after the in.
-        if requested_out is None or requested_out is False or (isinstance(requested_out, str) and not requested_out.strip()):
+        if out_empty:
             requested_out = False
         else:
             end = None if isinstance(requested_out, bool) else float_clock(requested_out)
@@ -687,7 +935,10 @@ class AttendanceCorrection(models.Model):
             if end <= start:
                 # Checked here: a stored out of 0 would read as "no out".
                 raise ValidationError(self.env._('Giờ ra phải sau giờ vào trong cùng ngày công.'))
-        if day_date == local_today(DEFAULT_TZ):
+        today = local_today(DEFAULT_TZ)
+        if day_date > today:
+            raise ValidationError(self.env._('Không đề nghị hoặc điều chỉnh công cho ngày chưa đến.'))
+        if day_date == today:
             now = utc_to_local(fields.Datetime.now())
             now_clock = time(now.hour, now.minute, now.second)
             now_str = now_clock.strftime('%H:%M:%S' if now_clock.second else '%H:%M')
@@ -701,15 +952,8 @@ class AttendanceCorrection(models.Model):
         reason = (reason or '').strip()
         if not reason:
             raise UserError(self.env._('Nhập lý do sửa công; lý do được lưu cùng lịch sử và nhân viên xem được.'))
-        Sudo = self.sudo()
-        if operation_token:
-            done = Sudo.search([('employee_id', '=', employee.id), ('create_token', '=like', f'{operation_token}:%')], limit=1)
-            if done:
-                return done._tp_admin_edit_result()
-        pending = Sudo.search([('employee_id', '=', employee.id), ('work_date', '=', day_date), ('state', '=', 'submitted')], limit=1)
-        if pending:
-            raise UserError(self.env._('Ngày này đang có đề nghị %(name)s chờ duyệt; duyệt hoặc trả lại phiếu đó trước khi sửa trực tiếp.',
-                                       name=pending.name))
+        # Serialize with ENTI sync, period locks, approvals and concurrent admin edits/deletes.
+        self.env.cr.execute('SELECT pg_advisory_xact_lock(%s, %s)', [ADVISORY_KEY, company.id])
         apply_all = bool(apply_location_all)
         default_location = self.env['tp.hr.attendance.source']._tp_default_location(company)
         day = self.env['tp.hr.attendance.day'].sudo().search([('employee_id', '=', employee.id), ('work_date', '=', day_date)], limit=1)
@@ -719,17 +963,46 @@ class AttendanceCorrection(models.Model):
             clean_location = (day.location_name or '').strip()
         else:
             clean_location = default_location or ((day.location_name or '').strip() if day else '')
+        payload_sig = hashlib.sha256(json.dumps({
+            'op': 'adjust', 'd': day_date.isoformat(),
+            'in': clock_label(requested_in), 'out': out_label(requested_out),
+            'r': reason, 'loc': clean_location, 'all': apply_all,
+        }, sort_keys=True).encode()).hexdigest()[:12]
+        token_value = f'{operation_token}:admin_edit:{payload_sig}' if operation_token else False
+        Sudo = self.sudo()
+        if operation_token:
+            done = Sudo.search([('employee_id', '=', employee.id), ('create_token', '=like', f'{operation_token}:%')], limit=1)
+            if done:
+                if done.create_token in (token_value, f'{operation_token}:admin_edit'):
+                    res = done._tp_admin_edit_result()
+                    res['applied_location_all'] = apply_all
+                    return res
+                raise UserError(self.env._('Mã thao tác đã được dùng cho một thay đổi khác; vui lòng tải lại hộp thoại trước khi thử lại.'))
+        snap = self._tp_day_state_snapshot(company, employee, day_date)
+        if expected_digest and expected_digest != snap['state_digest']:
+            raise UserError(self.env._(
+                'Dữ liệu công ngày %(day)s đã thay đổi sau khi bạn mở hộp thoại; vui lòng tải lại trước khi lưu.',
+                day=day_date.strftime('%d/%m/%Y'),
+            ))
+        if snap['pending']:
+            raise UserError(self.env._('Ngày này đang có đề nghị %(name)s chờ duyệt; duyệt hoặc trả lại phiếu đó trước khi sửa trực tiếp.',
+                                       name=snap['pending'].name))
         try:
             with self.env.cr.savepoint():
                 # Born approved (never a draft or a pending request): author and reviewer are this admin.
                 record = internal(self).create({
                     'employee_id': employee.id, 'company_id': company.id, 'department_id': employee.department_id.id,
                     'employee_code': employee.tp_employee_code, 'employee_name': employee.name, 'work_date': day_date,
+                    'operation_kind': 'adjust',
                     'requested_in': requested_in, 'requested_out': requested_out, 'reason': reason, 'admin_edit': True,
                     'location': clean_location or False,
                     'state': 'approved', 'reviewer_id': self.env.user.id, 'reviewed_at': fields.Datetime.now(),
-                    'current_in': day.in_time or False, 'current_out': day.out_time or False, 'day_id': day.id or False,
-                    'create_token': f'{operation_token}:admin_edit' if operation_token else False,
+                    'current_in': snap['before_snapshot']['in'] or False,
+                    'current_out': snap['before_snapshot']['out'] or False,
+                    'day_id': day.id or False,
+                    'before_snapshot': snap['before_snapshot'],
+                    'source_ref': snap['source_ref'] or False,
+                    'create_token': token_value,
                 })
         except UniqueViolation as error:
             if error.diag.constraint_name == self._one_create_token.full_name(self):
@@ -761,10 +1034,222 @@ class AttendanceCorrection(models.Model):
         record = self.sudo()
         return {
             'id': record.id, 'name': record.name, 'state': record.state,
+            'operation_kind': record.operation_kind,
             'work_date': record.work_date.isoformat() if record.work_date else '',
-            'in': clock_label(record.requested_in), 'out': out_label(record.requested_out),
+            'in': '' if record.operation_kind == 'clear_day' else clock_label(record.requested_in),
+            'out': '' if record.operation_kind == 'clear_day' else out_label(record.requested_out),
             'location': record.location or '',
             'replaced_times': record.replaced_times or '', 'amendment': bool(record.is_amendment),
+        }
+
+    @api.model
+    def tp_admin_delete_day(self, employee_id, work_date, reason, operation_token=False, expected_digest=False):
+        """System Admin explicitly deletes one employee's attendance for one day (DEC-078).
+
+        Creates an approved ``clear_day`` tombstone in ``tp.hr.attendance.correction``:
+        - Deactivates active sessions (kept inactive with ``superseded_by_id``; never physically deleted).
+        - Marks ENTI day records as ``superseded_correction`` (raw ENTI evidence preserved; ENTI never restores).
+        - Closes open Excel issues and drops the canonical ``tp.hr.attendance.day`` summary.
+        - Suppresses raw device events in ``_tp_presence`` without deleting immutable event history.
+        - Never invents leave/rest; post-delete state follows existing schedule rules (``no_punch_state``).
+        - Subsequent authorized ``tp_admin_edit_day`` creates a newer ``adjust`` record and cleanly takes over.
+        """
+        require_original_admin(self.env, self.env.company)  # under delegation lock: concurrent revoke takes effect immediately
+        if operation_token and (not isinstance(operation_token, str) or not re.fullmatch(r'[0-9a-f]{16}', operation_token)):
+            raise ValidationError(self.env._('Mã thao tác xóa không hợp lệ.'))
+        company, employee, day_date = self._tp_admin_edit_target(employee_id, work_date)
+        today = local_today(DEFAULT_TZ)
+        if day_date > today:
+            raise ValidationError(self.env._('Không xóa công cho ngày tương lai.'))
+        reason = (reason or '').strip()
+        if not reason:
+            raise UserError(self.env._('Nhập lý do xóa công; lý do được lưu vào nhật ký kiểm toán và nhân viên xem được.'))
+        self.env.cr.execute('SELECT pg_advisory_xact_lock(%s, %s)', [ADVISORY_KEY, company.id])
+        payload_sig = hashlib.sha256(json.dumps(
+            {'op': 'clear_day', 'd': day_date.isoformat(), 'r': reason},
+            sort_keys=True,
+        ).encode()).hexdigest()[:12]
+        token_value = f'{operation_token}:admin_delete:{payload_sig}' if operation_token else False
+        Sudo = self.sudo()
+        if operation_token:
+            done = Sudo.search([('employee_id', '=', employee.id), ('create_token', '=like', f'{operation_token}:%')], limit=1)
+            if done:
+                if done.create_token == token_value:
+                    return done._tp_admin_delete_result()
+                raise UserError(self.env._('Mã thao tác đã được dùng cho một thay đổi khác; vui lòng tải lại hộp thoại trước khi thử lại.'))
+        snap = self._tp_day_state_snapshot(company, employee, day_date)
+        if expected_digest and expected_digest != snap['state_digest']:
+            raise UserError(self.env._(
+                'Dữ liệu công ngày %(day)s đã thay đổi sau khi bạn mở hộp thoại; vui lòng tải lại trước khi xác nhận xóa.',
+                day=day_date.strftime('%d/%m/%Y'),
+            ))
+        if snap['pending']:
+            raise UserError(self.env._(
+                'Ngày này đang có đề nghị %(name)s chờ duyệt; duyệt hoặc trả lại phiếu đó trước khi xóa công trực tiếp.',
+                name=snap['pending'].name,
+            ))
+        if snap['period']:
+            require(self.env, 'lock', company)
+        if snap['is_cleared']:
+            raise UserError(self.env._('Công ngày %(day)s đã được xóa trước đó.', day=day_date.strftime('%d/%m/%Y')))
+        if not snap['has_deletable_data']:
+            raise UserError(self.env._('Ngày %(day)s không có dữ liệu chấm công để xóa.', day=day_date.strftime('%d/%m/%Y')))
+        try:
+            with self.env.cr.savepoint():
+                record = internal(self).create({
+                    'employee_id': employee.id,
+                    'company_id': company.id,
+                    'department_id': employee.department_id.id,
+                    'employee_code': employee.tp_employee_code,
+                    'employee_name': employee.name,
+                    'work_date': day_date,
+                    'operation_kind': 'clear_day',
+                    'requested_in': False,
+                    'requested_out': False,
+                    'reason': reason,
+                    'admin_edit': True,
+                    'state': 'approved',
+                    'reviewer_id': self.env.user.id,
+                    'reviewed_at': fields.Datetime.now(),
+                    'current_in': snap['before_snapshot']['in'] or False,
+                    'current_out': snap['before_snapshot']['out'] or False,
+                    'before_snapshot': snap['before_snapshot'],
+                    'source_ref': snap['source_ref'] or False,
+                    'create_token': token_value,
+                })
+        except UniqueViolation as error:
+            if error.diag.constraint_name == self._one_create_token.full_name(self):
+                message = 'Concurrent admin attendance delete'
+                raise ConcurrencyError(message) from error
+            raise
+        record = record.with_env(self.env)
+        record._tp_apply_clear_day(reason, snap)
+        record._tp_notify_bus('delete')
+        return record._tp_admin_delete_result()
+
+    def _tp_apply_clear_day(self, reason, snap):
+        """Apply explicit day-deletion tombstone inside the active transaction & advisory lock."""
+        self.ensure_one()
+        period = snap['period']
+        sessions = snap['sessions']
+        issues = snap['issues']
+        enti_days = snap['enti_days']
+        events = snap['events']
+        Session = self.env['tp.hr.attendance.session']
+        sources = dict(Session._fields['source'].selection)
+        original = [
+            {'in': dt_clock(s.check_in), 'out': dt_clock(s.check_out), 'source': s.source, 'session': s.id}
+            for s in sessions
+        ]
+        if sessions:
+            internal(sessions).write({
+                'active': False,
+                'superseded_by_id': self.id,
+                'superseded_reason': self.env._('Admin hệ thống xóa công ngày (%(name)s)', name=self.name),
+            })
+        if issues:
+            internal(issues).write({
+                'issue_open': False,
+                'resolution': self.env._('Đã đóng do Admin hệ thống xóa công ngày (%(name)s).', name=self.name),
+            })
+        if enti_days:
+            internal(enti_days).write({'state': 'superseded_correction'})
+        Day = self.env['tp.hr.attendance.day']
+        old_location = ''
+        if snap['day']:
+            old_location = (snap['day'].location_name or '').strip()
+        Day._tp_refresh(self.company_id, {(self.employee_id.id, self.work_date)}, allow_locked=bool(period))
+        today = local_today(DEFAULT_TZ)
+        after_cells, _leave = Day._tp_presence(self.company_id, [self.employee_id.id], self.work_date, self.work_date, today)
+        after_cell = after_cells.get((self.employee_id.id, self.work_date)) or {}
+        after_snapshot = {
+            'operation_kind': 'clear_day',
+            'state': after_cell.get('state') or '',
+            'state_label': after_cell.get('label') or '',
+            'in': '',
+            'out': '',
+            'recorded_hours': 0.0,
+            'units': 0.0,
+            'late': None,
+            'early': None,
+            'cleared': True,
+        }
+        if original:
+            replaced_times = '; '.join(
+                f"{item['in']}–{item['out']} ({sources.get(item['source'], item['source'])})" for item in original
+            )
+        else:
+            b = snap['before_snapshot']
+            if b.get('in_exact') or b.get('out_exact'):
+                src_txt = SOURCE_KIND_LABELS.get(b.get('source') or '', b.get('source') or '')
+                span = f"{b.get('in_exact') or '—'}–{b.get('out_exact') or '—'}"
+                replaced_times = f'{span} ({src_txt})' if src_txt else span
+            else:
+                replaced_times = ''
+        acted_at = fields.Datetime.now()
+        vals = {
+            'state': 'approved',
+            'reviewer_id': self.env.user.id,
+            'reviewed_at': acted_at,
+            'review_note': reason,
+            'version': self.version + 1,
+            'session_id': False,
+            'day_id': False,
+            'replaced_times': replaced_times or False,
+            'replaced_location': old_location or False,
+            'after_snapshot': after_snapshot,
+        }
+        if period:
+            internal(period).write({'version': period.version + 1})
+            vals.update(is_amendment=True, period_id=period.id)
+            self.env['tp.hr.attendance.log']._tp_log(period, 'period_amend', {
+                'request': self.name,
+                'operation_kind': 'clear_day',
+                'employee_id': self.employee_id.id,
+                'work_date': self.work_date,
+                'version': period.version,
+                'reason': reason,
+                'before': snap['before_snapshot'],
+                'after': after_snapshot,
+                'source_ref': snap['source_ref'],
+            })
+        internal(self).write(vals)
+        self._tp_sync_reviewers()
+        self._tp_log(
+            'correction_admin_delete',
+            admin_edit=True,
+            employee_name=self.employee_name or '',
+            reason=reason,
+            before=snap['before_snapshot'],
+            after=after_snapshot,
+            original=original,
+            issues_closed=len(issues),
+            enti_superseded=len(enti_days),
+            events_suppressed=len(events),
+            source_ref=snap['source_ref'],
+            amendment=bool(period),
+            period_name=period.name if period else '',
+            acted_at=acted_at.isoformat(),
+        )
+        return True
+
+    def _tp_admin_delete_result(self):
+        self.ensure_one()
+        record = self.sudo()
+        after = record.after_snapshot or {}
+        return {
+            'id': record.id,
+            'name': record.name,
+            'state': record.state,
+            'operation_kind': record.operation_kind,
+            'work_date': record.work_date.isoformat() if record.work_date else '',
+            'deleted': True,
+            'in': '',
+            'out': '',
+            'after_state': after.get('state') or '',
+            'after_state_label': after.get('state_label') or '',
+            'replaced_times': record.replaced_times or '',
+            'amendment': bool(record.is_amendment),
         }
 
     # ------------------------------------------------------------ dialogs

@@ -4,6 +4,7 @@ import { Dialog } from "@web/core/dialog/dialog";
 import { useService } from "@web/core/utils/hooks";
 import { InlineErrors } from "@tp_web_home/validation/inline_errors";
 import { saveError } from "@tp_web_home/validation/validation";
+import { AdminDeleteDayDialog, AdminEditDayDialog } from "./admin_edit";
 import { GROUP_ORDER, formatDate } from "./common";
 import { AttPager } from "./parts";
 
@@ -18,6 +19,7 @@ export class GroupDialog extends Component {
 
     setup() {
         this.orm = useService("orm");
+        this.dialog = useService("dialog");
         this.sizes = SIZES;
         this.formatDate = formatDate;
         this.state = proxy({
@@ -65,7 +67,38 @@ export class GroupDialog extends Component {
         return Boolean(this.state.q || this.state.dept);
     }
     get colspan() {
-        return { working: 7, done: 8, not_started: 4, unknown: 5 }[this.state.group] || 4;
+        const base = { working: 7, done: 8, not_started: 4, unknown: 5 }[this.state.group] || 4;
+        return base + (this.data?.can_admin_edit ? 1 : 0);
+    }
+    editRow(row) {
+        if (!this.data?.can_admin_edit || !row?.employee_id || !row?.date) {
+            return;
+        }
+        const refresh = () => {
+            this.load({ silent: true });
+            this.props.onChanged?.();
+        };
+        this.dialog.add(AdminEditDayDialog, {
+            employee: { id: row.employee_id, name: row.name, code: row.code },
+            workDate: row.date,
+            currentIn: row.in || "",
+            currentOut: row.out || "",
+            onSaved: refresh,
+            onDeleted: refresh,
+        });
+    }
+    deleteRow(row) {
+        if (!this.data?.can_admin_edit || !row?.employee_id || !row?.date || !row.can_delete) {
+            return;
+        }
+        this.dialog.add(AdminDeleteDayDialog, {
+            employee: { id: row.employee_id, name: row.name, code: row.code },
+            workDate: row.date,
+            onDeleted: () => {
+                this.load({ silent: true });
+                this.props.onChanged?.();
+            },
+        });
     }
     isFresh(row) {
         return Boolean(this.state.fresh[row.employee_id]);

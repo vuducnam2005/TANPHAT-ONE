@@ -4,7 +4,18 @@
     <Dialog title="'Sửa chấm công'" size="'md'">
         <div class="o_tp_att_dialog o_tp_att_admin_edit">
             <InlineErrors errors="this.fieldErrors" server="this.state.serverError" attempt="this.state.attempt"/>
-            <p class="mb-3">
+            <div t-if="this.employees.length" class="mb-3">
+                <label for="tp_att_admin_edit_employee" class="form-label fw-semibold">Nhân viên <span class="text-danger">*</span></label>
+                <select id="tp_att_admin_edit_employee" class="form-select"
+                    t-att-class="{'is-invalid': this.hasFieldError('employee')}"
+                    t-att-disabled="this.state.busy" t-on-change="(ev) => this.onEmployeeChange(ev)">
+                    <option t-foreach="this.employees" t-as="emp" t-key="emp.id" t-att-value="emp.id"
+                        t-att-selected="emp.id === this.state.employeeId">
+                        <t t-out="emp.name"/><t t-if="emp.code"> (<t t-out="emp.code"/>)</t><t t-if="emp.department"> · <t t-out="emp.department"/></t>
+                    </option>
+                </select>
+            </div>
+            <p t-else="" class="mb-3">
                 <strong t-out="this.employee.name"/>
                 <span class="o_tp_att_muted"> · <t t-out="this.employee.code or 'Chưa có mã'"/></span>
             </p>
@@ -18,25 +29,36 @@
                 <div class="col-sm-6 o_tp_att_muted small" role="status" aria-live="polite">
                     <t t-if="this.state.loadingInfo">Đang tải giờ của ngày…</t>
                     <t t-elif="this.state.info">
+                        <div>
+                            <strong t-out="this.state.info.weekday_full"/> · <t t-out="this.state.info.date_display"/>
+                        </div>
                         Đang ghi: Vào <strong t-out="this.state.info.in or '—'"/> · Ra <strong t-out="this.state.info.out or '—'"/>
                         <t t-if="this.state.info.location"> · <strong t-out="this.state.info.location"/></t>
                         <t t-if="this.state.info.state_label"> (<t t-out="this.state.info.state_label"/>)</t>
+                        <span t-if="this.state.info.source_label and !this.state.info.is_cleared" class="d-block">
+                            Nguồn: <t t-out="this.state.info.source_label"/>
+                        </span>
                         <span t-if="this.state.info.corrected" class="d-block">Ngày này đã được điều chỉnh trước đó.</span>
                     </t>
                 </div>
             </div>
             <div t-if="this.state.info?.pending" class="alert alert-danger mb-3" role="alert">
-                Ngày này có đề nghị <strong t-out="this.state.info.pending"/> đang chờ duyệt. Duyệt hoặc trả lại phiếu đó trước khi sửa trực tiếp.
+                Ngày này có đề nghị <strong t-out="this.state.info.pending"/> đang chờ duyệt. Duyệt hoặc trả lại phiếu đó trước khi sửa hoặc xóa trực tiếp.
             </div>
             <div t-elif="this.state.info?.future" class="alert alert-danger mb-3" role="alert">
                 Ngày chưa đến: chỉ sửa được ngày đã qua hoặc hôm nay.
             </div>
             <div t-elif="this.state.info?.locked" class="alert alert-info mb-3" role="note">
-                Ngày thuộc kỳ công đã chốt: bản sửa được ghi là đính chính kỳ, lý do là căn cứ đính chính.
+                Ngày thuộc kỳ công đã chốt (<strong t-out="this.state.info.period_name or 'Kỳ chốt'"/>): bản sửa được ghi là đính chính kỳ, lý do là căn cứ đính chính.
+            </div>
+            <div t-if="this.state.info?.is_cleared" class="alert alert-secondary mb-3" role="status">
+                <strong>Công ngày này đã được xóa trước đó.</strong>
+                <t t-if="this.state.info.cleared_reason"> Lý do: <t t-out="this.state.info.cleared_reason"/>.</t>
+                Nhập giờ vào/ra mới bên dưới nếu bạn muốn ghi nhận lại công cho ngày này.
             </div>
             <div class="alert alert-warning mb-3" role="note">
-                Chỉ Admin hệ thống được sửa trực tiếp. Bản sửa có hiệu lực ngay, đồng bộ máy chấm công không ghi đè giờ đã nhập;
-                giờ cũ và lý do được lưu lịch sử, nhân viên xem được.
+                Chỉ Admin hệ thống được sửa hoặc xóa trực tiếp. Thao tác có hiệu lực ngay, đồng bộ máy chấm công không ghi đè;
+                dữ liệu cũ và lý do được lưu lịch sử, nhân viên xem được.
             </div>
             <div class="mb-3">
                 <label for="tp_att_admin_edit_in" class="form-label fw-semibold d-block">
@@ -104,15 +126,134 @@
             <div class="mb-2">
                 <label for="tp_att_admin_edit_reason" class="form-label fw-semibold">Lý do sửa <span class="text-danger">*</span></label>
                 <textarea id="tp_att_admin_edit_reason" class="form-control" rows="3" placeholder="Căn cứ sửa (ví dụ: máy chấm công lỗi, đi công tác…)"
+                    t-att-class="{'is-invalid': this.hasFieldError('reason')}"
                     t-model.proxy="this.state.reason" t-att-disabled="this.state.busy"/>
             </div>
+            <details t-if="this.state.info?.history?.length" class="o_tp_att_admin_history mt-3">
+                <summary>Lịch sử sửa / xóa ngày này (<t t-out="this.state.info.history.length"/>)</summary>
+                <ul>
+                    <li t-foreach="this.state.info.history" t-as="item" t-key="item.id">
+                        <div class="o_tp_att_hist_head">
+                            <strong t-out="item.name"/>
+                            <span class="o_tp_att_badge" t-att-class="item.operation_kind === 'clear_day' ? 'o_danger_soft' : 'o_muted'" t-out="item.action_label"/>
+                            <span class="o_tp_att_muted small ms-auto" t-out="item.acted_at"/>
+                        </div>
+                        <div class="small">
+                            <t t-if="item.operation_kind === 'clear_day'">
+                                Xóa công ngày<t t-if="item.replaced_times"> (trước xóa: <t t-out="item.replaced_times"/>)</t>
+                            </t>
+                            <t t-else="">
+                                Giờ ghi nhận: <strong t-out="item.in"/> – <strong t-out="item.out or 'chưa ra'"/>
+                                <t t-if="item.replaced_times"> · trước sửa: <t t-out="item.replaced_times"/></t>
+                            </t>
+                        </div>
+                        <div t-if="item.reason" class="small o_tp_att_muted">
+                            <t t-if="item.actor"><t t-out="item.actor"/> · </t>Lý do: <t t-out="item.reason"/>
+                        </div>
+                    </li>
+                </ul>
+            </details>
         </div>
         <t t-set-slot="footer">
-            <button type="button" class="btn btn-primary" t-att-disabled="this.state.busy or this.state.loadingInfo or this.blocked" t-on-click="() => this.save()">
-                <t t-if="this.state.busy">Đang lưu…</t>
-                <t t-else="">Lưu sửa công</t>
-            </button>
+            <div class="o_tp_att_dialog_footer">
+                <button t-if="this.canDeleteDay" type="button" class="btn btn-outline-danger o_tp_att_delete_trigger"
+                    t-att-disabled="this.state.busy or this.state.loadingInfo"
+                    t-on-click="() => this.openDeleteDialog()">
+                    Xóa công ngày này
+                </button>
+                <div class="o_tp_att_dialog_footer_right">
+                    <button type="button" class="btn btn-secondary" t-att-disabled="this.state.busy" t-on-click="() => this.props.close()">Hủy</button>
+                    <button type="button" class="btn btn-primary" t-att-disabled="this.state.busy or this.state.loadingInfo or this.blocked" t-on-click="() => this.save()">
+                        <t t-if="this.state.busy">Đang lưu…</t>
+                        <t t-else="">Lưu sửa công</t>
+                    </button>
+                </div>
+            </div>
+        </t>
+    </Dialog>
+</t>
+
+<t t-name="tp_hr_attendance.AdminDeleteDayDialog">
+    <Dialog title="'Xóa công ngày này'" size="'md'">
+        <div class="o_tp_att_dialog o_tp_att_admin_delete">
+            <InlineErrors errors="this.fieldErrors" server="this.state.serverError" attempt="this.state.attempt"/>
+            <p t-if="this.state.loadingInfo" role="status" class="o_tp_att_muted">Đang tải dữ liệu công của ngày…</p>
+            <t t-elif="this.state.info">
+                <dl class="o_tp_att_delete_summary">
+                    <div>
+                        <dt>Nhân viên</dt>
+                        <dd>
+                            <strong t-out="this.employee.name"/>
+                            <span class="o_tp_att_muted"> · <t t-out="this.employee.code or 'Chưa có mã'"/></span>
+                        </dd>
+                    </div>
+                    <div>
+                        <dt>Ngày công bị xóa</dt>
+                        <dd><strong t-out="this.dateFullLabel"/></dd>
+                    </div>
+                    <div>
+                        <dt>Dữ liệu công hiện có</dt>
+                        <dd>
+                            Vào <strong t-out="this.state.info.in_exact or this.state.info.in or '—'"/>
+                            · Ra <strong t-out="this.state.info.out_exact or this.state.info.out or '—'"/>
+                            <t t-if="this.state.info.state_label"> (<t t-out="this.state.info.state_label"/>)</t>
+                            <span t-if="this.state.info.source_label" class="d-block small o_tp_att_muted">
+                                Nguồn: <t t-out="this.state.info.source_label"/>
+                            </span>
+                        </dd>
+                    </div>
+                </dl>
+
+                <div t-if="this.state.info.pending" class="alert alert-danger mb-3" role="alert">
+                    Ngày này đang có đề nghị <strong t-out="this.state.info.pending"/> chờ duyệt. Vui lòng duyệt hoặc trả lại phiếu đó trước khi xóa công trực tiếp.
+                </div>
+                <div t-elif="this.state.info.future" class="alert alert-danger mb-3" role="alert">
+                    Không xóa công cho ngày tương lai.
+                </div>
+                <div t-elif="this.state.info.is_cleared" class="alert alert-secondary mb-3" role="status">
+                    Công ngày này đã được xóa trước đó.
+                </div>
+                <div t-elif="!this.state.info.can_delete" class="alert alert-secondary mb-3" role="status">
+                    Ngày này không có dữ liệu chấm công để xóa.
+                </div>
+                <t t-else="">
+                    <div class="alert alert-danger mb-3" role="alert">
+                        <strong>Phạm vi tác động:</strong> chỉ xóa toàn bộ công của nhân viên này trong đúng ngày
+                        <strong t-out="this.state.info.date_display"/>; không ảnh hưởng nhân viên khác hoặc ngày khác.
+                        Sau khi xóa, giờ vào/ra, phiên công và số phút đi muộn của ngày này sẽ không còn tính vào bảng công hay thống kê, và đồng bộ máy chấm công sẽ không tự khôi phục lại. Dữ liệu gốc được lưu vết trong nhật ký kiểm toán.
+                    </div>
+                    <div t-if="this.state.info.locked" class="alert alert-warning mb-3" role="alert">
+                        <div class="mb-2">
+                            <strong>Kỳ công đã chốt (<t t-out="this.state.info.period_name or 'Kỳ chốt'"/>):</strong>
+                            thao tác xóa công này sẽ được ghi nhận là đính chính sau chốt kỳ và tăng phiên bản kỳ công.
+                        </div>
+                        <div class="form-check mb-0">
+                            <input id="tp_att_admin_delete_confirm_locked" type="checkbox" class="form-check-input"
+                                t-att-class="{'is-invalid': this.hasFieldError('tp_att_admin_delete_confirm_locked')}"
+                                t-model.proxy="this.state.confirmLocked" t-att-disabled="this.state.busy"/>
+                            <label for="tp_att_admin_delete_confirm_locked" class="form-check-label fw-semibold">
+                                Tôi xác nhận xóa công thuộc kỳ đã chốt
+                            </label>
+                        </div>
+                    </div>
+                    <div class="mb-2">
+                        <label for="tp_att_admin_delete_reason" class="form-label fw-semibold">
+                            Lý do xóa <span class="text-danger">*</span>
+                        </label>
+                        <textarea id="tp_att_admin_delete_reason" class="form-control" rows="3"
+                            placeholder="Nhập lý do xóa công ngày này (ví dụ: nhân viên không đi làm, chấm nhầm máy…)"
+                            t-att-class="{'is-invalid': this.hasFieldError('tp_att_admin_delete_reason')}"
+                            t-model.proxy="this.state.reason" t-att-disabled="this.state.busy"/>
+                    </div>
+                </t>
+            </t>
+        </div>
+        <t t-set-slot="footer">
             <button type="button" class="btn btn-secondary" t-att-disabled="this.state.busy" t-on-click="() => this.props.close()">Hủy</button>
+            <button type="button" class="btn btn-danger" t-att-disabled="this.state.busy or this.state.loadingInfo or this.blocked" t-on-click="() => this.confirmDelete()">
+                <t t-if="this.state.busy">Đang xóa…</t>
+                <t t-else="">Xóa công ngày này</t>
+            </button>
         </t>
     </Dialog>
 </t>

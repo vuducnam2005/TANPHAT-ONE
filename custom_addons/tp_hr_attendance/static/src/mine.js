@@ -21,7 +21,7 @@ import {
     stepPeriod,
     writeStore,
 } from "./common";
-import { AdminEditDayDialog } from "./admin_edit";
+import { AdminDeleteDayDialog, AdminEditDayDialog } from "./admin_edit";
 import { useAttendanceLive } from "./live";
 import { AttPager } from "./parts";
 
@@ -726,12 +726,29 @@ export class MyAttendance extends Component {
         if (!this.data?.can_admin_edit || !employee || !row || row.future) {
             return;
         }
+        const refresh = () => {
+            this.state.expandedDate = row.date;
+            this.load();
+        };
         this.dialog.add(AdminEditDayDialog, {
             employee,
             workDate: row.date,
             currentIn: row.in || "",
             currentOut: row.out || "",
-            onSaved: () => {
+            onSaved: refresh,
+            onDeleted: refresh,
+        });
+    }
+
+    openAdminDelete(row) {
+        const employee = this.data?.employee;
+        if (!this.data?.can_admin_edit || !employee || !row || row.future || !row.can_delete) {
+            return;
+        }
+        this.dialog.add(AdminDeleteDayDialog, {
+            employee,
+            workDate: row.date,
+            onDeleted: () => {
                 this.state.expandedDate = row.date;
                 this.load();
             },

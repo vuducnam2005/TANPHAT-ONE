@@ -53,6 +53,7 @@
                             <th t-if="this.state.group === 'done'" scope="col" class="o_clock">Giờ ra</th>
                         </t>
                         <th t-if="this.noteLabel" scope="col" t-out="this.noteLabel"/>
+                        <th t-if="this.data.can_admin_edit" scope="col" class="o_col_admin_edit"><span class="visually-hidden">Sửa / xóa công</span></th>
                     </tr></thead>
                     <tbody>
                         <tr t-if="!this.data.rows.length">
@@ -76,6 +77,15 @@
                             <td t-if="this.noteLabel" t-att-data-label="this.noteLabel">
                                 <span t-if="row.note" class="o_tp_att_gd_note" t-att-class="'o_' + this.state.group" t-out="row.note"/>
                                 <t t-else="">—</t>
+                            </td>
+                            <td t-if="this.data.can_admin_edit" class="o_col_admin_edit" data-label="Thao tác">
+                                <div class="d-inline-flex align-items-center gap-2">
+                                    <button type="button" class="btn btn-link btn-sm p-0" t-on-click="() => this.editRow(row)"
+                                        t-att-aria-label="'Sửa công ' + row.name">Sửa</button>
+                                    <button t-if="row.can_delete" type="button" class="btn btn-link btn-sm p-0 text-danger"
+                                        t-on-click="() => this.deleteRow(row)"
+                                        t-att-aria-label="'Xóa công ' + row.name">Xóa</button>
+                                </div>
                             </td>
                         </tr>
                     </tbody>

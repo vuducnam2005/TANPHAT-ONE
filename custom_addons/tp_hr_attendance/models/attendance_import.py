@@ -369,8 +369,12 @@ class AttendanceBatch(models.Model):
             for issue in Line.search([('employee_id', 'in', employee_ids), ('work_date', 'in', work_dates), ('issue_open', '=', False),
                                       ('state', 'in', ISSUE_STATES), ('batch_id.state', 'in', ('applied', 'partial')), ('batch_id', '!=', self.id)]):
                 handled[issue.employee_id.id, issue.work_date].add(issue.signature)
+            latest_corrs = self.env['tp.hr.attendance.day']._tp_latest_approved_corrections(groups.keys(), company=self.company_id)
             for key, members in groups.items():
-                decisions = self._tp_decide(members, sessions.get(key, []), issues.get(key, []), decided, handled.get(key, set()))
+                decisions = self._tp_decide(
+                    members, sessions.get(key, []), issues.get(key, []), decided, handled.get(key, set()),
+                    approved_corr=latest_corrs.get(key),
+                )
                 for line, (state, message) in decisions.items():
                     decided[line].update(state=state, message=message)
         for line, vals in decided.items():
@@ -434,12 +438,18 @@ class AttendanceBatch(models.Model):
                 counts[row.state] += 1
         internal(self).write({f'late_{state}_count': value for state, value in counts.items()})
 
-    def _tp_decide(self, members, sessions, issues, decided, handled=frozenset()):
+    def _tp_decide(self, members, sessions, issues, decided, handled=frozenset(), approved_corr=None):
         _ = self.env._
         recorded = {signature(s.employee_id.id, s.work_date, 'pair', s.check_in, s.check_out) for s in sessions}
         sessions = [session for session in sessions if session.active]
         known = recorded | {issue.signature for issue in issues} | set(handled)
         result = {}
+        if approved_corr and approved_corr.operation_kind == 'clear_day':
+            # Explicit System Admin deletion tombstone (DEC-078): Excel imports must never restore or open issues.
+            cleared_msg = _('Ngày đã được Admin hệ thống xóa công; bỏ qua không tự khôi phục từ tệp nhập.')
+            for line in members:
+                result[line] = ('duplicate', cleared_msg)
+            return result
         for line in members:
             if decided[line]['signature'] in known:
                 result[line] = ('duplicate', _('Đã có trong dữ liệu đã nhập hoặc đã xử lý trước đó.'))

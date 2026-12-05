@@ -421,11 +421,20 @@ class AttendanceSource(models.Model):
                     'to': day(log.end_date),
                 })
         can_manage_img = can_manage_enti_images(self.env, company)
+        can_admin_edit = is_original_admin(self.env, company)
         image_sync = self._tp_build_image_sync_overview(company, enti_sources, tz_env, params=params)
+        employees = []
+        if can_admin_edit:
+            employees = [
+                {'id': p['id'], 'code': p['code'], 'name': p['name'], 'department': p['department']}
+                for p in Day._tp_people(company).values()
+            ]
 
         return {
             'today': today.isoformat(),
             'departments': Day._tp_departments(company),
+            'employees': employees,
+            'can_admin_edit': can_admin_edit,
             'health': health,
             'cron_active': cron_active,
             'mapping': {

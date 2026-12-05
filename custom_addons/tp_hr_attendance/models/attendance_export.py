@@ -139,7 +139,10 @@ def _dates(days):
     return shown + (f' … (+{len(days) - NOTE_DATES})' if len(days) > NOTE_DATES else '')
 
 
-def person_note(cells, late=None, absence=None, archived=False, *, duplicate_days=None, today=None):
+def person_note(
+    cells, late=None, absence=None, archived=False, *,
+    duplicate_days=None, today=None, include_adjustments=False,
+):
     """Concise Vietnamese note for one employee; returns ``''`` when nothing needs attention."""
     ordered = sorted(cells.items())
     missing_in = [day for day, cell in ordered
@@ -164,6 +167,17 @@ def person_note(cells, late=None, absence=None, archived=False, *, duplicate_day
         parts.append(f'Có bản ghi trùng cần đối chiếu: {_dates(dup_days)}')
     if leave_days:
         parts.append(f'Nghỉ: {_dates(leave_days)}')
+    if include_adjustments:
+        cleared_days = [day for day, cell in ordered if cell.get('cleared')]
+        corrected_days = [
+            day for day, cell in ordered
+            if cell.get('source') == 'correction' and not cell.get('cleared')
+            and (as_time(cell.get('in')) is not None or as_time(cell.get('out')) is not None)
+        ]
+        if cleared_days:
+            parts.append(f'Đã xóa công: {_dates(cleared_days)}')
+        if corrected_days:
+            parts.append(f'Đã điều chỉnh công: {_dates(corrected_days)}')
 
     if not parts and worked_days_count(cells) == 0:
         past_workdays = [day for day, cell in ordered

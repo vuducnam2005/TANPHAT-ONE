@@ -60,6 +60,9 @@ class AttendanceCorrectionBridge(models.Model):
         Step = self.env['tp.request.step'].sudo().with_context(**{BRIDGE_KEY: BRIDGE_INTERNAL})
 
         for corr in self.sudo():
+            # Admin direct day-delete (DEC-078) is an authoritative attendance action, never an employee request with 00:00 times.
+            if getattr(corr, 'operation_kind', 'adjust') == 'clear_day':
+                continue
             emp = corr.employee_id
             owner_user = emp.user_id if emp else self.env.user
             if not owner_user:

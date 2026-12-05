@@ -19,6 +19,7 @@ from .attendance_common import (
     HR_MANAGER,
     OFFICER,
     can,
+    is_correction_admin,
     local_today,
     utc_to_local,
 )
@@ -147,6 +148,16 @@ def _page(rows, params, default_size=100, sizes=PAGE_SIZES):
 def _stamp_ms(value):
     """Epoch milliseconds of a naive UTC datetime (for change highlighting in the browser)."""
     return int(value.replace(tzinfo=UTC).timestamp() * 1000) if value else 0
+
+
+def _cell_can_delete(cell):
+    """Display hint: True when the cell has recorded attendance data that a System Admin can delete."""
+    return bool(
+        cell and not cell.get('cleared') and cell.get('state') != 'future' and (
+            cell.get('in') or cell.get('out') or cell.get('punches')
+            or (cell.get('day_id') and cell.get('source') not in ('', 'enti'))
+        ),
+    )
 
 
 def _late_view(cover):
@@ -386,6 +397,13 @@ class AttendanceDayOverview(models.Model):
             })
         default_location = self.env['tp.hr.attendance.source']._tp_default_location(company)
         coverage = self.env['tp.hr.attendance.batch']._tp_coverage(company, start, end)
+        latest_corr = {}
+        for corr in self.env['tp.hr.attendance.correction'].sudo().search([
+                ('company_id', '=', company.id), ('employee_id', 'in', ids),
+                ('work_date', '>=', start), ('work_date', '<=', end),
+                ('state', '=', 'approved')], order='reviewed_at desc, id desc'):
+            latest_corr.setdefault((corr.employee_id.id, corr.work_date), corr)
+        cleared_map = {k: c for k, c in latest_corr.items() if c.operation_kind == 'clear_day'}
         plan = self._tp_plan(company, ids, start, end)
         now = utc_to_local(fields.Datetime.now())
         now_hour = now.hour + now.minute / 60
@@ -399,12 +417,24 @@ class AttendanceDayOverview(models.Model):
                 )
                 cell = {'in': '', 'out': '', 'source': '', 'day_id': False, 'late': None, 'early': None,
                         'in_at': None, 'out_at': None, 'location': '', 'location_override': False,
-                        'scheduled': scheduled, 'covered': False, 'leave_note': '', 'conflict_note': ''}
+                        'scheduled': scheduled, 'covered': False, 'cleared': False, 'leave_note': '', 'conflict_note': ''}
                 day = day_map.get(key)
                 rec = enti.get(key)
+                cleared_corr = cleared_map.get(key)
                 punched = bool(day and (day.in_time or day.out_time or day.source_kind != 'enti'))
                 if work_date > today:
                     cell['state'] = 'future'
+                elif cleared_corr:
+                    # Explicit System Admin day deletion tombstone (DEC-078): suppress punches/events/ENTI
+                    # without deleting raw evidence; status follows schedule rules (no_punch_state).
+                    cell.update(source='correction', covered=True, cleared=True)
+                    finished = work_date < today or now_hour >= plan.end_hour(employee_id, work_date)
+                    cell['state'] = no_punch_state(
+                        on_leave=bool(leave_label), scheduled=scheduled,
+                        employed=plan.employed(employee_id, work_date), finished=finished,
+                    )
+                    if cell['state'] == LEAVE and leave_label:
+                        cell['leave_note'] = leave_label
                 elif events.get(key) and not (day and day.source_kind == 'correction'):
                     # Raw device punches, unless an approved correction / admin edit set the day's times.
                     punches = events[key]
@@ -480,11 +510,32 @@ class AttendanceDayOverview(models.Model):
     @api.model
     def _tp_late_views(self, company, people_ids, cells, start, end):
         """``{employee_id: late view}`` for exactly ``[start, end]`` (ENTI day sums, Excel period fallback)."""
-        totals = {employee_id: late_total([cells[employee_id, day] for day in dates_between(start, end)
+        dates = dates_between(start, end)
+        totals = {employee_id: late_total([cells[employee_id, day] for day in dates
                                            if (employee_id, day) in cells]) for employee_id in people_ids}
+        cleared_people = {
+            employee_id for employee_id in people_ids
+            if any((employee_id, day) in cells and cells[employee_id, day].get('cleared') for day in dates)
+        }
         missing = [employee_id for employee_id, total in totals.items() if total['state'] != 'exact' or not total['real']]
         covers = self.env['tp.hr.attendance.late']._tp_cover(company, missing, start, end) if missing else {}
-        return {employee_id: late_view(total, covers.get(employee_id)) for employee_id, total in totals.items()}
+        views = {}
+        for employee_id, total in totals.items():
+            cover = covers.get(employee_id)
+            if employee_id in cleared_people and cover and cover['state'] == 'exact':
+                # Historical Excel period total cannot stay exact after a day inside it was deleted;
+                # return 0 when no punched days remain, otherwise mark honestly instead of guessing.
+                if total['state'] == 'exact' and not total.get('real', True):
+                    views[employee_id] = late_view(total, None)
+                else:
+                    views[employee_id] = {
+                        'state': 'none', 'count': None, 'minutes': None,
+                        'text': 'Chưa có số liệu (kỳ Excel có ngày đã xóa công)',
+                        'source': '', 'note': '', 'unknown': total['unknown'],
+                    }
+            else:
+                views[employee_id] = late_view(total, cover)
+        return views
 
     @api.model
     def _tp_day_late_note(self, company, people, cells, day):
@@ -741,6 +792,7 @@ class AttendanceDayOverview(models.Model):
         dept = int(params.get('dept') or 0)
         dept = dept if dept in departments else 0
         query = fold_text((params.get('q') or '').strip())
+        can_admin_edit = self.env['tp.hr.attendance.correction']._tp_is_edit_admin(company)
         rows = []
         for employee_id, reason in members:
             person, cell = people[employee_id], cells[employee_id, day]
@@ -754,9 +806,12 @@ class AttendanceDayOverview(models.Model):
                 note = 'Thiếu giờ vào' if not cell['in'] else ('Cần kiểm tra' if cell['state'] == 'review' else '')
             else:
                 note = UNKNOWN_REASONS.get(reason, '')
-            rows.append({'stt': len(rows) + 1, 'employee_id': employee_id, 'code': person['code'], 'name': person['name'],
-                         'department': person['department'], 'date': day.isoformat(), 'in': cell['in'],
-                         'out': cell['out'], 'note': note})
+            row_data = {'stt': len(rows) + 1, 'employee_id': employee_id, 'code': person['code'], 'name': person['name'],
+                        'department': person['department'], 'date': day.isoformat(), 'in': cell['in'],
+                        'out': cell['out'], 'note': note}
+            if can_admin_edit:
+                row_data.update(cleared=bool(cell.get('cleared')), can_delete=_cell_can_delete(cell))
+            rows.append(row_data)
         page_rows, pager = _page(rows, params, default_size=20, sizes=GROUP_PAGE_SIZES)
         return dict({
             'group': group, 'label': GROUP_LABELS[group], 'hint': GROUP_HINTS[group], 'class_date': day.isoformat(),
@@ -764,7 +819,7 @@ class AttendanceDayOverview(models.Model):
             'counts': summary['counts'], 'reasons': summary['reasons'], 'live_ok': summary['live_ok'],
             'departments': sorted(departments.values(), key=lambda entry: (entry['id'] == -1, entry['name'])),
             'dept': dept, 'q': (params.get('q') or '').strip(), 'rows': page_rows, 'sizes': list(GROUP_PAGE_SIZES),
-            'updated_at': strip['updated_at'], 'health': strip['health'],
+            'updated_at': strip['updated_at'], 'health': strip['health'], 'can_admin_edit': can_admin_edit,
         }, **pager)
 
     @api.model
@@ -855,8 +910,10 @@ class AttendanceDayOverview(models.Model):
                              'department': person['department'], 'date': work_date.isoformat(),
                              'day_label': day_label(work_date), 'in': cell['in'], 'out': cell['out'],
                              'state': cell['state'], 'state_label': cell['label'], 'late': cell['late'],
-                             'source': cell['source'], 'order': order[employee_id]})
+                             'source': cell['source'], 'cleared': bool(cell.get('cleared')),
+                             'can_delete': _cell_can_delete(cell), 'order': order[employee_id]})
         page_rows, pager = _page(rows, params, default_size=100)
+        can_admin_edit = self.env['tp.hr.attendance.correction']._tp_is_edit_admin(company)
         return dict({
             'mode': mode, 'date': anchor.isoformat(), 'start': start.isoformat(), 'end': end.isoformat(),
             'today': today.isoformat(), 'period_label': period_title(mode, start, end), 'unit': unit,
@@ -867,6 +924,7 @@ class AttendanceDayOverview(models.Model):
             'recent': recent, 'recent_info': recent_info,
             'rows': page_rows, 'labels': LABELS, 'has_leave_source': has_leave,
             'source': strip, 'departments': self._tp_departments(company),
+            'can_admin_edit': can_admin_edit,
         }, **pager, **self._tp_flags(company))
 
     # --------------------------------------------------------------- sheet
@@ -914,7 +972,8 @@ class AttendanceDayOverview(models.Model):
             for person in filtered_people:
                 cell = cells[person['id'], start]
                 rows.append(dict(person, date=start.isoformat(), day_label=day_label(start), **{'in': cell['in'], 'out': cell['out']},
-                                 state=cell['state'], state_label=cell['label'], late_minutes=late_of(cell)))
+                                 state=cell['state'], state_label=cell['label'], late_minutes=late_of(cell),
+                                 cleared=bool(cell.get('cleared')), can_delete=_cell_can_delete(cell)))
             result.update(period_label=day_label(start), late_note=self._tp_day_late_note(company, people, cells, start))
         else:
             views = self._tp_late_views(company, list(people), cells, start, end)
@@ -946,8 +1005,10 @@ class AttendanceDayOverview(models.Model):
         for row in page_rows:
             row['can_edit'] = can_admin_edit
             row.update(machine_code=codes.get(row['id'], ''), late=views[row['id']], absent=absences[row['id']],
-                       cells=[{'date': day.isoformat(), **{key: cells[row['id'], day][key]
-                                                          for key in ('in', 'out', 'state', 'label', 'late', 'leave_note', 'conflict_note')}}
+                       cells=[{'date': day.isoformat(),
+                               'can_delete': _cell_can_delete(cells[row['id'], day]),
+                               **{key: cells[row['id'], day][key]
+                                  for key in ('in', 'out', 'state', 'label', 'late', 'cleared', 'leave_note', 'conflict_note')}}
                               for day in days])
         result.update(day_columns=[{'date': day.isoformat(), 'label': str(day.day),
                                     'weekday': WEEKDAY_LABELS[day.weekday()], 'weekend': day.weekday() >= 5}
@@ -972,7 +1033,9 @@ class AttendanceDayOverview(models.Model):
                          'state': cell['state'], 'state_label': cell['label'], 'weekend': work_date.weekday() >= 5,
                          'sunday': work_date.weekday() == 6, 'late': late_of(cell) if cell['state'] not in UNDRAWN else None,
                          'future': work_date > today, 'is_today': work_date == today,
-                         'corrected': cell.get('source') == 'correction'})
+                         'corrected': cell.get('source') == 'correction' and not cell.get('cleared'),
+                         'cleared': bool(cell.get('cleared')),
+                         'can_delete': _cell_can_delete(cell)})
         return {'employee': {key: person[key] for key in ('id', 'name', 'code', 'department')},
                 'start': start.isoformat(), 'end': end.isoformat(), 'period_label': range_label(start, end),
                 'late': view, 'absent': dict(absence, note=absence_note), 'rows': rows, 'today': today.isoformat(),
@@ -1022,12 +1085,20 @@ class AttendanceDayOverview(models.Model):
         ])
         by_date_requests = defaultdict(list)
         for req in requests:
+            is_clear = req.operation_kind == 'clear_day'
             by_date_requests[req.work_date].append({
                 'id': req.id, 'name': req.name, 'state': req.state,
-                'state_label': 'Admin hệ thống đã sửa' if req.admin_edit else request_states[req.state],
+                'operation_kind': req.operation_kind,
+                'state_label': (
+                    'Admin hệ thống đã xóa công' if is_clear
+                    else ('Admin hệ thống đã sửa' if req.admin_edit else request_states[req.state])
+                ),
                 'admin_edit': req.admin_edit,
-                'requested_in': clock_label(req.requested_in), 'requested_out': out_label(req.requested_out),
-                'requested_in_float': req.requested_in, 'requested_out_float': req.requested_out,
+                'requested_in': '' if is_clear else clock_label(req.requested_in),
+                'requested_out': '' if is_clear else out_label(req.requested_out),
+                'requested_in_float': False if is_clear else req.requested_in,
+                'requested_out_float': False if is_clear else req.requested_out,
+                'replaced_times': req.replaced_times or '',
                 'reason': req.reason or '', 'evidence_name': req.evidence_name or '',
                 'has_evidence': bool(req.evidence_file),
                 'review_note': req.review_note or '', 'is_amendment': req.is_amendment,
@@ -1069,7 +1140,7 @@ class AttendanceDayOverview(models.Model):
             leave_note = cell.get('leave_note') or ''
             has_detail = bool(
                 sessions or day_requests or locked or cell.get('source') or record or conflict_note or leave_note
-                or (can_admin_edit and work_date <= today),
+                or cell.get('cleared') or (can_admin_edit and work_date <= today),
             )
             all_rows.append({
                 'date': work_date.isoformat(),
@@ -1084,6 +1155,8 @@ class AttendanceDayOverview(models.Model):
                 'state_label': cell['label'],
                 'status_label': mine_row_status(cell['state'], cell['in'], cell['out']),
                 'source': cell.get('source') or '',
+                'cleared': bool(cell.get('cleared')),
+                'can_delete': _cell_can_delete(cell),
                 'late': late_of(cell) if cell['state'] not in UNDRAWN else None,
                 'weekend': weekday_index >= 5,
                 'sunday': weekday_index == 6,
@@ -1171,7 +1244,7 @@ class AttendanceDayOverview(models.Model):
         return dups
 
     @api.model
-    def _tp_export_book(self, company, people, start, end, today, *, mode, scope='', detail_dates=None, detail_note=''):
+    def _tp_export_book(self, company, people, start, end, today, *, mode, scope='', detail_dates=None, detail_note='', include_adjustments=False):
         """Build the ``Report`` attendance workbook for ``people`` over ``[start, end]``."""
         ids = [person['id'] for person in people]
         cells, _has_leave = self._tp_presence(company, ids, start, end, today)
@@ -1204,7 +1277,7 @@ class AttendanceDayOverview(models.Model):
                 'late': {'count': late_count, 'minutes': late_minutes},
                 'note': person_note(
                     person_cells, view, None, person.get('archived', False),
-                    duplicate_days=emp_dups, today=today,
+                    duplicate_days=emp_dups, today=today, include_adjustments=include_adjustments,
                 ),
             })
         ir_http = self.env['ir.http']
@@ -1249,7 +1322,10 @@ class AttendanceDayOverview(models.Model):
         if state_filter and ordered:
             cells, _has_leave = self._tp_presence(company, [person['id'] for person in ordered], start, end, today)
             ordered = self._tp_filter_sheet_people(ordered, cells, start, end, state_filter)
-        content = self._tp_export_book(company, ordered, start, end, today, mode=mode)
+        include_adjustments = bool(self.env.user.has_group(HR_MANAGER) or is_correction_admin(self.env, company))
+        content = self._tp_export_book(
+            company, ordered, start, end, today, mode=mode, include_adjustments=include_adjustments,
+        )
         self.env['tp.hr.attendance.log']._tp_log(self.env.company, 'sheet_export',
                                                  {'from': start, 'to': end, 'people': len(ordered), 'mode': mode})
         return self._tp_book_result('Bang_cong', start, end, content)
@@ -1274,5 +1350,5 @@ class AttendanceDayOverview(models.Model):
         people_list = [] if (has_filter and not filtered) else [person]
         content = self._tp_export_book(
             company, people_list, start, end, dataset['today'], mode=dataset['mode'],
-            detail_dates=filtered if has_filter else None)
+            detail_dates=filtered if has_filter else None, include_adjustments=True)
         return self._tp_book_result('Cong_cua_toi', start, end, content)

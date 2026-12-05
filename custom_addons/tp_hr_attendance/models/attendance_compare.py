@@ -324,6 +324,7 @@ class AttendanceBatchCompare(models.Model):
         open_issues_map = defaultdict(list)
         day_map = {}
         approved_corr_days = set()
+        cleared_corr_days = set()
         late_canonical_map = {}
         latest_res_day = {}
         latest_res_late = {}
@@ -355,14 +356,20 @@ class AttendanceBatchCompare(models.Model):
                 ('issue_open', '=', True),
             ]):
                 open_issues_map[iss.employee_id.id, iss.work_date].append(iss)
+            latest_corr_map = {}
             for corr in self.env['tp.hr.attendance.correction'].sudo().search([
                 ('company_id', '=', company.id),
                 ('employee_id', 'in', mapped_emp_ids),
                 ('work_date', '>=', min_d),
                 ('work_date', '<=', max_d),
                 ('state', '=', 'approved'),
-            ]):
-                approved_corr_days.add((corr.employee_id.id, corr.work_date))
+            ], order='reviewed_at desc, id desc'):
+                key_cd = (corr.employee_id.id, corr.work_date)
+                approved_corr_days.add(key_cd)
+                if key_cd not in latest_corr_map:
+                    latest_corr_map[key_cd] = corr
+                    if corr.operation_kind == 'clear_day':
+                        cleared_corr_days.add(key_cd)
 
         if mapped_emp_ids:
             period_pairs = set()
@@ -402,6 +409,7 @@ class AttendanceBatchCompare(models.Model):
         def _canonical_day_info(emp_id, w_date):
             is_locked = Period._tp_is_locked(company.id, w_date, locked_ranges)
             has_corr = (emp_id, w_date) in approved_corr_days
+            is_cleared = (emp_id, w_date) in cleared_corr_days
             active_sess = sessions_map.get((emp_id, w_date), [])
             open_iss = open_issues_map.get((emp_id, w_date), [])
             day_rec = day_map.get((emp_id, w_date))
@@ -423,7 +431,7 @@ class AttendanceBatchCompare(models.Model):
                     'source': active_sess[0].source,
                     'source_label': 'Điều chỉnh duyệt' if active_sess[0].source == 'correction' else 'Đã nhập Excel',
                     'provenance': list(dict.fromkeys(prov_codes)),
-                    'locked': is_locked, 'has_approved_correction': has_corr,
+                    'locked': is_locked, 'has_approved_correction': has_corr, 'cleared_by_admin': is_cleared,
                     'version': day_rec.version if day_rec else 0,
                     'session_sig': sess_sig, 'issue_sig': iss_sig,
                 }
@@ -435,15 +443,17 @@ class AttendanceBatchCompare(models.Model):
                     'norm_out': utc_to_local(first_i.check_out).strftime('%H:%M') if first_i.check_out else (first_i.raw_out or ''),
                     'source': 'import', 'source_label': 'Chờ xử lý từ nhập trước',
                     'provenance': [first_i.batch_id.batch_code or f'LÔ-{first_i.batch_id.id:05d}'],
-                    'locked': is_locked, 'has_approved_correction': has_corr,
+                    'locked': is_locked, 'has_approved_correction': has_corr, 'cleared_by_admin': is_cleared,
                     'version': day_rec.version if day_rec else 0,
                     'session_sig': sess_sig, 'issue_sig': iss_sig,
                 }
             else:
                 info = {
                     'exists': False, 'kind': 'none', 'norm_in': '', 'norm_out': '',
-                    'source': '', 'source_label': 'Chưa có dữ liệu', 'provenance': [],
-                    'locked': is_locked, 'has_approved_correction': has_corr,
+                    'source': 'correction' if is_cleared else '',
+                    'source_label': 'Đã xóa công (Admin hệ thống)' if is_cleared else 'Chưa có dữ liệu',
+                    'provenance': [],
+                    'locked': is_locked, 'has_approved_correction': has_corr, 'cleared_by_admin': is_cleared,
                     'version': day_rec.version if day_rec else 0,
                     'session_sig': sess_sig, 'issue_sig': iss_sig,
                 }
@@ -535,6 +545,8 @@ class AttendanceBatchCompare(models.Model):
                     blocked_reason = 'Chưa đối chiếu hồ sơ HR.'
                 elif canonical['locked']:
                     blocked_reason = 'Kỳ công đã chốt; không ghi đè trực tiếp.'
+                elif canonical.get('cleared_by_admin'):
+                    blocked_reason = 'Ngày đã được Admin hệ thống xóa công; không ghi đè từ file.'
                 elif canonical['has_approved_correction']:
                     blocked_reason = 'Ngày đã có điều chỉnh được duyệt; không ghi đè trực tiếp.'
 
@@ -1172,6 +1184,8 @@ class AttendanceBatchCompare(models.Model):
             if decision in ('use_a', 'use_b'):
                 if canonical['locked']:
                     raise UserError(self.env._('Ngày %(day)s thuộc kỳ công đã chốt; không ghi đè trực tiếp.', day=_fmt_date(w_iso)))
+                if canonical.get('cleared_by_admin'):
+                    raise UserError(self.env._('Ngày %(day)s đã được Admin hệ thống xóa công; không ghi đè từ file.', day=_fmt_date(w_iso)))
                 if canonical['has_approved_correction']:
                     raise UserError(self.env._('Ngày %(day)s đã có điều chỉnh được duyệt; không ghi đè từ file.', day=_fmt_date(w_iso)))
                 src_cell = day_item['a_cell'] if decision == 'use_a' else day_item['b_cell']

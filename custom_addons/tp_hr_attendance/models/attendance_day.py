@@ -240,22 +240,47 @@ class AttendanceDay(models.Model):
         return 'confirmed', scheduled, round(min(scheduled, rule.standard_hours) / rule.standard_hours, 2)
 
     @api.model
-    def _tp_open_corrections(self, keys):
-        """``{(employee_id, work_date): correction}`` for the days whose latest applied correction set an in time only.
-
-        Only an admin direct edit leaves the out empty (DEC-068); a later correction with both times, or the
-        machine's out filled in (a correction session), takes over through the day's active sessions.
-        """
+    def _tp_latest_approved_corrections(self, keys, company=None):
+        """``{(employee_id, work_date): correction}`` of the latest applied correction per employee-day."""
         keys = set(keys)
         if not keys:
             return {}
+        domain = [
+            ('employee_id', 'in', list({employee_id for employee_id, _day in keys})),
+            ('work_date', 'in', list({work_date for _employee, work_date in keys})),
+            ('state', '=', 'approved'),
+        ]
+        if company:
+            domain.append(('company_id', '=', company.id))
         latest = {}
-        for correction in self.env['tp.hr.attendance.correction'].sudo().search([
-                ('employee_id', 'in', list({employee_id for employee_id, _day in keys})),
-                ('work_date', 'in', list({work_date for _employee, work_date in keys})),
-                ('state', '=', 'approved')], order='reviewed_at desc, id desc'):
-            latest.setdefault((correction.employee_id.id, correction.work_date), correction)
-        return {key: correction for key, correction in latest.items() if key in keys and not correction.requested_out}
+        for correction in self.env['tp.hr.attendance.correction'].sudo().search(
+                domain, order='reviewed_at desc, id desc'):
+            key = (correction.employee_id.id, correction.work_date)
+            if key in keys and key not in latest:
+                latest[key] = correction
+        return latest
+
+    @api.model
+    def _tp_open_corrections(self, keys, company=None):
+        """``{(employee_id, work_date): correction}`` for the days whose latest applied correction set an in time only.
+
+        Only an admin direct edit leaves the out empty (DEC-068); a ``clear_day`` deletion is NEVER an open
+        in-only correction, and a later correction with both times takes over through active sessions.
+        """
+        latest = self._tp_latest_approved_corrections(keys, company=company)
+        return {
+            key: correction for key, correction in latest.items()
+            if correction.operation_kind != 'clear_day' and not correction.requested_out
+        }
+
+    @api.model
+    def _tp_cleared_corrections(self, keys, company=None):
+        """``{(employee_id, work_date): correction}`` for days whose latest approved decision deleted the day's attendance."""
+        latest = self._tp_latest_approved_corrections(keys, company=company)
+        return {
+            key: correction for key, correction in latest.items()
+            if correction.operation_kind == 'clear_day'
+        }
 
     @api.model
     def _tp_refresh(self, company, keys, allow_locked=False):
@@ -264,13 +289,21 @@ class AttendanceDay(models.Model):
             return self.browse()
         Session = self.env['tp.hr.attendance.session'].sudo()
         Line = self.env['tp.hr.attendance.line'].sudo()
+        Period = self.env['tp.hr.attendance.period']
+        locked_ranges = Period._tp_locked_ranges([company.id])
         Day = internal(self)
         employees = self.env['hr.employee'].sudo().with_context(active_test=False).browse({emp for emp, _day in keys})
-        opens = self._tp_open_corrections(keys)
+        latest = self._tp_latest_approved_corrections(keys, company=company)
+        cleared = {k: c for k, c in latest.items() if c.operation_kind == 'clear_day'}
+        opens = {k: c for k, c in latest.items() if c.operation_kind != 'clear_day' and not c.requested_out}
         touched = Day.browse()
         for employee_id, work_date in sorted(keys, key=lambda key: (key[1], key[0])):
             employee = employees.browse(employee_id)
             day = Day.search([('employee_id', '=', employee_id), ('work_date', '=', work_date)])
+            if (employee_id, work_date) in cleared:
+                if day and (allow_locked or not Period._tp_is_locked(company.id, work_date, locked_ranges)):
+                    day.unlink()
+                continue
             sessions = Session.search([('employee_id', '=', employee_id), ('work_date', '=', work_date)], order='check_in')
             open_correction = opens.get((employee_id, work_date)) if not sessions else None
             if day and day.source_kind == 'enti' and not open_correction and not any(
@@ -297,8 +330,15 @@ class AttendanceDay(models.Model):
     def _tp_recompute(self, allow_locked=False):
         now = fields.Datetime.now()
         ranges = self.env['tp.hr.attendance.period']._tp_locked_ranges(self.company_id.ids)
-        opens = self._tp_open_corrections({(day.employee_id.id, day.work_date) for day in self})
+        day_keys = {(day.employee_id.id, day.work_date) for day in self}
+        latest = self._tp_latest_approved_corrections(day_keys)
+        cleared = {k: c for k, c in latest.items() if c.operation_kind == 'clear_day'}
+        opens = {k: c for k, c in latest.items() if c.operation_kind != 'clear_day' and not c.requested_out}
         for day in internal(self):
+            if (day.employee_id.id, day.work_date) in cleared:
+                if allow_locked or not self.env['tp.hr.attendance.period']._tp_is_locked(day.company_id.id, day.work_date, ranges):
+                    day.unlink()
+                continue
             sessions = day.session_ids.sorted('check_in')
             open_correction = opens.get((day.employee_id.id, day.work_date)) if not sessions else None
             corrected = bool(open_correction) or any(session.source == 'correction' for session in sessions)
@@ -429,9 +469,16 @@ class AttendanceDay(models.Model):
         request_states = dict(Correction._fields['state'].selection)
         by_date = {}
         for request in requests:
+            is_clear = request.operation_kind == 'clear_day'
             by_date.setdefault(request.work_date, []).append({
-                'id': request.id, 'name': request.name, 'state': request.state, 'state_label': request_states[request.state],
-                'requested_in': clock_label(request.requested_in), 'requested_out': out_label(request.requested_out),
+                'id': request.id, 'name': request.name, 'state': request.state,
+                'operation_kind': request.operation_kind,
+                'state_label': (
+                    'Admin hệ thống đã xóa công' if is_clear
+                    else ('Admin hệ thống đã sửa' if request.admin_edit else request_states[request.state])
+                ),
+                'requested_in': '' if is_clear else clock_label(request.requested_in),
+                'requested_out': '' if is_clear else out_label(request.requested_out),
                 'review_note': request.review_note or '', 'is_amendment': request.is_amendment,
             })
         rows = []

@@ -778,6 +778,7 @@ tbody.o_person_pair:hover tr.o_person_row th {
     }
     .o_sheet_attention { background: #fff3cd; }
     .o_sheet_absent { background: #fee2e2; }
+    .o_sheet_cleared { box-shadow: inset 0 0 0 1px rgba(185, 28, 28, 0.28); }
     .o_sheet_late .o_time { color: #a64200; }
     .o_tp_att_name { white-space: normal; }
 }

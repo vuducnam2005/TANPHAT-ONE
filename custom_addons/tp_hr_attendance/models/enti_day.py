@@ -22,6 +22,7 @@ from .attendance_common import (
     local_to_utc,
 )
 from .attendance_correction import float_clock
+from .attendance_import import ADVISORY_KEY
 
 _logger = logging.getLogger(__name__)
 
@@ -192,7 +193,10 @@ class AttendanceEntiDay(models.Model):
         employee = self.employee_id
         work_date = self.work_date
 
-        # Check rule 1: Approved correction protection
+        # Serialize with concurrent Admin edit/delete, correction approvals, imports and period locks.
+        self.env.cr.execute("SELECT pg_advisory_xact_lock(%s, %s)", [ADVISORY_KEY, company.id])
+
+        # Check rule 1: Approved correction / Admin delete protection
         Correction = self.env["tp.hr.attendance.correction"].sudo()
         approved_corr = Correction.search([
             ("company_id", "=", company.id),
@@ -202,6 +206,10 @@ class AttendanceEntiDay(models.Model):
         ], order="reviewed_at desc, id desc", limit=1)
 
         if approved_corr:
+            # Explicit day deletion tombstone (DEC-078): NEVER restore attendance and NEVER treat as open in-only edit.
+            if approved_corr.operation_kind == "clear_day":
+                self._tp_set_state("superseded_correction")
+                return False
             # An admin edit that set the in only (DEC-068) takes its out from ENTI; every time it set stays.
             if not approved_corr.requested_out:
                 filled = self._tp_fill_open_correction(approved_corr)

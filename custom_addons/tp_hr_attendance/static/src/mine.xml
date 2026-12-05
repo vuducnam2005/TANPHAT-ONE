@@ -335,6 +335,7 @@
                                         <i class="oi" t-att-data-icon="status.icon" aria-hidden="true"/>
                                         <span t-out="status.label"/>
                                     </span>
+                                    <span t-if="row.cleared" class="o_tp_att_badge o_danger_soft ms-1">Đã xóa công</span>
                                     <span t-if="row.requests.length" class="o_tp_mine_req_indicator" t-att-title="row.requests.length + ' phiếu điều chỉnh'">
                                         <i class="oi" data-icon="assignment" aria-hidden="true"/>
                                         <t t-out="row.requests.length"/>
@@ -381,6 +382,12 @@
                                                     <i class="oi" data-icon="edit" aria-hidden="true"/>
                                                     <span>Sửa chấm công</span>
                                                 </button>
+                                                <button t-if="this.data.can_admin_edit and !row.future and row.can_delete" type="button"
+                                                    class="btn btn-sm btn-outline-danger"
+                                                    t-on-click="() => this.openAdminDelete(row)">
+                                                    <i class="oi" data-icon="delete" aria-hidden="true"/>
+                                                    <span>Xóa công ngày này</span>
+                                                </button>
                                                 <button t-if="row.lock_state !== 'locked' and !row.future" type="button" class="btn btn-sm o_tp_mine_btn_secondary"
                                                     t-on-click="() => this.openRequest(row.date)">
                                                     <i class="oi" data-icon="edit_note" aria-hidden="true"/>
@@ -405,9 +412,16 @@
                                             <ul class="o_tp_mine_req_list">
                                                 <li t-foreach="row.requests" t-as="req" t-key="req.id">
                                                     <strong t-out="req.name"/>
-                                                    <span class="o_tp_mine_req_state" t-att-class="'o_state_' + req.state" t-out="req.state_label"/>
-                                                    <span>Đề nghị: <t t-out="req.requested_in"/> – <t t-out="req.requested_out or 'giờ ra theo máy chấm công'"/></span>
-                                                    <span t-if="req.review_note" class="o_tp_mine_req_note">Ghi chú: <t t-out="req.review_note"/></span>
+                                                    <span class="o_tp_mine_req_state" t-att-class="req.operation_kind === 'clear_day' ? 'o_state_returned' : ('o_state_' + req.state)" t-out="req.state_label"/>
+                                                    <span t-if="req.operation_kind === 'clear_day'">
+                                                        Xóa công ngày<t t-if="req.replaced_times"> (trước xóa: <t t-out="req.replaced_times"/>)</t>
+                                                    </span>
+                                                    <span t-else="">
+                                                        <t t-if="req.admin_edit">Giờ ghi nhận:</t><t t-else="">Đề nghị:</t>
+                                                        <t t-out="req.requested_in"/> – <t t-out="req.requested_out or 'giờ ra theo máy chấm công'"/>
+                                                    </span>
+                                                    <span t-if="req.admin_edit and req.reason" class="o_tp_mine_req_note">Lý do: <t t-out="req.reason"/></span>
+                                                    <span t-elif="req.review_note" class="o_tp_mine_req_note">Ghi chú: <t t-out="req.review_note"/></span>
                                                     <span t-if="req.state === 'withdrawn' and req.withdraw_reason" class="o_tp_mine_req_note">Lý do thu hồi: <t t-out="req.withdraw_reason"/></span>
                                                     <div class="o_tp_mine_req_actions ms-auto d-flex gap-2">
                                                         <button t-if="req.state === 'submitted' and req.can_withdraw" type="button"

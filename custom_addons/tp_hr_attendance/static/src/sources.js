@@ -3,6 +3,7 @@ import { registry } from "@web/core/registry";
 import { useService } from "@web/core/utils/hooks";
 import { InlineErrors } from "@tp_web_home/validation/inline_errors";
 import { saveError } from "@tp_web_home/validation/validation";
+import { AdminDeleteDayDialog, AdminEditDayDialog } from "./admin_edit";
 import { downloadBase64 } from "./common";
 import { useAttendanceLive } from "./live";
 
@@ -19,6 +20,7 @@ export class AttendanceSources extends Component {
     setup() {
         this.orm = useService("orm");
         this.action = useService("action");
+        this.dialog = useService("dialog");
         this.state = proxy({
             loading: true, refreshing: false, syncing: false,
             serverError: null, attempt: 0, notice: "", data: null,
@@ -28,6 +30,7 @@ export class AttendanceSources extends Component {
             imageState: "", imageDepartment: "", imageSearch: "",
             editingLocation: false, locationDraft: "", applyLocationAll: true, savingLocation: false,
             locationServerError: null, locationAttempt: 0,
+            adminEmpId: "", adminDate: "",
         });
         this.request = 0;
         // Sync health and the last update time follow the server sync without F5 (bus + visible-tab fallback poll).
@@ -112,7 +115,12 @@ export class AttendanceSources extends Component {
             const data = await orm.call("tp.hr.attendance.source", "tp_sources_overview", [params]);
             if (request === this.request) {
                 if (!this.state.data && data.today) {
-                    Object.assign(this.state, { date: data.today, from: data.today, to: data.today });
+                    Object.assign(this.state, {
+                        date: data.today, from: data.today, to: data.today, adminDate: data.today,
+                    });
+                }
+                if (!this.state.adminEmpId && data.employees?.length) {
+                    this.state.adminEmpId = String(data.employees[0].id);
                 }
                 this.state.data = data;
                 if (!silent) {
@@ -331,6 +339,40 @@ export class AttendanceSources extends Component {
             state.exporting = false;
         }
     }
+    get selectedAdminEmployee() {
+        const id = Number(this.state.adminEmpId || 0);
+        return (this.data?.employees || []).find((emp) => emp.id === id) || null;
+    }
+
+    openAdminEditDay() {
+        const emp = this.selectedAdminEmployee;
+        const workDate = this.state.adminDate || this.data?.today || "";
+        if (!this.data?.can_admin_edit || !emp || !workDate) {
+            return;
+        }
+        const refresh = () => this.load({ silent: true });
+        this.dialog.add(AdminEditDayDialog, {
+            employee: emp,
+            employees: this.data.employees || [],
+            workDate,
+            onSaved: refresh,
+            onDeleted: refresh,
+        });
+    }
+
+    openAdminDeleteDay() {
+        const emp = this.selectedAdminEmployee;
+        const workDate = this.state.adminDate || this.data?.today || "";
+        if (!this.data?.can_admin_edit || !emp || !workDate) {
+            return;
+        }
+        this.dialog.add(AdminDeleteDayDialog, {
+            employee: emp,
+            workDate,
+            onDeleted: () => this.load({ silent: true }),
+        });
+    }
+
     open(xmlid, filters = {}) {
         if (xmlid === "tp_hr_attendance.action_enti_mapping" && Object.keys(filters).length) {
             filters = { search_default_state_suggested: 0, search_default_state_unmapped: 0, ...filters };

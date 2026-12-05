@@ -1606,6 +1606,121 @@
             cursor: not-allowed;
         }
     }
+    .o_tp_att_admin_history {
+        border: 1px solid #e2e8f0;
+        border-radius: 8px;
+        background: #f8fafc;
+        padding: 8px 12px;
+        summary {
+            cursor: pointer;
+            font-weight: 600;
+            font-size: 13px;
+            color: #334155;
+        }
+        ul {
+            list-style: none;
+            margin: 8px 0 0;
+            padding: 0;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+        li {
+            border-top: 1px solid #e2e8f0;
+            padding-top: 8px;
+        }
+        .o_tp_att_hist_head {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 6px;
+            margin-bottom: 2px;
+        }
+    }
+}
+
+.o_tp_att_dialog_footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    width: 100%;
+    .o_tp_att_dialog_footer_right {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-left: auto;
+    }
+    @media (max-width: 575.98px) {
+        flex-direction: column-reverse;
+        align-items: stretch;
+        .o_tp_att_delete_trigger { width: 100%; }
+        .o_tp_att_dialog_footer_right {
+            margin-left: 0;
+            width: 100%;
+            justify-content: flex-end;
+        }
+    }
+}
+
+.o_tp_att_admin_delete {
+    .o_tp_att_delete_summary {
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 8px;
+        padding: 12px 14px;
+        margin: 0 0 14px;
+        border: 1px solid #e2e8f0;
+        border-radius: 10px;
+        background: #f8fafc;
+        > div {
+            display: flex;
+            justify-content: space-between;
+            align-items: baseline;
+            gap: 12px;
+            flex-wrap: wrap;
+        }
+        dt {
+            font-size: 12.5px;
+            font-weight: 600;
+            color: #475569;
+            margin: 0;
+        }
+        dd {
+            margin: 0;
+            text-align: right;
+            color: #0f172a;
+        }
+        @media (max-width: 575.98px) {
+            > div { flex-direction: column; gap: 2px; }
+            dd { text-align: left; }
+        }
+    }
+}
+
+.o_tp_att_badge.o_danger_soft {
+    background: #fef2f2;
+    color: #b91c1c;
+    border: 1px solid #fecaca;
+}
+
+.o_tp_att_admin_quick_day {
+    border-top: 1px solid #e2e8f0;
+    padding-top: 14px;
+    h3 {
+        font-size: 14px;
+        font-weight: 700;
+        color: #0f172a;
+        margin: 0 0 2px;
+    }
+    .o_tp_att_admin_quick_controls {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-end;
+        gap: 10px;
+        margin-top: 10px;
+    }
 }
 
 @media (prefers-reduced-motion: reduce) {

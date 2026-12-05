@@ -3,7 +3,7 @@ import { Dialog } from "@web/core/dialog/dialog";
 import { useService } from "@web/core/utils/hooks";
 import { InlineErrors } from "@tp_web_home/validation/inline_errors";
 import { saveError } from "@tp_web_home/validation/validation";
-import { AdminEditDayDialog } from "./admin_edit";
+import { AdminDeleteDayDialog, AdminEditDayDialog } from "./admin_edit";
 import { PAGE_SIZES, cellNote, formatDate, lateText, pagerText } from "./common";
 
 // ATT-ENTI-NOTES-001: the sync source strip ("Đồng bộ tự động… / Cập nhật… / Dữ liệu đến… / ENTI…") was removed
@@ -76,12 +76,31 @@ export class PersonDialog extends Component {
         if (!employee || row.future) {
             return;
         }
+        const refresh = () => {
+            this.load();
+            this.props.onChanged?.();
+        };
         this.dialog.add(AdminEditDayDialog, {
             employee,
             workDate: row.date,
             currentIn: row.in || "",
             currentOut: row.out || "",
-            onSaved: () => this.load(),
+            onSaved: refresh,
+            onDeleted: refresh,
+        });
+    }
+    deleteDay(row) {
+        const employee = this.state.data?.employee;
+        if (!employee || row.future || !row.can_delete) {
+            return;
+        }
+        this.dialog.add(AdminDeleteDayDialog, {
+            employee,
+            workDate: row.date,
+            onDeleted: () => {
+                this.load();
+                this.props.onChanged?.();
+            },
         });
     }
     async load() {

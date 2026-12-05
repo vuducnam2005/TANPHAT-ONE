@@ -121,9 +121,15 @@ export class AttendanceBoard extends Component {
     }
     cellTitle(cell, row = null) {
         const base = `${this.formatDate(cell.date)} · ${cell.label || ""}`;
-        const note = cell.conflict_note || cell.leave_note || "";
-        const text = note ? `${base} · ${note}` : base;
-        return row && this.canEditCell(row, cell) ? `${text} · Bấm để sửa` : text;
+        const extras = [];
+        if (cell.cleared) {
+            extras.push("Admin hệ thống đã xóa công");
+        }
+        if (cell.conflict_note || cell.leave_note) {
+            extras.push(cell.conflict_note || cell.leave_note);
+        }
+        const text = extras.length ? `${base} · ${extras.join(" · ")}` : base;
+        return row && this.canEditCell(row, cell) ? `${text} · Bấm để sửa / xóa` : text;
     }
     /** DEC-068 / DEC-076: System Admins edit any past/today cell, including their own (server flags; RPC re-checks). */
     canEditCell(row, cell) {
@@ -133,12 +139,14 @@ export class AttendanceBoard extends Component {
         if (!this.canEditCell(row, cell)) {
             return;
         }
+        const refresh = () => this.load({ silent: true });
         this.dialog.add(AdminEditDayDialog, {
             employee: { id: row.id, name: row.name, code: row.code },
             workDate: cell.date,
             currentIn: cell.in || "",
             currentOut: cell.out || "",
-            onSaved: () => this.load({ silent: true }),
+            onSaved: refresh,
+            onDeleted: refresh,
         });
     }
     onCellKeydown(ev, row, cell) {
@@ -318,7 +326,7 @@ export class AttendanceBoard extends Component {
         const params = this.isDay
             ? { employee_id: row.id, mode: "day", date: this.data.start }
             : { employee_id: row.id, mode: "range", from: this.data.start, to: this.data.end };
-        this.dialog.add(PersonDialog, { params });
+        this.dialog.add(PersonDialog, { params, onChanged: () => this.load({ silent: true }) });
     }
     openLate(item) {
         this.dialog.add(LateDialog, {
