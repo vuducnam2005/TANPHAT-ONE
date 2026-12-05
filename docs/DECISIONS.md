@@ -1,5 +1,21 @@
 # TANPHAT ONE — Sổ quyết định
 
+## DEC-078 — Admin hệ thống sửa và xóa công theo ngày trực tiếp (`tp_hr_attendance 20.0.4.0.15`, ATT-ADMIN-DELETE-001, 05/12/2026)
+
+**Người dùng yêu cầu trực tiếp** hoàn thiện chức năng **Admin sửa và xóa công theo ngày**, kế thừa cơ chế điều chỉnh hiện có (`tp.hr.attendance.correction`) và phân quyền đa Admin hệ thống (`DEC-076`), không tạo hệ thống điều chỉnh thứ hai:
+
+- **Phân quyền & ranh giới công ty (`DEC-076`):** chỉ **Admin hệ thống tối cao** (`group_supreme_admin`) và **Admin hệ thống** được phân quyền (`admin_level='system_admin'` / `group_original_admin`, kiểm tra sống dưới khóa `_tp_admin_lock()` qua `require_original_admin`) được sửa hoặc xóa công trực tiếp cho **mọi nhân viên trong công ty đang chọn** (không phân biệt phòng ban/chức vụ, bao gồm chính mình, trưởng phòng, Admin thường và Admin hệ thống khác). Admin thường (`admin_level='admin'`), HR Manager, trưởng phòng, cán bộ chấm công và nhân viên bị chặn tuyệt đối ở backend (`AccessError`) ở mọi đường ghi (RPC, form/wizard, import/batch, direct ORM) và không hiển thị nút thao tác trực tiếp. Thu hồi quyền Admin hệ thống có hiệu lực ngay ở lần gọi kế tiếp kể cả khi popup đang mở.
+- **Tách biệt rõ 3 thao tác (tuyệt đối không dùng hai giờ rỗng hay `00:00` để giả lập xóa):**
+  - `operation_kind='adjust'` có đủ giờ vào/ra: sửa giờ vào/ra trực tiếp (`tp_admin_edit_day`).
+  - `operation_kind='adjust'` không có giờ ra (`requested_out=False`): giữ nghiệp vụ "Chưa ra" chờ máy chấm công bổ sung giờ ra (`_tp_fill_open_correction`).
+  - `operation_kind='clear_day'`: thao tác **Xóa công ngày này** tường minh (`tp_admin_delete_day`), phạm vi đúng **1 nhân viên + 1 ngày** theo ngày địa phương `Asia/Ho_Chi_Minh`, bắt buộc lý do, kèm hộp thoại xác nhận hiển thị đầy đủ nhân viên, thứ/ngày, giờ vào/ra hiện có, phạm vi tác động và xác nhận bổ sung khi ngày thuộc kỳ đã chốt.
+- **Cơ chế Tombstone chống khôi phục & bảo toàn dữ liệu gốc kiểm toán:**
+  - Khi xóa công, backend khóa giao dịch (`pg_advisory_xact_lock(ADVISORY_KEY, company.id)` dùng chung với ENTI projection), kiểm tra lạc quan `expected_digest`, idempotency `operation_token` (băm kèm payload), chặn khi có đề nghị `submitted` chờ duyệt; vô hiệu hóa toàn bộ `tp.hr.attendance.session` (`active=False, superseded_by_id`), đóng các dòng lỗi mở (`issue_open=False`), đánh dấu `tp.hr.attendance.enti.day` sang `superseded_correction`, gỡ bản tổng hợp `tp.hr.attendance.day` và chặn rò rỉ từ sự kiện thô `tp.hr.attendance.event` ngay trong `_tp_presence` — **không xóa vật lý dữ liệu gốc hay nhật ký kiểm toán**.
+  - Bản ghi `clear_day` được coi là tombstone chống đồng bộ: ENTI sync (`_tp_project_to_canonical`), `_tp_fill_open_correction`, `_tp_refresh`/`_tp_recompute`, nhập/so sánh Excel không tự khôi phục giờ đã xóa; `tp_request` bridge (`attendance_bridge.py`) bỏ qua đồng bộ `clear_day` để không tạo phiếu `00:00–00:00` giả.
+  - Sau khi xóa, trạng thái ngày tuân thủ quy tắc ca hiện hành (`no_punch_state`: thứ Bảy nghỉ theo lịch → `rest`, thứ Bảy có lịch đã hết ca → `absent`, hôm nay chưa hết ca → `no_punch`, nghỉ phép đã duyệt thật → `leave`), không tự tạo ngày phép/ngày nghỉ giả; mọi màn hình (Tổng quan, Bảng công, Chi tiết nhân viên, Nhóm trạng thái, 10 lượt gần nhất, Công của tôi, Thẻ trang chủ, Xuất Excel) dùng chung một kết quả.
+  - Nếu Admin hệ thống chủ động nhập lại công bằng `tp_admin_edit_day`, bản ghi `adjust` mới hơn thay thế sạch tombstone mà không tạo phiên trùng hay cộng dồn công.
+- **Kỳ chốt & nhật ký kiểm toán:** lưu `before_snapshot`, `after_snapshot`, `source_ref` trên `tp.hr.attendance.correction` và ghi `correction_admin_edit` / `correction_admin_delete` (+ `period_amend`, tăng phiên bản kỳ khi thuộc kỳ đã chốt) vào `tp.hr.attendance.log`. Nghiệm thu: [ATT_ADMIN_DELETE_001_ACCEPTANCE.md](demo/ATT_ADMIN_DELETE_001_ACCEPTANCE.md).
+
 ## DEC-077 — Tách độc lập hai môi trường PRODUCTION (`tpdholding.vn`) và DEV/REVIEW (`tpone.tadic.vn`), nhân bản DB riêng biệt & Cổng phát hành `"deploy tpd"` (`ENV-SPLIT-001`, 04–05/12/2026)
 
 **Người dùng chỉ thị trực tiếp** tách hệ thống trên `PAC-PC` (`server-pc`) thành hai môi trường hoàn toàn độc lập dùng **2 cơ sở dữ liệu vật lý riêng nhưng sao chép giống hệt nhau tại thời điểm làm mới**, và chỉ cập nhật bản ổn định khi có lệnh **`"deploy tpd"`** (thay thế hướng dẫn ngày 17/11/2026):

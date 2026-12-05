@@ -1,18 +1,18 @@
 {
   "schema_version": 1,
   "scope_version": 1,
-  "updated_at": "2026-12-05T01:40:17.214412+00:00",
-  "last_change_id": "CHG-20261205-001",
-  "code_digest": "7545f3a2dab30356a61789eb4311db8dc70e2795f6cccb1e994ae6a3017ee791",
-  "code_file_count": 937,
+  "updated_at": "2026-12-05T16:07:56.764630+00:00",
+  "last_change_id": "CHG-20261205-002",
+  "code_digest": "bc5335fa9c949f2d4597e5ed2581a923ec46f1f5fdc4e15db0425d8f55ee8ae5",
+  "code_file_count": 938,
   "documentation": {
-    "docs/PROJECT_STATUS.md": "30b260e43b1289ec99dff0b6d08f03c0b1c380e66cf43e1521237ae0e05e2d0a",
-    "docs/CHANGELOG.md": "b36b4f72e021004ff54aafdc3f2aab087da3c7a1371ef8f1c9799908364f08f6",
+    "docs/PROJECT_STATUS.md": "b6166a3939fbeef2e7adc1752f82ff4b428daae1f9af1fca4a0d1a3f8afbb6fb",
+    "docs/CHANGELOG.md": "fd36f1049fd8707d3e1c2d66b1ddb6ab3d4ac080fcb4e7e32a0b6d7205d32373",
     "AGENTS.md": "d18b361622deb43c95a4813b571c8802da7c6e49771695b57a352b5a241ea8ab",
     "README_TANPHAT.md": "405fa341eb32b5cfa3d590f5ba8c68dc181026c7cfc2a851dbfd37fb27bc9bf2",
     "docs/AI_CHANGE_WORKFLOW.md": "66b9552e89cd4b5bf1ce0d3a5a2abe487f0aad60db6d2490ed9790f9e56d4528",
     "docs/ROADMAP.md": "eb762826b3aa52ff6c476bcf4a61100e2b1a1ff2c685680a9f0b5771b4b8aeca",
-    "docs/DECISIONS.md": "81c7205e3e79251547d3fb3eb0747a6308cf80b25929f9c7d8b6c1fc3f1d44fb",
+    "docs/DECISIONS.md": "ad0b89a96df65e8609ed1700e026dac6ffe8a5dcc536b0fbd1c0caa1803add46",
     "docs/HANDOFF_TEMPLATE.md": "c7f2182efec0f0f66ac133dc7926f619b5935db5ba65d477b88830a3b2346471",
     "docs/architecture/TP_BUSINESS_WORKFLOW.md": "60ca5fbb7fb46bc57b85686953b7b48efea821e3493948d218c3bb1e7fc12097",
     "docs/architecture/TP_DATABASE_DESIGN.md": "a5f098aa502f1cac3e0e9465c692c6cfed643dce869753eecea3b4d0ed99526a",
@@ -20,6 +20,6 @@
     "docs/architecture/TP_PRODUCT_NAMING.md": "008b98f50c87a5a441f7da5c6c2c30072a99ac4d103cfeecadcd3a310d43d105"
   },
   "reported_checks": [
-    "ruff=0; unittest=16/16 PASS; PS_AST=0; server-pc refresh-dev mirror (39 emp, 12 users, 668/668 blobs matched, 0s prod downtime); HTTP 8079=200 dev-review, 8069=200 production"
+    "ruff/node/xml 0 errors; odoo tp_tanphat_test /tp_hr_attendance,/tp_admin_delegation,/tp_request 242/242 PASS (incl. 18 scenarios + Playwright Desktop 1440x900 & Mobile 390x844); deploy-dev 43f3bcd2 PASS (tp_tanphat_review rollback verify); release-prod rel-20261205-001 PASS (backup 20261205T225551, tpdholding.vn 200, PROD RO verify PASS)"
   ]
 }
