@@ -1,5 +1,16 @@
 # TANPHAT ONE — Nhật ký thay đổi
 
+## CHG-20261205-001 — 2026-12-05 — ENV-SPLIT-002 (DEC-077): nhân bản nguyên trạng cơ sở dữ liệu `tp_tanphat_dev` sang database riêng `tp_tanphat_review` của `tpone.tadic.vn` và chốt kiến trúc cổng phát hành `"deploy tpd"`
+
+- **Cập nhật công cụ nhân bản môi trường (`scripts/tp_dev_refresh.py`, `scripts/tp_env_ctl.ps1`, `scripts/tests/test_env_ops_guards.py`):**
+  - Chuyển chế độ mặc định của `refresh-dev` sang nhân bản nguyên trạng có cách ly (`anonymize_pii=False`, vẫn giữ cờ `-AnonymizePii` tùy chọn) và dùng `pg_dump` MVCC online không dừng `tp-prod-odoo` (`0s` downtime cho `tpdholding.vn`).
+  - Giữ nguyên 100% tài khoản đăng nhập/mật khẩu, hồ sơ nhân sự, phân quyền quản trị và tệp đính kèm khi sao chép sang PostgreSQL riêng (`tp-dev-postgres:5434` / `tp_tanphat_review`) + filestore riêng (`C:\TANPHAT-dev\data\filestore\tp_tanphat_review`); đồng thời xoay mới `database.secret` & `database.uuid`, xóa session cũ, chạy `odoo-bin neutralize` khóa cứng SMTP (`127.0.0.1:9`), ENTI live, AI ngoài, push, webhook, cron, và tắt cổng chặn `403` (`require_access=false` trong `C:\TANPHAT-dev\secrets\dev_access_policy.json`) để đăng nhập trực tiếp bằng tài khoản TANPHAT ONE hiện hữu.
+- **Thực thi trên `server-pc` & Kiểm chứng đối chiếu (`f3b65510` trên nhánh `dev`, Production giữ nguyên `rel-20261204-005` / `13442bfe`):**
+  - Snapshot `C:\TANPHAT-backups\dev-refresh\20261205T083128\` (`tp_tanphat_dev.dump` `10.475.673` B, SHA256 `9300E17C944A1FABF6839CF964E7F54CC2CE9C7A104B39575B1E96FEC5AF44C6`; `filestore.tar.gz` `11.131.883` B, SHA256 `E8C680650C598C5365E3CEA446DABAF10DD677E61315D7BEE97DFAD620EFD5A5`), `PROD_UNINTERRUPTED=True`.
+  - Đối chiếu SQL giữa `tp_tanphat_dev` (`5433`) và `tp_tanphat_review` (`5434`): trùng khớp tuyệt đối `39` nhân sự (digest `203a875ca372341bf859ea9ec6dfec0d`), `12` user active & mật khẩu (digest `030f82e62c75b561c11063c5dec6daf6`), `5` grant quản trị, `19` đề nghị, `1.326` ngày công, `1` dự án, `668/668` blob filestore (`missing=0`); tách biệt hoàn toàn `database.uuid`, `database.secret`, `web.base.url` (`https://tpdholding.vn` vs `https://tpone.tadic.vn`) và `enti_live` (`t` vs `f`).
+  - Kiểm tra tĩnh & unit test: `ruff check` `0` lỗi, `unittest` `16/16 PASS`, PowerShell AST `0` lỗi; HTTP `127.0.0.1:8079/dang-nhap` trả `200` (`X-TP-Env: dev-review`, `HAS_BANNER=True`) và `127.0.0.1:8069/dang-nhap` trả `200` (`X-TP-Env: production`, `X-TP-Release: 13442bfe`). Tiến trình `9router` (`20128` -> `307`) và `retail_ai_*` nguyên vẹn.
+- **Tài liệu:** cập nhật `AGENTS.md`, `docs/DECISIONS.md` (`DEC-077`), `docs/operations/TP_ENVIRONMENT_SPLIT_AND_RELEASE_RUNBOOK.md`, `docs/operations/TP_CONTINUOUS_DELIVERY_POLICY.md`.
+
 ## CHG-20261204-001 — 2026-12-04 — ENV-SPLIT-001 (DEC-077): tách độc lập hai môi trường PRODUCTION (`tpdholding.vn`) và DEV/REVIEW (`tpone.tadic.vn`), ẩn danh dữ liệu DEV và thiết lập quy trình phát hành có kiểm soát (`rel-20261204-005`)
 
 - **Baseline & Sao lưu an toàn:**

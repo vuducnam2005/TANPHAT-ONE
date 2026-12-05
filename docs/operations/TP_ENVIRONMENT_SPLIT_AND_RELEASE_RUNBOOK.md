@@ -4,10 +4,10 @@ Tài liệu vận hành chính thức cho mô hình tách độc lập **PRODUCT
 
 ---
 
-## 1. Chính sách phát hành hiện hành (thay thế quy tắc đẩy thẳng mọi commit lên bản chính)
+## 1. Chính sách vận hành hai môi trường (cập nhật 05/12/2026 — DEC-077)
 
-- **DEV/REVIEW (`https://tpone.tadic.vn` — nhánh `dev`):** áp dụng nguyên tắc *“Làm đến đâu deploy đến đó”* cho đội phát triển và nhóm người dùng được cấp quyền review. Môi trường này cách ly hoàn toàn về ứng dụng, database, filestore, session, role DB và cấu hình; dữ liệu nhân sự/lương/CCCD/ngân hàng/ảnh đã ẩn danh và mọi tích hợp tác động thật (ENTI, AI, email, push, webhook) mặc định bị khóa.
-- **PRODUCTION (`https://tpdholding.vn` — nhánh `main` + tag `rel-YYYYMMDD-NNN`):** dành cho lãnh đạo và nhân viên sử dụng chính thức, chứa dữ liệu nghiệp vụ thật và đồng bộ chấm công ENTI thật. **Chỉ nhận phiên bản cụ thể (tag/SHA) đã kiểm tra đạt trên DEV/REVIEW và được xác nhận chốt phát hành.** Tuyệt đối không tự đẩy working tree chưa commit hoặc đẩy mọi thay đổi đang review sang Production.
+- **DEV/REVIEW — Bản phát triển (`https://tpone.tadic.vn` — nhánh `dev`):** áp dụng nguyên tắc *“Làm đến đâu deploy đến đó”*. Môi trường này có container ứng dụng, PostgreSQL instance (`tp-dev-postgres:5434`), database (`tp_tanphat_review`), filestore và session **tách biệt vật lý 100%**, nhưng dữ liệu ban đầu được **sao chép nguyên bản** từ `tp_tanphat_dev` (giữ nguyên tài khoản, mật khẩu, nhân sự, hồ sơ, phân quyền để đăng nhập và test sát thực tế; đồng thời đã chạy `odoo-bin neutralize` khóa cứng ENTI live, AI ngoài, SMTP, push, webhook, cron). Mọi thao tác thêm/sửa/xóa trên `tpone.tadic.vn` chỉ ghi vào `tp_tanphat_review`, không bao giờ ảnh hưởng `tpdholding.vn`.
+- **PRODUCTION — Bản dùng ổn định (`https://tpdholding.vn` — nhánh `main` + tag `rel-YYYYMMDD-NNN`):** dành cho lãnh đạo và nhân viên sử dụng hằng ngày, chứa dữ liệu nghiệp vụ thật (`tp_tanphat_dev` trên `tp-postgres:5433`) và đồng bộ chấm công ENTI thật. **Chỉ khi có lệnh rõ ràng `"deploy tpd"` từ người dùng** thì mã nguồn/module đã kiểm tra trên `tpone.tadic.vn` mới được đóng gói phát hành sang `tpdholding.vn` (chỉ nâng cấp code & schema, không bao giờ chép ngược dữ liệu test của DEV đè lên Production).
 
 ---
 
@@ -16,8 +16,8 @@ Tài liệu vận hành chính thức cho mô hình tách độc lập **PRODUCT
 ```mermaid
 flowchart LR
     subgraph CF["Cloudflare Edge & Zero Trust Tunnel (tpone)"]
-        CF_PROD["https://tpdholding.vn<br/>(Người dùng chính thức)"]
-        CF_DEV["https://tpone.tadic.vn<br/>(Cloudflare Access + Origin Gate)"]
+        CF_PROD["https://tpdholding.vn<br/>(Bản ổn định - Người dùng chính thức)"]
+        CF_DEV["https://tpone.tadic.vn<br/>(Bản phát triển - Đội dev & Review)"]
     end
 
     CF_SVC["Windows Service: Cloudflared<br/>(c681f2f0-62f2-4928-8632-433afe74dbab)"]
@@ -35,7 +35,7 @@ flowchart LR
     subgraph DEV["DEV/REVIEW — C:\\TANPHAT-dev (tanphat-dev-net)"]
         DEV_ODOO["tp-dev-odoo<br/>127.0.0.1:8079 -> 8069<br/>Mount RO: C:\\Projects\\TANPHAT-ONE (nhánh dev)<br/>Mem: 2 GB · CPU: 1.2"]
         DEV_PG["tp-dev-postgres (PG 16)<br/>127.0.0.1:5434 -> 5432<br/>DB: tp_tanphat_review (role tp_dev_app, NOSUPERUSER)<br/>Vol: tanphat-dev_tp_dev_pgdata"]
-        DEV_FS["C:\\TANPHAT-dev\\data\\{filestore,sessions}<br/>Dữ liệu ẩn danh · Neutralized · ENTI/AI/Mail OFF"]
+        DEV_FS["C:\\TANPHAT-dev\\data\\{filestore,sessions}<br/>DB & Filestore nhân bản riêng · Neutralized · ENTI/AI/Mail OFF"]
         DEV_ODOO --> DEV_PG
         DEV_ODOO --- DEV_FS
     end
@@ -98,14 +98,14 @@ powershell -NoProfile -ExecutionPolicy Bypass -File C:\Projects\TANPHAT-ONE\scri
    - Chạy nâng cấp module được chỉ định (`--no-http --stop-after-init --max-cron-threads=0`), cập nhật `.env` Production, khởi động `tp-prod-odoo`, kiểm `/web/health` == `200` + `X-TP-Env: production` và ghi sổ `C:\TANPHAT-prod\releases\release-history.jsonl`.
    - **Tuyệt đối không sao chép database DEV sang Production.**
 
-### 4.4. Làm mới dữ liệu DEV an toàn (`refresh-dev`)
-Khi cần cập nhật lại dữ liệu cấu trúc từ Production sang DEV để kiểm thử:
+### 4.4. Sao chép / Làm mới dữ liệu từ Production sang DEV (`refresh-dev`)
+Khi muốn đồng bộ lại dữ liệu mới nhất từ `tpdholding.vn` (`tp_tanphat_dev`) sang `tpone.tadic.vn` (`tp_tanphat_review`) để 2 bản có dữ liệu khởi đầu giống nhau:
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File C:\Projects\TANPHAT-ONE\scripts\tp_env_ctl.ps1 refresh-dev
 ```
-*(Có thể truyền `-DumpPath "C:\TANPHAT-backups\...\tp_tanphat_dev.dump"` để dùng bản sao lưu có sẵn mà không cần dừng `tp-prod-odoo`).*
-- Script khóa cứng mục tiêu chỉ cho phép `tp_tanphat_review` trên `tp-dev-postgres:5434` (`scripts/tp_dev_refresh.py` chặn mọi kết nối tới `tp_tanphat_dev` / `tp-postgres` / `5433`).
-- Dừng `tp-dev-odoo` hoàn toàn trước khi nạp dump, chạy `odoo-bin neutralize`, xóa ảnh hồ sơ/CCCD/lương/ngân hàng/passkey/session/hàng đợi mail, ẩn danh toàn bộ tên nhân viên sang `Nhân sự thử nghiệm TPxxx` và cấp lại 4 tài khoản review (`dev.sysadmin`, `dev.admin`, `dev.manager`, `dev.staff` trong `C:\TANPHAT-dev\secrets\review_accounts.json`) rồi mới mở lại cổng `8079`.
+*(Có thể truyền `-DumpPath "C:\TANPHAT-backups\...\tp_tanphat_dev.dump"` để dùng file dump chỉ định, hoặc thêm cờ `-AnonymizePii` nếu muốn chế độ ẩn danh).*
+- Script chụp snapshot MVCC online không gián đoạn `tp-prod-odoo` (`0s` downtime cho `tpdholding.vn`), khóa cứng đích ghi chỉ cho phép `tp_tanphat_review` trên `tp-dev-postgres:5434` (`scripts/tp_dev_refresh.py` chặn mọi kết nối tới `tp_tanphat_dev` / `tp-postgres` / `5433`).
+- Dừng `tp-dev-odoo` trước khi nạp dump + filestore riêng, giữ nguyên 100% tài khoản/mật khẩu/nhân sự/tệp đính kèm, xoay mới `database.secret` & `database.uuid`, xóa session cũ, chạy `odoo-bin neutralize` khóa SMTP (`127.0.0.1:9`)/ENTI live/AI ngoài/webhook/cron, biên dịch sẵn bundle JS/CSS rồi mở lại cổng `8079`.
 
 ---
 

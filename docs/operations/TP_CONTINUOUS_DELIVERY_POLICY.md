@@ -1,9 +1,9 @@
 # Chính sách giao bản liên tục DEV/REVIEW & Phát hành có kiểm soát PRODUCTION (cập nhật 04/12/2026 — DEC-077)
 
-> **Cập nhật quan trọng ngày 04/12/2026 (`ENV-SPLIT-001` / `DEC-077`):**
+> **Cập nhật quan trọng ngày 04–05/12/2026 (`ENV-SPLIT-001` / `DEC-077`):**
 > Thay thế hướng dẫn cũ ngày 17/11/2026 về việc đẩy trực tiếp mọi thay đổi lên bản chính thức.
-> - **“Làm đến đâu deploy đến đó”** nay **chỉ áp dụng cho môi trường DEV/REVIEW (`https://tpone.tadic.vn`, nhánh `dev`)**.
-> - **PRODUCTION (`https://tpdholding.vn`, nhánh `main` + tag `rel-YYYYMMDD-NNN`)** **chỉ nhận phiên bản cụ thể đã được kiểm tra và chốt phát hành**, tuyệt đối không tự đẩy mọi commit hoặc thay đổi đang review sang Production.
+> - **“Làm đến đâu deploy đến đó”** nay **chỉ áp dụng cho bản phát triển DEV/REVIEW (`https://tpone.tadic.vn`, nhánh `dev`, DB riêng `tp_tanphat_review` sao chép nguyên bản từ `tp_tanphat_dev`)**.
+> - **Bản ổn định PRODUCTION (`https://tpdholding.vn`, nhánh `main` + tag `rel-YYYYMMDD-NNN`, DB thật `tp_tanphat_dev`)** **chỉ được cập nhật khi người dùng ra lệnh rõ ràng `"deploy tpd"`**, tuyệt đối không tự đẩy mọi commit hoặc thay đổi đang review sang Production.
 
 Xem kiến trúc chi tiết, sơ đồ, lệnh vận hành và rollback tại [TP_ENVIRONMENT_SPLIT_AND_RELEASE_RUNBOOK.md](TP_ENVIRONMENT_SPLIT_AND_RELEASE_RUNBOOK.md).
 
@@ -18,7 +18,7 @@ Xem kiến trúc chi tiết, sơ đồ, lệnh vận hành và rollback tại [T
    ```powershell
    powershell -NoProfile -ExecutionPolicy Bypass -File C:\Projects\TANPHAT-ONE\scripts\tp_env_ctl.ps1 deploy-dev -Ref origin/dev -Modules "<module_thay_doi>"
    ```
-5. Kiểm tra trên DEV/REVIEW: đăng nhập bằng tài khoản review (`dev.staff`, `dev.manager`, `dev.admin`, `dev.sysadmin`), kiểm chức năng, phân quyền, giao diện desktop/mobile, console và bundle JS/CSS mới.
+5. Kiểm tra trên DEV/REVIEW (`tpone.tadic.vn`): đăng nhập bằng tài khoản thực tế đã được nhân bản sang `tp_tanphat_review`, kiểm chức năng, phân quyền, giao diện desktop/mobile, console và bundle JS/CSS mới (mọi dữ liệu tạo/sửa thử chỉ nằm trong `tp_tanphat_review`).
 
 ---
 
@@ -48,6 +48,6 @@ Chỉ thực hiện khi bản thay đổi đã kiểm tra đạt trên DEV/REVIE
 - **Phát hành code không phải sao chép database:** tuyệt đối không đồng bộ dữ liệu thử, trạng thái phiếu thử hoặc quyền thử từ DEV sang Production; giữ nguyên mọi dữ liệu phát sinh trên Production.
 - **Tách biệt vật lý trên `server-pc`:**
   - Production: `C:\TANPHAT-prod`, `tp-prod-odoo` (`127.0.0.1:8069`), `tp-postgres` (`127.0.0.1:5433`), DB `tp_tanphat_dev`, secrets thật tại `C:\TANPHAT-prod\secrets`.
-  - DEV/REVIEW: `C:\TANPHAT-dev` + source `C:\Projects\TANPHAT-ONE` (`:ro`), `tp-dev-odoo` (`127.0.0.1:8079`), `tp-dev-postgres` (`127.0.0.1:5434`), DB `tp_tanphat_review` (role `tp_dev_app` không superuser, đã neutralize & ẩn danh).
+  - DEV/REVIEW: `C:\TANPHAT-dev` + source `C:\Projects\TANPHAT-ONE` (`:ro`), `tp-dev-odoo` (`127.0.0.1:8079`), `tp-dev-postgres` (`127.0.0.1:5434`), DB `tp_tanphat_review` (role `tp_dev_app` không superuser, dữ liệu nhân bản cách ly từ `tp_tanphat_dev`, đã neutralize khóa tích hợp ngoài).
 - **Bảo vệ dịch vụ dùng chung:** không tắt/can thiệp `9router` (`localhost:20128`), cụm `retail_ai_*`, Quick Tunnel cổng `8080`, hoặc Windows Service `Cloudflared`. Giữ nguyên local `18069` và `18079` trên laptop.
 - **Quản lý tệp trên `server-pc`:** giữ `.git/info/exclude` cho `start_docker.bat`, `run_cloudflared.bat`, `firewall.ps1`, `docker_up.log`; không sửa tay code trên server; giữ nguyên toàn bộ các bản backup trong `C:\TANPHAT-backups`.
