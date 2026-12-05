@@ -23,6 +23,7 @@ param(
     [string]$ApprovedBy = '',
     [string]$Modules = '',
     [string]$DumpPath = '',
+    [switch]$AnonymizePii,
 
     [ValidateSet('app', 'config', 'data')]
     [string]$Mode = 'app',
@@ -277,10 +278,22 @@ switch ($Command) {
         if ($Target -ne 'dev') { throw "BLOCKED: refresh-dev can ONLY target dev!" }
 
         if (-not $DumpPath) {
-            # Take fresh consistent prod backup to source from
-            $prodBk = Invoke-EnvBackup -EnvTarget 'prod'
-            $DumpPath = Join-Path $prodBk 'tp_tanphat_dev.dump'
-            $FsTarPath = Join-Path $prodBk 'filestore.tar.gz'
+            # Take zero-downtime MVCC online snapshot from tp-postgres + read-only filestore archive (never stops tp-prod-odoo!)
+            $ts = (Get-Date).ToString('yyyyMMddTHHmmss')
+            $snapDir = Join-Path $BK_BASE "dev-refresh\$ts"
+            New-Item -ItemType Directory -Path $snapDir -Force | Out-Null
+            icacls (Join-Path $BK_BASE 'dev-refresh') /inheritance:r /grant:r "SYSTEM:(OI)(CI)F" "Administrators:(OI)(CI)F" "$($env:USERNAME):(OI)(CI)F" | Out-Null
+            $DumpPath = Join-Path $snapDir 'tp_tanphat_dev.dump'
+            $FsTarPath = Join-Path $snapDir 'filestore.tar.gz'
+            docker exec tp-postgres pg_dump -U tp_odoo -Fc --no-owner --no-privileges -f /tmp/tp_dev_online_snap.dump tp_tanphat_dev
+            $dumpRc = $LASTEXITCODE
+            docker cp "tp-postgres:/tmp/tp_dev_online_snap.dump" $DumpPath
+            docker exec tp-postgres rm -f /tmp/tp_dev_online_snap.dump
+            if ($dumpRc -ne 0) { throw "Online pg_dump of tp_tanphat_dev failed ($dumpRc)" }
+            $prodFsParent = Join-Path $PROD_ROOT 'data\filestore'
+            if (Test-Path (Join-Path $prodFsParent 'tp_tanphat_dev')) {
+                tar -czf $FsTarPath -C $prodFsParent tp_tanphat_dev
+            }
         } else {
             $FsTarPath = Join-Path (Split-Path $DumpPath -Parent) 'filestore.tar.gz'
         }
@@ -325,24 +338,32 @@ switch ($Command) {
         docker compose run --rm --no-deps -T odoo python3 odoo-bin neutralize -c /etc/odoo/odoo.conf -d tp_tanphat_review
         if ($LASTEXITCODE -ne 0) { throw "Odoo neutralize failed!" }
 
-        # Run deep TANPHAT ONE PII anonymization, attachment blob scrubbing & review account provisioning
-        $pyCmd = "import json; from scripts.tp_dev_refresh import run_dev_sanitization_in_odoo; res = run_dev_sanitization_in_odoo(env, filestore_root='/var/lib/odoo/filestore', accounts_out_path='/var/lib/odoo/sessions/_review_accounts.json', build_version=env['ir.config_parameter'].sudo().get_param('tp_env.build_version') or 'dev'); print('SANITIZE_RESULT=' + json.dumps(res))"
+        # Run TANPHAT ONE DEV isolation (default: mirror data & accounts while neutralizing external side effects; optional -AnonymizePii)
+        $pyAnon = if ($AnonymizePii.IsPresent) { 'True' } else { 'False' }
+        $pyCmd = "import json; from scripts.tp_dev_refresh import run_dev_sanitization_in_odoo; res = run_dev_sanitization_in_odoo(env, filestore_root='/var/lib/odoo/filestore', accounts_out_path='/var/lib/odoo/sessions/_review_accounts.json', build_version=env['ir.config_parameter'].sudo().get_param('tp_env.build_version') or 'dev', anonymize_pii=$pyAnon); print('SANITIZE_RESULT=' + json.dumps(res))"
         $sanOut = $pyCmd | docker compose run --rm --no-deps -T -e PYTHONPATH=/workspace odoo python3 odoo-bin shell -c /etc/odoo/odoo.conf -d tp_tanphat_review --no-http --max-cron-threads=0
-        if ($LASTEXITCODE -ne 0) { throw "Deep sanitization failed!" }
+        if ($LASTEXITCODE -ne 0) { throw "DEV isolation/sanitization failed!" }
 
         $tmpAcc = Join-Path $DEV_ROOT 'data\sessions\_review_accounts.json'
-        if (Test-Path $tmpAcc) {
-            Move-Item $tmpAcc (Join-Path $DEV_ROOT 'secrets\review_accounts.json') -Force
+        $secAcc = Join-Path $DEV_ROOT 'secrets\review_accounts.json'
+        if ($AnonymizePii.IsPresent -and (Test-Path $tmpAcc)) {
+            Move-Item $tmpAcc $secAcc -Force
+        } else {
+            if (Test-Path $tmpAcc) { Remove-Item $tmpAcc -Force }
+            if (Test-Path $secAcc) { Remove-Item $secAcc -Force }
         }
 
-        # Upgrade custom modules if DEV repo is ahead of dump schema, then start tp-dev-odoo
+        # Upgrade custom modules if DEV repo is ahead of dump schema & pre-warm web asset bundles, then start tp-dev-odoo
         docker compose run --rm --no-deps -T odoo python3 odoo-bin -c /etc/odoo/odoo.conf -d tp_tanphat_review -u tp_branding,tp_hr_attendance,tp_enterprise_ops --without-demo=True --no-http --stop-after-init --max-cron-threads=0
         if ($LASTEXITCODE -ne 0) { throw "Post-refresh DEV module sync failed!" }
+
+        $warmCmd = "env['ir.attachment'].regenerate_assets_bundles(); env['ir.qweb']._get_asset_content('web.assets_web'); env['ir.qweb']._get_asset_content('web.assets_frontend'); env.cr.commit(); print('DEV_ASSETS_WARMED=1')"
+        $warmCmd | docker compose run --rm --no-deps -T odoo python3 odoo-bin shell -c /etc/odoo/odoo.conf -d tp_tanphat_review --no-http --max-cron-threads=0 | Out-Null
 
         docker compose up -d odoo
         $h = Wait-OriginHealthy 'http://127.0.0.1:8079/web/health'
         Write-Output ($sanOut | Select-String 'SANITIZE_RESULT=')
-        Write-Output "DEV REFRESH & ANONYMIZATION COMPLETE: health=200 env=$($h.env)"
+        Write-Output "DEV MIRROR REFRESH COMPLETE (anonymize=$pyAnon): health=200 env=$($h.env)"
     }
 
     'rollback' {

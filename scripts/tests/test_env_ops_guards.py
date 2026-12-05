@@ -1,7 +1,8 @@
 """Pure unit tests for DEV/PROD environment safety guards (no DB connection required)."""
+import inspect
 import unittest
 
-from scripts.tp_dev_refresh import assert_safe_dev_target
+from scripts.tp_dev_refresh import assert_safe_dev_target, run_dev_sanitization_in_odoo
 
 
 class TestEnvOpsGuards(unittest.TestCase):
@@ -56,6 +57,11 @@ class TestEnvOpsGuards(unittest.TestCase):
             env_mode='dev_review',
             filestore_root='/var/lib/odoo/filestore',
         )
+
+    def test_default_dev_refresh_mode_is_mirror_without_pii_anonymization(self):
+        sig = inspect.signature(run_dev_sanitization_in_odoo)
+        self.assertIn('anonymize_pii', sig.parameters)
+        self.assertIs(sig.parameters['anonymize_pii'].default, False)
 
 
 if __name__ == '__main__':

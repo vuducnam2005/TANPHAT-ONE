@@ -56,8 +56,21 @@ def _table_columns(cr, table_name):
     return {r[0] for r in cr.fetchall()}
 
 
-def run_dev_sanitization_in_odoo(env, *, filestore_root='/var/lib/odoo/filestore', accounts_out_path='', build_version='dev'):
-    """Execute deep neutralization, PII anonymization, blob scrubbing, and review account provisioning."""
+def run_dev_sanitization_in_odoo(
+    env,
+    *,
+    filestore_root='/var/lib/odoo/filestore',
+    accounts_out_path='',
+    build_version='dev',
+    anonymize_pii=False,
+):
+    """Isolate and neutralize a cloned DEV/REVIEW database from Production.
+
+    By default (``anonymize_pii=False``, DEC-077 updated 2026-12-05), keeps an exact mirror of
+    business records, employee profiles, attachments/filestore, and user accounts/passwords
+    while rotating DB identity/sessions and neutralizing all external side effects (SMTP, ENTI,
+    AI, webhooks, push, crons). Pass ``anonymize_pii=True`` when synthetic/anonymized data is needed.
+    """
     from odoo.tools import config
 
     dbname = env.cr.dbname
@@ -70,7 +83,10 @@ def run_dev_sanitization_in_odoo(env, *, filestore_root='/var/lib/odoo/filestore
     )
 
     cr = env.cr
-    summary = {'dbname': dbname}
+    summary = {
+        'dbname': dbname,
+        'mode': 'anonymized' if anonymize_pii else 'mirror_isolated',
+    }
 
     # 1. Rotate database identity & enforce DEV/REVIEW config parameters
     Param = env['ir.config_parameter'].sudo()
@@ -97,23 +113,27 @@ def run_dev_sanitization_in_odoo(env, *, filestore_root='/var/lib/odoo/filestore
     ):
         Param.search([('key', '=', secret_key)]).unlink()
 
-    # 2. Wipe active sessions, passkeys, API keys, TOTP devices, mail queues & AI conversation logs
-    for tbl in (
+    # 2. Wipe copied active web sessions, origin-bound passkeys, API keys & outbound mail queue
+    always_clear_tables = (
         'tp_user_active_session',
         'auth_passkey_key',
         'res_users_apikeys',
         'mail_mail',
+    )
+    extra_anon_tables = (
         'tp_ai_message',
         'tp_ai_conversation',
         'tp_ai_audit_log',
-    ):
+    )
+    for tbl in always_clear_tables + (extra_anon_tables if anonymize_pii else ()):
         if _table_exists(cr, tbl):
             cr.execute(f'DELETE FROM "{tbl}"')
 
-    if _table_exists(cr, 'auth_totp_device'):
-        cr.execute('DELETE FROM "auth_totp_device"')
-    if 'totp_secret' in _table_columns(cr, 'res_users'):
-        cr.execute('UPDATE res_users SET totp_secret = NULL WHERE totp_secret IS NOT NULL')
+    if anonymize_pii:
+        if _table_exists(cr, 'auth_totp_device'):
+            cr.execute('DELETE FROM "auth_totp_device"')
+        if 'totp_secret' in _table_columns(cr, 'res_users'):
+            cr.execute('UPDATE res_users SET totp_secret = NULL WHERE totp_secret IS NOT NULL')
 
     # 3. Disable outbound mail servers, webhooks, external crons, and ENTI live sources
     if _table_exists(cr, 'ir_mail_server'):
@@ -141,6 +161,19 @@ def run_dev_sanitization_in_odoo(env, *, filestore_root='/var/lib/odoo/filestore
          )
         """
     )
+
+    if not anonymize_pii:
+        cr.execute('SELECT count(*) FROM hr_employee')
+        summary['preserved_employees'] = cr.fetchone()[0]
+        cr.execute('SELECT count(*) FROM res_users WHERE active = true')
+        summary['preserved_active_users'] = cr.fetchone()[0]
+        cr.execute('SELECT count(*) FROM ir_attachment')
+        summary['preserved_attachments'] = cr.fetchone()[0]
+        summary['scrubbed_attachments'] = 0
+        summary['anonymized_employees'] = 0
+        env.invalidate_all()
+        cr.commit()
+        return summary
 
     # 4. Scrub personal employee photos, user/partner avatars (non-company), ENTI images & HR contract files
     company_partner_ids = set(
