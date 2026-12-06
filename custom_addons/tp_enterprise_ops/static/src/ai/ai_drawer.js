@@ -55,8 +55,36 @@ class TpAiAdminConfigDialog extends Component {
                 retention_days: 30,
             },
             meta: null,
+            modelTarget: "primary",
         });
         onMounted(() => this.load());
+    }
+
+    get sourceSummaryText() {
+        const s = this.state.meta?.sources || {};
+        const label = (v) =>
+            v === "env" ? "ENV" : v === "secret_file" ? "Tệp bí mật" : v === "param" ? "CSDL" : "Mặc định";
+        return `Key: ${label(s.api_key)} · URL: ${label(s.base_url)} · Model: ${label(s.model_primary)}`;
+    }
+
+    checkBadgeText(val, label) {
+        if (val === true) {
+            return `${label}: Đạt`;
+        }
+        if (val === false) {
+            return `${label}: Lỗi`;
+        }
+        return `${label}: —`;
+    }
+
+    checkBadgeClass(val) {
+        if (val === true) {
+            return "tp-ai-diag-pill is-ok";
+        }
+        if (val === false) {
+            return "tp-ai-diag-pill is-err";
+        }
+        return "tp-ai-diag-pill";
     }
 
     async load() {
@@ -164,6 +192,14 @@ class TpAiAdminConfigDialog extends Component {
             this.state.serverError = saveError(err, { verb: "kiểm tra kết nối AI" });
         } finally {
             this.state.testing = false;
+        }
+    }
+
+    pickModel(id) {
+        if (this.state.modelTarget === "fallback") {
+            this.state.form.model_fallback = id;
+        } else {
+            this.state.form.model_primary = id;
         }
     }
 

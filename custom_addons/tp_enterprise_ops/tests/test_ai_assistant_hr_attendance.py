@@ -11,6 +11,7 @@ from odoo.exceptions import AccessError, ValidationError
 from odoo.tests import TransactionCase, tagged
 
 from odoo.addons.tp_enterprise_ops.models import ai_assistant as ai_assistant_module
+from odoo.addons.tp_enterprise_ops.models.ai_config import _normalize_base_url
 from odoo.addons.tp_enterprise_ops.models.ai_gateway import sanitize_public_text
 from odoo.addons.tp_enterprise_ops.models.ai_tools import (
     AliasRegistry,
@@ -670,3 +671,95 @@ class TestAiAssistantHrAttendance(TransactionCase):
             if t['function']['name'] == 'get_employee_attendance'
         )
         self.assertEqual(tool_props['sort_by']['enum'], ['', 'late_count', 'late_minutes'])
+
+    def test_07_gateway_url_normalization_stream_false_and_diagnostics(self):
+        """AI-CONNECT-001: prevent /v1/v1 or /chat/completions duplication, enforce stream=False, distinguish errors & sanitize internal host leaks."""
+        # 1. URL normalization prevents /v1/v1 and duplicated /chat/completions or /models
+        self.assertEqual(_normalize_base_url('http://tp-9router:20128/v1/v1/'), 'http://tp-9router:20128/v1')
+        self.assertEqual(_normalize_base_url('http://tp-9router:20128/v1/chat/completions'), 'http://tp-9router:20128/v1')
+        self.assertEqual(_normalize_base_url('http://tp-9router:20128/v1/models/'), 'http://tp-9router:20128/v1')
+        self.assertEqual(
+            _normalize_base_url('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions'),
+            'https://generativelanguage.googleapis.com/v1beta/openai',
+        )
+
+        # 2. Explicit stream=False + step-level checks + request_id + checked_at (never raw key)
+        captured = []
+
+        def fake_ok(url, headers=None, json=None, timeout=None):
+            captured.append((url, headers, json))
+            return _FakeHttpResponse(200, {
+                'model': 'gemini-3.5-flash-lite',
+                'choices': [{'finish_reason': 'stop', 'message': {'role': 'assistant', 'content': 'OK'}}],
+                'usage': {'prompt_tokens': 8, 'completion_tokens': 2},
+            })
+
+        with self._with_temp_secrets({
+            'enabled': True,
+            'base_url': 'http://tp-9router:20128/v1/v1/chat/completions',
+            'api_key': 'sk-test-diag-0123456789abcdef',
+            'model_primary': 'gemini/gemini-3.5-flash-lite',
+            'model_fallback': 'gemini/gemini-3.6-flash',
+        }), patch('odoo.addons.tp_enterprise_ops.models.ai_gateway.requests.post', side_effect=fake_ok):
+            res = self.env['tp.ai.assistant'].with_user(self.admin).tp_test_ai_gateway()
+            self.assertTrue(res['ok'])
+            self.assertEqual(captured[0][0], 'http://tp-9router:20128/v1/chat/completions')
+            self.assertIs(captured[0][2]['stream'], False)
+            self.assertGreaterEqual(captured[0][2]['max_tokens'], 64)
+            self.assertTrue(res['request_id'].startswith('test-'))
+            self.assertTrue(res['checked_at'])
+            self.assertEqual(res['http_status'], 200)
+            self.assertTrue(res['checks']['has_key'])
+            self.assertTrue(res['checks']['network_ok'])
+            self.assertTrue(res['checks']['auth_ok'])
+            self.assertTrue(res['checks']['model_ok'])
+            self.assertNotIn('sk-test-diag-0123456789abcdef', json.dumps(res))
+
+            adm_cfg = self.env['tp.ai.assistant'].with_user(self.admin).tp_get_ai_admin_config()
+            self.assertEqual(adm_cfg['base_url'], 'http://tp-9router:20128/v1')
+            self.assertEqual(adm_cfg['config_status'], 'ready')
+            self.assertTrue(adm_cfg['secret_file_path'])
+            self.assertNotIn('sk-test-diag-0123456789abcdef', json.dumps(adm_cfg))
+
+        # 3. HTML 404 wrong endpoint fails fast as endpoint_not_found (no wasted fallback model rotation!)
+        ep_calls = []
+
+        def fake_html_404(url, headers=None, json=None, timeout=None):
+            ep_calls.append(json['model'])
+            resp = _FakeHttpResponse(404, None, text='<!DOCTYPE html><html><body>404 Not Found</body></html>')
+            resp.headers = {'Content-Type': 'text/html; charset=utf-8'}
+            return resp
+
+        with self._with_temp_secrets({
+            'enabled': True,
+            'base_url': 'http://tp-9router:20128/wrong',
+            'api_key': 'sk-test-diag-0123456789abcdef',
+            'model_primary': 'gemini/gemini-3.5-flash-lite',
+            'model_fallback': 'gemini/gemini-3.6-flash',
+        }), patch('odoo.addons.tp_enterprise_ops.models.ai_gateway.requests.post', side_effect=fake_html_404):
+            res_ep = self.env['tp.ai.assistant'].with_user(self.admin).tp_test_ai_gateway()
+            self.assertFalse(res_ep['ok'])
+            self.assertEqual(res_ep['error_code'], 'endpoint_not_found')
+            self.assertEqual(len(ep_calls), 1)
+            self.assertTrue(res_ep['checks']['network_ok'])
+            self.assertFalse(res_ep['checks']['model_ok'])
+
+        # 4. DEV neutralization guard clearly differentiates disabled_dev and can be opted in with tp_ai.allow_dev_sandbox
+        with self._with_temp_secrets({
+            'enabled': True,
+            'base_url': 'http://tp-9router:20128/v1',
+            'api_key': 'sk-test-diag-0123456789abcdef',
+            'model_primary': 'gemini/gemini-3.5-flash-lite',
+        }), patch.dict(os.environ, {'TP_ENV_MODE': 'dev_review'}):
+            res_dev = self.env['tp.ai.assistant'].with_user(self.admin).tp_test_ai_gateway()
+            self.assertFalse(res_dev['ok'])
+            self.assertEqual(res_dev['error_code'], 'disabled_dev')
+            cfg_dev = self.env['tp.ai.assistant'].with_user(self.admin).tp_get_ai_admin_config()
+            self.assertTrue(cfg_dev['neutralize']['blocked'])
+            self.assertEqual(cfg_dev['config_status'], 'disabled_dev')
+
+        # 5. Public sanitizer redacts internal container hostnames, gateway names, prefixed model IDs, and sk- keys
+        leaked = 'Lỗi tại http://tp-9router:20128/v1 qua host.docker.internal model gemini/gemini-3.5-flash-lite key sk-0000000000000000-demo00-12345678'
+        clean = sanitize_public_text(leaked)
+        for forbidden in ('tp-9router', '20128', 'host.docker.internal', 'gemini/gemini-3.5-flash-lite', 'sk-00000000'):
+            self.assertNotIn(forbidden, clean)

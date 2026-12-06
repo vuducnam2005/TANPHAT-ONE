@@ -2,15 +2,17 @@
 """Server-side configuration, secret isolation, usage throttling and audit log for Trợ lý AI TANPHAT ONE."""
 import json
 import os
+import re
 import time
 from datetime import timedelta
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import urlparse, urlunparse
 
 import psycopg2
 
 from odoo import _, api, fields, models
 from odoo.exceptions import AccessError, ValidationError
+from odoo.tools import config
 
 DEFAULT_BASE_URL = 'https://generativelanguage.googleapis.com/v1beta/openai'
 DEFAULT_TIMEOUT_SECONDS = 18
@@ -59,31 +61,57 @@ def _read_secret_file():
     return {}, ''
 
 
+def _secret_file_target():
+    """Choose the single authoritative writable target for server-local secret JSON."""
+    explicit = os.environ.get('TP_AI_SECRETS_FILE', '').strip()
+    if explicit:
+        return Path(explicit)
+    paths = _workspace_secret_paths()
+    return next((p for p in paths if p.parent.exists()), paths[0])
+
+
+def _secret_file_writable(target):
+    try:
+        if target.is_file():
+            return os.access(target, os.W_OK) and os.access(target.parent, os.W_OK)
+        if target.parent.exists():
+            return os.access(target.parent, os.W_OK)
+        return os.access(target.parent.parent, os.W_OK)
+    except OSError:
+        return False
+
+
 def _write_secret_file(updates):
     """Persist technical AI settings/secrets strictly into server-local gitignored JSON."""
-    paths = _workspace_secret_paths()
-    target = next((p for p in paths if p.parent.exists()), paths[0])
-    target.parent.mkdir(parents=True, exist_ok=True)
-    current = {}
-    if target.is_file():
-        try:
-            loaded = json.loads(target.read_text(encoding='utf-8'))
-            if isinstance(loaded, dict):
-                current = loaded
-        except (OSError, ValueError):
-            current = {}
-    current.update(updates)
-    tmp_path = target.with_suffix('.tmp')
-    tmp_path.write_text(json.dumps(current, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
-    os.replace(tmp_path, target)
+    target = _secret_file_target()
     try:
-        os.chmod(target, 0o600)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        current = {}
+        if target.is_file():
+            try:
+                loaded = json.loads(target.read_text(encoding='utf-8'))
+                if isinstance(loaded, dict):
+                    current = loaded
+            except (OSError, ValueError):
+                current = {}
+        current.update(updates)
+        tmp_path = target.with_suffix('.tmp')
+        tmp_path.write_text(json.dumps(current, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
+        os.replace(tmp_path, target)
+        try:
+            os.chmod(target, 0o600)
+        except OSError:
+            pass
     except OSError:
-        pass
+        raise ValidationError(_(
+            'Không thể ghi tệp cấu hình bí mật AI trên máy chủ (thư mục đang ở chế độ chỉ đọc hoặc thiếu quyền ghi). '
+            'Vui lòng kiểm tra mount cấu hình bí mật trên server.',
+        )) from None
     return str(target)
 
 
-def _validate_base_url(raw_url):
+def _normalize_base_url(raw_url):
+    """Normalize OpenAI-compatible base URL: strip trailing endpoint suffixes & collapse /v1/v1."""
     url = (raw_url or '').strip().rstrip('/')
     if not url:
         return ''
@@ -94,7 +122,18 @@ def _validate_base_url(raw_url):
         raise ValidationError(_('Base URL không được chứa query string hoặc tham số khóa bí mật.'))
     if any(tok in url.lower() for tok in ('key=', 'api_key=', 'token=')):
         raise ValidationError(_('Không đặt khóa truy cập trực tiếp trong URL.'))
-    return url
+    path = re.sub(r'/{2,}', '/', parsed.path or '').rstrip('/')
+    # Strip accidental OpenAI endpoint suffixes so caller never sends .../chat/completions/chat/completions
+    for suffix in ('/chat/completions', '/completions', '/models'):
+        if path.lower().endswith(suffix):
+            path = path[:-len(suffix)].rstrip('/')
+    # Collapse repeated /v1 segments (e.g. /v1/v1 -> /v1)
+    path = re.sub(r'(?:/v1){2,}(?=/|$)', '/v1', path, flags=re.I)
+    return urlunparse((parsed.scheme, parsed.netloc, path, '', '', '')).rstrip('/')
+
+
+def _validate_base_url(raw_url):
+    return _normalize_base_url(raw_url)
 
 
 def _mask_api_key(key):
@@ -293,7 +332,37 @@ class TpAiAssistantConfig(models.AbstractModel):
                 'model_primary': primary_src,
                 'model_fallback': fallback_src,
                 'secret_file_present': bool(file_path),
+                'secret_file_path': file_path or str(_secret_file_target()),
             },
+        }
+
+    @api.model
+    def _tp_neutralize_status(self):
+        """Inspect DEV/REVIEW neutralization guard state without mutating database."""
+        Param = self.env['ir.config_parameter'].sudo()
+        env_mode = (os.environ.get('TP_ENV_MODE') or 'production').strip().lower()
+        allow_sandbox = (Param.get_param('tp_ai.allow_dev_sandbox') or '').strip().lower() in ('1', 'true', 'yes')
+        is_dev_mode = env_mode in ('dev', 'review', 'dev_review', 'staging')
+        ai_neutralized = (Param.get_param('tp_ai.neutralized') or '').strip().lower() in ('1', 'true', 'yes')
+        db_neutralized = (
+            not config.get('test_enable')
+            and (Param.get_param('database.is_neutralized') or '').strip().lower() in ('1', 'true', 'yes')
+        )
+        blocked = (not allow_sandbox) and (is_dev_mode or ai_neutralized or db_neutralized)
+        reason = ''
+        if blocked:
+            if is_dev_mode:
+                reason = _('Môi trường DEV/REVIEW mặc định khóa gọi AI ngoài (có thể mở kiểm thử có kiểm soát bằng tp_ai.allow_dev_sandbox).')
+            else:
+                reason = _('Cơ sở dữ liệu đang ở trạng thái neutralize khóa gọi AI ngoài.')
+        return {
+            'env_mode': env_mode,
+            'allow_dev_sandbox': allow_sandbox,
+            'is_dev_mode': is_dev_mode,
+            'ai_neutralized': ai_neutralized,
+            'db_neutralized': db_neutralized,
+            'blocked': blocked,
+            'reason': reason,
         }
 
     @api.model
@@ -324,9 +393,26 @@ class TpAiAssistantConfig(models.AbstractModel):
 
     @api.model
     def tp_get_ai_admin_config(self):
-        """Original Admin ONLY: read masked AI gateway configuration & sanitized diagnostics."""
+        """System Admin ONLY: read masked AI gateway configuration & sanitized diagnostics."""
         self._tp_require_original_admin()
         cfg = self._tp_runtime_config()
+        neut = self._tp_neutralize_status()
+        target_path = _secret_file_target()
+        env_overrides = {
+            key: bool(os.environ.get(key, '').strip())
+            for key in ('TP_AI_ENABLED', 'TP_AI_BASE_URL', 'TP_AI_API_KEY', 'TP_AI_MODEL_PRIMARY', 'TP_AI_MODEL_FALLBACK')
+        }
+        if neut['blocked']:
+            cfg_status = 'disabled_dev'
+        elif not cfg['enabled']:
+            cfg_status = 'disabled'
+        elif not cfg['base_url'] or not cfg['api_key']:
+            cfg_status = 'not_configured'
+        elif not cfg['model_primary']:
+            cfg_status = 'model_unconfigured'
+        else:
+            cfg_status = 'ready'
+
         logs = self.env['tp.ai.audit.log'].sudo().search([], limit=30, order='id desc')
         since_24h = fields.Datetime.now() - timedelta(hours=24)
         recent_count = self.env['tp.ai.audit.log'].sudo().search_count([('create_date', '>=', since_24h)])
@@ -342,10 +428,13 @@ class TpAiAssistantConfig(models.AbstractModel):
             'has_api_key': bool(cfg['api_key']),
             'api_key_masked': _mask_api_key(cfg['api_key']),
             'sources': cfg['sources'],
-            'env_overrides': {
-                key: bool(os.environ.get(key, '').strip())
-                for key in ('TP_AI_ENABLED', 'TP_AI_BASE_URL', 'TP_AI_API_KEY', 'TP_AI_MODEL_PRIMARY', 'TP_AI_MODEL_FALLBACK')
-            },
+            'env_overrides': env_overrides,
+            'env_override_active': any(env_overrides.values()),
+            'env_mode': neut['env_mode'],
+            'neutralize': neut,
+            'config_status': cfg_status,
+            'secret_file_path': cfg['sources'].get('secret_file_path') or str(target_path),
+            'secret_file_writable': _secret_file_writable(target_path),
             'stats': {
                 'calls_24h': recent_count,
                 'errors_24h': fail_count,

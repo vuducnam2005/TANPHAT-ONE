@@ -417,11 +417,34 @@
     </t>
 
     <t t-name="tp_enterprise_ops.AiAdminConfigDialog">
-        <Dialog title="'Cấu hình kỹ thuật và chẩn đoán Trợ lý AI (Chỉ Admin gốc)'" size="'lg'">
+        <Dialog title="'Cấu hình kỹ thuật và chẩn đoán Trợ lý AI (Chỉ Admin hệ thống)'" size="'lg'">
             <div class="tp-ai-admin-dlg">
                 <InlineErrors errors="this.fieldErrors" server="this.state.serverError" attempt="this.state.attempt"/>
                 <div t-if="this.state.loading" class="text-muted py-3">Đang tải cấu hình...</div>
                 <div t-else="" class="tp-ai-admin-form">
+                    <div t-if="this.state.meta" class="tp-ai-diag-strip">
+                        <span t-attf-class="tp-ai-diag-pill #{this.state.meta.env_mode === 'production' ? 'is-ok' : 'is-warn'}">
+                            Môi trường: <t t-out="this.state.meta.env_mode || 'production'"/>
+                        </span>
+                        <span t-attf-class="tp-ai-diag-pill #{this.state.meta.has_api_key ? 'is-ok' : 'is-err'}">
+                            <t t-out="this.state.meta.has_api_key ? 'Đã có API Key' : 'Chưa có API Key'"/>
+                        </span>
+                        <span class="tp-ai-diag-pill" t-out="this.sourceSummaryText"/>
+                        <span t-if="this.state.meta.secret_file_path" class="tp-ai-diag-pill">
+                            Tệp bí mật: <code t-out="this.state.meta.secret_file_path"/>
+                            (<t t-out="this.state.meta.secret_file_writable ? 'ghi được' : 'chỉ đọc'"/>)
+                        </span>
+                    </div>
+
+                    <div t-if="this.state.meta?.neutralize?.blocked" class="alert alert-warning py-2 px-3 mb-2 small">
+                        <strong>DEV / Neutralized:</strong>
+                        <span class="ms-1" t-out="this.state.meta.neutralize.reason"/>
+                    </div>
+
+                    <div t-if="this.state.meta?.env_override_active" class="alert alert-info py-2 px-3 mb-2 small">
+                        Một số cấu hình đang được ghi đè bởi biến môi trường runtime (<code>ENV</code>) trên container nên ưu tiên hơn tệp bí mật/CSDL.
+                    </div>
+
                     <label class="tp-ai-switch-row">
                         <input type="checkbox" t-model.proxy="this.state.form.enabled"/>
                         <span>Bật kết nối AI bên ngoài</span>
@@ -473,18 +496,39 @@
 
                     <div t-if="this.state.testResult" t-attf-class="alert #{this.state.testResult.ok ? 'alert-success' : 'alert-warning'} mt-2 mb-2 py-2 px-3">
                         <div t-if="this.state.testResult.ok">
-                            Kết nối thành công · Model yêu cầu: <strong t-out="this.state.testResult.requested_model"/> · Model phản hồi: <strong t-out="this.state.testResult.response_model"/> · <t t-out="this.state.testResult.duration_ms"/> ms
+                            <strong>Kết nối thành công</strong>
+                            · Model yêu cầu: <strong t-out="this.state.testResult.requested_model"/>
+                            · Phản hồi: <strong t-out="this.state.testResult.response_model || '—'"/>
+                            · <t t-out="this.state.testResult.duration_ms"/> ms
+                            <span t-if="this.state.testResult.http_status"> · HTTP <t t-out="this.state.testResult.http_status"/></span>
                         </div>
                         <div t-else="">
-                            Chưa kết nối được (<t t-out="this.state.testResult.error_code"/> · HTTP <t t-out="this.state.testResult.http_status"/>): <t t-out="this.state.testResult.message"/>
+                            <strong>Chưa kết nối được</strong>
+                            (<t t-out="this.state.testResult.error_code"/>
+                            <span t-if="this.state.testResult.http_status"> · HTTP <t t-out="this.state.testResult.http_status"/></span>):
+                            <span class="ms-1" t-out="this.state.testResult.message"/>
+                        </div>
+                        <div t-if="this.state.testResult.checks" class="tp-ai-diag-strip mt-1">
+                            <span t-att-class="this.checkBadgeClass(this.state.testResult.checks.has_key)" t-out="this.checkBadgeText(this.state.testResult.checks.has_key, 'Key')"/>
+                            <span t-att-class="this.checkBadgeClass(this.state.testResult.checks.network_ok)" t-out="this.checkBadgeText(this.state.testResult.checks.network_ok, 'Mạng')"/>
+                            <span t-att-class="this.checkBadgeClass(this.state.testResult.checks.auth_ok)" t-out="this.checkBadgeText(this.state.testResult.checks.auth_ok, 'Xác thực')"/>
+                            <span t-att-class="this.checkBadgeClass(this.state.testResult.checks.model_ok)" t-out="this.checkBadgeText(this.state.testResult.checks.model_ok, 'Model')"/>
+                            <span t-if="this.state.testResult.checked_at" class="tp-ai-diag-pill">Lúc <t t-out="this.state.testResult.checked_at"/></span>
+                            <span t-if="this.state.testResult.request_id" class="tp-ai-diag-pill">Mã: <code t-out="this.state.testResult.request_id"/></span>
                         </div>
                     </div>
 
                     <div t-if="this.state.availableModels.length" class="tp-ai-model-picker mt-2">
-                        <div class="small fw-semibold mb-1">Model từ gateway (bấm để gán vào ưu tiên):</div>
+                        <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-1">
+                            <span class="small fw-semibold">Model từ cổng kết nối (bấm để gán):</span>
+                            <div class="btn-group btn-group-sm" role="group" aria-label="Chọn vị trí gán model">
+                                <button type="button" t-attf-class="btn #{this.state.modelTarget === 'primary' ? 'btn-primary' : 'btn-outline-secondary'}" t-on-click="() => { this.state.modelTarget = 'primary'; }">Model ưu tiên</button>
+                                <button type="button" t-attf-class="btn #{this.state.modelTarget === 'fallback' ? 'btn-primary' : 'btn-outline-secondary'}" t-on-click="() => { this.state.modelTarget = 'fallback'; }">Model dự phòng</button>
+                            </div>
+                        </div>
                         <div class="tp-ai-model-chips">
-                            <t t-foreach="this.state.availableModels.slice(0, 20)" t-as="m" t-key="m.id">
-                                <button type="button" class="btn btn-light btn-sm" t-on-click="() => this.pickPrimaryModel(m.id)" t-out="m.id"/>
+                            <t t-foreach="this.state.availableModels.slice(0, 24)" t-as="m" t-key="m.id">
+                                <button type="button" class="btn btn-light btn-sm" t-on-click="() => this.pickModel(m.id)" t-out="m.id"/>
                             </t>
                         </div>
                     </div>
