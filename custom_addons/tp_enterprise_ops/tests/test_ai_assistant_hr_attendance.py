@@ -763,3 +763,27 @@ class TestAiAssistantHrAttendance(TransactionCase):
         clean = sanitize_public_text(leaked)
         for forbidden in ('tp-9router', '20128', 'host.docker.internal', 'gemini/gemini-3.5-flash-lite', 'sk-00000000'):
             self.assertNotIn(forbidden, clean)
+
+        # 6. Admin UI save (Odoo 20 set_str + atomic secret JSON) never leaks raw key & normalizes URL; OSError -> clean ValidationError
+        with self._with_temp_secrets({'enabled': False}):
+            saved = self.env['tp.ai.assistant'].with_user(self.admin).tp_save_ai_admin_config({
+                'enabled': True,
+                'base_url': 'http://tp-9router:20128/v1/v1/chat/completions',
+                'api_key': 'sk-saved-synthetic-000000009999',
+                'model_primary': 'gemini/gemini-3.5-flash-lite',
+                'model_fallback': 'gemini/gemini-3-flash-preview',
+            })
+            self.assertTrue(saved['enabled'])
+            self.assertEqual(saved['base_url'], 'http://tp-9router:20128/v1')
+            self.assertTrue(saved['has_api_key'])
+            self.assertNotIn('sk-saved-synthetic-000000009999', json.dumps(saved))
+            # Key MUST NOT exist in ir.config_parameter!
+            self.assertFalse(self.env['ir.config_parameter'].sudo().get_param('tp_ai.api_key'))
+
+            with patch('odoo.addons.tp_enterprise_ops.models.ai_config.Path.write_text', side_effect=PermissionError('ro')):
+                with self.assertRaises(ValidationError):
+                    self.env['tp.ai.assistant'].with_user(self.admin).tp_save_ai_admin_config({
+                        'enabled': False,
+                        'base_url': 'http://tp-9router:20128/v1',
+                        'model_primary': 'gemini/gemini-3.5-flash-lite',
+                    })

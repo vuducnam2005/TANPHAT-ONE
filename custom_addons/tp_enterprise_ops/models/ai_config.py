@@ -478,15 +478,6 @@ class TpAiAssistantConfig(models.AbstractModel):
         if any(tok in model_primary or tok in model_fallback for tok in (' ', '\n', '\r', '?')):
             raise ValidationError(_('Mã model không được chứa khoảng trắng hoặc ký tự điều khiển.'))
 
-        Param = self.env['ir.config_parameter'].sudo()
-        Param.set_param(PARAM_ENABLED, '1' if enabled else '0')
-        Param.set_param(PARAM_BASE_URL, clean_url)
-        Param.set_param(PARAM_MODEL_PRIMARY, model_primary)
-        Param.set_param(PARAM_MODEL_FALLBACK, model_fallback)
-        Param.set_param(PARAM_TIMEOUT, str(timeout_seconds))
-        Param.set_param(PARAM_MAX_RPM, str(max_rpm))
-        Param.set_param(PARAM_RETENTION_DAYS, str(retention_days))
-
         secret_updates = {
             'enabled': enabled,
             'base_url': clean_url,
@@ -502,5 +493,17 @@ class TpAiAssistantConfig(models.AbstractModel):
         elif new_key:
             secret_updates['api_key'] = new_key
 
+        # Persist to server-local secret file FIRST (atomic); fails cleanly with ValidationError on read-only mounts.
         _write_secret_file(secret_updates)
+
+        # Mirror only non-secret settings to ir.config_parameter using Odoo 20 native set_str (NEVER api_key!).
+        Param = self.env['ir.config_parameter'].sudo()
+        Param.set_str(PARAM_ENABLED, '1' if enabled else '0')
+        Param.set_str(PARAM_BASE_URL, clean_url)
+        Param.set_str(PARAM_MODEL_PRIMARY, model_primary)
+        Param.set_str(PARAM_MODEL_FALLBACK, model_fallback)
+        Param.set_str(PARAM_TIMEOUT, str(timeout_seconds))
+        Param.set_str(PARAM_MAX_RPM, str(max_rpm))
+        Param.set_str(PARAM_RETENTION_DAYS, str(retention_days))
+
         return self.tp_get_ai_admin_config()
