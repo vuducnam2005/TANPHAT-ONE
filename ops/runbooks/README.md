@@ -9,6 +9,7 @@
 | [BACKUP_RESTORE.md](BACKUP_RESTORE.md) | Backup và diễn tập khôi phục local |
 | [SAMPLE_DATA_CLEANUP_AND_TEST.md](SAMPLE_DATA_CLEANUP_AND_TEST.md) | Hai database local, dữ liệu sạch và dữ liệu test (DEC-037) |
 | [Quy tắc giữ dữ liệu local](../../docs/operations/TP_LOCAL_STORAGE_RETENTION.md) | `.local/`, archive, cách khôi phục |
+| [AI_CONNECT_001_DEPLOY_AND_ROLLBACK.md](AI_CONNECT_001_DEPLOY_AND_ROLLBACK.md) | Gateway AI độc lập `tp-9router` trên `PAC-PC`, vị trí bí mật, kiểm tra kết nối & rollback |
 
 Runbook của hạng mục đang làm, hoặc được tài liệu đang sửa dẫn tới, tạm để ở đây.
 Chuyển vào `history/` khi hạng mục đóng và các tài liệu dẫn tới đã commit:
