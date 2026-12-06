@@ -12,7 +12,10 @@ from odoo.tests import TransactionCase, tagged
 
 from odoo.addons.tp_enterprise_ops.models import ai_assistant as ai_assistant_module
 from odoo.addons.tp_enterprise_ops.models.ai_config import _normalize_base_url
-from odoo.addons.tp_enterprise_ops.models.ai_gateway import sanitize_public_text
+from odoo.addons.tp_enterprise_ops.models.ai_gateway import (
+    _sanitize_tools_for_gateway,
+    sanitize_public_text,
+)
 from odoo.addons.tp_enterprise_ops.models.ai_tools import (
     AliasRegistry,
     late_sort_key,
@@ -787,3 +790,21 @@ class TestAiAssistantHrAttendance(TransactionCase):
                         'base_url': 'http://tp-9router:20128/v1',
                         'model_primary': 'gemini/gemini-3.5-flash-lite',
                     })
+
+        # 7. Tool schemas sent to OpenAI->Gemini gateways strip empty-string enums (prevents Gemini HTTP 400 enum[0]: cannot be empty)
+        raw_tools = self.env['tp.ai.assistant'].with_user(self.admin)._tp_tool_definitions(
+            self.env['tp.ai.assistant'].with_user(self.admin)._tp_role_profile(),
+        )
+        san_tools = _sanitize_tools_for_gateway(raw_tools)
+
+        def _assert_no_empty_enum(node):
+            if isinstance(node, dict):
+                if 'enum' in node and isinstance(node['enum'], list):
+                    self.assertNotIn('', node['enum'])
+                for val in node.values():
+                    _assert_no_empty_enum(val)
+            elif isinstance(node, list):
+                for item in node:
+                    _assert_no_empty_enum(item)
+
+        _assert_no_empty_enum(san_tools)

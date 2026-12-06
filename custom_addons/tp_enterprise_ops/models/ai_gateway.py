@@ -1,5 +1,6 @@
 # Part of TANPHAT ONE. License LGPL-3 (see LICENSE of the Odoo distribution).
 """Backend OpenAI-compatible AI gateway client, retry/fallback policy, and response sanitizer."""
+import copy
 import os
 import re
 import time
@@ -85,6 +86,29 @@ def _is_model_unsupported_error(status_code, err_text, content_type=''):
 def _gateway_endpoint(base_url, suffix):
     clean = _validate_base_url(base_url)
     return f"{clean}/{suffix.lstrip('/')}"
+
+
+def _sanitize_schema_node(node):
+    """Strip empty-string enum entries rejected by Gemini native function_declarations via OpenAI->Gemini gateways."""
+    if isinstance(node, dict):
+        out = {}
+        for k, v in node.items():
+            if k == 'enum' and isinstance(v, list):
+                cleaned = [item for item in v if item or not isinstance(item, str)]
+                if cleaned:
+                    out[k] = cleaned
+            else:
+                out[k] = _sanitize_schema_node(v)
+        return out
+    if isinstance(node, list):
+        return [_sanitize_schema_node(item) for item in node]
+    return node
+
+
+def _sanitize_tools_for_gateway(tools):
+    if not tools:
+        return tools
+    return _sanitize_schema_node(copy.deepcopy(tools))
 
 
 def _error_message_for_code(code):
@@ -200,7 +224,7 @@ class TpAiAssistantGateway(models.AbstractModel):
             'stream': False,
         }
         if tools:
-            payload['tools'] = tools
+            payload['tools'] = _sanitize_tools_for_gateway(tools)
             payload['tool_choice'] = 'auto'
         return self._tp_http_session().post(
             url,
