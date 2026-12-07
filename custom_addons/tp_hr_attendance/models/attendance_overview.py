@@ -26,6 +26,7 @@ from .attendance_common import (
 from .attendance_correction import clock_label, out_label
 from .attendance_export import (
     build_attendance_book,
+    compose_day_note_entries,
     export_late_totals,
     person_note,
     worked_days_count,
@@ -325,13 +326,15 @@ class AttendanceDayOverview(models.Model):
         if not ids:
             return result
 
-        def _merge_entry(key, unit, label, kind, req_info=None):
+        def _merge_entry(key, unit, label, kind, req_info=None, trip_kind=''):
             cur = result.get(key)
             if not cur:
                 result[key] = {
                     'unit': unit,
                     'label': label,
                     'handler_kind': kind,
+                    'trip_kind': trip_kind,
+                    'combined_halves': False,
                     'requests': [req_info] if req_info else [],
                 }
                 return
@@ -342,14 +345,16 @@ class AttendanceDayOverview(models.Model):
             ):
                 prev_unit = cur['unit']
                 cur['unit'] = 'full_day'
-                cur['label'] = (
-                    'Nghỉ phép đã duyệt (sáng + chiều)'
-                    if {prev_unit, unit} == {'half_morning', 'half_afternoon'}
-                    else label
-                )
+                if {prev_unit, unit} == {'half_morning', 'half_afternoon'}:
+                    cur['combined_halves'] = True
+                    cur['label'] = 'Nghỉ phép đã duyệt — cả ngày (sáng + chiều)'
+                else:
+                    cur['label'] = label
             else:
                 cur['unit'] = unit
                 cur['label'] = label
+            if trip_kind:
+                cur['trip_kind'] = trip_kind
             cur['handler_kind'] = kind
 
         if has_hr_leave:
@@ -363,7 +368,7 @@ class AttendanceDayOverview(models.Model):
                 first = utc_to_local(leave.date_from).date()
                 last = utc_to_local(leave.date_to).date()
                 for day in dates_between(max(first, start), min(last, end)):
-                    _merge_entry((leave.employee_id.id, day), 'full_day', 'Nghỉ đã xác nhận', 'hr_leave')
+                    _merge_entry((leave.employee_id.id, day), 'full_day', 'Nghỉ phép đã duyệt — cả ngày', 'hr_leave')
 
         if has_tp_request:
             Request = self.env['tp.request'].sudo()
@@ -380,15 +385,16 @@ class AttendanceDayOverview(models.Model):
                 ('leave_date_to', '>=', start),
             ], order='approved_at asc, id asc'):
                 unit = (req.leave_unit or 'full_day') if (has_unit and req.handler_kind == 'leave_request') else 'full_day'
+                tk = ''
                 if req.handler_kind == 'business_trip':
                     tk = getattr(req, 'trip_kind', 'business_trip') or 'business_trip'
                     label = 'Làm việc ngoài VP đã duyệt' if tk == 'onsite_work' else 'Công tác đã duyệt'
                 elif unit == 'half_morning':
-                    label = 'Nghỉ phép sáng đã duyệt'
+                    label = 'Nghỉ phép đã duyệt — buổi sáng'
                 elif unit == 'half_afternoon':
-                    label = 'Nghỉ phép chiều đã duyệt'
+                    label = 'Nghỉ phép đã duyệt — buổi chiều'
                 else:
-                    label = 'Nghỉ phép đã duyệt'
+                    label = 'Nghỉ phép đã duyệt — cả ngày'
 
                 target_days = []
                 if has_detail and req.leave_workdays_detail_json:
@@ -400,22 +406,23 @@ class AttendanceDayOverview(models.Model):
                                 target_days.append(parsed)
                     except (json.JSONDecodeError, TypeError, ValueError):
                         target_days = []
-                if not target_days:
+                if not target_days and not (has_detail and req.leave_workdays_detail_json):
                     first = max(req.leave_date_from, start)
                     last = min(req.leave_date_to, end)
                     if first <= last:
                         target_days = list(dates_between(first, last))
                 req_info = {
                     'id': req.id,
+                    'version': req.version,
                     'code': req.code,
-                    'title': req.title,
                     'handler_kind': req.handler_kind,
                     'leave_unit': unit,
+                    'trip_kind': tk,
                     'days_count': req.leave_days_count or 0.0,
                     'url': f'/app/cham-cong/yeu-cau?don={req.id}',
                 }
                 for day in target_days:
-                    _merge_entry((req.requester_employee_id.id, day), unit, label, req.handler_kind, req_info=req_info)
+                    _merge_entry((req.requester_employee_id.id, day), unit, label, req.handler_kind, req_info=req_info, trip_kind=tk)
         return result
 
     @api.model
@@ -437,8 +444,8 @@ class AttendanceDayOverview(models.Model):
         ], order='approved_at asc, id asc'):
             result[req.requester_employee_id.id, req.late_date] = {
                 'id': req.id,
+                'version': req.version,
                 'code': req.code,
-                'title': req.title,
                 'schedule_start': req.late_schedule_start or '',
                 'expected_time': req.late_expected_time or '',
                 'approved_minutes': int(req.late_minutes or 0),
@@ -466,8 +473,8 @@ class AttendanceDayOverview(models.Model):
         ], order='approved_at asc, id asc'):
             result[req.requester_employee_id.id, req.early_date] = {
                 'id': req.id,
+                'version': req.version,
                 'code': req.code,
-                'title': req.title,
                 'schedule_end': req.early_schedule_end or '',
                 'expected_time': req.early_expected_time or '',
                 'approved_minutes': int(req.early_minutes or 0),
@@ -495,13 +502,12 @@ class AttendanceDayOverview(models.Model):
         ], order='ot_time_from asc, id asc'):
             result[req.requester_employee_id.id, req.ot_date].append({
                 'id': req.id,
+                'version': req.version,
                 'code': req.code,
-                'title': req.title,
                 'time_from': req.ot_time_from or '',
                 'time_to': req.ot_time_to or '',
                 'planned_minutes': int(req.ot_planned_minutes or 0),
                 'planned_hours': float(req.ot_planned_hours or 0.0),
-                'work_content': req.ot_work_content or '',
                 'url': f'/app/cham-cong/yeu-cau?don={req.id}',
             })
         return result
@@ -531,7 +537,7 @@ class AttendanceDayOverview(models.Model):
             same_day = bool(req.swap_from_date and req.swap_from_date == req.swap_to_date)
             if same_day and start <= req.swap_from_date <= end:
                 result[emp_id, req.swap_from_date] = {
-                    'id': req.id, 'code': req.code, 'swap_kind': sk, 'role': 'same_day_shift',
+                    'id': req.id, 'version': req.version, 'code': req.code, 'swap_kind': sk, 'role': 'same_day_shift',
                     'from_date': req.swap_from_date.isoformat(),
                     'to_date': req.swap_to_date.isoformat(),
                     'from_shift': req.swap_from_shift or '',
@@ -543,7 +549,7 @@ class AttendanceDayOverview(models.Model):
                 if req.swap_from_date and start <= req.swap_from_date <= end:
                     to_lbl = req.swap_to_date.strftime('%d/%m/%Y') if req.swap_to_date else '—'
                     result[emp_id, req.swap_from_date] = {
-                        'id': req.id, 'code': req.code, 'swap_kind': sk, 'role': 'swapped_off',
+                        'id': req.id, 'version': req.version, 'code': req.code, 'swap_kind': sk, 'role': 'swapped_off',
                         'from_date': req.swap_from_date.isoformat(),
                         'to_date': req.swap_to_date.isoformat() if req.swap_to_date else '',
                         'from_shift': req.swap_from_shift or '',
@@ -554,7 +560,7 @@ class AttendanceDayOverview(models.Model):
                 if req.swap_to_date and start <= req.swap_to_date <= end:
                     fr_lbl = req.swap_from_date.strftime('%d/%m/%Y') if req.swap_from_date else '—'
                     result[emp_id, req.swap_to_date] = {
-                        'id': req.id, 'code': req.code, 'swap_kind': sk, 'role': 'swapped_in',
+                        'id': req.id, 'version': req.version, 'code': req.code, 'swap_kind': sk, 'role': 'swapped_in',
                         'from_date': req.swap_from_date.isoformat() if req.swap_from_date else '',
                         'to_date': req.swap_to_date.isoformat(),
                         'from_shift': req.swap_from_shift or '',
@@ -667,7 +673,10 @@ class AttendanceDayOverview(models.Model):
                     if (leave and key in leave) else None
                 )
                 if isinstance(raw_leave, str):
-                    raw_leave = {'unit': 'full_day', 'label': raw_leave, 'handler_kind': 'leave_request', 'requests': []}
+                    raw_leave = {
+                        'unit': 'full_day', 'label': raw_leave, 'custom_label': raw_leave,
+                        'handler_kind': 'leave_request', 'requests': [],
+                    }
                 if raw_leave and raw_leave.get('handler_kind') == 'leave_request' and not scheduled:
                     raw_leave = None
                 leave_unit = raw_leave['unit'] if raw_leave else ''
@@ -679,12 +688,17 @@ class AttendanceDayOverview(models.Model):
                 late_req = late_reqs.get(key)
                 early_req = early_reqs.get(key)
                 day_ots = list(ot_reqs.get(key) or [])
+                day = day_map.get(key)
                 cell = {
                     'in': '', 'out': '', 'source': '', 'day_id': False, 'late': None, 'early': None,
                     'in_at': None, 'out_at': None, 'location': '', 'location_override': False,
                     'scheduled': scheduled, 'covered': False, 'cleared': False,
+                    'manual_note': (day.manual_note or '').strip() if day else '',
                     'leave_note': '', 'conflict_note': '',
                     'leave_unit': leave_unit, 'leave_half_label': half_label,
+                    'leave_custom_label': raw_leave.get('custom_label', '') if raw_leave else '',
+                    'leave_combined_halves': bool(raw_leave.get('combined_halves')) if raw_leave else False,
+                    'trip_kind': raw_leave.get('trip_kind', '') if raw_leave else '',
                     'leave_requests': list(raw_leave.get('requests') or []) if raw_leave else [],
                     'tp_leave_conflict': False,
                     'tp_request_basis': raw_leave.get('handler_kind', '') if raw_leave else '',
@@ -702,8 +716,9 @@ class AttendanceDayOverview(models.Model):
                     'swap_role': swap_info['role'] if swap_info else '',
                     'swap_note': swap_info['label'] if swap_info else '',
                     'is_business_trip': is_business_trip,
+                    'request_notes': [],
+                    'day_note': '',
                 }
-                day = day_map.get(key)
                 rec = enti.get(key)
                 cleared_corr = cleared_map.get(key)
                 punched = bool(day and (day.in_time or day.out_time or day.source_kind != 'enti'))
@@ -944,6 +959,23 @@ class AttendanceDayOverview(models.Model):
                         f"{swap_info['label']} · Có ghi nhận chấm công thực tế ({cell['in'] or '—'}–{cell['out'] or '—'}); "
                         'không tính trùng ngày công với ngày thay thế.'
                     )
+
+                # Canonical single-source-of-truth per-day notes (DEC-083) shared across Web & Excel
+                note_entries = compose_day_note_entries(cell, work_date=work_date, today=today)
+                cell['request_notes'] = note_entries
+                cell['day_note'] = '\n'.join(entry['text'] for entry in note_entries)
+                for entry in note_entries:
+                    hk = entry.get('handler_kind')
+                    if hk in ('leave_request', 'hr_leave', 'business_trip'):
+                        cell['leave_note'] = entry['text']
+                    elif hk == 'late_arrival':
+                        cell['late_request_note'] = entry['text']
+                    elif hk == 'early_leave':
+                        cell['early_request_note'] = entry['text']
+                    elif hk == 'overtime_request':
+                        cell['ot_note'] = entry['text']
+                    elif hk == 'shift_swap':
+                        cell['swap_note'] = entry['text']
 
                 cell['label'] = LABELS.get(cell['state'], '')
                 result[key] = cell
@@ -1252,11 +1284,16 @@ class AttendanceDayOverview(models.Model):
             if query and query not in fold_text(person['name']) and query not in fold_text(person['code']):
                 continue
             if group == 'working':
-                note = 'Chưa ghi nhận giờ ra' if day == today else 'Thiếu giờ ra'
+                base_note = 'Chưa ghi nhận giờ ra' if day == today else 'Thiếu giờ ra'
             elif group == 'done':
-                note = 'Thiếu giờ vào' if not cell['in'] else ('Cần kiểm tra' if cell['state'] == 'review' else '')
+                base_note = 'Thiếu giờ vào' if not cell['in'] else ('Cần kiểm tra' if cell['state'] == 'review' else '')
             else:
-                note = UNKNOWN_REASONS.get(reason, '')
+                base_note = UNKNOWN_REASONS.get(reason, '')
+            day_note = cell.get('day_note') or ''
+            if day_note and base_note and base_note.lower() not in day_note.lower():
+                note = f'{day_note}\n{base_note}'
+            else:
+                note = day_note or base_note
             row_data = {'stt': len(rows) + 1, 'employee_id': employee_id, 'code': person['code'], 'name': person['name'],
                         'department': person['department'], 'date': day.isoformat(), 'in': cell['in'],
                         'out': cell['out'], 'note': note}
@@ -1361,6 +1398,7 @@ class AttendanceDayOverview(models.Model):
                              'department': person['department'], 'date': work_date.isoformat(),
                              'day_label': day_label(work_date), 'in': cell['in'], 'out': cell['out'],
                              'state': cell['state'], 'state_label': cell['label'], 'late': cell['late'],
+                             'day_note': cell.get('day_note') or '',
                              'source': cell['source'], 'cleared': bool(cell.get('cleared')),
                              'can_delete': _cell_can_delete(cell), 'order': order[employee_id]})
         page_rows, pager = _page(rows, params, default_size=100)
@@ -1424,6 +1462,7 @@ class AttendanceDayOverview(models.Model):
                 cell = cells[person['id'], start]
                 rows.append(dict(person, date=start.isoformat(), day_label=day_label(start), **{'in': cell['in'], 'out': cell['out']},
                                  state=cell['state'], state_label=cell['label'], late_minutes=late_of(cell),
+                                 day_note=cell.get('day_note') or '',
                                  cleared=bool(cell.get('cleared')), can_delete=_cell_can_delete(cell)))
             result.update(period_label=day_label(start), late_note=self._tp_day_late_note(company, people, cells, start))
         else:
@@ -1449,18 +1488,27 @@ class AttendanceDayOverview(models.Model):
         Correction = self.env['tp.hr.attendance.correction']
         can_admin_edit = Correction._tp_is_edit_admin(company)
         result['can_admin_edit'] = can_admin_edit
+        include_adjustments = bool(self.env.user.has_group(HR_MANAGER) or is_correction_admin(self.env, company))
+        dup_days = self._tp_duplicate_days(company, [row['id'] for row in page_rows], start, end)
         serials = defaultdict(int)
         for row in rows:
             serials[row['department_id']] += 1
             row['stt'] = serials[row['department_id']]
         for row in page_rows:
             row['can_edit'] = can_admin_edit
+            person_cells = {day: cells[row['id'], day] for day in days}
+            row_note = person_note(
+                person_cells, views[row['id']], None, row.get('archived', False),
+                duplicate_days=dup_days.get(row['id']), today=today, include_adjustments=include_adjustments,
+            )
             row.update(machine_code=codes.get(row['id'], ''), late=views[row['id']], absent=absences[row['id']],
+                       note=row_note,
                        cells=[{'date': day.isoformat(),
                                'can_delete': _cell_can_delete(cells[row['id'], day]),
                                **{key: cells[row['id'], day][key]
                                   for key in (
                                       'in', 'out', 'state', 'label', 'late', 'cleared',
+                                      'day_note', 'request_notes', 'manual_note', 'tp_leave_conflict',
                                       'leave_note', 'conflict_note', 'leave_unit', 'leave_half_label',
                                       'late_request', 'late_actual', 'late_excused', 'late_unexcused', 'late_request_note',
                                       'early_request', 'early_actual', 'early_excused', 'early_unexcused', 'early_request_note',
@@ -1497,6 +1545,9 @@ class AttendanceDayOverview(models.Model):
                          'leave_half_label': cell.get('leave_half_label') or '',
                          'leave_note': cell.get('leave_note') or '',
                          'conflict_note': cell.get('conflict_note') or '',
+                         'manual_note': cell.get('manual_note') or '',
+                         'day_note': cell.get('day_note') or '',
+                         'request_notes': list(cell.get('request_notes') or []),
                          'late_request': cell.get('late_request'),
                          'late_actual': cell.get('late_actual'),
                          'late_excused': cell.get('late_excused'),
@@ -1680,9 +1731,10 @@ class AttendanceDayOverview(models.Model):
             conflict_note = cell.get('conflict_note') or ''
             leave_note = cell.get('leave_note') or ''
             late_request_note = cell.get('late_request_note') or ''
+            day_note = cell.get('day_note') or ''
             has_detail = bool(
                 sessions or day_requests or day_att_reqs or locked or cell.get('source') or record
-                or conflict_note or leave_note or late_request_note
+                or conflict_note or leave_note or late_request_note or day_note
                 or cell.get('cleared') or (can_admin_edit and work_date <= today) or ('tp.request' in self.env),
             )
             all_rows.append({
@@ -1730,6 +1782,9 @@ class AttendanceDayOverview(models.Model):
                 'updated_at': updated_at,
                 'conflict_note': conflict_note,
                 'leave_note': leave_note,
+                'manual_note': cell.get('manual_note') or '',
+                'day_note': day_note,
+                'request_notes': list(cell.get('request_notes') or []),
                 'has_detail': has_detail,
             })
         summary = summarize_mine_rows(all_rows)

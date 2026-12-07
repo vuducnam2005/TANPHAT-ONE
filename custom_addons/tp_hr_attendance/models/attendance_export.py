@@ -11,6 +11,7 @@ Structure:
 - Department group banner rows followed by two consecutive rows (Vào / Ra) per employee; identity, summary
   and note cells are vertically merged across the two rows so row 2 stays blank and values never repeat.
 """
+import re
 from datetime import date, time
 from io import BytesIO
 from math import ceil
@@ -39,7 +40,8 @@ DAY_WIDTH = 6.5
 LATE_COUNT_WIDTH = 7
 LATE_MIN_WIDTH = 8
 WORKED_DAYS_WIDTH = 9
-NOTE_WIDTH = 34
+NOTE_WIDTH = 38
+NOTE_MAX_WIDTH = 56
 DAYS_PER_PAGE = 16
 NON_WORKED_STATES = ('future', 'off', 'rest', 'leave', 'absent', 'no_punch', 'no_source')
 SOURCE_NAMES = {'enti': 'ENTI', 'excel': 'Excel máy (lịch sử)', 'correction': 'Điều chỉnh đã duyệt',
@@ -145,99 +147,318 @@ def _dates(days):
     return shown + (f' … (+{len(days) - NOTE_DATES})' if len(days) > NOTE_DATES else '')
 
 
+def _norm_note_key(text):
+    """Canonical comparison key so identical notes are never duplicated across refresh/sync/merge."""
+    return re.sub(r'\s+', ' ', str(text or '')).strip().rstrip('.').lower()
+
+
+def _format_vn_short_date(value):
+    if not value:
+        return '—'
+    if isinstance(value, date):
+        return value.strftime('%d/%m/%Y')
+    raw = str(value).strip()
+    if len(raw) >= 10 and raw[4] == '-' and raw[7] == '-':
+        return f'{raw[8:10]}/{raw[5:7]}/{raw[0:4]}'
+    return raw
+
+
+def compose_day_note_entries(cell, work_date=None, today=None):
+    """Single canonical backend generator of per-day business notes (privacy-safe, deduplicated).
+
+    Combines approved effective requests (linked by employee, date, scope, request ID & decision version)
+    with any preserved manual/other-source note. NEVER includes private description/reason, medical details,
+    or attachment filenames, and NEVER fabricates attendance punches.
+    """
+    if not cell:
+        return []
+    entries = []
+    seen_req_keys = set()
+    seen_texts = set()
+    is_future = bool(work_date and today and work_date > today)
+
+    def _add(source, text, *, request_id=None, version=None, code='', handler_kind='', scope=''):
+        clean = re.sub(r'\s+', ' ', str(text or '')).strip()
+        if not clean:
+            return
+        req_key = (source, request_id, version, handler_kind, scope) if request_id else None
+        if req_key and req_key in seen_req_keys:
+            return
+        text_key = _norm_note_key(clean)
+        if text_key in seen_texts:
+            return
+        if req_key:
+            seen_req_keys.add(req_key)
+        seen_texts.add(text_key)
+        entries.append({
+            'source': source,
+            'request_id': request_id,
+            'version': version,
+            'code': code or '',
+            'handler_kind': handler_kind or '',
+            'scope': scope or '',
+            'text': clean,
+        })
+
+    # 1. Approved Leave / Business Trip / Onsite Work
+    leave_unit = cell.get('leave_unit') or ''
+    is_trip = bool(cell.get('is_business_trip'))
+    leave_reqs = list(cell.get('leave_requests') or [])
+    primary_leave_req = leave_reqs[0] if leave_reqs else {}
+    has_leave = bool(is_trip or leave_unit in ('full_day', 'half_morning', 'half_afternoon') or cell.get('state') == 'leave')
+    if has_leave:
+        if is_trip:
+            trip_kind = cell.get('trip_kind') or primary_leave_req.get('trip_kind') or 'business_trip'
+            trip_txt = 'Làm việc ngoài VP đã duyệt' if trip_kind == 'onsite_work' else 'Công tác đã duyệt'
+            if cell.get('in') or cell.get('out'):
+                trip_txt = f"{trip_txt} (chấm thực tế {cell.get('in') or '—'}–{cell.get('out') or '—'})"
+            _add(
+                'tp_request' if primary_leave_req.get('id') else 'hr_leave',
+                trip_txt,
+                request_id=primary_leave_req.get('id'),
+                version=primary_leave_req.get('version'),
+                code=primary_leave_req.get('code', ''),
+                handler_kind='business_trip',
+                scope=trip_kind,
+            )
+        else:
+            custom_leave = (cell.get('leave_custom_label') or '').strip()
+            if custom_leave:
+                leave_txt = custom_leave
+                scope = leave_unit or 'full_day'
+            elif cell.get('leave_combined_halves'):
+                leave_txt = 'Nghỉ phép đã duyệt — cả ngày (sáng + chiều)'
+                scope = 'full_day'
+            elif leave_unit == 'half_morning':
+                leave_txt = 'Nghỉ phép đã duyệt — buổi sáng'
+                scope = 'half_morning'
+            elif leave_unit == 'half_afternoon':
+                leave_txt = 'Nghỉ phép đã duyệt — buổi chiều'
+                scope = 'half_afternoon'
+            else:
+                leave_txt = 'Nghỉ phép đã duyệt — cả ngày'
+                scope = 'full_day'
+            _add(
+                'tp_request' if primary_leave_req.get('id') else 'hr_leave',
+                leave_txt,
+                request_id=primary_leave_req.get('id'),
+                version=primary_leave_req.get('version'),
+                code=primary_leave_req.get('code', ''),
+                handler_kind=primary_leave_req.get('handler_kind') or 'leave_request',
+                scope=scope,
+            )
+        if cell.get('tp_leave_conflict'):
+            in_t = cell.get('in') or '—'
+            out_t = cell.get('out') or '—'
+            _add(
+                'system',
+                f'Cần kiểm tra: có giờ chấm thực tế {in_t}–{out_t} trong thời gian nghỉ đã duyệt',
+                handler_kind='leave_conflict',
+                scope=leave_unit or 'full_day',
+            )
+
+    # 2. Approved Late Arrival (never fabricates punch-in; distinguishes allowed vs actual & overage)
+    lreq = cell.get('late_request')
+    if lreq:
+        approved_min = max(0, int(lreq.get('approved_minutes') or 0))
+        exp_time = (lreq.get('expected_time') or '').strip()
+        base = (
+            f'Xin đi muộn đã duyệt: đến {exp_time}, cho phép {approved_min} phút'
+            if exp_time else f'Xin đi muộn đã duyệt: cho phép {approved_min} phút'
+        )
+        if is_future:
+            late_txt = base
+        elif not cell.get('in'):
+            late_txt = f'{base} (chưa chấm vào)'
+        elif cell.get('late_actual') is not None:
+            actual_int = max(0, int(cell['late_actual']))
+            unexc = max(0, int(cell.get('late_unexcused') or 0))
+            if unexc > 0:
+                late_txt = f'{base} (thực tế {actual_int} phút, vượt {unexc} phút)'
+            elif actual_int > 0:
+                late_txt = f'{base} (thực tế {actual_int} phút, trong hạn mức)'
+            else:
+                late_txt = f'{base} (đến đúng giờ)'
+        else:
+            late_txt = base
+        _add(
+            'tp_request',
+            late_txt,
+            request_id=lreq.get('id'),
+            version=lreq.get('version'),
+            code=lreq.get('code', ''),
+            handler_kind='late_arrival',
+            scope='late_arrival',
+        )
+
+    # 3. Approved Early Leave
+    ereq = cell.get('early_request')
+    if ereq:
+        approved_e = max(0, int(ereq.get('approved_minutes') or 0))
+        exp_e = (ereq.get('expected_time') or '').strip()
+        base_e = (
+            f'Xin về sớm đã duyệt: lúc {exp_e}, cho phép {approved_e} phút'
+            if exp_e else f'Xin về sớm đã duyệt: cho phép {approved_e} phút'
+        )
+        if is_future:
+            early_txt = base_e
+        elif not cell.get('out'):
+            early_txt = f'{base_e} (chưa chấm ra)'
+        elif cell.get('early_actual') is not None:
+            act_e = max(0, int(cell['early_actual']))
+            unexc_e = max(0, int(cell.get('early_unexcused') or 0))
+            if unexc_e > 0:
+                early_txt = f'{base_e} (thực tế {act_e} phút, vượt {unexc_e} phút)'
+            elif act_e > 0:
+                early_txt = f'{base_e} (thực tế {act_e} phút, trong hạn mức)'
+            else:
+                early_txt = f'{base_e} (về đúng giờ)'
+        else:
+            early_txt = base_e
+        _add(
+            'tp_request',
+            early_txt,
+            request_id=ereq.get('id'),
+            version=ereq.get('version'),
+            code=ereq.get('code', ''),
+            handler_kind='early_leave',
+            scope='early_leave',
+        )
+
+    # 4. Approved Overtime (strictly separates planned vs actual punched overlap)
+    ot_p = int(cell.get('ot_planned_minutes') or 0)
+    if ot_p > 0:
+        ot_reqs = list(cell.get('ot_requests') or [])
+        first_ot = ot_reqs[0] if ot_reqs else {}
+        ot_a = cell.get('ot_actual_minutes')
+        if ot_a is not None:
+            ot_txt = f'Tăng ca đã duyệt: cho phép {ot_p} phút (thực tế {int(ot_a)} phút)'
+        elif is_future:
+            ot_txt = f'Tăng ca đã duyệt: cho phép {ot_p} phút'
+        else:
+            ot_txt = f'Tăng ca đã duyệt: cho phép {ot_p} phút (chưa đủ giờ đối chiếu)'
+        _add(
+            'tp_request',
+            ot_txt,
+            request_id=first_ot.get('id'),
+            version=first_ot.get('version'),
+            code=first_ot.get('code', ''),
+            handler_kind='overtime_request',
+            scope='overtime',
+        )
+
+    # 5. Approved Shift Swap / Comp Work
+    swap_info = cell.get('swap_info') or {}
+    swap_role = swap_info.get('role') or cell.get('swap_role') or ''
+    if swap_role:
+        if swap_role == 'swapped_off':
+            to_lbl = _format_vn_short_date(swap_info.get('to_date'))
+            swap_txt = f'Đổi ca / làm bù đã duyệt: chuyển sang {to_lbl}'
+            if not is_future and (cell.get('in') or cell.get('out')):
+                swap_txt += f" (chấm thực tế {cell.get('in') or '—'}–{cell.get('out') or '—'}, không tính trùng công)"
+        elif swap_role == 'swapped_in':
+            fr_lbl = _format_vn_short_date(swap_info.get('from_date'))
+            swap_txt = f'Đổi ca / làm bù đã duyệt: làm thay ngày {fr_lbl}'
+        elif swap_role == 'same_day_shift':
+            to_shift = (swap_info.get('to_shift') or '—').strip()
+            swap_txt = f'Đổi ca / làm bù đã duyệt: ca {to_shift}'
+        else:
+            swap_txt = f"Đổi ca / làm bù đã duyệt: {cell.get('swap_note') or swap_role}"
+        _add(
+            'tp_request',
+            swap_txt,
+            request_id=swap_info.get('id'),
+            version=swap_info.get('version'),
+            code=swap_info.get('code', ''),
+            handler_kind='shift_swap',
+            scope=swap_role,
+        )
+
+    # 6. Preserved manual / other-source note (appended without overwriting or duplicating)
+    raw_manual = str(cell.get('manual_note') or '').strip()
+    if raw_manual:
+        for line in raw_manual.splitlines():
+            clean_line = line.strip()
+            if clean_line:
+                _add('manual', clean_line, handler_kind='manual', scope='manual')
+
+    return entries
+
+
+def compose_day_note(cell, work_date=None, today=None):
+    """Canonical single-day note text shared by Web (Công của tôi, Bảng công, Chi tiết) and Excel."""
+    entries = compose_day_note_entries(cell, work_date=work_date, today=today)
+    return '\n'.join(entry['text'] for entry in entries)
+
+
+def _with_period(text):
+    clean = str(text or '').strip()
+    if not clean:
+        return ''
+    return clean if clean.endswith(('.', '!', '?')) else f'{clean}.'
+
+
 def person_note(
     cells, late=None, absence=None, archived=False, *,
     duplicate_days=None, today=None, include_adjustments=False,
 ):
-    """Concise Vietnamese note for one employee; returns ``''`` when nothing needs attention."""
+    """Canonical Vietnamese note for one employee across ``cells`` (identical on Web sheet & Excel)."""
     ordered = sorted(cells.items())
+    is_single_day = len(ordered) == 1
+    parts = []
+    seen_lines = set()
+
+    def _push(line):
+        clean = str(line or '').strip()
+        if not clean:
+            return
+        key = _norm_note_key(clean)
+        if key not in seen_lines:
+            seen_lines.add(key)
+            parts.append(clean)
+
+    # 1. Approved request notes & preserved manual notes (chronological, never truncated within period)
+    for day, cell in ordered:
+        entries = cell.get('request_notes')
+        if entries is None:
+            entries = compose_day_note_entries(cell, work_date=day, today=today)
+        day_texts = []
+        day_seen = set()
+        for entry in entries:
+            txt = (entry.get('text') if isinstance(entry, dict) else str(entry)).strip()
+            tkey = _norm_note_key(txt)
+            if txt and tkey not in day_seen:
+                day_seen.add(tkey)
+                day_texts.append(txt)
+        if not day_texts:
+            continue
+        if is_single_day:
+            for txt in day_texts:
+                _push(txt)
+        else:
+            combined = '; '.join(t.rstrip('.') for t in day_texts)
+            _push(f'{day:%d/%m}: {_with_period(combined)}')
+
+    # 2. Data-quality / operational checks (preserved consistently with attendance audit rules)
     missing_in = [day for day, cell in ordered
                   if cell.get('state') in ('missing', 'review') and as_time(cell.get('in')) is None]
     missing_out = [day for day, cell in ordered
                    if cell.get('state') in ('missing', 'review')
                    and as_time(cell.get('in')) is not None and as_time(cell.get('out')) is None]
     anomaly = [day for day, cell in ordered
-               if cell.get('state') == 'review'
+               if cell.get('state') == 'review' and not cell.get('tp_leave_conflict')
                and as_time(cell.get('in')) is not None and as_time(cell.get('out')) is not None]
-    leave_days = [day for day, cell in ordered if cell.get('state') == 'leave' and not cell.get('is_business_trip')]
-    trip_days = [day for day, cell in ordered if cell.get('is_business_trip')]
-    half_morning_days = [day for day, cell in ordered if cell.get('leave_unit') == 'half_morning' and cell.get('state') != 'leave']
-    half_afternoon_days = [day for day, cell in ordered if cell.get('leave_unit') == 'half_afternoon' and cell.get('state') != 'leave']
-    early_req_notes = []
-    ot_notes = []
-    swap_notes = []
-    for day, cell in ordered:
-        ereq = cell.get('early_request')
-        if ereq:
-            if cell.get('early_actual') is not None and cell.get('early_excused') is not None:
-                early_req_notes.append(
-                    f"{day:%d/%m} (thực tế {cell['early_actual']}p, cho phép {cell['early_excused']}p, vượt {cell.get('early_unexcused') or 0}p)",
-                )
-            elif not cell.get('out'):
-                early_req_notes.append(f"{day:%d/%m} (duyệt {ereq.get('approved_minutes') or 0}p, chưa chấm ra)")
-            else:
-                early_req_notes.append(f"{day:%d/%m} (duyệt {ereq.get('approved_minutes') or 0}p)")
-        ot_p = int(cell.get('ot_planned_minutes') or 0)
-        if ot_p > 0:
-            ot_a = cell.get('ot_actual_minutes')
-            if ot_a is not None:
-                ot_notes.append(f"{day:%d/%m} (duyệt {ot_p}p, thực tế {ot_a}p)")
-            else:
-                ot_notes.append(f"{day:%d/%m} (duyệt {ot_p}p, chưa đủ giờ đối chiếu)")
-        if cell.get('swap_role'):
-            swap_notes.append(f"{day:%d/%m} ({cell.get('swap_note') or cell['swap_role']})")
-    late_req_notes = []
-    for day, cell in ordered:
-        lreq = cell.get('late_request')
-        if not lreq:
-            continue
-        if cell.get('late_actual') is not None and cell.get('late_excused') is not None:
-            late_req_notes.append(
-                f"{day:%d/%m} (thực tế {cell['late_actual']}p, cho phép {cell['late_excused']}p, vượt {cell.get('late_unexcused') or 0}p)",
-            )
-        elif not cell.get('in'):
-            late_req_notes.append(f"{day:%d/%m} (duyệt {lreq.get('approved_minutes') or 0}p, chưa chấm vào)")
-        else:
-            late_req_notes.append(f"{day:%d/%m} (duyệt {lreq.get('approved_minutes') or 0}p)")
     dup_days = sorted(duplicate_days or ())
 
-    parts = []
     if missing_in:
-        parts.append(f'Thiếu giờ vào: {_dates(missing_in)}')
+        _push(f'Thiếu giờ vào: {_dates(missing_in)}')
     if missing_out:
-        parts.append(f'Thiếu giờ ra: {_dates(missing_out)}')
+        _push(f'Thiếu giờ ra: {_dates(missing_out)}')
     if anomaly:
-        parts.append(f'Có dữ liệu bất thường: {_dates(anomaly)}')
+        _push(f'Có dữ liệu bất thường: {_dates(anomaly)}')
     if dup_days:
-        parts.append(f'Có bản ghi trùng cần đối chiếu: {_dates(dup_days)}')
-    if leave_days:
-        parts.append(f'Nghỉ: {_dates(leave_days)}')
-    if trip_days:
-        parts.append(f'Công tác / ngoài VP: {_dates(trip_days)}')
-    if half_morning_days:
-        parts.append(f'Nghỉ sáng: {_dates(half_morning_days)}')
-    if half_afternoon_days:
-        parts.append(f'Nghỉ chiều: {_dates(half_afternoon_days)}')
-    if late_req_notes:
-        shown_l = ', '.join(late_req_notes[:NOTE_DATES])
-        if len(late_req_notes) > NOTE_DATES:
-            shown_l += f' … (+{len(late_req_notes) - NOTE_DATES})'
-        parts.append(f'Xin đi muộn đã duyệt: {shown_l}')
-    if early_req_notes:
-        shown_e = ', '.join(early_req_notes[:NOTE_DATES])
-        if len(early_req_notes) > NOTE_DATES:
-            shown_e += f' … (+{len(early_req_notes) - NOTE_DATES})'
-        parts.append(f'Xin về sớm đã duyệt: {shown_e}')
-    if ot_notes:
-        shown_o = ', '.join(ot_notes[:NOTE_DATES])
-        if len(ot_notes) > NOTE_DATES:
-            shown_o += f' … (+{len(ot_notes) - NOTE_DATES})'
-        parts.append(f'Tăng ca: {shown_o}')
-    if swap_notes:
-        shown_s = ', '.join(swap_notes[:NOTE_DATES])
-        if len(swap_notes) > NOTE_DATES:
-            shown_s += f' … (+{len(swap_notes) - NOTE_DATES})'
-        parts.append(f'Đổi ca / làm bù: {shown_s}')
+        _push(f'Có bản ghi trùng cần đối chiếu: {_dates(dup_days)}')
+
     if include_adjustments:
         cleared_days = [day for day, cell in ordered if cell.get('cleared')]
         corrected_days = [
@@ -246,19 +467,19 @@ def person_note(
             and (as_time(cell.get('in')) is not None or as_time(cell.get('out')) is not None)
         ]
         if cleared_days:
-            parts.append(f'Đã xóa công: {_dates(cleared_days)}')
+            _push(f'Đã xóa công: {_dates(cleared_days)}')
         if corrected_days:
-            parts.append(f'Đã điều chỉnh công: {_dates(corrected_days)}')
+            _push(f'Đã điều chỉnh công: {_dates(corrected_days)}')
 
     if not parts and worked_days_count(cells) == 0:
         past_workdays = [day for day, cell in ordered
                          if day.weekday() != 6 and (not today or day <= today)
                          and cell.get('state') in ('absent', 'no_punch', 'no_source')]
         if past_workdays:
-            parts.append('Không có dữ liệu trong kỳ')
+            _push('Không có dữ liệu trong kỳ')
 
     if archived:
-        parts.append('Hồ sơ đã lưu trữ')
+        _push('Hồ sơ đã lưu trữ')
     return '\n'.join(parts)
 
 
@@ -293,11 +514,12 @@ def _merge(sheet, first_row, first_col, last_row, last_col, value, **style):
 
 
 def _pair_row_height(name_text, job_text, note_text, name_width, job_width, note_width):
-    """Compute height per row of a 2-row employee block so wrapped text never overflows."""
+    """Compute height per row of a 2-row employee block so wrapped Vietnamese text never clips."""
     def _line_count(text, width):
         if not text:
             return 1
-        eff = max(8, width * 0.95)
+        # Vietnamese diacritics & Times New Roman 9pt need a slight safety margin (~0.84 chars/unit).
+        eff = max(10, width * 0.84)
         return sum(max(1, ceil(len(part) / eff)) for part in str(text).split('\n'))
 
     max_lines = max(
@@ -305,7 +527,7 @@ def _pair_row_height(name_text, job_text, note_text, name_width, job_width, note
         _line_count(job_text, job_width),
         _line_count(note_text, note_width),
     )
-    return max(15.5, ceil((max_lines * 12.5) / 2) + 2.5)
+    return max(16.0, ceil((max_lines * 14.5) / 2) + 3.0)
 
 
 def _print_setup(sheet, title_rows, title_cols, pages_wide, print_area):
@@ -369,6 +591,19 @@ def _report_sheet(sheet, report):
     max_note_len = 24
 
     groups = [group for group in report.get('groups', []) if group.get('people')]
+    for group in groups:
+        for person in group['people']:
+            name_text = person.get('name') or ''
+            job_text = person.get('job') or ''
+            note_text = person.get('note') or ''
+            max_name_len = max(max_name_len, len(name_text))
+            max_job_len = max(max_job_len, len(job_text))
+            if note_text:
+                max_note_len = max(max_note_len, *(len(line) for line in note_text.split('\n')))
+    name_width = min(max(IDENTITY_WIDTHS[2], max_name_len + 3), 38)
+    job_width = min(max(IDENTITY_WIDTHS[4], max_job_len + 3), 26)
+    note_width = min(max(NOTE_WIDTH, max_note_len + 4), NOTE_MAX_WIDTH)
+
     if not groups:
         _merge(sheet, row, 1, row, last_col, 'Không có dữ liệu trong kỳ đã chọn',
                font=_font(italic=True, size=9), align=CENTER)
@@ -387,10 +622,6 @@ def _report_sheet(sheet, report):
                 name_text = person.get('name') or ''
                 job_text = person.get('job') or ''
                 note_text = person.get('note') or ''
-                max_name_len = max(max_name_len, len(name_text))
-                max_job_len = max(max_job_len, len(job_text))
-                if note_text:
-                    max_note_len = max(max_note_len, *(len(line) for line in note_text.split('\n')))
 
                 identity_vals = (
                     group_serial,
@@ -431,16 +662,13 @@ def _report_sheet(sheet, report):
                 _merge(sheet, row, note_col, row + 1, note_col, note_text,
                        font=body_font, align=LEFT_WRAP)
 
-                row_h = _pair_row_height(name_text, job_text, note_text, 28, 18, NOTE_WIDTH)
+                row_h = _pair_row_height(name_text, job_text, note_text, name_width, job_width, note_width)
                 sheet.row_dimensions[row].height = row_h
                 sheet.row_dimensions[row + 1].height = row_h
                 row += 2
         last_row = row - 1
 
     # ---- column widths, freeze panes, print setup
-    name_width = min(max(IDENTITY_WIDTHS[2], max_name_len + 3), 38)
-    job_width = min(max(IDENTITY_WIDTHS[4], max_job_len + 3), 26)
-    note_width = min(max(NOTE_WIDTH, max_note_len + 3), 46)
     widths = [IDENTITY_WIDTHS[0], IDENTITY_WIDTHS[1], name_width, IDENTITY_WIDTHS[3], job_width, IDENTITY_WIDTHS[5]]
     for column, width in enumerate(widths, 1):
         sheet.column_dimensions[get_column_letter(column)].width = width

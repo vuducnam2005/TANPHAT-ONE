@@ -666,7 +666,7 @@ class TestExportTemplate(BaseCase):
         self.assertIsNone(sheet['P9'].value)
         self.assertIn('Thiếu giờ vào: 18/11', sheet['Q8'].value)
         self.assertIn('Thiếu giờ ra: 17/11', sheet['Q8'].value)
-        self.assertIn('Nghỉ: 19/11', sheet['Q8'].value)
+        self.assertIn('19/11: Nghỉ phép đã duyệt — cả ngày.', sheet['Q8'].value)
 
         # Employee 2: row 10-11 (no data -> 0 late, 0 worked days)
         self.assertEqual((sheet['A10'].value, sheet['N10'].value, sheet['O10'].value, sheet['P10'].value),
