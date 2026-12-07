@@ -695,7 +695,9 @@
                                     <h2 id="tp_home_dept_apps_heading" class="tp-panel-title" t-out="this.appsPanelTitle()"/>
                                 </div>
 
-                                <div t-if="this.quickGridTiles().length" class="tp-dept-grid">
+                                <div t-if="this.quickGridTiles().length"
+                                     class="tp-dept-grid"
+                                     t-att-data-tile-count="this.quickGridTiles().length">
                                     <t t-foreach="this.quickGridTiles()" t-as="item" t-key="item.key">
                                         <button t-if="item.kind === 'panel'"
                                                 type="button"

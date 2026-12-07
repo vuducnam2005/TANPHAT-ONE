@@ -2,6 +2,7 @@
 import { Component, onWillStart, proxy, useProps } from "@odoo/owl";
 import { browser } from "@web/core/browser/browser";
 import { registry } from "@web/core/registry";
+import { session } from "@web/session";
 import { useService } from "@web/core/utils/hooks";
 import { InlineErrors } from "@tp_web_home/validation/inline_errors";
 import { saveError } from "@tp_web_home/validation/validation";
@@ -183,6 +184,10 @@ class TpEnterpriseOpsBase extends Component {
     }
 
     hasMenu(xmlid) {
+        const release = session?.tp_release;
+        if (release?.is_production && (release.unreleased_menu_xmlids || []).includes(xmlid)) {
+            return false;
+        }
         return Boolean(this.menu?.getAll?.().some((m) => m.xmlid === xmlid));
     }
 

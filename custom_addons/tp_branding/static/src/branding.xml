@@ -72,4 +72,29 @@
         </main>
     </t>
 
+    <t t-name="tp_branding.FeatureUnreleased">
+        <main class="tp-not-found-shell tp-unreleased-shell" role="alert">
+            <section class="tp-not-found-card">
+                <div class="tp-not-found-badge">TANPHAT ONE</div>
+                <div class="tp-not-found-icon" aria-hidden="true">
+                    <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <rect width="18" height="11" x="3" y="11" rx="2" ry="2"/>
+                        <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+                    </svg>
+                </div>
+                <h1 class="tp-not-found-title" t-out="this.titleText"/>
+                <p class="tp-not-found-desc" t-out="this.reasonText"/>
+                <div t-if="this.requestedPath" class="tp-not-found-path" t-out="this.requestedPath"/>
+                <div class="tp-not-found-actions">
+                    <button type="button" class="tp-not-found-btn" t-on-click="this.goBack">
+                        ← Quay lại trang trước
+                    </button>
+                    <button type="button" class="tp-not-found-btn is-primary" t-on-click="this.goHome">
+                        Về Trang chủ TANPHAT ONE
+                    </button>
+                </div>
+            </section>
+        </main>
+    </t>
+
 </templates>

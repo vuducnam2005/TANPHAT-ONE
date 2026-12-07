@@ -37,6 +37,9 @@ class WorkspaceUser(models.Model):
     @api.model
     def get_tp_department_workspace(self):
         """Only the caller's work identity; no HR private fields or arbitrary user IDs."""
+        ir_http = self.env['ir.http']
+        if hasattr(ir_http, '_tp_require_feature_released'):
+            ir_http._tp_require_feature_released('hr.department_workspace')
         employee = self.env.user._tp_main_employee()
         department = employee.current_version_id.department_id
         return {'id': department.id, 'name': department.name if department else 'Chưa có phòng ban',

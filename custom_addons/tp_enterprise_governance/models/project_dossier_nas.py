@@ -50,6 +50,12 @@ _DOSSIER_SYSTEM_FIELDS = frozenset({
 })
 
 
+def _require_dossier_released(env):
+    ir_http = env['ir.http']
+    if hasattr(ir_http, '_tp_require_feature_released'):
+        ir_http._tp_require_feature_released('enterprise_governance.workspace')
+
+
 class TpProjectDossier(models.Model):
     _name = 'tp.project.dossier'
     _description = 'Hồ sơ giao nộp Dự án theo Giai đoạn & Phiên bản'
@@ -155,6 +161,7 @@ class TpProjectDossier(models.Model):
         """Upload a new versioned file with row lock FOR UPDATE, SHA-256 checksum and private ACL."""
         self.ensure_one()
         self._tp_check_dossier_write_access()
+        _require_dossier_released(self.env)
         self.env.cr.execute('SELECT id FROM tp_project_dossier WHERE id = %s FOR UPDATE', [self.id])
         self.invalidate_recordset(['current_version_no', 'state'])
         if self.state in ('issued', 'superseded'):
@@ -188,6 +195,7 @@ class TpProjectDossier(models.Model):
     def action_submit_review(self):
         self.ensure_one()
         self._tp_check_dossier_write_access()
+        _require_dossier_released(self.env)
         self.env.cr.execute('SELECT id FROM tp_project_dossier WHERE id = %s FOR UPDATE', [self.id])
         self.invalidate_recordset(['current_version_no', 'state'])
         if self.state != 'draft':
@@ -200,6 +208,7 @@ class TpProjectDossier(models.Model):
     def action_approve_technical(self):
         self.ensure_one()
         self.project_id._tp_check_pm_or_admin()
+        _require_dossier_released(self.env)
         self.env.cr.execute('SELECT id FROM tp_project_dossier WHERE id = %s FOR UPDATE', [self.id])
         self.invalidate_recordset(['current_version_no', 'state'])
         if self.state != 'in_review':
@@ -212,6 +221,7 @@ class TpProjectDossier(models.Model):
     def action_return_draft(self):
         self.ensure_one()
         self.project_id._tp_check_pm_or_admin()
+        _require_dossier_released(self.env)
         self.env.cr.execute('SELECT id FROM tp_project_dossier WHERE id = %s FOR UPDATE', [self.id])
         self.invalidate_recordset(['current_version_no', 'state'])
         if self.state not in ('in_review', 'approved'):
@@ -222,6 +232,7 @@ class TpProjectDossier(models.Model):
     def action_issue_dossier(self):
         self.ensure_one()
         self.project_id._tp_check_pm_or_admin()
+        _require_dossier_released(self.env)
         self.env.cr.execute('SELECT id FROM tp_project_dossier WHERE id = %s FOR UPDATE', [self.id])
         self.invalidate_recordset(['current_version_no', 'state'])
         if self.state in ('issued', 'superseded'):
@@ -240,6 +251,7 @@ class TpProjectDossier(models.Model):
 
     @api.model
     def tp_dossier_list_data(self, params=None):
+        _require_dossier_released(self.env)
         params = params or {}
         all_recs = self.search([('company_id', '=', self.env.company.id)], order='id desc')
         visible = []
@@ -403,6 +415,7 @@ class TpNasFolderJob(models.Model):
         if not proj:
             raise UserError(_('Không tìm thấy dự án để khởi tạo cấu trúc thư mục.'))
         proj._tp_check_pm_or_admin()
+        _require_dossier_released(self.env)
 
         self.env.cr.execute('SELECT id FROM project_project WHERE id = %s FOR UPDATE', [proj.id])
         existing = self.sudo().search([('project_id', '=', proj.id)], limit=1)
@@ -451,6 +464,7 @@ class TpNasFolderJob(models.Model):
     def action_retry_job(self):
         self.ensure_one()
         self.project_id._tp_check_pm_or_admin()
+        _require_dossier_released(self.env)
         smb_enabled = self.env['ir.config_parameter'].sudo().get_str('tp_nas.smb_enabled') == '1'
         self.sudo().write({
             'retry_count': self.retry_count + 1,

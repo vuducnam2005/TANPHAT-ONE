@@ -35,6 +35,14 @@ import {
     getActionIdByXmlId,
     parseBrandedUrl,
 } from "@tp_branding/brand_routes";
+import {
+    UNRELEASED_CLIENT_TAG,
+    UNRELEASED_FALLBACK_URL,
+    getLastBlockedPath,
+    isUnreleasedPath,
+    isUnreleasedState,
+    setLastBlockedPath,
+} from "@tp_branding/release_guard";
 
 const LEGACY_PREFIX_RE = /^\/odoo(?=[/?#]|$)/;
 
@@ -98,6 +106,9 @@ patch(router, {
 
         // Try mapping the active action in state to a standardized business route
         const activeAction = state?.actionStack?.at(-1) || state;
+        if (activeAction?.action === UNRELEASED_CLIENT_TAG) {
+            return getLastBlockedPath() || UNRELEASED_FALLBACK_URL;
+        }
         const actionIdentifier = activeAction?.action;
         const resId = activeAction?.resId !== undefined ? activeAction.resId : state?.resId;
 
@@ -130,7 +141,12 @@ patch(router, {
     },
 
     urlToState(urlObj) {
-        const { pathname, hash } = urlObj;
+        const { pathname, search, hash } = urlObj;
+        const unreleasedDirect = isUnreleasedPath(pathname, search, hash);
+        if (unreleasedDirect) {
+            setLastBlockedPath(unreleasedDirect.requested || pathname);
+            return { action: UNRELEASED_CLIENT_TAG };
+        }
         const fromApp = isAppPath(pathname);
         let target = urlObj;
 
@@ -217,6 +233,11 @@ patch(router, {
             state = super.urlToState(target);
         } finally {
             nativeDepth--;
+        }
+
+        if (isUnreleasedState(state)) {
+            setLastBlockedPath(pathname || UNRELEASED_FALLBACK_URL);
+            return { action: UNRELEASED_CLIENT_TAG };
         }
 
         try {

@@ -30,6 +30,11 @@ from odoo.addons.tp_hr_attendance.models.attendance_logic import (
     week_range,
 )
 from odoo.addons.tp_hr_attendance.models.attendance_overview import LABELS as ATT_LABELS
+from odoo.addons.tp_branding.release_registry import (
+    find_unreleased_feature_for_action,
+    find_unreleased_feature_for_model,
+    is_feature_released,
+)
 from odoo.addons.tp_request.models.request_common import (
     is_live_admin_user,
     resolve_department_head,
@@ -284,11 +289,18 @@ class TpAiTools(models.AbstractModel):
         can_equip_all = bool(is_admin and user.has_group('base.group_system'))
         can_proj_all = bool(is_admin or user.has_group('tp_core.group_manager'))
         can_req_all = bool(is_admin or user.has_group('tp_request.group_request_manager'))
-        can_exec_fin = bool(is_admin or user.has_group('tp_reporting.group_reporting_finance'))
-        can_rec = bool(is_admin or is_hr or user.has_group('hr_recruitment.group_hr_recruitment_user'))
+        can_exec_fin = bool(
+            (is_admin or user.has_group('tp_reporting.group_reporting_finance'))
+            and is_feature_released(self.env, 'enterprise_governance.workspace'),
+        )
+        can_rec = bool(
+            (is_admin or is_hr or user.has_group('hr_recruitment.group_hr_recruitment_user'))
+            and is_feature_released(self.env, 'enterprise_ops.recruitment'),
+        )
         can_reports = bool(
             'tp.report.plan' in self.env
-            and (is_admin or user.has_group('tp_reporting.group_reporting_user')),
+            and (is_admin or user.has_group('tp_reporting.group_reporting_user'))
+            and is_feature_released(self.env, 'reporting.workspace'),
         )
         can_public_org = bool(user.active and not user.share and company in user.company_ids)
 
@@ -366,6 +378,8 @@ class TpAiTools(models.AbstractModel):
     def _tp_citation_allowed_for_profile(self, action_xmlid, profile):
         if action_xmlid not in ALLOWED_CITATION_ACTIONS:
             return False
+        if find_unreleased_feature_for_action(self.env, xmlid=action_xmlid):
+            return False
         if action_xmlid in (
             'tp_enterprise_ops.action_knowledge_reader',
             'tp_enterprise_ops.action_knowledge_section',
@@ -426,6 +440,8 @@ class TpAiTools(models.AbstractModel):
             if res_model and res_id:
                 if res_model not in SAFE_DIRECT_OPEN_MODELS or res_model not in self.env:
                     continue
+                if find_unreleased_feature_for_model(self.env, res_model):
+                    continue
                 rec = self.env[res_model].browse(int(res_id)).exists()
                 if not rec:
                     continue
@@ -439,6 +455,8 @@ class TpAiTools(models.AbstractModel):
     @api.model
     def _tp_make_citation(self, action_xmlid, label, *, res_model=False, res_id=False, params=None, subtitle='', kind='screen'):
         if action_xmlid not in ALLOWED_CITATION_ACTIONS:
+            return None
+        if find_unreleased_feature_for_action(self.env, xmlid=action_xmlid):
             return None
         profile = self._tp_role_profile()
         if not self._tp_citation_allowed_for_profile(action_xmlid, profile):
@@ -461,6 +479,8 @@ class TpAiTools(models.AbstractModel):
         }
         if res_model and res_id:
             if res_model not in SAFE_DIRECT_OPEN_MODELS:
+                return None
+            if find_unreleased_feature_for_model(self.env, res_model):
                 return None
             rec = self.env[res_model].browse(int(res_id)).exists()
             if not rec:
@@ -2307,7 +2327,7 @@ class TpAiTools(models.AbstractModel):
                     break
 
         dossier_rows = []
-        if 'tp.project.dossier' in self.env and self.env['tp.project.dossier'].has_access('read'):
+        if is_feature_released(self.env, 'enterprise_governance.workspace') and 'tp.project.dossier' in self.env and self.env['tp.project.dossier'].has_access('read'):
             Dos = self.env['tp.project.dossier'].sudo(False)
             for d in Dos.search([('company_id', '=', company.id)], limit=20, order='id desc'):
                 if search_q and not self._tp_text_matches_needle(search_q, d.code, d.name, d.project_id.name if d.project_id else ''):
@@ -2458,7 +2478,7 @@ class TpAiTools(models.AbstractModel):
                 if cit:
                     citations_bag.append(cit)
 
-        if topic in ('all', 'minutes') and 'tp.meeting.minute' in self.env and self.env['tp.meeting.minute'].has_access('read'):
+        if topic in ('all', 'minutes') and is_feature_released(self.env, 'digital_office.meeting_minutes') and 'tp.meeting.minute' in self.env and self.env['tp.meeting.minute'].has_access('read'):
             Min = self.env['tp.meeting.minute'].sudo(False)
             min_rows = []
             for m in Min.search([('company_id', '=', company.id)], limit=25, order='meeting_date desc, id desc'):
@@ -2501,7 +2521,9 @@ class TpAiTools(models.AbstractModel):
                     citations_bag.append(cit)
 
         if topic in ('all', 'reports', 'plans'):
-            if 'tp.report.plan' not in self.env:
+            if not is_feature_released(self.env, 'reporting.workspace'):
+                result['reporting_module_status'] = 'unreleased'
+            elif 'tp.report.plan' not in self.env:
                 result['reporting_module_status'] = 'not_installed'
             elif not profile.get('can_reports_read') or not self.env['tp.report.plan'].has_access('read'):
                 result['reporting_module_status'] = 'no_permission'
@@ -2526,7 +2548,9 @@ class TpAiTools(models.AbstractModel):
                     citations_bag.append(cit)
 
         if topic in ('all', 'finance'):
-            if 'tp.financial.summary.entry' not in self.env:
+            if not is_feature_released(self.env, 'enterprise_governance.workspace'):
+                result['finance_status'] = 'unreleased'
+            elif 'tp.financial.summary.entry' not in self.env:
                 result['finance_status'] = 'not_installed'
             elif not profile.get('can_executive_finance'):
                 result['finance_status'] = 'no_permission'
@@ -2551,7 +2575,9 @@ class TpAiTools(models.AbstractModel):
                     citations_bag.append(cit)
 
         if topic in ('all', 'recruitment'):
-            if 'tp.recruitment.requisition' not in self.env:
+            if not is_feature_released(self.env, 'enterprise_ops.recruitment'):
+                result['recruitment_status'] = 'unreleased'
+            elif 'tp.recruitment.requisition' not in self.env:
                 result['recruitment_status'] = 'not_installed'
             elif not profile.get('can_recruitment_read'):
                 result['recruitment_status'] = 'no_permission'

@@ -267,7 +267,12 @@ export class HomeLauncher extends Component {
         if (this.dashboardState() === "ready" && this.dashboard()?.apps_title) {
             return this.dashboard().apps_title;
         }
-        return this.homeMode() === "admin" ? "Ứng dụng theo phòng ban" : "Ứng dụng của bạn";
+        if (this.homeMode() === "admin") {
+            const isProd = Boolean(session.tp_release?.is_production);
+            const placeholdersActive = session.tp_release?.features?.["home.placeholder_departments"];
+            return isProd && !placeholdersActive ? "Ứng dụng nghiệp vụ" : "Ứng dụng theo phòng ban";
+        }
+        return "Ứng dụng của bạn";
     });
 
     barChartTitle = computed(
@@ -604,6 +609,27 @@ export class HomeLauncher extends Component {
         let key = match ? match[1] : pendingKey;
         if (key === "tech") {
             key = "technical";
+        }
+        const release = session.tp_release || null;
+        if (
+            key &&
+            release?.is_production &&
+            (release.unreleased_hash_unit_keys || []).includes(key)
+        ) {
+            this.selectedModule.set(null);
+            this.actionService?.doAction?.(
+                {
+                    type: "ir.actions.client",
+                    tag: "tp_branding.feature_unreleased",
+                    name: "Chức năng chưa được phát hành",
+                    params: {
+                        requestedPath: `${browser.location.pathname || "/app/trang-chu"}#unit=${key}`,
+                        message: release.unreleased_message || "Chức năng này chưa được phát hành.",
+                    },
+                },
+                { clearBreadcrumbs: true }
+            );
+            return;
         }
         const found = key ? this.catalog().entries.find((m) => m.key === key && !m.menu) : null;
         if (found) {

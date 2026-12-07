@@ -54,7 +54,7 @@ def is_dev_review_env(env=None):
         return False
     try:
         Param = env['ir.config_parameter'].sudo()
-        explicit = (Param.get_param('tp_env.mode') or '').strip().lower()
+        explicit = (Param.get_str('tp_env.mode') or '').strip().lower()
         if explicit in ('dev', 'review', 'dev_review', 'staging'):
             return True
         if explicit in ('prod', 'production'):
@@ -62,7 +62,7 @@ def is_dev_review_env(env=None):
         # During automated unit test suites, do not flip titles unless tp_env.mode is set explicitly.
         if config.get('test_enable'):
             return False
-        neutralized = (Param.get_param('database.is_neutralized') or '').strip().lower()
+        neutralized = (Param.get_str('database.is_neutralized') or '').strip().lower()
         return neutralized in ('1', 'true', 'yes')
     except Exception:  # noqa: BLE001
         return False
@@ -74,7 +74,7 @@ def get_build_version(env=None):
     sha = (os.environ.get('TP_GIT_SHA') or '').strip()
     if not ver and env is not None:
         try:
-            ver = (env['ir.config_parameter'].sudo().get_param('tp_env.build_version') or '').strip()
+            ver = (env['ir.config_parameter'].sudo().get_str('tp_env.build_version') or '').strip()
         except Exception:  # noqa: BLE001
             ver = ''
     short_sha = sha[:8] if sha else ''

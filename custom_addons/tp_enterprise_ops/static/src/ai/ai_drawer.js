@@ -275,6 +275,10 @@ export class TpAiChatPanel extends Component {
         return !!this.s.bootstrap?.capabilities?.can_technical_config;
     }
 
+    get canManageKnowledge() {
+        return !!this.s.bootstrap?.capabilities?.can_manage_knowledge;
+    }
+
     get subtitleText() {
         return this.s.bootstrap?.product_subtitle || "Thông tin cá nhân & thông tin chung được phép xem";
     }
@@ -374,6 +378,16 @@ export class TpAiChatPanel extends Component {
             return;
         }
         this.dialog.add(TpAiAdminConfigDialog, {});
+    }
+
+    openKnowledgeDocs() {
+        if (!this.canManageKnowledge) {
+            return;
+        }
+        this.ai.openCitation({
+            action_xmlid: "tp_enterprise_ops.action_knowledge_docs",
+            label: "Nguồn kiến thức (Nội quy)",
+        });
     }
 }
 

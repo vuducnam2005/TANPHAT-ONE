@@ -15,6 +15,7 @@ import { browser } from "@web/core/browser/browser";
 import { router } from "@web/core/browser/router";
 import { ConfirmationDialog } from "@web/core/confirmation_dialog/confirmation_dialog";
 import { registry } from "@web/core/registry";
+import { session } from "@web/session";
 import { UIPlugin } from "@web/core/ui/ui_plugin";
 import { useService } from "@web/core/utils/hooks";
 import { uuid } from "@web/core/utils/strings";
@@ -709,13 +710,30 @@ export class TpAnnouncementCenter extends Component {
             }
             groups.push({ key: "admin", label: "Quản trị", items: admin });
         }
+        const relItems = [];
+        const release = session?.tp_release;
+        const minutesReleased =
+            !release?.is_production || Boolean(release.features?.["digital_office.meeting_minutes"]);
+        if (minutesReleased) {
+            relItems.push({
+                key: "minutes",
+                name: "Biên bản họp",
+                icon: "description",
+                href: "/app/van-phong-so/bien-ban-hop",
+                external: true,
+            });
+        }
+        relItems.push({
+            key: "home",
+            name: "Về trang chủ",
+            icon: "home",
+            href: "/app/trang-chu",
+            external: true,
+        });
         groups.push({
             key: "related",
             label: "Liên quan",
-            items: [
-                { key: "minutes", name: "Biên bản họp", icon: "description", href: "/app/van-phong-so/bien-ban-hop", external: true },
-                { key: "home", name: "Về trang chủ", icon: "home", href: "/app/trang-chu", external: true },
-            ],
+            items: relItems,
         });
         return groups;
     }

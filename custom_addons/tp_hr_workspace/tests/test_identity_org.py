@@ -104,7 +104,14 @@ class TestIdentityOrg(TransactionCase):
             self.assertFalse(self.user.has_group(group))
         self.assertFalse(self.env['tp.kd.department.role']._roles(user=self.user))
         self.assertFalse(self.env['project.project'].with_user(self.user).search([('tp_managed', '=', True)]))
-        self.assertEqual(self.user.with_user(self.user).get_tp_department_workspace()['id'], self.kd.id)
+        with self.assertRaises(UserError):
+            self.user.with_user(self.user).get_tp_department_workspace()
+        param = self.env['ir.config_parameter'].sudo()
+        param.set_str('tp_env.mode', 'dev_review')
+        try:
+            self.assertEqual(self.user.with_user(self.user).get_tp_department_workspace()['id'], self.kd.id)
+        finally:
+            param.set_str('tp_env.mode', 'production')
 
     def test_transfer_out_revokes_role_assignments_grants_and_team(self):
         self.user.group_ids = [Command.link(self.env.ref('base.group_allow_export').id)]
@@ -244,10 +251,21 @@ class TestIdentityOrg(TransactionCase):
     def test_server_menus_same_scope_and_admin_kept(self):
         kd = self.env.ref('tp_kd_workspace.menu_kd')
         generic = self.env.ref('tp_hr_workspace.menu_department_workspace')
-        menus = self.env['ir.ui.menu'].with_user(self.user)
-        self.assertNotIn(kd.id, menus._visible_menu_ids())
-        self.assertIn(generic.id, menus._visible_menu_ids())
-        self.move()
-        self.assertIn(kd.id, menus._visible_menu_ids())
-        self.assertNotIn(generic.id, menus._visible_menu_ids())
-        self.assertIn(self.env.ref('base.menu_administration').id, self.env['ir.ui.menu'].with_user(self.admin)._visible_menu_ids())
+        # In Production mode, the half-developed generic department workspace menu is withdrawn.
+        self.env['ir.config_parameter'].sudo().set_str('tp_env.mode', 'production')
+        self.assertNotIn(generic.id, self.env['ir.ui.menu'].with_user(self.user)._visible_menu_ids())
+        # In DEV/REVIEW mode, verify scope switching between non-KD and KD departments.
+        self.env['ir.config_parameter'].sudo().set_str('tp_env.mode', 'dev_review')
+        try:
+            menus = self.env['ir.ui.menu'].with_user(self.user)
+            self.assertNotIn(kd.id, menus._visible_menu_ids())
+            self.assertIn(generic.id, menus._visible_menu_ids())
+            self.move()
+            self.assertIn(kd.id, menus._visible_menu_ids())
+            self.assertNotIn(generic.id, menus._visible_menu_ids())
+            self.assertIn(
+                self.env.ref('base.menu_administration').id,
+                self.env['ir.ui.menu'].with_user(self.admin)._visible_menu_ids(),
+            )
+        finally:
+            self.env['ir.config_parameter'].sudo().set_str('tp_env.mode', 'production')
