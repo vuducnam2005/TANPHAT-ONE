@@ -169,7 +169,12 @@ class TestHomeDashboard(TransactionCase):
         """Scenarios 1, 2, 7, 10: Original Admin & Delegated Admin get Admin Home; Employee never gets Announcements admin KPI; revoke switches mode."""
         admin_dash = self.env["res.users"].with_user(self.admin_user).get_tp_home_dashboard({})
         self.assertEqual(admin_dash["home_mode"], "admin")
-        self.assertEqual(admin_dash["apps_title"], "Ứng dụng theo phòng ban")
+        expected_apps_title = (
+            "Ứng dụng theo phòng ban"
+            if self.env["ir.http"]._tp_is_feature_released("home.placeholder_departments")
+            else "Ứng dụng nghiệp vụ"
+        )
+        self.assertEqual(admin_dash["apps_title"], expected_apps_title)
         self.assertEqual([c["key"] for c in admin_dash["cards"]], ["hr", "requests", "tasks", "announcements"])
         self.assertEqual(admin_dash["charts"]["bar"]["kind"], "department")
         self.assertEqual(admin_dash["charts"]["period_key"], "this_month")

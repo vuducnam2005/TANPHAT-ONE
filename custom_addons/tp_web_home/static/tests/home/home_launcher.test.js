@@ -547,6 +547,67 @@ describe("catalog & chart specs", () => {
         ]);
     });
 
+    test("REL-PRUNE-001 production release removes placeholders, unreleased menus, and redundant All Apps button", () => {
+        const PROD_RELEASE = {
+            mode: "production",
+            is_production: true,
+            features: {
+                "home.core": true,
+                "home.placeholder_departments": false,
+                "digital_office.meeting_minutes": false,
+                "reporting.workspace": false,
+            },
+            unreleased_menu_xmlids: [
+                "tp_reporting.menu_root",
+                "tp_hr_workspace.menu_department_workspace",
+                "tp_enterprise_governance.menu_governance_root",
+                "tp_enterprise_ops.menu_recruitment_root",
+            ],
+            unreleased_placeholder_keys: ["design", "technical", "bim", "accounting", "tadic", "tech", "recruitment"],
+        };
+        const DO = { id: 25, xmlid: "tp_digital_office.menu_digital_office_root", name: "Văn phòng số", actionID: 925 };
+        const REQ = { id: 24, xmlid: "tp_request.menu_root", name: "Yêu cầu phê duyệt", actionID: 924 };
+        const adminMenus = tree(SETTINGS, APPS, CRM, DISCUSS, KD, HR, EQP, ATT, REQ, DO, TODO, CALENDAR, REP);
+        const adminCatalog = buildCatalog(adminMenus, {
+            isSystem: true,
+            homeMode: "admin",
+            release: PROD_RELEASE,
+        });
+        expect(adminCatalog.quickGrid.map((g) => g.gridLabel)).toEqual([
+            "Kế hoạch Kinh doanh",
+            "Nhân sự",
+            "Chấm công",
+            "Kho Thiết bị",
+            "Yêu cầu phê duyệt",
+            "Thông báo nội bộ",
+            "Việc cá nhân",
+            "Lịch làm việc",
+            "Trao đổi",
+            "Tất cả ứng dụng",
+        ]);
+        expect(filterTiles(adminCatalog.searchableFunctions, "thiet ke")).toEqual([]);
+        expect(filterTiles(adminCatalog.searchableFunctions, "bao cao")).toEqual([]);
+        expect(filterTiles(adminCatalog.searchableFunctions, "bien ban hop")).toEqual([]);
+        expect(
+            adminCatalog.entries.find((e) => e.xmlid === "tp_digital_office.menu_digital_office_root")?.name
+        ).toBe("Thông báo nội bộ");
+
+        // Regular employee whose permitted apps all fit in Quick Grid sees no redundant All Apps tile.
+        const empMenus = tree(HR, ATT, REQ, DO);
+        const empCatalog = buildCatalog(empMenus, {
+            isSystem: false,
+            homeMode: "employee",
+            release: PROD_RELEASE,
+        });
+        expect(empCatalog.quickGrid.map((g) => g.xmlid)).toEqual([
+            HR.xmlid,
+            ATT.xmlid,
+            REQ.xmlid,
+            DO.xmlid,
+        ]);
+        expect(empCatalog.quickGrid.some((g) => g.key === ALL_APPS_KEY)).toBe(false);
+    });
+
     test("chart spec builders handle both admin department bars and employee daily bars", () => {
         const adminDash = sampleAdminDashboard();
         const deptSpec = buildDepartmentBarSpec(adminDash.charts);

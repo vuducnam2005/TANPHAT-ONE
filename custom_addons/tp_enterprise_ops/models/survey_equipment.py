@@ -33,6 +33,12 @@ if not getattr(eq_quick_action.free_domain, '_tp_survey_calibration_wrapped', Fa
     eq_quick_action.free_domain = _survey_guarded_free_domain
 
 
+def _require_survey_released(env):
+    ir_http = env['ir.http']
+    if hasattr(ir_http, '_tp_require_feature_released'):
+        ir_http._tp_require_feature_released('enterprise_ops.survey_equipment')
+
+
 class MaintenanceEquipmentSurveyExtension(models.Model):
     _inherit = 'maintenance.equipment'
 
@@ -107,6 +113,7 @@ class MaintenanceEquipmentSurveyExtension(models.Model):
     def tp_survey_workspace_data(self, params=None):
         """Permission-scoped list, KPI summary & pagination for /app/thiet-bi/khao-sat (DEC-044)."""
         self.browse().check_access('read')
+        _require_survey_released(self.env)
         params = params or {}
         base_dom = [
             ('tp_is_survey_gear', '=', True),
@@ -196,8 +203,11 @@ class MaintenanceEquipmentSurveyExtension(models.Model):
         """Guarded calibration update modal RPC for equipment administrators."""
         eq = self.browse(int(equipment_id or 0)).exists()
         if not eq:
+            self.browse().check_access('write')
+            _require_survey_released(self.env)
             raise UserError(_('Không tìm thấy thiết bị khảo sát cần cập nhật.'))
         check_admin(self.env, eq)
+        _require_survey_released(self.env)
         payload = payload or {}
 
         due_raw = (payload.get('tp_calibration_due_date') or '').strip()

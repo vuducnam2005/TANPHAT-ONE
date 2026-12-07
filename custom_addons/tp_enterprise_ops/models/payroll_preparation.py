@@ -9,6 +9,12 @@ from odoo.exceptions import AccessError, UserError
 from odoo.addons.tp_request.models.request_common import is_live_admin_user
 
 
+def _require_payroll_released(env):
+    ir_http = env['ir.http']
+    if hasattr(ir_http, '_tp_require_feature_released'):
+        ir_http._tp_require_feature_released('enterprise_ops.payroll_reconcile')
+
+
 def _check_payroll_access(env, company=None):
     user = env.user
     company = company or env.company
@@ -88,6 +94,7 @@ class TpPayrollInputSheet(models.Model):
     def tp_get_input_reconciliation(self, period_month):
         """Read-only fetch for Payroll Input Reconciliation — NEVER creates, updates, or unlinks DB rows."""
         _check_payroll_access(self.env)
+        _require_payroll_released(self.env)
         company = self.env.company
         norm_month, _d_start, _d_end = self._tp_parse_period_month(period_month)
 
@@ -149,6 +156,7 @@ class TpPayrollInputSheet(models.Model):
     def tp_generate_input_reconciliation(self, period_month):
         """Collect real attendance days + approved leave/business trips without inventing salary/tax numbers."""
         _check_payroll_access(self.env)
+        _require_payroll_released(self.env)
         company = self.env.company
         norm_month, d_start, d_end = self._tp_parse_period_month(period_month)
 
@@ -213,6 +221,7 @@ class TpPayrollInputSheet(models.Model):
         """Explicitly block live net-pay calculation until official Payroll Policy is approved."""
         self.ensure_one()
         _check_payroll_access(self.env, company=self.company_id)
+        _require_payroll_released(self.env)
         approved_policy = self.env['tp.payroll.policy'].sudo().search([
             ('company_id', '=', self.company_id.id),
             ('state', '=', 'approved'),

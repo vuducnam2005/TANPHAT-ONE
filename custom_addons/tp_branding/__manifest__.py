@@ -46,6 +46,7 @@ Platform licence/copyright notices and technical identifiers are kept.
             'tp_branding/static/src/branding.scss',
             'tp_branding/static/src/brand_routes.js',
             'tp_branding/static/src/brand_urls.js',
+            'tp_branding/static/src/release_guard.js',
             'tp_branding/static/src/router_patch.js',
             'tp_branding/static/src/title_patch.js',
             'tp_branding/static/src/webclient_patch.js',

@@ -11,6 +11,9 @@ from odoo.http.stream import content_disposition
 class TpProjectDossierController(http.Controller):
     @http.route('/tp/dossier/download/<int:version_id>', type='http', auth='user', methods=['GET'])
     def download_dossier_version(self, version_id, **kw):
+        ir_http = request.env['ir.http']
+        if hasattr(ir_http, '_tp_is_feature_released') and not ir_http._tp_is_feature_released('enterprise_governance.workspace'):
+            return request.make_response('Chức năng này chưa được phát hành.', status=403)
         ver = request.env['tp.project.dossier.version'].sudo().browse(version_id).exists()
         if not ver:
             return request.not_found()
@@ -34,6 +37,9 @@ class TpProjectDossierController(http.Controller):
 
     @http.route('/tp/dossier/<int:dossier_id>/upload', type='http', auth='user', methods=['POST'], csrf=True)
     def upload_dossier_version(self, dossier_id, file=None, change_note='', **kw):
+        ir_http = request.env['ir.http']
+        if hasattr(ir_http, '_tp_is_feature_released') and not ir_http._tp_is_feature_released('enterprise_governance.workspace'):
+            return request.make_json_response({'ok': False, 'error': 'Chức năng này chưa được phát hành.'}, status=403)
         dossier = request.env['tp.project.dossier'].browse(dossier_id).exists()
         if not dossier:
             return request.make_json_response({'ok': False, 'error': 'Không tìm thấy hồ sơ dự án.'}, status=404)

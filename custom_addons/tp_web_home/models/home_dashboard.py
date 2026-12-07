@@ -2104,7 +2104,13 @@ class ResUsersHomeDashboard(models.Model):
                 "tasks": task_kpi,
                 "announcements": ann_kpi,
             }
-            apps_title = "Ứng dụng theo phòng ban"
+            ir_http = self.env["ir.http"]
+            placeholders_released = (
+                ir_http._tp_is_feature_released("home.placeholder_departments")
+                if hasattr(ir_http, "_tp_is_feature_released")
+                else True
+            )
+            apps_title = "Ứng dụng theo phòng ban" if placeholders_released else "Ứng dụng nghiệp vụ"
         else:
             # Employee mode: NEVER calls Stock KPI, NEVER queries company-wide department bars
             emp_task_kpi, charts = self._tp_home_build_tasks_and_charts(
@@ -2171,7 +2177,13 @@ class ResUsersHomeDashboard(models.Model):
             return all(w in hay for w in words)
 
         # 1. Hồ sơ dự án & NAS (`tp.project.dossier`)
-        if "tp.project.dossier" in self.env and len(results) < max_items:
+        ir_http = self.env["ir.http"]
+        gov_released = (
+            ir_http._tp_is_feature_released("enterprise_governance.workspace")
+            if hasattr(ir_http, "_tp_is_feature_released")
+            else True
+        )
+        if gov_released and "tp.project.dossier" in self.env and len(results) < max_items:
             Dossier = self.env["tp.project.dossier"].sudo(False)
             if Dossier.has_access("read"):
                 try:
@@ -2226,7 +2238,12 @@ class ResUsersHomeDashboard(models.Model):
                     pass
 
         # 3. Biên bản họp (`tp.meeting.minute`)
-        if "tp.meeting.minute" in self.env and len(results) < max_items:
+        min_released = (
+            ir_http._tp_is_feature_released("digital_office.meeting_minutes")
+            if hasattr(ir_http, "_tp_is_feature_released")
+            else True
+        )
+        if min_released and "tp.meeting.minute" in self.env and len(results) < max_items:
             Minute = self.env["tp.meeting.minute"].sudo(False)
             if Minute.has_access("read"):
                 try:

@@ -36,6 +36,12 @@ FIN_DATA_STATES = [
 ]
 
 
+def _require_governance_released(env):
+    ir_http = env['ir.http']
+    if hasattr(ir_http, '_tp_require_feature_released'):
+        ir_http._tp_require_feature_released('enterprise_governance.workspace')
+
+
 class TpFinancialSummaryEntry(models.Model):
     _name = 'tp.financial.summary.entry'
     _description = 'Chỉ tiêu Tài chính Quản trị có nguồn chứng minh (11 khái niệm tách biệt)'
@@ -71,6 +77,7 @@ class TpFinancialSummaryEntry(models.Model):
     def tp_record_financial_entry(self, payload):
         if not self._tp_can_read_executive_finance(self.env.user):
             raise AccessError(_('Chỉ Ban Giám đốc (Admin) hoặc Cán bộ Tài chính được phân quyền mới được cập nhật chỉ tiêu tài chính quản trị.'))
+        _require_governance_released(self.env)
         payload = payload or {}
         field_errors = []
         if not (payload.get('period_label') or '').strip():
@@ -118,6 +125,7 @@ class TpFinancialSummaryEntry(models.Model):
         can_finance = self._tp_can_read_executive_finance(user)
         if not (is_admin or can_finance or user.has_group('tp_core.group_manager')):
             raise AccessError(_('Màn hình Điều hành Lãnh đạo chỉ dành cho Ban Giám đốc và Quản lý được phân quyền.'))
+        _require_governance_released(self.env)
 
         # 1. Project Portfolio & Critical Path Overview (strictly managed TANPHAT projects)
         projs = self.env['project.project'].search([

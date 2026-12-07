@@ -43,6 +43,12 @@ def _is_recruitment_officer(env, company=None):
     )
 
 
+def _require_recruitment_released(env):
+    ir_http = env['ir.http']
+    if hasattr(ir_http, '_tp_require_feature_released'):
+        ir_http._tp_require_feature_released('enterprise_ops.recruitment')
+
+
 class TpRecruitmentRequisition(models.Model):
     _name = 'tp.recruitment.requisition'
     _description = 'Đề xuất nhu cầu tuyển dụng phòng ban'
@@ -83,6 +89,8 @@ class TpRecruitmentRequisition(models.Model):
         for rec in self:
             if not is_live_admin_user(self.env.user, company=rec.company_id) and not self.env.user.has_group('hr.group_hr_manager'):
                 raise AccessError(_('Chỉ Ban Giám đốc hoặc Trưởng phòng Nhân sự mới phê duyệt nhu cầu tuyển dụng.'))
+        _require_recruitment_released(self.env)
+        for rec in self:
             rec.write({'state': 'approved'})
         return True
 
@@ -104,6 +112,7 @@ class HrApplicantEnterprise(models.Model):
     def tp_create_applicant(self, payload):
         if not _is_recruitment_officer(self.env):
             raise AccessError(_('Bạn không có quyền thêm hồ sơ ứng viên.'))
+        _require_recruitment_released(self.env)
         payload = payload or {}
         name = (payload.get('partner_name') or '').strip()
         if not name:
@@ -125,6 +134,7 @@ class HrApplicantEnterprise(models.Model):
     def tp_move_applicant_stage(self, applicant_id, stage_id):
         if not _is_recruitment_officer(self.env):
             raise AccessError(_('Bạn không có quyền chuyển vòng tuyển dụng.'))
+        _require_recruitment_released(self.env)
         app = self.sudo().browse(int(applicant_id or 0)).exists()
         if not app:
             raise UserError(_('Không tìm thấy ứng viên.'))
@@ -136,6 +146,7 @@ class HrApplicantEnterprise(models.Model):
     def tp_schedule_interview(self, applicant_id, start_iso, stop_iso, interviewer_user_ids=None):
         if not _is_recruitment_officer(self.env):
             raise AccessError(_('Bạn không có quyền lập lịch phỏng vấn tuyển dụng.'))
+        _require_recruitment_released(self.env)
         app = self.sudo().browse(int(applicant_id or 0)).exists()
         if not app:
             raise UserError(_('Không tìm thấy hồ sơ ứng viên.'))
@@ -170,6 +181,7 @@ class HrApplicantEnterprise(models.Model):
         """
         if not _is_recruitment_officer(self.env):
             raise AccessError(_('Chỉ Quản trị Nhân sự hoặc Admin mới được chuyển ứng viên trúng tuyển sang Hồ sơ nhân viên.'))
+        _require_recruitment_released(self.env)
         if not confirm_hire:
             raise UserError(_('Vui lòng xác nhận tường minh thao tác Tiếp nhận nhân sự trước khi tạo hồ sơ nhân viên.'))
 
@@ -237,6 +249,7 @@ class HrApplicantEnterprise(models.Model):
     def tp_recruitment_workspace_data(self, params=None):
         if not _is_recruitment_officer(self.env):
             raise AccessError(_('Phân hệ Tuyển dụng chỉ dành cho bộ phận Nhân sự và Ban Giám đốc.'))
+        _require_recruitment_released(self.env)
         params = params or {}
         company = self.env.company
 

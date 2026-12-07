@@ -27,6 +27,12 @@ _INTERNAL_MINUTE_CTX = '_tp_minute_internal_write'
 _INTERNAL_MINUTE_OP_CTX = '_tp_internal_minute_op'
 
 
+def _require_minutes_released(env):
+    ir_http = env['ir.http']
+    if hasattr(ir_http, '_tp_require_feature_released'):
+        ir_http._tp_require_feature_released('digital_office.meeting_minutes')
+
+
 class TpMeetingMinute(models.Model):
     _name = 'tp.meeting.minute'
     _description = 'Biên bản họp TANPHAT ONE'
@@ -131,6 +137,7 @@ class TpMeetingMinute(models.Model):
 
     # ------------------------------------------------------------------ State Transitions
     def action_confirm(self):
+        _require_minutes_released(self.env)
         for rec in self:
             rec.check_access('read')
             if not rec._tp_can_manage():
@@ -145,6 +152,7 @@ class TpMeetingMinute(models.Model):
 
     def action_issue(self):
         """Issue meeting minute under row lock and generate project.task ONCE per action item (Mandatory Case #5)."""
+        _require_minutes_released(self.env)
         for rec in self:
             rec.check_access('read')
             self.env.cr.execute('SELECT id FROM tp_meeting_minute WHERE id = %s FOR UPDATE', [rec.id])
@@ -196,6 +204,7 @@ class TpMeetingMinute(models.Model):
 
     def action_revise(self, reason, updated_vals=None):
         """Open a post-issue revision with mandatory reason, incrementing version without deleting tasks."""
+        _require_minutes_released(self.env)
         self.ensure_one()
         self.check_access('read')
         self.env.cr.execute('SELECT id FROM tp_meeting_minute WHERE id = %s FOR UPDATE', [self.id])
@@ -228,6 +237,7 @@ class TpMeetingMinute(models.Model):
     # ------------------------------------------------------------------ OWL Workspace RPCs
     @api.model
     def tp_prefill_from_calendar_event(self, event_id):
+        _require_minutes_released(self.env)
         ev = self.env['calendar.event'].browse(int(event_id or 0)).exists()
         if not ev:
             raise UserError(_('Không tìm thấy lịch họp liên kết.'))
@@ -248,6 +258,7 @@ class TpMeetingMinute(models.Model):
 
     @api.model
     def tp_minute_list_data(self, params=None):
+        _require_minutes_released(self.env)
         params = params or {}
         tz_name = self._tp_user_tz_name()
         dom = [('company_id', '=', self.env.company.id)]
@@ -333,6 +344,7 @@ class TpMeetingMinute(models.Model):
 
     @api.model
     def tp_minute_detail_data(self, minute_id):
+        _require_minutes_released(self.env)
         rec = self.browse(int(minute_id or 0)).exists()
         if not rec:
             raise UserError(_('Không tìm thấy biên bản họp hoặc bạn không có quyền xem.'))
@@ -396,6 +408,7 @@ class TpMeetingMinute(models.Model):
 
     @api.model
     def tp_save_minute(self, payload, issue_now=False):
+        _require_minutes_released(self.env)
         payload = payload or {}
         field_errors = []
         name = (payload.get('name') or '').strip()

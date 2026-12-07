@@ -15,6 +15,12 @@ from odoo.addons.tp_branding.env_info import (
     is_dev_review_env,
     rewrite_export_content_disposition,
 )
+from odoo.addons.tp_branding.release_registry import (
+    get_client_release_payload,
+    is_feature_released,
+    is_menu_xmlid_released,
+    require_feature_released,
+)
 
 
 def _render_dev_access_denied_html(reason):
@@ -52,6 +58,22 @@ class IrHttp(models.AbstractModel):
     @api.model
     def _tp_env_info(self):
         return get_tp_env_payload(self.env)
+
+    @api.model
+    def _tp_release_payload(self):
+        return get_client_release_payload(self.env)
+
+    @api.model
+    def _tp_is_feature_released(self, feature_key):
+        return is_feature_released(self.env, feature_key)
+
+    @api.model
+    def _tp_require_feature_released(self, feature_key):
+        return require_feature_released(self.env, feature_key)
+
+    @api.model
+    def _tp_is_menu_released(self, xmlid):
+        return is_menu_xmlid_released(self.env, xmlid)
 
     @classmethod
     def _pre_dispatch(cls, rule, args):
@@ -140,4 +162,8 @@ class IrHttp(models.AbstractModel):
             res['tp_env'] = self._tp_env_info()
         except Exception:  # noqa: BLE001
             res['tp_env'] = get_tp_env_payload(None)
+        try:
+            res['tp_release'] = self._tp_release_payload()
+        except Exception:  # noqa: BLE001
+            res['tp_release'] = get_client_release_payload(None)
         return res

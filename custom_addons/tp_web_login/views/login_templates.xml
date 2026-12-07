@@ -160,8 +160,8 @@
         </xpath>
         <xpath expr="//p[@t-if='error']" position="after">
             <details t-if="error and str(error) == 'Tài khoản đã bị khóa. Vui lòng gửi phản hồi.'" class="tp-auth-feedback" t-translation="off">
-                <summary>Gửi phản hồi</summary>
-                <p role="status">Tính năng gửi phản hồi đang phát triển.</p>
+                <summary>Hướng dẫn hỗ trợ</summary>
+                <p role="status">Vui lòng liên hệ Phòng Hành chính Nhân sự hoặc Quản trị hệ thống để được hỗ trợ mở khóa.</p>
             </details>
         </xpath>
     </template>

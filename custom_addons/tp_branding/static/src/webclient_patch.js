@@ -17,6 +17,12 @@ import { patch } from "@web/core/utils/patch";
 import { session } from "@web/session";
 import { WebClient } from "@web/webclient/webclient";
 import { APP_PATH, LEGACY_APP_PATH } from "@tp_branding/brand_urls";
+import {
+    UNRELEASED_CLIENT_TAG,
+    UNRELEASED_DEFAULT_MESSAGE,
+    getLastBlockedPath,
+    isUnreleasedPath,
+} from "@tp_branding/release_guard";
 import { HOME_MENU_XMLID } from "@tp_web_home/home/home_catalog";
 
 const SW_SCRIPT_PATH = "/web/service-worker.js";
@@ -88,6 +94,62 @@ export class TpNotFoundAction extends Component {
 }
 
 registry.category("actions").add("tp_branding.not_found", TpNotFoundAction);
+
+export class TpFeatureUnreleasedAction extends Component {
+    static template = "tp_branding.FeatureUnreleased";
+    props = useProps();
+
+    setup() {
+        this.actionService = useService("action");
+        this.menuService = useService("menu");
+    }
+
+    get params() {
+        return this.props?.action?.params || {};
+    }
+
+    get titleText() {
+        return this.params.message || UNRELEASED_DEFAULT_MESSAGE;
+    }
+
+    get reasonText() {
+        return "Tính năng này chưa nằm trong phạm vi phát hành chính thức của TANPHAT ONE. Dữ liệu và phân quyền của bạn vẫn được giữ nguyên vẹn.";
+    }
+
+    get requestedPath() {
+        return (
+            this.params.requestedPath ||
+            this.params.requested ||
+            getLastBlockedPath() ||
+            browser.location.pathname ||
+            ""
+        );
+    }
+
+    goBack() {
+        let sameOriginReferrer = false;
+        try {
+            if (document.referrer) {
+                sameOriginReferrer =
+                    new URL(document.referrer).origin === window.location.origin;
+            }
+        } catch {
+            sameOriginReferrer = false;
+        }
+        if (window.history.length > 1 && sameOriginReferrer) {
+            window.history.back();
+            return;
+        }
+        this.goHome();
+    }
+
+    async goHome() {
+        await this.actionService.doAction("tp_web_home.action_home", { clearBreadcrumbs: true });
+        syncHomeMenu(this.menuService);
+    }
+}
+
+registry.category("actions").add(UNRELEASED_CLIENT_TAG, TpFeatureUnreleasedAction);
 
 // F-0030: Track active RPCs so stuck .o_loading_indicator never lingers after idle settle
 let activeRpcCount = 0;
@@ -168,6 +230,22 @@ const webClientPatch = {
     async _loadDefaultApp() {
         const reqPath = this._tpBootRequestedPath || "";
         if (reqPath && !isHomeOrRootPath(reqPath.split("?")[0])) {
+            const hashPart = browser.location.hash || "";
+            if (isUnreleasedPath(reqPath.split("?")[0], browser.location.search || "", hashPart)) {
+                await this.actionService.doAction(
+                    {
+                        type: "ir.actions.client",
+                        tag: UNRELEASED_CLIENT_TAG,
+                        name: "Chức năng chưa được phát hành",
+                        params: {
+                            requestedPath: reqPath,
+                            message: session.tp_release?.unreleased_message || UNRELEASED_DEFAULT_MESSAGE,
+                        },
+                    },
+                    { clearBreadcrumbs: true }
+                );
+                return;
+            }
             const isDetailId = /\/\d+(?:[/?#]|$)/.test(reqPath);
             await openNotFoundOrHome(
                 this,
@@ -181,6 +259,32 @@ const webClientPatch = {
 
     async loadRouterState() {
         const requestedPath = browser.location.pathname + (browser.location.search || "");
+        const unreleasedBoot = isUnreleasedPath(
+            browser.location.pathname,
+            browser.location.search || "",
+            browser.location.hash || ""
+        );
+        if (unreleasedBoot) {
+            try {
+                await this.actionService.doAction(
+                    {
+                        type: "ir.actions.client",
+                        tag: UNRELEASED_CLIENT_TAG,
+                        name: "Chức năng chưa được phát hành",
+                        params: {
+                            requestedPath: unreleasedBoot.requested || requestedPath,
+                            message: unreleasedBoot.message,
+                        },
+                    },
+                    { clearBreadcrumbs: true }
+                );
+                document.getElementById("tp-emergency-recovery")?.remove();
+                scheduleIdleIndicatorCheck();
+                return;
+            } catch (err) {
+                console.warn("TANPHAT ONE: unreleased action render failed:", err);
+            }
+        }
         let routerFailed = false;
         this._tpBootRequestedPath = requestedPath;
         try {

@@ -841,6 +841,30 @@ body.o_web_client:has(.o_action.o_tp_web_home) {
         gap: clamp(8px, 1.05vh, 13px);
         flex: 1 0 auto;
 
+        &[data-tile-count="1"] {
+            grid-template-columns: minmax(0, 1fr);
+        }
+        &[data-tile-count="2"] {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        &[data-tile-count="3"] {
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
+        &[data-tile-count="4"] {
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+        }
+        &[data-tile-count="5"] {
+            grid-template-columns: repeat(5, minmax(0, 1fr));
+        }
+        &[data-tile-count="6"],
+        &[data-tile-count="9"] {
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
+        &[data-tile-count="7"],
+        &[data-tile-count="8"] {
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+        }
+
         @media (min-width: 1201px) and (min-height: 650px) {
             grid-auto-rows: minmax(0, 1fr);
             flex: 1 1 auto;
@@ -2257,8 +2281,16 @@ body.o_web_client:has(.o_action.o_tp_web_home) {
         .tp-home-user-name {
             display: none;
         }
-        .tp-dept-grid {
+        .tp-dept-grid,
+        .tp-dept-grid[data-tile-count] {
             grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
+        .tp-dept-grid[data-tile-count="1"] {
+            grid-template-columns: minmax(0, 1fr);
+        }
+        .tp-dept-grid[data-tile-count="2"],
+        .tp-dept-grid[data-tile-count="4"] {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
         }
         .tp-home-banner {
             min-height: 132px;
@@ -2348,9 +2380,16 @@ body.o_web_client:has(.o_action.o_tp_web_home) {
             min-height: 78px;
             padding: 12px 14px;
         }
-        .tp-dept-grid {
+        .tp-dept-grid,
+        .tp-dept-grid[data-tile-count] {
             grid-template-columns: repeat(2, minmax(0, 1fr));
             gap: 8px;
+        }
+        .tp-dept-grid[data-tile-count="1"] {
+            grid-template-columns: minmax(0, 1fr);
+        }
+        .tp-dept-grid > .tp-dept-tile:last-child:nth-child(odd) {
+            grid-column: 1 / -1;
         }
         .tp-apps-panel .tp-dept-grid .tp-dept-tile {
             min-height: 84px;

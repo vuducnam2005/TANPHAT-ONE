@@ -9,6 +9,9 @@ from odoo.http.stream import content_disposition
 class ReportingExport(Controller):
     @route('/tp_reporting/export', type='http', auth='user', methods=['GET', 'POST'])
     def export_report(self, format='xlsx', ids='', domain='[]', snapshot_id='', **kwargs):
+        ir_http = request.env['ir.http']
+        if hasattr(ir_http, '_tp_is_feature_released') and not ir_http._tp_is_feature_released('reporting.workspace'):
+            return request.make_response('Chức năng này chưa được phát hành.', status=403)
         try:
             selected = [int(value) for value in ids.split(',') if value] if ids else None
             applied_domain = json.loads(domain)

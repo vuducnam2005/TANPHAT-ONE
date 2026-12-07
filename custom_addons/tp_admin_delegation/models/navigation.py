@@ -34,6 +34,13 @@ class DelegationMenus(models.Model):
     _inherit = 'ir.ui.menu'
 
     @api.model
+    def _tp_menu_released(self, xmlid):
+        ir_http = self.env['ir.http']
+        if hasattr(ir_http, '_tp_is_menu_released'):
+            return ir_http._tp_is_menu_released(xmlid)
+        return True
+
+    @api.model
     def _tp_delegated_leaf(self, gate):
         if not gate:
             return True
@@ -68,6 +75,8 @@ class DelegationMenus(models.Model):
             return result[menu.id]
 
         for xmlid, action_xmlid, model in _ENTRIES:
+            if not self._tp_menu_released(xmlid):
+                continue
             if not self.env[model].has_access('read'):
                 continue
             menu = self.env.ref(xmlid).sudo()
@@ -76,6 +85,8 @@ class DelegationMenus(models.Model):
             if menu.id not in result['root']['children']:
                 result['root']['children'].append(menu.id)
         for xmlid, gate in _LEAVES:
+            if not self._tp_menu_released(xmlid):
+                continue
             if not self._tp_delegated_leaf(gate):
                 continue
             leaf = self.env.ref(xmlid).sudo()

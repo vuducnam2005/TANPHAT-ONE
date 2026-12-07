@@ -1,4 +1,40 @@
 import { router } from "@web/core/browser/router";
+import { session } from "@web/session";
+
+function resolveRelease(releaseOverride) {
+    return releaseOverride !== undefined ? releaseOverride : session?.tp_release || null;
+}
+
+function isProductionRelease(release) {
+    return Boolean(release?.is_production);
+}
+
+function isFeatureActive(release, featureKey) {
+    if (!release?.is_production) {
+        return true;
+    }
+    if (release.features && featureKey in release.features) {
+        return Boolean(release.features[featureKey]);
+    }
+    return false;
+}
+
+function isMenuBlockedByRelease(release, xmlid) {
+    if (!release?.is_production || !xmlid) {
+        return false;
+    }
+    return (release.unreleased_menu_xmlids || []).includes(xmlid);
+}
+
+function isPlaceholderBlockedByRelease(release, key, placeholderOnly) {
+    if (!release?.is_production) {
+        return false;
+    }
+    if (placeholderOnly) {
+        return true;
+    }
+    return Boolean(key && (release.unreleased_placeholder_keys || []).includes(key));
+}
 
 /**
  * Home entries are derived only from the menu tree the native menu service received for the
@@ -222,6 +258,85 @@ export const QUICK_GRID_SLOTS = [
         gridLabel: "Chấm công",
         gridIcon: "clock",
         palette: "attendance",
+    },
+    {
+        slotKey: ALL_APPS_KEY,
+        kind: "panel",
+        gridLabel: "Tất cả ứng dụng",
+        gridIcon: "grid-four",
+        palette: "all-apps",
+    },
+];
+
+export const ADMIN_PRODUCTION_GRID_SLOTS = [
+    {
+        slotKey: "business",
+        entryKey: "business",
+        xmlid: "tp_kd_workspace.menu_kd",
+        gridLabel: "Kế hoạch Kinh doanh",
+        gridIcon: "target",
+        palette: "business",
+    },
+    {
+        slotKey: "hr",
+        entryKey: "hr",
+        xmlid: "tp_hr_workspace.menu_hr",
+        gridLabel: "Nhân sự",
+        gridIcon: "users",
+        palette: "hr",
+    },
+    {
+        slotKey: "attendance",
+        entryKey: "attendance",
+        xmlid: "tp_hr_attendance.menu_root",
+        gridLabel: "Chấm công",
+        gridIcon: "clock",
+        palette: "attendance",
+    },
+    {
+        slotKey: "equipment",
+        entryKey: "equipment",
+        xmlid: "tp_equipment.menu_root",
+        gridLabel: "Kho Thiết bị",
+        gridIcon: "box",
+        palette: "equipment",
+    },
+    {
+        slotKey: "requests",
+        entryKey: "tp_request",
+        xmlid: "tp_request.menu_root",
+        gridLabel: "Yêu cầu phê duyệt",
+        gridIcon: "kpi-requests",
+        palette: "requests",
+    },
+    {
+        slotKey: "digital_office",
+        entryKey: "digital_office",
+        xmlid: "tp_digital_office.menu_digital_office_root",
+        gridLabel: "Thông báo nội bộ",
+        gridIcon: "file-text",
+        palette: "digital-office",
+    },
+    {
+        slotKey: "todo",
+        xmlid: "project_todo.menu_todo_todos",
+        gridLabel: "Việc cá nhân",
+        gridIcon: "check-square",
+        palette: "todo",
+    },
+    {
+        slotKey: "calendar",
+        xmlid: "calendar.mail_menu_calendar",
+        gridLabel: "Lịch làm việc",
+        gridIcon: "calendar",
+        palette: "calendar",
+    },
+    {
+        slotKey: "discuss",
+        xmlid: "mail.menu_root_discuss",
+        gridLabel: "Trao đổi",
+        gridIcon: "message-circle",
+        palette: "discuss",
     },
     {
         slotKey: ALL_APPS_KEY,
@@ -600,12 +715,19 @@ export const APP_LABELS = {
 /**
  * Return the unified TANPHAT ONE Vietnamese display label for a menu/app node.
  */
-export function resolveAppDisplayLabel(app) {
+export function resolveAppDisplayLabel(app, releaseOverride = undefined) {
     if (!app) {
         return "";
     }
     if (app.xmlid === HOME_MENU_XMLID) {
         return "Trang chủ";
+    }
+    const release = resolveRelease(releaseOverride);
+    if (
+        app.xmlid === "tp_digital_office.menu_digital_office_root" &&
+        !isFeatureActive(release, "digital_office.meeting_minutes")
+    ) {
+        return "Thông báo nội bộ";
     }
     const meta = app.xmlid && APP_LABELS[app.xmlid];
     if (meta?.label) {
@@ -674,8 +796,24 @@ function menuIcon(menu, label, meta) {
     return { type: "monogram", text: monogram(label) };
 }
 
-function makeTile(menu, debug) {
-    const meta = APP_LABELS[menu.xmlid] || {};
+function resolveAppMeta(xmlid, release) {
+    const base = APP_LABELS[xmlid] || {};
+    if (
+        xmlid === "tp_digital_office.menu_digital_office_root" &&
+        !isFeatureActive(release, "digital_office.meeting_minutes")
+    ) {
+        return {
+            ...base,
+            label: "Thông báo nội bộ",
+            hint: "Thông báo nội bộ toàn công ty và phòng ban",
+            aliases: "thong bao noi bo digital office announcement",
+        };
+    }
+    return base;
+}
+
+function makeTile(menu, debug, release = null) {
+    const meta = resolveAppMeta(menu.xmlid, release);
     const label = meta.label || menu.name;
     const hint = meta.hint && meta.hint !== label ? meta.hint : "";
     return {
@@ -723,18 +861,22 @@ function actionLeaves(menu) {
 /**
  * Every app the user can open, in panel order; unknown apps retain their server order.
  */
-export function buildTiles(rootTree, debug = "") {
+export function buildTiles(rootTree, debug = "", releaseOverride = undefined) {
+    const release = resolveRelease(releaseOverride);
     const tiles = [];
     const seen = new Set();
     for (const app of rootTree?.childrenTree || []) {
-        if (app.xmlid === HOME_MENU_XMLID) {
+        if (app.xmlid === HOME_MENU_XMLID || isMenuBlockedByRelease(release, app.xmlid)) {
             continue;
         }
         const leaves = EXPANDED_ROOTS.has(app.xmlid) ? actionLeaves(app) : [];
         for (const menu of leaves.length ? leaves : [app]) {
+            if (isMenuBlockedByRelease(release, menu.xmlid)) {
+                continue;
+            }
             if (menu.actionID && !seen.has(menu.id)) {
                 seen.add(menu.id);
-                tiles.push(makeTile(menu, debug));
+                tiles.push(makeTile(menu, debug, release));
             }
         }
     }
@@ -1005,10 +1147,25 @@ function attachSearch(entry, extraText = "") {
  * Without `isSystem`, only entries backed by an authorized menu in `rootTree` are returned
  * (except live delegated admins who keep developing department placeholders).
  */
-export function buildAdminCatalog(rootTree, { debug = "", isSystem = true, isDelegated = false } = {}) {
+export function buildAdminCatalog(
+    rootTree,
+    { debug = "", isSystem = true, isDelegated = false, release: releaseOverride = undefined } = {}
+) {
+    const release = resolveRelease(releaseOverride);
+    const isProd = isProductionRelease(release);
+    const minutesActive = isFeatureActive(release, "digital_office.meeting_minutes");
     const menuMap = indexMenuTree(rootTree);
     const rawItems = [];
     for (const tpl of ADMIN_MODULES) {
+        if (isPlaceholderBlockedByRelease(release, tpl.key, tpl.placeholderOnly)) {
+            continue;
+        }
+        if (
+            isMenuBlockedByRelease(release, tpl.xmlid) ||
+            (tpl.fallbackXmlid && isMenuBlockedByRelease(release, tpl.fallbackXmlid))
+        ) {
+            continue;
+        }
         const matchedMenu =
             (tpl.xmlid && menuMap.get(tpl.xmlid)) ||
             (tpl.fallbackXmlid && menuMap.get(tpl.fallbackXmlid)) ||
@@ -1017,10 +1174,15 @@ export function buildAdminCatalog(rootTree, { debug = "", isSystem = true, isDel
         if (tpl.requiresMenu && !hasActionMenu) {
             continue;
         }
-        if (!hasActionMenu && !isSystem && !(isDelegated && tpl.placeholderOnly)) {
+        if (!hasActionMenu && (isProd || (!isSystem && !(isDelegated && tpl.placeholderOnly)))) {
             continue;
         }
         const item = { ...tpl };
+        if (item.key === "digital_office" && !minutesActive) {
+            item.name = "Thông báo nội bộ";
+            item.description = "Thông báo nội bộ toàn công ty và phòng ban";
+            item.aliases = "thong bao noi bo van phong so digital office announcement";
+        }
         if (isDelegated && !isSystem && item.key === "equipment") {
             item.status = "Theo phạm vi ủy quyền";
             item.description = "Thiết bị ngoài phòng trong phạm vi được quản lý";
@@ -1041,7 +1203,11 @@ export function buildAdminCatalog(rootTree, { debug = "", isSystem = true, isDel
         rawItems.push(attachSearch(item));
     }
 
-    const deptWsMenu = menuMap.get("tp_hr_workspace.menu_department_workspace");
+    const deptWsMenu =
+        !isMenuBlockedByRelease(release, "tp_hr_workspace.menu_department_workspace") &&
+        isFeatureActive(release, "hr.department_workspace")
+            ? menuMap.get("tp_hr_workspace.menu_department_workspace")
+            : null;
     if (deptWsMenu && deptWsMenu.actionID) {
         rawItems.push(
             attachSearch({
@@ -1099,7 +1265,26 @@ function personalEntries(apps) {
  * - Never includes unauthorized department placeholders or system administration menus.
  * - Packs neatly without blank filler cells; caps shortcuts at 9 + "Tất cả ứng dụng" = 10 tiles.
  */
-export function buildEmployeeQuickGrid(catalog, { includeAllApps = true } = {}) {
+function _hasHiddenDrawerItems(catalog, shownXmlids) {
+    const hasExtraEntry = (catalog?.entries || []).some(
+        (e) => e && e.kind !== "panel" && e.xmlid && !shownXmlids.has(e.xmlid)
+    );
+    const hasExtraApp = (catalog?.userApps || []).some(
+        (a) => a && a.group !== "system" && a.xmlid && !shownXmlids.has(a.xmlid)
+    );
+    const hasSystemTools = Boolean(
+        catalog?.isAdmin && (catalog?.system || []).some((t) => t && t.kind !== "panel")
+    );
+    return hasExtraEntry || hasExtraApp || hasSystemTools;
+}
+
+export function buildEmployeeQuickGrid(
+    catalog,
+    { includeAllApps = true, release: releaseOverride = undefined } = {}
+) {
+    const release = resolveRelease(releaseOverride !== undefined ? releaseOverride : catalog?.release);
+    const isProd = isProductionRelease(release);
+    const minutesActive = isFeatureActive(release, "digital_office.meeting_minutes");
     const entries = catalog?.entries || [];
     const userApps = catalog?.userApps || [];
     const byKey = new Map();
@@ -1134,6 +1319,9 @@ export function buildEmployeeQuickGrid(catalog, { includeAllApps = true } = {}) 
         if (shortcuts.length >= maxShortcutSlots) {
             break;
         }
+        if (slot.xmlid && isMenuBlockedByRelease(release, slot.xmlid)) {
+            continue;
+        }
         const match =
             (slot.entryKey && byKey.get(slot.entryKey)) ||
             (slot.xmlid && byXmlid.get(slot.xmlid)) ||
@@ -1151,7 +1339,10 @@ export function buildEmployeeQuickGrid(catalog, { includeAllApps = true } = {}) 
         if (match.key) {
             usedKeys.add(match.key);
         }
-        const gridLabel = slot.gridLabel || match.name || match.label;
+        let gridLabel = slot.gridLabel || match.name || match.label;
+        if (slot.xmlid === "tp_digital_office.menu_digital_office_root" && !minutesActive) {
+            gridLabel = "Thông báo nội bộ";
+        }
         shortcuts.push({
             ...match,
             gridLabel,
@@ -1160,8 +1351,12 @@ export function buildEmployeeQuickGrid(catalog, { includeAllApps = true } = {}) 
         });
     }
 
+    const shownXmlids = new Set(shortcuts.map((s) => s.xmlid).filter(Boolean));
     const hasAnyPermittedApp = entries.length > 0 || userApps.length > 0;
-    if (includeAllApps && hasAnyPermittedApp) {
+    const showAllAppsBtn = includeAllApps && (
+        isProd ? _hasHiddenDrawerItems(catalog, shownXmlids) : hasAnyPermittedApp
+    );
+    if (showAllAppsBtn) {
         shortcuts.push({
             ...allAppsEntry(),
             key: ALL_APPS_KEY,
@@ -1178,16 +1373,23 @@ export function buildEmployeeQuickGrid(catalog, { includeAllApps = true } = {}) 
 }
 
 /**
- * Build the Quick Access Grid for either Admin Mode ("Ứng dụng theo phòng ban", 10 canonical slots)
- * or Employee Mode ("Ứng dụng của bạn", authorized daily apps & workspaces).
+ * Build the Quick Access Grid for either Admin Mode or Employee Mode.
+ * In production mode without placeholder departments, Admin quick grid promotes released daily apps
+ * and omits "Tất cả ứng dụng" when nothing extra is hidden outside the grid.
  */
-export function buildQuickGrid(catalog, { includeAllApps = true, homeMode = null } = {}) {
+export function buildQuickGrid(
+    catalog,
+    { includeAllApps = true, homeMode = null, release: releaseOverride = undefined } = {}
+) {
+    const release = resolveRelease(releaseOverride !== undefined ? releaseOverride : catalog?.release);
+    const isProd = isProductionRelease(release);
     const mode = homeMode || (catalog?.isAdmin || catalog?.isDelegated ? "admin" : "employee");
     if (mode === "employee") {
-        return buildEmployeeQuickGrid(catalog, { includeAllApps });
+        return buildEmployeeQuickGrid(catalog, { includeAllApps, release });
     }
 
     const entries = catalog?.entries || [];
+    const userApps = catalog?.userApps || [];
     const byKey = new Map();
     const byXmlid = new Map();
     for (const entry of entries) {
@@ -1198,15 +1400,27 @@ export function buildQuickGrid(catalog, { includeAllApps = true, homeMode = null
             byXmlid.set(entry.xmlid, entry);
         }
     }
+    for (const app of userApps) {
+        if (app.group !== "system" && app.xmlid && !byXmlid.has(app.xmlid)) {
+            byXmlid.set(app.xmlid, app);
+        }
+    }
+
+    const useProdSlots = isProd && !isFeatureActive(release, "home.placeholder_departments");
+    const slotList = useProdSlots ? ADMIN_PRODUCTION_GRID_SLOTS : QUICK_GRID_SLOTS;
 
     const shortcuts = [];
     const usedKeys = new Set();
 
-    for (const slot of QUICK_GRID_SLOTS) {
+    for (const slot of slotList) {
         if (slot.kind === "panel") {
+            const shownXmlids = new Set(shortcuts.map((s) => s.xmlid).filter(Boolean));
             const hasAnyPermittedApp =
                 entries.length > 0 || (catalog?.userApps?.length || 0) > 0;
-            if (includeAllApps && hasAnyPermittedApp) {
+            const showPanelTile =
+                includeAllApps &&
+                (isProd ? _hasHiddenDrawerItems(catalog, shownXmlids) : hasAnyPermittedApp);
+            if (showPanelTile) {
                 shortcuts.push({
                     ...allAppsEntry(),
                     key: ALL_APPS_KEY,
@@ -1220,12 +1434,18 @@ export function buildQuickGrid(catalog, { includeAllApps = true, homeMode = null
             }
             continue;
         }
+        if (slot.xmlid && isMenuBlockedByRelease(release, slot.xmlid)) {
+            continue;
+        }
         const match =
             (slot.entryKey && byKey.get(slot.entryKey)) ||
             (slot.xmlid && byXmlid.get(slot.xmlid)) ||
             null;
         if (!match) {
             continue;
+        }
+        if (match.xmlid) {
+            usedKeys.add(match.xmlid);
         }
         usedKeys.add(match.key);
         shortcuts.push({
@@ -1239,6 +1459,7 @@ export function buildQuickGrid(catalog, { includeAllApps = true, homeMode = null
     for (const entry of entries) {
         if (
             entry.xmlid === "tp_hr_workspace.menu_department_workspace" &&
+            !isMenuBlockedByRelease(release, entry.xmlid) &&
             !usedKeys.has(entry.key)
         ) {
             const insertIdx = shortcuts.findIndex((s) => s.kind === "panel");
@@ -1319,7 +1540,12 @@ export function buildDrawerGroups(catalog, query = "") {
  * Build searchable function entries from permitted Home modules, apps, and action sub-menus.
  * System administration menus are strictly excluded when `isSystem` is false.
  */
-export function buildSearchableFunctions(rootTree, catalog, { debug = "", isSystem = false } = {}) {
+export function buildSearchableFunctions(
+    rootTree,
+    catalog,
+    { debug = "", isSystem = false, release: releaseOverride = undefined } = {}
+) {
+    const release = resolveRelease(releaseOverride !== undefined ? releaseOverride : catalog?.release);
     const items = [];
     const seenMenuIds = new Set();
     const seenKeys = new Set();
@@ -1339,17 +1565,17 @@ export function buildSearchableFunctions(rootTree, catalog, { debug = "", isSyst
     }
 
     for (const app of rootTree?.childrenTree || []) {
-        if (!app || app.xmlid === HOME_MENU_XMLID) {
+        if (!app || app.xmlid === HOME_MENU_XMLID || isMenuBlockedByRelease(release, app.xmlid)) {
             continue;
         }
-        const appMeta = APP_LABELS[app.xmlid] || {};
+        const appMeta = resolveAppMeta(app.xmlid, release);
         if (appMeta.group === "system" && !isSystem) {
             continue;
         }
         const appName = appMeta.label || app.name || "Ứng dụng";
         if (app.actionID && !seenMenuIds.has(app.id)) {
             seenMenuIds.add(app.id);
-            const tile = makeTile(app, debug);
+            const tile = makeTile(app, debug, release);
             items.push({
                 ...tile,
                 categoryLabel: appMeta.group === "system" ? "Quản trị hệ thống" : "Ứng dụng",
@@ -1357,7 +1583,10 @@ export function buildSearchableFunctions(rootTree, catalog, { debug = "", isSyst
         }
         const walkLeaves = (node, trail) => {
             for (const child of node.childrenTree || []) {
-                const cMeta = APP_LABELS[child.xmlid] || {};
+                if (isMenuBlockedByRelease(release, child.xmlid)) {
+                    continue;
+                }
+                const cMeta = resolveAppMeta(child.xmlid, release);
                 if (cMeta.group === "system" && !isSystem) {
                     continue;
                 }
@@ -1390,17 +1619,25 @@ export function buildSearchableFunctions(rootTree, catalog, { debug = "", isSyst
 
 /**
  * Build the unified Home catalog from the server-filtered menu tree.
- * Backend permissions remain the source of truth: no unauthorized routes or menus are created.
+ * Backend release status & permissions remain the source of truth.
  */
 export function buildCatalog(
     rootTree,
-    { debug = "", isSystem = false, isDelegated = false, homeMode = null } = {}
+    {
+        debug = "",
+        isSystem = false,
+        isDelegated = false,
+        homeMode = null,
+        release: releaseOverride = undefined,
+    } = {}
 ) {
-    const apps = buildTiles(rootTree, debug);
+    const release = resolveRelease(releaseOverride);
+    const apps = buildTiles(rootTree, debug, release);
     const modulesCatalog = buildAdminCatalog(rootTree, {
         debug,
         isSystem: Boolean(isSystem),
         isDelegated: Boolean(isDelegated),
+        release,
     });
     const personal = personalEntries(apps);
     const validGroups = new Set(orderedSections().map((s) => s.key));
@@ -1431,6 +1668,7 @@ export function buildCatalog(
 
     const effectiveMode = homeMode || (isSystem || isDelegated ? "admin" : "employee");
     const partialCatalog = {
+        release,
         isAdmin: Boolean(isSystem),
         isDelegated: Boolean(isDelegated),
         homeMode: effectiveMode,
@@ -1447,10 +1685,11 @@ export function buildCatalog(
 
     return {
         ...partialCatalog,
-        quickGrid: buildQuickGrid(partialCatalog, { homeMode: effectiveMode }),
+        quickGrid: buildQuickGrid(partialCatalog, { homeMode: effectiveMode, release }),
         searchableFunctions: buildSearchableFunctions(rootTree, partialCatalog, {
             debug,
             isSystem: Boolean(isSystem),
+            release,
         }),
     };
 }

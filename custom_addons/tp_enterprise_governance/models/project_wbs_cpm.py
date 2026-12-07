@@ -28,6 +28,12 @@ ENGINEERING_TEMPLATES = {
 }
 
 
+def _require_wbs_released(env):
+    ir_http = env['ir.http']
+    if hasattr(ir_http, '_tp_require_feature_released'):
+        ir_http._tp_require_feature_released('enterprise_governance.workspace')
+
+
 class ProjectEnterpriseWbs(models.Model):
     _inherit = 'project.project'
 
@@ -89,6 +95,7 @@ class ProjectEnterpriseWbs(models.Model):
         """Optional WBS template generator — NEVER forced automatically on project creation."""
         self.ensure_one()
         self._tp_check_pm_or_admin()
+        _require_wbs_released(self.env)
         phases = ENGINEERING_TEMPLATES.get(template_kind)
         if not phases:
             raise UserError(_('Mẫu WBS không hợp lệ.'))
@@ -126,6 +133,7 @@ class ProjectEnterpriseWbs(models.Model):
         """
         self.ensure_one()
         self.check_access('read')
+        _require_wbs_released(self.env)
         tasks = self.env['project.task'].sudo().search([
             ('project_id', '=', self.id),
             ('active', '=', True),
@@ -216,6 +224,7 @@ class ProjectEnterpriseWbs(models.Model):
         """Freeze a WBS schedule baseline snapshot."""
         self.ensure_one()
         self._tp_check_pm_or_admin()
+        _require_wbs_released(self.env)
         self.action_recompute_cpm()
         next_ver = len(self.tp_baseline_ids) + 1
         tasks = self.env['project.task'].sudo().search([('project_id', '=', self.id), ('active', '=', True)], order='tp_wbs_code, id')
@@ -244,6 +253,7 @@ class ProjectEnterpriseWbs(models.Model):
         """Adjust a baselined task's planned end date with mandatory audit reason."""
         self.ensure_one()
         self._tp_check_pm_or_admin()
+        _require_wbs_released(self.env)
         clean_reason = (reason or '').strip()
         if not clean_reason:
             raise UserError(_('Bắt buộc nhập Lý do điều chỉnh mốc tiến độ sau khi đã lập kế hoạch.'))
@@ -265,6 +275,7 @@ class ProjectEnterpriseWbs(models.Model):
 
     @api.model
     def tp_wbs_workspace_data(self, project_id=0):
+        _require_wbs_released(self.env)
         projs = self.search([
             ('company_id', '=', self.env.company.id),
             ('tp_managed', '=', True),
@@ -398,6 +409,7 @@ class ProjectTaskWbsCpm(models.Model):
                 self.project_id._tp_check_pm_or_admin()
             else:
                 self.check_access('write')
+        _require_wbs_released(self.env)
         pct = max(min(float(progress_pct or 0.0), 100.0), 0.0)
         vals = {'tp_progress_pct': pct}
         if exec_reported is not None:

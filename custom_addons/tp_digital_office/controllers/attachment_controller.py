@@ -124,6 +124,9 @@ class TpDigitalOfficeAttachmentController(http.Controller):
         return request.make_json_response({'ok': True, 'attachment': payload})
 
     def _upload_meeting_minute(self, res_id, file, raw):
+        ir_http = request.env['ir.http']
+        if hasattr(ir_http, '_tp_is_feature_released') and not ir_http._tp_is_feature_released('digital_office.meeting_minutes'):
+            return _error('unreleased', 'Chức năng này chưa được phát hành.', status=403)
         safe_name = _sanitize_upload_filename(file.filename)
         mimetype = file.mimetype or 'application/octet-stream'
         if _is_dangerous_file(safe_name, mimetype, raw):
@@ -181,6 +184,9 @@ class TpDigitalOfficeAttachmentController(http.Controller):
                 if att.id not in ver.attachment_ids.ids:
                     return request.not_found()
             else:
+                ir_http = request.env['ir.http']
+                if hasattr(ir_http, '_tp_is_feature_released') and not ir_http._tp_is_feature_released('digital_office.meeting_minutes'):
+                    return request.make_response('Chức năng này chưa được phát hành.', status=403)
                 rec = request.env['tp.meeting.minute'].browse(res_id).exists()
                 if not rec:
                     return request.not_found()
