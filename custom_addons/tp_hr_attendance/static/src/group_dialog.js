@@ -10,7 +10,7 @@ import { AttPager } from "./parts";
 
 const SIZES = [10, 20, 50, 100];
 const HIGHLIGHT_MS = 2400;
-const NOTE_LABELS = { working: "Trạng thái", done: "Ghi chú", unknown: "Lý do" };
+const NOTE_LABELS = { working: "Trạng thái", done: "Ghi chú", not_started: "Ghi chú", unknown: "Lý do" };
 
 export class GroupDialog extends Component {
     static template = "tp_hr_attendance.GroupDialog";
@@ -67,7 +67,7 @@ export class GroupDialog extends Component {
         return Boolean(this.state.q || this.state.dept);
     }
     get colspan() {
-        const base = { working: 7, done: 8, not_started: 4, unknown: 5 }[this.state.group] || 4;
+        const base = { working: 7, done: 8, not_started: 5, unknown: 5 }[this.state.group] || 4;
         return base + (this.data?.can_admin_edit ? 1 : 0);
     }
     editRow(row) {

@@ -289,12 +289,13 @@
                             <th scope="col" class="o_col_time">Giờ vào</th>
                             <th scope="col" class="o_col_time">Giờ ra</th>
                             <th scope="col" class="o_col_status">Tình trạng</th>
+                            <th scope="col" class="o_col_note">Ghi chú</th>
                             <th t-if="this.anyRowHasDetail" scope="col" class="o_col_expand"><span class="visually-hidden">Chi tiết</span></th>
                         </tr>
                     </thead>
                     <tbody>
                         <tr t-if="!this.data.rows.length" class="o_tp_mine_empty_row">
-                            <td t-att-colspan="this.anyRowHasDetail ? 5 : 4">
+                            <td t-att-colspan="this.anyRowHasDetail ? 6 : 5">
                                 <div class="o_tp_mine_empty_box">
                                     <i class="oi" data-icon="event_busy" aria-hidden="true"/>
                                     <p t-if="this.activeFilterCount">Không có ngày nào phù hợp với bộ lọc đang áp dụng.</p>
@@ -350,13 +351,17 @@
                                     <span t-if="row.leave_half_label" class="o_tp_att_badge o_purple_soft ms-1" t-att-title="row.leave_note" t-out="row.leave_half_label"/>
                                     <span t-if="row.late_request" class="o_tp_att_badge o_teal_soft ms-1" t-att-title="row.late_request_note">
                                         <t t-if="row.late_unexcused &gt; 0">Đi muộn: cho phép <t t-out="row.late_excused"/>p · vượt <t t-out="row.late_unexcused"/>p</t>
-                                        <t t-else="">Đi muộn có phép (<t t-out="row.late_request.minutes"/>p)</t>
+                                        <t t-else="">Đi muộn có phép (<t t-out="row.late_request.approved_minutes"/> phút)</t>
                                     </span>
                                     <span t-if="row.requests.length + (row.attendance_requests?.length || 0)" class="o_tp_mine_req_indicator"
                                         t-att-title="(row.requests.length + (row.attendance_requests?.length || 0)) + ' đơn / phiếu trong ngày'">
                                         <i class="oi" data-icon="assignment" aria-hidden="true"/>
                                         <t t-out="row.requests.length + (row.attendance_requests?.length || 0)"/>
                                     </span>
+                                </td>
+                                <td class="o_cell_note" data-label="Ghi chú">
+                                    <span t-if="row.day_note" class="o_tp_mine_note_text" t-out="row.day_note"/>
+                                    <span t-else="" class="o_tp_mine_dash">—</span>
                                 </td>
                                 <td t-if="this.anyRowHasDetail" class="o_cell_expand">
                                     <button t-if="row.has_detail" type="button" class="o_tp_mine_expand_btn"
@@ -368,7 +373,7 @@
                                 </td>
                             </tr>
                             <tr t-if="row.has_detail and this.isExpanded(row.date)" class="o_tp_mine_detail_row">
-                                <td t-att-colspan="this.anyRowHasDetail ? 5 : 4">
+                                <td t-att-colspan="this.anyRowHasDetail ? 6 : 5">
                                     <div class="o_tp_mine_detail_panel">
                                         <div t-if="row.conflict_note" class="alert alert-warning py-2 px-3 mb-0 small" role="status">
                                             <i class="oi me-1" data-icon="warning" aria-hidden="true"/>
@@ -393,6 +398,10 @@
                                         <div t-if="row.swap_note" class="alert alert-info py-2 px-3 mb-0 small" role="status">
                                             <i class="oi me-1" data-icon="swap_horiz" aria-hidden="true"/>
                                             <t t-out="row.swap_note"/>
+                                        </div>
+                                        <div t-if="row.manual_note" class="alert alert-secondary py-2 px-3 mb-0 small" role="status">
+                                            <i class="oi me-1" data-icon="sticky_note_2" aria-hidden="true"/>
+                                            Ghi chú: <t t-out="row.manual_note"/>
                                         </div>
                                         <div class="o_tp_mine_detail_meta">
                                             <span t-if="row.source" class="o_tp_mine_detail_tag">

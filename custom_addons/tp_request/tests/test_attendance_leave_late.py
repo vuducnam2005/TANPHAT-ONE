@@ -643,7 +643,8 @@ class TestAttendanceLeaveLate(TransactionCase):
         wb_text = '\n'.join(
             str(cell) for row in wb.active.iter_rows(values_only=True) for cell in row if cell
         )
-        self.assertIn('cho phép 30p', wb_text)
+        self.assertIn('cho phép 30 phút', wb_text)
+        self.assertIn('thực tế 42 phút, vượt 12 phút', wb_text)
         wb.close()
 
         # Case 18: Subsequent ENTI update on FRI (punch during approved leave) flags conflict WITHOUT losing punch!

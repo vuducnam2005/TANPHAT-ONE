@@ -207,32 +207,32 @@
 
 .o_col_code {
     left: 46px;
-    min-width: 96px;
-    max-width: 96px;
+    min-width: 86px;
+    max-width: 92px;
     text-align: center;
 }
 
 .o_col_name {
-    left: 142px;
-    min-width: 210px;
-    max-width: 230px;
+    left: 132px;
+    min-width: 185px;
+    max-width: 215px;
     text-align: left !important;
     box-shadow: 2px 0 4px rgba(15, 23, 42, 0.06);
 }
 
 .o_col_machine {
-    min-width: 56px;
+    min-width: 48px;
     text-align: center;
 }
 
 .o_col_title {
-    min-width: 118px;
+    min-width: 92px;
     text-align: center;
 }
 
 .o_col_io {
-    min-width: 48px;
-    max-width: 48px;
+    min-width: 44px;
+    max-width: 44px;
     text-align: center;
     font-weight: 600;
 }
@@ -244,7 +244,7 @@
 
 .o_col_day,
 .o_matrix_cell {
-    min-width: 62px;
+    min-width: 50px;
     text-align: center;
     font-variant-numeric: tabular-nums;
 }
@@ -269,6 +269,29 @@
     text-align: center;
     font-variant-numeric: tabular-nums;
     background: #ffffff;
+}
+
+.o_col_note {
+    min-width: 240px;
+    max-width: 380px;
+}
+
+.o_matrix_note {
+    min-width: 240px;
+    max-width: 380px;
+    text-align: left;
+    vertical-align: middle;
+    background: #ffffff;
+    white-space: normal;
+}
+
+.o_matrix_note_text {
+    display: block;
+    white-space: pre-line;
+    line-height: 1.4;
+    font-size: 12px;
+    color: #1e293b;
+    word-break: break-word;
 }
 
 .o_tp_att_matrix_table thead th.o_weekend {

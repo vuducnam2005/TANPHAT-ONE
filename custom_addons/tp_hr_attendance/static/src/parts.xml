@@ -58,7 +58,7 @@
         </div>
         <div class="o_tp_att_table_wrap">
             <table class="o_tp_att_table o_tp_att_days">
-                <thead><tr><th scope="col">Thứ/ngày</th><th scope="col">Giờ vào</th><th scope="col">Giờ ra</th><th t-if="this.canEdit" scope="col" class="o_col_admin_edit"><span class="visually-hidden">Sửa / xóa công</span></th></tr></thead>
+                <thead><tr><th scope="col">Thứ/ngày</th><th scope="col">Giờ vào</th><th scope="col">Giờ ra</th><th scope="col">Ghi chú</th><th t-if="this.canEdit" scope="col" class="o_col_admin_edit"><span class="visually-hidden">Sửa / xóa công</span></th></tr></thead>
                 <tbody>
                     <tr t-foreach="this.props.data.rows" t-as="row" t-key="row.date" t-att-class="{'o_weekend': row.weekend, 'o_future': row.future, 'o_today': row.is_today}">
                         <th scope="row" data-label="Thứ/ngày">
@@ -69,11 +69,12 @@
                             <small t-if="row.leave_half_label" class="o_tp_att_badge o_purple_soft" t-att-title="row.leave_note" t-out="row.leave_half_label"/>
                             <small t-if="row.late_request" class="o_tp_att_badge o_teal_soft" t-att-title="row.late_request_note">
                                 <t t-if="row.late_unexcused &gt; 0">Đi muộn: cho phép <t t-out="row.late_excused"/>p · vượt <t t-out="row.late_unexcused"/>p</t>
-                                <t t-else="">Đi muộn có phép (<t t-out="row.late_request.minutes"/>p)</t>
+                                <t t-else="">Đi muộn có phép (<t t-out="row.late_request.approved_minutes"/> phút)</t>
                             </small>
                         </th>
                         <td data-label="Giờ vào"><span class="o_time" t-out="row.in or '—'"/><small t-if="this.cellNote(row, 'in')" class="o_tp_att_cell_note" t-att-class="'o_' + row.state" t-out="this.cellNote(row, 'in')"/></td>
                         <td data-label="Giờ ra"><span class="o_time" t-out="row.out or '—'"/><small t-if="this.cellNote(row, 'out')" class="o_tp_att_cell_note" t-att-class="'o_' + row.state" t-out="this.cellNote(row, 'out')"/></td>
+                        <td class="o_tp_att_note_col" data-label="Ghi chú"><span t-if="row.day_note" class="o_tp_att_note_text" t-out="row.day_note"/><t t-else="">—</t></td>
                         <td t-if="this.canEdit" class="o_col_admin_edit" data-label="Thao tác">
                             <div t-if="!row.future" class="d-inline-flex align-items-center gap-2">
                                 <button type="button" class="btn btn-link btn-sm p-0" t-on-click="() => this.props.onEdit(row)"

@@ -632,19 +632,32 @@ class TpRequestAttendanceLeaveLate(models.Model):
             Bus._sendone(u, 'tp_request/updated', payload)
 
     def _tp_notify_attendance_bus(self):
-        """Notify Attendance views (Công của tôi, Bảng chấm công, Tổng quan) to refresh live."""
+        """Notify Attendance views (Công của tôi, Bảng chấm công, Tổng quan) to refresh live for ALL affected dates."""
         self.ensure_one()
         if 'bus.bus' not in self.env:
             return
-        d_from, _d_to = self._tp_affected_attendance_range()
+        dates = []
+        if self.handler_kind == 'shift_swap':
+            seen = set()
+            for sd in (self.swap_from_date, self.swap_to_date):
+                if sd and sd not in seen:
+                    seen.add(sd)
+                    dates.append(sd.isoformat())
+        else:
+            d_from, d_to = self._tp_affected_attendance_range()
+            if d_from:
+                end = d_to if (d_to and d_to >= d_from) else d_from
+                span = min((end - d_from).days + 1, 90)
+                dates = [(d_from + timedelta(days=offset)).isoformat() for offset in range(span)]
         group = self.env.ref('base.group_user', raise_if_not_found=False)
         if group:
             self.env['bus.bus'].sudo()._sendone(group, 'tp_hr_attendance/updated', {
                 'source': 'tp_request',
                 'request_id': self.id,
+                'version': self.version,
                 'handler_kind': self.handler_kind,
                 'approval_state': self.approval_state,
-                'dates': [d_from.isoformat()] if d_from else [],
+                'dates': dates,
             })
 
     # ------------------------------------------------------------------ Live Reconciliation on Manager / Transfer Change

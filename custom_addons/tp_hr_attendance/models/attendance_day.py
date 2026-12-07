@@ -124,6 +124,7 @@ class AttendanceDay(models.Model):
     source_kind = fields.Selection([('excel', 'Excel máy chấm công'), ('enti', 'API chấm công ENTI'), ('correction', 'Điều chỉnh đã duyệt')], string='Nguồn chuẩn', default='excel', index=True)
     location_name = fields.Char('Địa điểm', readonly=True)
     location_override = fields.Boolean('Đã chỉnh địa điểm riêng', readonly=True, default=False)
+    manual_note = fields.Char('Ghi chú thủ công', readonly=True)
     lock_state = fields.Selection(LOCK_STATES, 'Trạng thái kỳ', compute='_compute_lock_state', search='_search_lock_state')
     source_updated_at = fields.Datetime('Cập nhật nguồn', readonly=True)
     version = fields.Integer('Phiên bản', readonly=True, default=1)
@@ -312,7 +313,7 @@ class AttendanceDay(models.Model):
                 continue
             issues = Line.search([('employee_id', '=', employee_id), ('work_date', '=', work_date), ('issue_open', '=', True)])
             if not sessions and not issues and not open_correction:
-                if day:
+                if day and not (day.manual_note or '').strip():
                     day.unlink()
                 continue
             if not day:
