@@ -1,18 +1,18 @@
 {
   "schema_version": 1,
   "scope_version": 1,
-  "updated_at": "2026-12-07T11:14:41.296052+00:00",
-  "last_change_id": "CHG-20261207-007",
-  "code_digest": "cc9c95300bce21889a921caaa1f5c929c8dfe3c5374c1e19d5641c4f5e1f8e3c",
-  "code_file_count": 955,
+  "updated_at": "2026-12-07T14:59:19.721072+00:00",
+  "last_change_id": "CHG-20261207-008",
+  "code_digest": "87ff2dc9137be04ddc92cea2a055c2a38ddb5630e5aac9b78dd3c1e76a0ed000",
+  "code_file_count": 962,
   "documentation": {
-    "docs/PROJECT_STATUS.md": "4631e42aecc2c6b7ad6fd5bf45eec99c52896e090ff6a42eb8bfaee72409d135",
-    "docs/CHANGELOG.md": "862785d2f4eaee6b908b1f3bb222eb87dac21654cd287fff9a18def42d98c3ed",
+    "docs/PROJECT_STATUS.md": "aa54482c91613eae956e6c7c4b071f358282ee0adfbf7b5517584c1dde92e2da",
+    "docs/CHANGELOG.md": "25fbaa5f3b774c0e8860b0647049a95997e00b3f07786f66f2e41f5ebad704bf",
     "AGENTS.md": "d18b361622deb43c95a4813b571c8802da7c6e49771695b57a352b5a241ea8ab",
     "README_TANPHAT.md": "405fa341eb32b5cfa3d590f5ba8c68dc181026c7cfc2a851dbfd37fb27bc9bf2",
     "docs/AI_CHANGE_WORKFLOW.md": "66b9552e89cd4b5bf1ce0d3a5a2abe487f0aad60db6d2490ed9790f9e56d4528",
     "docs/ROADMAP.md": "eb762826b3aa52ff6c476bcf4a61100e2b1a1ff2c685680a9f0b5771b4b8aeca",
-    "docs/DECISIONS.md": "e63680eb40f3f424a905fb54004aada881ff53b38ba0455a3c9fff5a27b26f6c",
+    "docs/DECISIONS.md": "ebcf48d61c8bcb31ea9e83e8370e50666c2f94610e73b64e5fc99a0ff834d3bc",
     "docs/HANDOFF_TEMPLATE.md": "c7f2182efec0f0f66ac133dc7926f619b5935db5ba65d477b88830a3b2346471",
     "docs/architecture/TP_BUSINESS_WORKFLOW.md": "19ebb25e053b977c4b31763f55c960941c2ac00df58b782aba39fc5302bef326",
     "docs/architecture/TP_DATABASE_DESIGN.md": "a5f098aa502f1cac3e0e9465c692c6cfed643dce869753eecea3b4d0ed99526a",
@@ -20,6 +20,6 @@
     "docs/architecture/TP_PRODUCT_NAMING.md": "008b98f50c87a5a441f7da5c6c2c30072a99ac4d103cfeecadcd3a310d43d105"
   },
   "reported_checks": [
-    "release-prod rel-20261207-002 (a239dce2) + PRE_SNAP==POST_SNAP==14|39|12|21|1442|1|NULL + 8/8 att types + live CSS/JS & HTTPS tpdholding.vn & tpone.tadic.vn PASS"
+    "test_release_registry_unit 5/5 OK; Odoo 105 tests 0 failed 0 errors (2 web QUnit skipped); Playwright Desktop+Mobile PASS; DEV 4b779280 OK; PROD rel-20261207-003 630918a1 PRE==POST 5-profile OK"
   ]
 }
