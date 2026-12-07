@@ -1,13 +1,13 @@
 {
   "schema_version": 1,
   "scope_version": 1,
-  "updated_at": "2026-12-07T11:10:31.891011+00:00",
-  "last_change_id": "CHG-20261207-006",
+  "updated_at": "2026-12-07T11:14:41.296052+00:00",
+  "last_change_id": "CHG-20261207-007",
   "code_digest": "cc9c95300bce21889a921caaa1f5c929c8dfe3c5374c1e19d5641c4f5e1f8e3c",
   "code_file_count": 955,
   "documentation": {
-    "docs/PROJECT_STATUS.md": "831164fb7792b4bf2035ab47fa1fc01669e868b39663860e41b0c883eb262cdc",
-    "docs/CHANGELOG.md": "40e5af7bb12d739b43b83efff92dcf4079b64fa1d9bbd7a814ccfbb9759e5112",
+    "docs/PROJECT_STATUS.md": "4631e42aecc2c6b7ad6fd5bf45eec99c52896e090ff6a42eb8bfaee72409d135",
+    "docs/CHANGELOG.md": "862785d2f4eaee6b908b1f3bb222eb87dac21654cd287fff9a18def42d98c3ed",
     "AGENTS.md": "d18b361622deb43c95a4813b571c8802da7c6e49771695b57a352b5a241ea8ab",
     "README_TANPHAT.md": "405fa341eb32b5cfa3d590f5ba8c68dc181026c7cfc2a851dbfd37fb27bc9bf2",
     "docs/AI_CHANGE_WORKFLOW.md": "66b9552e89cd4b5bf1ce0d3a5a2abe487f0aad60db6d2490ed9790f9e56d4528",
@@ -20,6 +20,6 @@
     "docs/architecture/TP_PRODUCT_NAMING.md": "008b98f50c87a5a441f7da5c6c2c30072a99ac4d103cfeecadcd3a310d43d105"
   },
   "reported_checks": [
-    "py_compile/ruff/node/XML=0 errors; tp_tanphat_test 29/29 PASS (tp_att_notes_excel + openpyxl real xlsx + Playwright Desktop 1440x900 & Mobile 390x844 + regression); deploy-dev 69cf6772 DEV_HTTP=200 DEV_LOG_ERRS=0 PROD untouched"
+    "release-prod rel-20261207-002 (a239dce2) + PRE_SNAP==POST_SNAP==14|39|12|21|1442|1|NULL + 8/8 att types + live CSS/JS & HTTPS tpdholding.vn & tpone.tadic.vn PASS"
   ]
 }
