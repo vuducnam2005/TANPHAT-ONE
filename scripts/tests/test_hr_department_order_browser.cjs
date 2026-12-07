@@ -152,19 +152,72 @@ async function run() {
         await page.screenshot({ path: path.join(f.output, '01-desktop-before.png') });
         checks.push('Initial layout renders handles on real depts only and hides handle on unassigned group');
 
-        // Case 9: Clicking caret folds/unfolds; dragging header text does NOT drag; checkbox selects without drag; gear opens menu
+        // Case 9: Entire cyan header bar drags on desktop while quick clicks fold/unfold, checkbox & gear work, and deptId=0 stays fixed
         const tallCheckbox = page.locator(`tr.o_data_row[data-res-id="${E.tall0}"] .o_list_record_selector input`);
         await tallCheckbox.check();
         assert.equal(await tallCheckbox.isChecked(), true);
 
+        const execHeaderRow = page.locator(`tbody[data-dept-id="${D.exec.id}"] .o_group_header`);
+        const execCursor = await execHeaderRow.locator('th').first().evaluate((el) => getComputedStyle(el).cursor);
+        assert.equal(execCursor, 'grab', 'Draggable cyan department header must show grab cursor');
+        const unassignedCursor = await page.locator('tbody[data-dept-id="0"] .o_group_header th').first().evaluate((el) => getComputedStyle(el).cursor);
+        assert.notEqual(unassignedCursor, 'grab', 'Unassigned group header must not show grab cursor');
+
+        // Quick click on cyan header text folds and unfolds cleanly (0 RPC, no preview)
         const execHeaderName = page.locator(`tbody[data-dept-id="${D.exec.id}"] .o_group_header .o_group_name > div > span`).nth(1);
-        const headerBox = await execHeaderName.boundingBox();
-        await page.mouse.move(headerBox.x + 15, headerBox.y + headerBox.height / 2);
-        await page.mouse.down();
-        await page.mouse.move(headerBox.x + 15, headerBox.y + 80, { steps: 6 });
-        assert.equal(await page.locator('.o_tp_hr_dept_drag_preview').count(), 0, 'Dragging header text must NOT initiate department drag');
-        await page.mouse.up();
+        await execHeaderName.click();
+        await page.locator(`tbody[data-dept-id="${D.exec.id}"] .o_data_row`).first().waitFor({ state: 'detached', timeout: 5000 });
+        assert.equal(await page.locator(`tbody[data-dept-id="${D.exec.id}"] .o_data_row`).count(), 0, 'Quick click on cyan bar must fold group');
+        await execHeaderName.click();
+        await page.locator(`tbody[data-dept-id="${D.exec.id}"] .o_data_row`).first().waitFor({ timeout: 5000 });
         assert.equal(reorderRpcCount, 0);
+
+        // Drag directly from cyan header title area (D.exec above D.virtual), keeping D.exec open after release
+        const titleBox = await execHeaderName.boundingBox();
+        const virtTargetTop = await page.locator(`tbody[data-dept-id="${D.virtual.id}"] .o_group_header`).boundingBox();
+        await Promise.all([
+            page.waitForResponse((r) => r.url().includes('tp_reorder_department') && r.status() === 200),
+            (async () => {
+                await page.mouse.move(titleBox.x + 15, titleBox.y + titleBox.height / 2);
+                await page.mouse.down();
+                await page.mouse.move(titleBox.x + 15, titleBox.y - 12, { steps: 4 });
+                await page.locator('.o_tp_hr_dept_drag_preview').waitFor({ timeout: 5000 });
+                await page.mouse.move(titleBox.x + 30, virtTargetTop.y + 6, { steps: 10 });
+                await page.mouse.up();
+            })(),
+        ]);
+        await page.waitForTimeout(250);
+        assert.equal((await getDeptOrder(page))[0], D.exec.id, 'Dragging cyan header text must move Ban Giám đốc first');
+        assert.ok((await page.locator(`tbody[data-dept-id="${D.exec.id}"] .o_data_row`).count()) > 0, 'Dragging cyan bar must not fold group on release');
+
+        // Drag from empty cyan bar space (~72% width) back below Phòng Ảo to restore initial baseline
+        const execBarBox = await execHeaderRow.boundingBox();
+        await Promise.all([
+            page.waitForResponse((r) => r.url().includes('tp_reorder_department') && r.status() === 200),
+            (async () => {
+                await page.mouse.move(execBarBox.x + execBarBox.width * 0.72, execBarBox.y + execBarBox.height / 2);
+                await page.mouse.down();
+                await page.mouse.move(execBarBox.x + execBarBox.width * 0.72, execBarBox.y + 14, { steps: 4 });
+                await page.locator('.o_tp_hr_dept_drag_preview').waitFor({ timeout: 5000 });
+                const virtLiveBox = await page.locator(`tbody[data-dept-id="${D.virtual.id}"]`).boundingBox();
+                await page.mouse.move(execBarBox.x + execBarBox.width * 0.72, virtLiveBox.y + virtLiveBox.height - 8, { steps: 10 });
+                await page.mouse.up();
+            })(),
+        ]);
+        await page.waitForTimeout(250);
+        assert.deepEqual(await getDeptOrder(page), initialOrder, 'Dragging empty cyan area must reorder cleanly');
+
+        // Dragging unassigned group cyan bar triggers 0 preview and 0 RPC
+        const rpcAfterBar = reorderRpcCount;
+        const unassignedHeader = page.locator('tbody[data-dept-id="0"] .o_group_header');
+        await unassignedHeader.scrollIntoViewIfNeeded();
+        const unassignedBox = await unassignedHeader.boundingBox();
+        await page.mouse.move(unassignedBox.x + unassignedBox.width / 2, unassignedBox.y + unassignedBox.height / 2);
+        await page.mouse.down();
+        await page.mouse.move(unassignedBox.x + unassignedBox.width / 2, unassignedBox.y - 60, { steps: 6 });
+        assert.equal(await page.locator('.o_tp_hr_dept_drag_preview').count(), 0);
+        await page.mouse.up();
+        assert.equal(reorderRpcCount, rpcAfterBar);
 
         // Caret click toggles fold
         const tailCaret = page.locator(`tbody[data-dept-id="${D.tail.id}"] .o_group_caret`);
@@ -180,7 +233,7 @@ async function run() {
         assert.ok(await page.locator('.o-dropdown--group-config-menu .o_tp_hr_dept_move_down').isVisible());
         await page.keyboard.press('Escape');
         await page.waitForTimeout(150);
-        checks.push('Case 9: Header text drag ignored; caret, checkbox, and gear menu work cleanly');
+        checks.push('Case 9: Whole cyan header bar drag + click fold/unfold + unassigned guard + gear menu verified');
 
         // Case 11a: Drag preview check + Escape cancel (0 RPC, restores expanded rows, preserves checkbox)
         await dragDeptHandle(page, D.tall.id, async () => {
@@ -206,7 +259,7 @@ async function run() {
         });
         await page.mouse.up();
         await page.waitForTimeout(150);
-        assert.equal(reorderRpcCount, 0, 'Escape cancel must not save');
+        assert.equal(reorderRpcCount, rpcAfterBar, 'Escape cancel must not save');
         assert.equal(await page.locator('.o_tp_hr_dept_drag_preview').count(), 0);
         assert.equal(await page.locator(`tbody[data-dept-id="${D.tall.id}"] .o_data_row`).count(), 12, 'Tall group restored expanded after Escape');
         assert.equal(await tallCheckbox.isChecked(), true, 'Selection preserved after Escape');
@@ -215,7 +268,7 @@ async function run() {
         // Case 11b: Release outside valid drop zone (over left sidebar) -> cancelled, 0 RPC
         await dragDeptHandle(page, D.exec.id, async () => ({ x: 40, y: 320 }), { holdMs: 80 });
         await page.waitForTimeout(150);
-        assert.equal(reorderRpcCount, 0, 'Outside drop must not call RPC');
+        assert.equal(reorderRpcCount, rpcAfterBar, 'Outside drop must not call RPC');
         checks.push('Case 11b: Outside release cancels cleanly with 0 RPC');
 
         // Case 3 & 4: Move Ban Giám đốc before Phòng Ảo (adjacent swap upward)
@@ -429,6 +482,13 @@ async function run() {
         }
         assert.deepEqual(await getEmpOrderInDept(viewPage, D.virtual.id), [E.v2, E.v1]);
         assert.equal(await viewPage.locator('.o_tp_hr_dept_drag_handle').count(), 0);
+        // Dragging read-only viewer cyan bar must do nothing
+        const viewerHeaderBox = await viewerVirtHeader.boundingBox();
+        await viewPage.mouse.move(viewerHeaderBox.x + 80, viewerHeaderBox.y + viewerHeaderBox.height / 2);
+        await viewPage.mouse.down();
+        await viewPage.mouse.move(viewerHeaderBox.x + 80, viewerHeaderBox.y + 80, { steps: 6 });
+        assert.equal(await viewPage.locator('.o_tp_hr_dept_drag_preview').count(), 0);
+        await viewPage.mouse.up();
         await viewPage.screenshot({ path: path.join(f.output, '04-desktop-viewer-readonly-order.png') });
         await viewCtx.close();
         checks.push('Case 13: Read-only viewer sees identical order with 0 handles');
@@ -575,6 +635,15 @@ async function run() {
             window.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, cancelable: true, isPrimary: true, pointerType: 'touch', pointerId: 11, clientX: x, clientY: y + 25 }));
             window.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, cancelable: true, isPrimary: true, pointerType: 'touch', pointerId: 11, clientX: x, clientY: y + 25 }));
         }, { x: hx, y: hy });
+        assert.equal(await mobPage.locator('.o_tp_hr_dept_drag_preview').count(), 0);
+        // Touch drag on cyan header bar (outside handle) stays ignored so mobile scrolling works smoothly
+        const mobBarBox = await mobPage.locator(`tbody[data-dept-id="${D.virtual.id}"] .o_group_header`).boundingBox();
+        await mobPage.evaluate(({ x, y }) => {
+            const target = document.elementFromPoint(x, y);
+            target?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, isPrimary: true, pointerType: 'touch', pointerId: 12, clientX: x, clientY: y }));
+            window.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, cancelable: true, isPrimary: true, pointerType: 'touch', pointerId: 12, clientX: x, clientY: y + 40 }));
+            window.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, cancelable: true, isPrimary: true, pointerType: 'touch', pointerId: 12, clientX: x, clientY: y + 40 }));
+        }, { x: mobBarBox.x + mobBarBox.width * 0.6, y: mobBarBox.y + mobBarBox.height / 2 });
         assert.equal(await mobPage.locator('.o_tp_hr_dept_drag_preview').count(), 0);
 
         // Reorder via mobile gear menu (Phòng Ảo down then back up)

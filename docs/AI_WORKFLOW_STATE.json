@@ -1,18 +1,18 @@
 {
   "schema_version": 1,
   "scope_version": 1,
-  "updated_at": "2026-12-07T06:46:21.070779+00:00",
-  "last_change_id": "CHG-20261207-004",
-  "code_digest": "85c70ab65428a64ad6685236f5eaa65b0125283d15f28af224ecb4b0b60dde26",
-  "code_file_count": 954,
+  "updated_at": "2026-12-07T06:59:39.104318+00:00",
+  "last_change_id": "CHG-20261207-005",
+  "code_digest": "ceedccf6ca743fc1886c9e4fa0d56c499c22411502465d47990e7fbf402e3dee",
+  "code_file_count": 955,
   "documentation": {
-    "docs/PROJECT_STATUS.md": "dcf7356fd615f88243cd3ebf9947dabc307535af81f341c30486b6cc5e78b7bb",
-    "docs/CHANGELOG.md": "ebe8f6029b6b1700d19cf6ce9ca6883aad94c6c00a8628c15548a5aac1b39149",
+    "docs/PROJECT_STATUS.md": "40d1befb1c5be90dd25ea388128dc57eaad3f9d3788596c53ce6fc86937cb56e",
+    "docs/CHANGELOG.md": "fdf4ec0f99064574563dd7cadfbfb850b0d2fce9ce36eacd557e5ac8da93ad16",
     "AGENTS.md": "d18b361622deb43c95a4813b571c8802da7c6e49771695b57a352b5a241ea8ab",
     "README_TANPHAT.md": "405fa341eb32b5cfa3d590f5ba8c68dc181026c7cfc2a851dbfd37fb27bc9bf2",
     "docs/AI_CHANGE_WORKFLOW.md": "66b9552e89cd4b5bf1ce0d3a5a2abe487f0aad60db6d2490ed9790f9e56d4528",
     "docs/ROADMAP.md": "eb762826b3aa52ff6c476bcf4a61100e2b1a1ff2c685680a9f0b5771b4b8aeca",
-    "docs/DECISIONS.md": "5bc9b87037eca2c6ee894b105100ef30628a662672bde16f486888b873a2bbc4",
+    "docs/DECISIONS.md": "1246e508aa5bc7f9076a9ec50fc23d8387c4046e48e19f48207a3ce89416f6af",
     "docs/HANDOFF_TEMPLATE.md": "c7f2182efec0f0f66ac133dc7926f619b5935db5ba65d477b88830a3b2346471",
     "docs/architecture/TP_BUSINESS_WORKFLOW.md": "19ebb25e053b977c4b31763f55c960941c2ac00df58b782aba39fc5302bef326",
     "docs/architecture/TP_DATABASE_DESIGN.md": "a5f098aa502f1cac3e0e9465c692c6cfed643dce869753eecea3b4d0ed99526a",
@@ -20,6 +20,8 @@
     "docs/architecture/TP_PRODUCT_NAMING.md": "008b98f50c87a5a441f7da5c6c2c30072a99ac4d103cfeecadcd3a310d43d105"
   },
   "reported_checks": [
-    "ruff check (23 py: 0 err), py_compile/node/xml (0 err), tp_tanphat_test backend 110/110 PASS (66 tp_request + 44 tp_hr_attendance), Playwright Chromium E2E att_request_hub_ui PASS (Desktop 1440x900 & Mobile 390x844, 0 console/page err, 8 shots), deploy-dev on tp-dev-odoo PASS (REAL_UPGRADE_ERRORS=0, DEV_LOG_ERRS=0, Prod untouched)"
+    "py_compile + ruff (All checks passed!) + node --check (OK) + XML_OK",
+    "test_department_order_pure.py (6/6 OK) + test_employee_order_pure.py (12/12 OK) + test_hr_department_order.cjs (PASS)",
+    "odoo-bin -d tp_tanphat_test -u tp_hr_workspace --test-tags /tp_hr_workspace:TestDepartmentOrder,/tp_hr_workspace:TestDepartmentOrderHttp,/tp_hr_workspace:TestVirtualDepartment,/tp_hr_workspace:TestEmployeeExport,/tp_hr_workspace:TestHrWorkspace (0 failed, 0 error(s) of 22 tests; 32 tests; ZERO_SCSS_AND_TEST_ERRORS; Playwright E2E ok=true, errors=[])"
   ]
 }

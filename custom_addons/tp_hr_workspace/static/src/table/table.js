@@ -583,6 +583,20 @@ export class HrListRenderer extends ListRenderer {
 
     onDeptHandleClick() {}
 
+    onDeptHeaderPointerDown(ev, group) {
+        if (!ev || ev.pointerType === "touch") {
+            return;
+        }
+        if (
+            ev.target?.closest?.(
+                ".o_tp_hr_dept_drag_handle, .o_group_config, .o_group_buttons, .o_pager, a, input, select, textarea, button"
+            )
+        ) {
+            return;
+        }
+        this.onDeptHandlePointerDown(ev, group);
+    }
+
     onDeptHandlePointerDown(ev, group) {
         const deptId = this.hrGroupDeptId(group);
         if (!deptId || !this.isDepartmentGroupDraggable(group)) {

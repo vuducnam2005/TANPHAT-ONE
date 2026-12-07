@@ -305,6 +305,28 @@ assert.equal(context.computeScroll({ pointerY: 300, topEdge: 100, bottomEdge: 50
     assert.equal(dropCalled, 0);
     assert.equal(cancelCalled, 1);
 
+    // 6. Whole cyan header bar initiates desktop drag while skipping interactive controls, touch, and deptId=0
+    const headerStarted = [];
+    s1.r.tpDeptDrag = { startFromHandle: (ev, meta) => headerStarted.push({ ev, meta }) };
+    const mkEvt = (overrides = {}) => ({
+        isPrimary: true,
+        pointerType: 'mouse',
+        button: 0,
+        clientX: 180,
+        clientY: 120,
+        target: { closest: () => null },
+        ...overrides,
+    });
+    s1.r.onDeptHeaderPointerDown(mkEvt(), s1.groups[0]);
+    assert.equal(headerStarted.length, 1);
+    assert.equal(headerStarted[0].meta.deptId, 20);
+    s1.r.onDeptHeaderPointerDown(mkEvt({ target: { closest: (sel) => (sel.includes('.o_group_config') ? {} : null) } }), s1.groups[0]);
+    assert.equal(headerStarted.length, 1);
+    s1.r.onDeptHeaderPointerDown(mkEvt({ pointerType: 'touch' }), s1.groups[0]);
+    assert.equal(headerStarted.length, 1);
+    s1.r.onDeptHeaderPointerDown(mkEvt(), s1.groups[3]);
+    assert.equal(headerStarted.length, 1);
+
     console.log('PASS HR department order: rules, slot/step, optimistic/conflict/rollback, menu, drag lifecycle');
 })().catch((err) => {
     console.error(err);

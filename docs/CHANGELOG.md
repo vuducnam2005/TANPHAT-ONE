@@ -1,5 +1,10 @@
 # TANPHAT ONE — Nhật ký thay đổi
 
+## CHG-20261207-005 — 2026-12-07 — HR-DEPT-ORDER-001 (DEC-081): Cho phép kéo trực tiếp trên toàn bộ thanh màu xanh tiêu đề phòng ban trên desktop (`tp_hr_workspace 20.0.1.26.1`, nhánh `dev`, chỉ deploy DEV/REVIEW)
+
+- **Giao diện OWL & CSS (`__manifest__.py`, `table.xml`, `table.js`, `table.scss`):** gắn `t-on-pointerdown` gọi `onDeptHeaderPointerDown` trực tiếp lên `tr.o_group_header` (`pointerType !== 'touch'`, loại trừ `.o_tp_hr_dept_drag_handle`, `.o_group_config`, `.o_group_buttons`, `.o_pager`, `a`, `input`, `select`, `textarea`, `button`); thêm con trỏ `grab`/`grabbing` và hover `#b7ecf2` chỉ cho nhóm có `data-dept-draggable="1"`; bấm nhanh `< 6px` vẫn mở/thu gọn bình thường và di động giữ cơ chế cuộn mượt.
+- **Kiểm thử:** `py_compile`, `ruff`, `node --check`, XML `OK`; `test_department_order_pure.py` (`6/6`), `test_employee_order_pure.py` (`12/12`), `test_hr_department_order.cjs` (`PASS`); 5 class Odoo trên `tp_tanphat_test -u tp_hr_workspace` đạt `0 failed, 0 error(s) of 22 tests` (`32 tests`, 0 lỗi SCSS); Playwright E2E đạt `"ok": true`, `"errors": []`.
+
 ## CHG-20261207-004 — 2026-12-07 — ATT-REQUEST-HUB-001 (DEC-082): Mục “Yêu cầu” thống nhất trong Chấm công cho đủ 8 loại đơn & định tuyến bắt buộc Quản lý trực tiếp (`tp_request 20.0.2.7.0`, `tp_hr_attendance 20.0.4.0.17`, `tp_branding 20.0.2.9.0`, `tp_hr_workspace`, commit `36ee4142`, chỉ deploy DEV/REVIEW)
 
 - **Backend, định tuyến & cầu nối nguyên tử (`tp_request 20.0.2.7.0`, `tp_hr_attendance 20.0.4.0.17`):**

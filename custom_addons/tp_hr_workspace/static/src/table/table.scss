@@ -129,6 +129,33 @@
         }
         &:disabled { opacity: .45; cursor: not-allowed; }
     }
+    .o_tp_hr_dept_tbody[data-dept-draggable="1"] > .o_group_header {
+        cursor: grab !important;
+        user-select: none;
+        > th, > td {
+            cursor: grab !important;
+            user-select: none;
+            transition: background-color 140ms ease;
+        }
+        &:hover > th,
+        &:hover > td {
+            background: #b7ecf2;
+        }
+        &:active,
+        &:active > th,
+        &:active > td {
+            cursor: grabbing !important;
+        }
+        .o_group_caret,
+        .o_group_config,
+        .o_group_config button,
+        .o_pager,
+        .o_pager button,
+        .o_group_buttons button,
+        a {
+            cursor: pointer !important;
+        }
+    }
     .o_tp_hr_dept_tbody {
         transition: transform 180ms cubic-bezier(0.2, 0, 0, 1);
     }
@@ -289,6 +316,8 @@ body.o_tp_hr_drop_forbidden_cursor, body.o_tp_hr_drop_forbidden_cursor * { curso
 }
 @media (prefers-reduced-motion: reduce) {
     .o_tp_hr_employee_list .o_tp_hr_dept_tbody,
+    .o_tp_hr_employee_list .o_tp_hr_dept_tbody[data-dept-draggable="1"] > .o_group_header > th,
+    .o_tp_hr_employee_list .o_tp_hr_dept_tbody[data-dept-draggable="1"] > .o_group_header > td,
     .o_tp_hr_employee_list .o_tp_hr_dept_drag_handle,
     .o_tp_hr_employee_list .is-dept-drop-before > .o_group_header > th,
     .o_tp_hr_employee_list .is-dept-drop-after > .o_group_header > th,
