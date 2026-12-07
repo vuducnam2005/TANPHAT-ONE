@@ -11,6 +11,7 @@
 | [Quy tắc giữ dữ liệu local](../../docs/operations/TP_LOCAL_STORAGE_RETENTION.md) | `.local/`, archive, cách khôi phục |
 | [AI_CONNECT_001_DEPLOY_AND_ROLLBACK.md](AI_CONNECT_001_DEPLOY_AND_ROLLBACK.md) | Gateway AI độc lập `tp-9router` trên `PAC-PC`, vị trí bí mật, kiểm tra kết nối & rollback |
 | [HR_VIRTUAL_AND_ATT_LEAVE_LATE_001_DEPLOY_AND_ROLLBACK.md](HR_VIRTUAL_AND_ATT_LEAVE_LATE_001_DEPLOY_AND_ROLLBACK.md) | Phòng ảo Nhân sự & Đơn nghỉ phép/Đi muộn tích hợp Chấm công (DEV deploy `45542785`, cổng `"deploy tpd"` & rollback) |
+| [ATT_REQUEST_HUB_001_DEPLOY_AND_ROLLBACK.md](ATT_REQUEST_HUB_001_DEPLOY_AND_ROLLBACK.md) | Mục “Yêu cầu” thống nhất trong Chấm công cho 8 loại đơn & bắt buộc Quản lý trực tiếp (DEV deploy `36ee4142`, cổng `"deploy tpd"` & rollback) |
 
 Runbook của hạng mục đang làm, hoặc được tài liệu đang sửa dẫn tới, tạm để ở đây.
 Chuyển vào `history/` khi hạng mục đóng và các tài liệu dẫn tới đã commit:
