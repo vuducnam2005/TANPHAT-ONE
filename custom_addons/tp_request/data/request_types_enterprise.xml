@@ -71,12 +71,82 @@
             <field name="can_reject" eval="True"/>
         </record>
 
-        <!-- 9. Công tác / Hiện trường (căn cứ công tác chính thức, tách biệt với lịch hẹn thông thường) -->
+        <!-- 8c. Xin về sớm -->
+        <record id="type_early_leave" model="tp.request.type">
+            <field name="code">HR_EARLY_LEAVE</field>
+            <field name="name">Xin về sớm</field>
+            <field name="description">Đơn xin về sớm trước giờ kết thúc ca theo lịch làm việc; hệ thống tách rõ phần về sớm được cho phép và phần vượt phạm vi mà không sửa giờ chấm máy gốc.</field>
+            <field name="guidance">Chọn ngày xin về sớm, giờ dự kiến rời cơ quan và nêu rõ lý do.</field>
+            <field name="icon">logout</field>
+            <field name="color">#EA580C</field>
+            <field name="sequence">14</field>
+            <field name="handler_kind">early_leave</field>
+            <field name="submitter_scope">all_internal</field>
+            <field name="require_reason" eval="True"/>
+            <field name="require_attachment" eval="False"/>
+            <field name="allow_attachment" eval="True"/>
+            <field name="require_needed_date" eval="False"/>
+            <field name="show_project_field" eval="False"/>
+            <field name="allow_reject" eval="True"/>
+            <field name="allow_return" eval="True"/>
+            <field name="allow_withdraw" eval="True"/>
+            <field name="sla_hours">8.0</field>
+            <field name="default_priority">normal</field>
+            <field name="requires_execution" eval="False"/>
+            <field name="executor_mode">none</field>
+        </record>
+        <record id="step_early_leave_1" model="tp.request.type.step">
+            <field name="type_id" ref="type_early_leave"/>
+            <field name="sequence">10</field>
+            <field name="name">Quản lý trực tiếp / Admin hệ thống duyệt xin về sớm</field>
+            <field name="approver_rule">direct_manager_and_system_admins</field>
+            <field name="approval_policy">any_one</field>
+            <field name="sla_hours">8.0</field>
+            <field name="can_return" eval="True"/>
+            <field name="can_reject" eval="True"/>
+        </record>
+
+        <!-- 8d. Bổ sung chấm công (quên chấm vào, quên chấm ra hoặc thiếu cả hai) -->
+        <record id="type_attendance_supplement" model="tp.request.type">
+            <field name="code">HR_ATT_SUPPLEMENT</field>
+            <field name="name">Bổ sung chấm công</field>
+            <field name="description">Đề nghị bổ sung giờ chấm công khi quên chấm vào, quên chấm ra hoặc thiếu cả hai; liên thông 1-1 với bảng công sau khi duyệt.</field>
+            <field name="guidance">Chọn ngày công, hình thức bổ sung (quên chấm vào / quên chấm ra / thiếu cả hai), nhập giờ đề nghị và lý do.</field>
+            <field name="icon">add_alarm</field>
+            <field name="color">#2563EB</field>
+            <field name="sequence">14</field>
+            <field name="handler_kind">attendance_supplement</field>
+            <field name="submitter_scope">all_internal</field>
+            <field name="require_reason" eval="True"/>
+            <field name="require_attachment" eval="False"/>
+            <field name="allow_attachment" eval="True"/>
+            <field name="require_needed_date" eval="False"/>
+            <field name="show_project_field" eval="False"/>
+            <field name="allow_reject" eval="True"/>
+            <field name="allow_return" eval="True"/>
+            <field name="allow_withdraw" eval="True"/>
+            <field name="sla_hours">24.0</field>
+            <field name="default_priority">normal</field>
+            <field name="requires_execution" eval="False"/>
+            <field name="executor_mode">none</field>
+        </record>
+        <record id="step_attendance_supplement_1" model="tp.request.type.step">
+            <field name="type_id" ref="type_attendance_supplement"/>
+            <field name="sequence">10</field>
+            <field name="name">Quản lý trực tiếp / Admin hệ thống duyệt bổ sung chấm công</field>
+            <field name="approver_rule">direct_manager_and_system_admins</field>
+            <field name="approval_policy">any_one</field>
+            <field name="sla_hours">24.0</field>
+            <field name="can_return" eval="True"/>
+            <field name="can_reject" eval="True"/>
+        </record>
+
+        <!-- 9. Công tác / Làm việc ngoài văn phòng -->
         <record id="type_business_trip" model="tp.request.type">
             <field name="code">HR_BUSINESS_TRIP</field>
-            <field name="name">Công tác / Khảo sát hiện trường</field>
-            <field name="description">Đề nghị đi công tác, khảo sát hiện trường hoặc giám sát tác giả theo dự án; khi được duyệt trở thành căn cứ công tác chính thức trên bảng chấm công.</field>
-            <field name="guidance">Chọn thời gian đi/về, địa điểm công tác, dự án liên quan, phương tiện di chuyển và nội dung nhiệm vụ công tác.</field>
+            <field name="name">Công tác / Làm việc ngoài văn phòng</field>
+            <field name="description">Đề nghị đi công tác, khảo sát hiện trường hoặc làm việc ngoài văn phòng; khi được duyệt ghi nhận căn cứ công tác chính thức trên bảng công.</field>
+            <field name="guidance">Chọn hình thức, thời gian đi/về, địa điểm, dự án liên quan (nếu có) và nội dung công việc.</field>
             <field name="icon">flight_takeoff</field>
             <field name="color">#0D9488</field>
             <field name="sequence">15</field>
@@ -98,8 +168,78 @@
         <record id="step_business_trip_1" model="tp.request.type.step">
             <field name="type_id" ref="type_business_trip"/>
             <field name="sequence">10</field>
-            <field name="name">Trưởng phòng phê duyệt lịch công tác</field>
-            <field name="approver_rule">department_manager</field>
+            <field name="name">Quản lý trực tiếp / Admin hệ thống duyệt công tác / làm ngoài VP</field>
+            <field name="approver_rule">direct_manager_and_system_admins</field>
+            <field name="approval_policy">any_one</field>
+            <field name="sla_hours">16.0</field>
+            <field name="can_return" eval="True"/>
+            <field name="can_reject" eval="True"/>
+        </record>
+
+        <!-- 9b. Đăng ký tăng ca -->
+        <record id="type_overtime_request" model="tp.request.type">
+            <field name="code">HR_OVERTIME</field>
+            <field name="name">Đăng ký tăng ca</field>
+            <field name="description">Đăng ký kế hoạch làm thêm giờ ngoài ca làm việc hành chính; phân biệt rõ giờ được phép tăng ca với giờ làm thực tế đối chiếu từ chấm công.</field>
+            <field name="guidance">Chọn ngày tăng ca, giờ bắt đầu, giờ kết thúc, nội dung công việc cần hoàn thành và lý do.</field>
+            <field name="icon">schedule</field>
+            <field name="color">#7C3AED</field>
+            <field name="sequence">16</field>
+            <field name="handler_kind">overtime_request</field>
+            <field name="submitter_scope">all_internal</field>
+            <field name="require_reason" eval="True"/>
+            <field name="require_attachment" eval="False"/>
+            <field name="allow_attachment" eval="True"/>
+            <field name="require_needed_date" eval="False"/>
+            <field name="show_project_field" eval="True"/>
+            <field name="allow_reject" eval="True"/>
+            <field name="allow_return" eval="True"/>
+            <field name="allow_withdraw" eval="True"/>
+            <field name="sla_hours">16.0</field>
+            <field name="default_priority">normal</field>
+            <field name="requires_execution" eval="False"/>
+            <field name="executor_mode">none</field>
+        </record>
+        <record id="step_overtime_request_1" model="tp.request.type.step">
+            <field name="type_id" ref="type_overtime_request"/>
+            <field name="sequence">10</field>
+            <field name="name">Quản lý trực tiếp / Admin hệ thống duyệt tăng ca</field>
+            <field name="approver_rule">direct_manager_and_system_admins</field>
+            <field name="approval_policy">any_one</field>
+            <field name="sla_hours">16.0</field>
+            <field name="can_return" eval="True"/>
+            <field name="can_reject" eval="True"/>
+        </record>
+
+        <!-- 9c. Đổi ca / Làm bù -->
+        <record id="type_shift_swap" model="tp.request.type">
+            <field name="code">HR_SHIFT_SWAP</field>
+            <field name="name">Đổi ca / Làm bù</field>
+            <field name="description">Đăng ký đổi khung giờ ca hoặc hoán đổi ngày làm việc / làm bù riêng cho cá nhân mà không ảnh hưởng lịch làm việc chung của công ty.</field>
+            <field name="guidance">Chọn hình thức (Đổi ca hoặc Làm bù), ngày làm việc hiện tại, ngày thay thế / khung giờ ca mới và nêu rõ lý do.</field>
+            <field name="icon">swap_horiz</field>
+            <field name="color">#0F766E</field>
+            <field name="sequence">17</field>
+            <field name="handler_kind">shift_swap</field>
+            <field name="submitter_scope">all_internal</field>
+            <field name="require_reason" eval="True"/>
+            <field name="require_attachment" eval="False"/>
+            <field name="allow_attachment" eval="True"/>
+            <field name="require_needed_date" eval="False"/>
+            <field name="show_project_field" eval="False"/>
+            <field name="allow_reject" eval="True"/>
+            <field name="allow_return" eval="True"/>
+            <field name="allow_withdraw" eval="True"/>
+            <field name="sla_hours">16.0</field>
+            <field name="default_priority">normal</field>
+            <field name="requires_execution" eval="False"/>
+            <field name="executor_mode">none</field>
+        </record>
+        <record id="step_shift_swap_1" model="tp.request.type.step">
+            <field name="type_id" ref="type_shift_swap"/>
+            <field name="sequence">10</field>
+            <field name="name">Quản lý trực tiếp / Admin hệ thống duyệt đổi ca / làm bù</field>
+            <field name="approver_rule">direct_manager_and_system_admins</field>
             <field name="approval_policy">any_one</field>
             <field name="sla_hours">16.0</field>
             <field name="can_return" eval="True"/>

@@ -88,7 +88,7 @@ class TestAttendanceLeaveLate(TransactionCase):
         cls._free_codes = cls._collect_free_codes(25)
         # Employees & reporting hierarchy (mirrors Nam -> Thuận where direct manager holds Business Admin)
         cls.emp_supreme = cls._make_emp(cls.supreme, cls.dept_nohead)
-        cls.emp_sysadmin = cls._make_emp(cls.u_sysadmin, cls.dept_nohead)
+        cls.emp_sysadmin = cls._make_emp(cls.u_sysadmin, cls.dept_nohead, parent=cls.emp_supreme)
         cls.emp_biz_mgr = cls._make_emp(cls.u_biz_mgr, cls.dept_eng)
         cls.emp_biz_other = cls._make_emp(cls.u_biz_other, cls.dept_eng)
         cls.emp_mgr_other = cls._make_emp(cls.u_mgr_other, cls.dept_virt)
@@ -412,13 +412,16 @@ class TestAttendanceLeaveLate(TransactionCase):
             'parent_id': self.emp_biz_mgr.id,
         })
 
-        # Case 11a: Missing direct manager -> clear warning, still routes to System Admins + Supreme Admin
-        res_orphan = self._submit_leave(self.u_orphan, self.FRI, self.FRI)
-        self.assertTrue(res_orphan['ok'], res_orphan)
-        rec_orphan = self.env['tp.request'].browse(res_orphan['id'])
-        self.assertEqual(rec_orphan.direct_manager_source, 'missing')
-        self.assertTrue(bool(rec_orphan.direct_manager_warning))
-        self.assertEqual(set(rec_orphan.current_approver_ids.ids), {self.u_sysadmin.id, self.supreme.id})
+        # Case 11a (Updated per DEC-081 §6): Missing direct manager -> allows DRAFT ONLY, hard-blocks submit!
+        res_orphan_draft = self._submit_leave(self.u_orphan, self.FRI, self.FRI, submit=False)
+        self.assertTrue(res_orphan_draft['ok'], res_orphan_draft)
+        rec_orphan = self.env['tp.request'].browse(res_orphan_draft['id'])
+        self.assertEqual(rec_orphan.approval_state, 'draft')
+        with self.assertRaises(UserError):
+            self._req(self.u_orphan).browse(rec_orphan.id).action_submit(expected_version=rec_orphan.version)
+        prev_orphan = self._req(self.u_orphan).tp_preview_route(self.type_leave.id)
+        self.assertFalse(prev_orphan['can_submit'])
+        self.assertTrue(bool(prev_orphan['missing_reasons']))
 
         # Case 11b: Fallback to verified department.manager_id when parent_id is empty
         res_fb = self._submit_leave(self.u_fallback, self.FRI, self.FRI)
@@ -743,24 +746,24 @@ class TestAttendanceLeaveLate(TransactionCase):
         self.assertNotIn('SENSITIVE_MEDICAL_DIAGNOSIS_TOKEN_XYZ', summary_msg)
         self.assertIn(rec_priv.code, summary_msg)
 
-        # Case 22d: Menu visibility — regular employee without approval scope does NOT see 'Cần tôi duyệt'
-        menu_to_approve = self.env.ref('tp_request.menu_att_req_to_approve')
-        menu_mine = self.env.ref('tp_request.menu_att_req_mine')
+        # Case 22d (DEC-081): Unified sidebar entry 'Yêu cầu' (menu_att_requests_hub) visible to all,
+        # while approval tab visibility is gated strictly by backend capability (can_approve).
+        menu_hub = self.env.ref('tp_request.menu_att_requests_hub')
         peer_visible = self.env['ir.ui.menu'].with_user(self.u_peer).with_context(
             allowed_company_ids=[self.company.id],
         )._visible_menu_ids()
-        self.assertIn(menu_mine.id, peer_visible)
-        self.assertNotIn(menu_to_approve.id, peer_visible)
+        self.assertIn(menu_hub.id, peer_visible)
+        peer_counts = self._req(self.u_peer).tp_attendance_request_counts()
+        self.assertFalse(peer_counts['can_see_to_approve'])
         mgr_visible = self.env['ir.ui.menu'].with_user(self.u_biz_mgr).with_context(
             allowed_company_ids=[self.company.id],
         )._visible_menu_ids()
-        self.assertIn(menu_to_approve.id, mgr_visible)
+        self.assertIn(menu_hub.id, mgr_visible)
+        mgr_counts = self._req(self.u_biz_mgr).tp_attendance_request_counts()
+        self.assertTrue(mgr_counts['can_see_to_approve'])
 
-        # Case 24: Other Request types (e.g., Business Trip & Expense Advance) keep exact legacy workflow untouched!
-        self.assertNotIn('direct_manager_and_system_admins', self.type_trip.step_ids.mapped('approver_rule'))
+        # Case 24 (DEC-081): Non-attendance Request types (e.g., Expense Advance) keep exact legacy workflow untouched!
         self.assertNotIn('direct_manager_and_system_admins', self.type_expense.step_ids.mapped('approver_rule'))
-        trip_prev = self._req(self.u_emp).tp_preview_route(self.type_trip.id)
-        self.assertNotEqual(trip_prev['route'].get('mode'), 'direct_manager_and_system_admins')
         exp_prev = self._req(self.u_emp).tp_preview_route(self.type_expense.id)
         self.assertNotEqual(exp_prev['route'].get('mode'), 'direct_manager_and_system_admins')
         # Expense still has 2 steps (department_manager -> admin_group)

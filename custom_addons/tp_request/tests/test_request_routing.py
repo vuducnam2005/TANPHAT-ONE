@@ -470,12 +470,16 @@ class TestRequestManagementRoute(TransactionCase):
         self.assertEqual(own.current_approver_ids, self.u_nam)
 
     def test_16_attendance_type_keeps_dec061_policy(self):
+        """DEC-081 supersedes DEC-061 for attendance_correction: Direct Manager + System Admins (ANY/OR),
+        excluding unrelated Business Admins."""
         type_att = self.env.ref('tp_request.type_attendance_correction')
         preview = self.env['tp.request'].with_user(self.u_emp).tp_preview_route(type_att.id)
-        self.assertEqual(preview['route']['mode'], 'special')
+        self.assertEqual(preview['route']['mode'], 'direct_manager_and_system_admins')
         approvers = set(preview['steps'][0]['approver_ids'])
-        self.assertTrue({self.admin.id, self.u_nam.id, self.u_thuan.id} <= approvers)
-        self.assertNotIn(self.u_head.id, approvers)
+        self.assertIn(self.u_head.id, approvers)
+        self.assertIn(self.admin.id, approvers)
+        self.assertNotIn(self.u_nam.id, approvers)
+        self.assertNotIn(self.u_thuan.id, approvers)
 
     def test_17_migration_reroutes_legacy_all_admin_requests_without_guessing(self):
         rec = self._submit(self.u_emp, title='Phiếu tuyến cũ')

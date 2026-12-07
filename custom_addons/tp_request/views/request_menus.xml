@@ -71,7 +71,14 @@
         <field name="path">de-nghi-uy-quyen</field>
     </record>
 
-    <!-- Attendance-integrated Leave & Late-Arrival Requests (same tp.request source of truth) -->
+    <!-- Unified Attendance Requests Hub ("Yêu cầu" — /app/cham-cong/yeu-cau) + legacy tab actions -->
+    <record id="action_att_requests_hub" model="ir.actions.client">
+        <field name="name">Yêu cầu chấm công</field>
+        <field name="tag">tp_request.att_requests</field>
+        <field name="path">cham-cong-yeu-cau</field>
+        <field name="params" eval="{'mode': 'auto'}"/>
+    </record>
+
     <record id="action_att_req_mine" model="ir.actions.client">
         <field name="name">Đơn của tôi</field>
         <field name="tag">tp_request.att_requests</field>
@@ -170,31 +177,11 @@
               sequence="60"
               groups="tp_request.group_request_manager,tp_admin_delegation.group_original_admin,tp_admin_delegation.group_full_admin,base.group_system"/>
 
-    <!-- Sidebar group "Yêu cầu chấm công" directly inside Chấm công -->
-    <menuitem id="menu_att_requests_group"
-              name="Yêu cầu chấm công"
+    <!-- Single primary sidebar entry "Yêu cầu" directly inside Chấm công (DEC-081 §3) -->
+    <menuitem id="menu_att_requests_hub"
+              name="Yêu cầu"
               parent="tp_hr_attendance.menu_root"
+              action="action_att_requests_hub"
               sequence="18"
-              groups="base.group_user"/>
-
-    <menuitem id="menu_att_req_mine"
-              name="Đơn của tôi"
-              parent="menu_att_requests_group"
-              action="action_att_req_mine"
-              sequence="10"
-              groups="base.group_user"/>
-
-    <menuitem id="menu_att_req_to_approve"
-              name="Cần tôi duyệt"
-              parent="menu_att_requests_group"
-              action="action_att_req_to_approve"
-              sequence="20"
-              groups="base.group_user"/>
-
-    <menuitem id="menu_att_req_processed"
-              name="Đã xử lý"
-              parent="menu_att_requests_group"
-              action="action_att_req_processed"
-              sequence="30"
               groups="base.group_user"/>
 </odoo>

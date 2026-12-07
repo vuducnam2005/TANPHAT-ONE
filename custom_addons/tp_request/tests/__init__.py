@@ -1,6 +1,7 @@
 # Part of TANPHAT ONE. License LGPL-3 (see LICENSE of the Odoo distribution).
 from . import (
     test_attendance_leave_late,
+    test_attendance_request_hub,
     test_enterprise_request_types,
     test_request_audit_versions,
     test_request_base_parity,

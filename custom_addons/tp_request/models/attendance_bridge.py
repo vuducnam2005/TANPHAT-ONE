@@ -13,6 +13,7 @@ from odoo import Command, _, api, fields, models
 from odoo.exceptions import UserError
 
 from .request_common import (
+    ATT_SUPPLEMENT_KINDS,
     BRIDGE_INTERNAL,
     BRIDGE_KEY,
     INTERNAL,
@@ -20,6 +21,7 @@ from .request_common import (
     format_date_vn,
     internal,
     is_bridge,
+    resolve_direct_manager,
 )
 
 CORR_EVIDENCE_TAG = 'tp_att_corr_evidence'
@@ -30,7 +32,9 @@ CORR_TO_REQ_STATE = {
     'withdrawn': 'withdrawn',
     'approved': 'approved',
     'returned': 'returned',
+    'rejected': 'rejected',
     'cancelled': 'withdrawn',
+    'invalidated': 'invalidated',
 }
 
 
@@ -41,7 +45,18 @@ class AttendanceCorrectionBridge(models.Model):
         'tp.request', string='Hồ sơ Yêu cầu phê duyệt', readonly=True, copy=False, ondelete='set null',
     )
 
-    def _tp_bridge_request_type(self):
+    def _tp_bridge_request_type(self, corr=None):
+        target = corr or self[:1]
+        is_sup = bool(target and getattr(target, 'supplement_kind', 'adjust') in ('missing_in', 'missing_out', 'missing_both'))
+        if is_sup:
+            rtype = self.env.ref('tp_request.type_attendance_supplement', raise_if_not_found=False)
+            if rtype:
+                return rtype.sudo()
+            found = self.env['tp.request.type'].sudo().with_context(active_test=False).search(
+                [('handler_kind', '=', 'attendance_supplement')], limit=1,
+            )
+            if found:
+                return found
         rtype = self.env.ref('tp_request.type_attendance_correction', raise_if_not_found=False)
         if rtype:
             return rtype.sudo()
@@ -50,18 +65,20 @@ class AttendanceCorrectionBridge(models.Model):
         )
 
     def _tp_sync_to_request(self, action_event=None, note=''):
-        """One-way authoritative projection from tp.hr.attendance.correction -> tp.request."""
+        """One-way authoritative projection from tp.hr.attendance.correction -> tp.request (DEC-081)."""
         if is_bridge(self):
-            return
-        rtype = self._tp_bridge_request_type()
-        if not rtype:
             return
         Request = self.env['tp.request'].sudo().with_context(**{BRIDGE_KEY: BRIDGE_INTERNAL})
         Step = self.env['tp.request.step'].sudo().with_context(**{BRIDGE_KEY: BRIDGE_INTERNAL})
+        Dec = self.env['tp.request.step.decision'].sudo().with_context(**{BRIDGE_KEY: BRIDGE_INTERNAL})
 
         for corr in self.sudo():
-            # Admin direct day-delete (DEC-078) is an authoritative attendance action, never an employee request with 00:00 times.
+            # Admin direct day-delete (DEC-078) or admin direct edit (DEC-068) is an authoritative
+            # admin attendance action — never project clear_day into employee requests.
             if getattr(corr, 'operation_kind', 'adjust') == 'clear_day':
+                continue
+            rtype = self._tp_bridge_request_type(corr)
+            if not rtype:
                 continue
             emp = corr.employee_id
             owner_user = emp.user_id if emp else self.env.user
@@ -70,13 +87,26 @@ class AttendanceCorrectionBridge(models.Model):
             target_state = CORR_TO_REQ_STATE.get(corr.state, 'draft')
             reviewers = corr.reviewer_user_ids
             if corr.state == 'submitted' and not reviewers:
-                reviewers = self._tp_reviewers_for(corr.company_id, corr.department_id, owner_user)
+                reviewers = self._tp_reviewers_for(corr.company_id, corr.department_id, owner_user, employee=emp)
+
+            mgr_info = resolve_direct_manager(self.env, emp, company=corr.company_id) if emp else {
+                'state': 'missing', 'source': 'missing', 'employee': self.env['hr.employee'],
+                'user': self.env['res.users'], 'message': '',
+            }
+            sup_kind = getattr(corr, 'supplement_kind', 'adjust') or 'adjust'
+            is_sup = sup_kind in ('missing_in', 'missing_out', 'missing_both')
+            sup_label = dict(ATT_SUPPLEMENT_KINDS).get(sup_kind, 'Bổ sung chấm công')
 
             req = corr.tp_request_id or Request.search([('attendance_correction_id', '=', corr.id)], limit=1)
             if req:
                 req = req.sudo().with_context(**{BRIDGE_KEY: BRIDGE_INTERNAL})
-            default_title = _('Điều chỉnh công ngày %(day)s (%(code)s)',
-                              day=format_date_vn(corr.work_date) or '—', code=corr.name or 'Mới')
+            default_title = (
+                _('Bổ sung chấm công (%(kind)s) ngày %(day)s (%(code)s)',
+                  kind=sup_label, day=format_date_vn(corr.work_date) or '—', code=corr.name or 'Mới')
+                if is_sup else
+                _('Điều chỉnh công ngày %(day)s (%(code)s)',
+                  day=format_date_vn(corr.work_date) or '—', code=corr.name or 'Mới')
+            )
             due = add_company_working_hours(
                 self.env,
                 corr.submitted_at or fields.Datetime.now(),
@@ -103,13 +133,22 @@ class AttendanceCorrectionBridge(models.Model):
                 'completed_at': corr.reviewed_at if target_state == 'approved' else False,
                 'due_at': due,
                 'return_reason': corr.review_note if target_state == 'returned' else False,
+                'reject_reason': corr.review_note if target_state == 'rejected' else False,
                 'withdraw_reason': corr.withdraw_reason if corr.state == 'withdrawn' else False,
+                'invalidated_at': corr.invalidated_at if target_state == 'invalidated' else False,
+                'invalidated_by_id': corr.invalidated_by_id.id if target_state == 'invalidated' and corr.invalidated_by_id else False,
+                'invalidated_reason': corr.invalidate_reason if target_state == 'invalidated' else False,
                 'attendance_correction_id': corr.id,
                 'att_work_date': corr.work_date,
                 'att_requested_in': corr.requested_in,
                 'att_requested_out': corr.requested_out,
                 'att_current_in': corr.current_in or False,
                 'att_current_out': corr.current_out or False,
+                'att_supplement_kind': sup_kind if is_sup else 'missing_out',
+                'direct_manager_employee_id': mgr_info['employee'].id if mgr_info['state'] == 'ok' and mgr_info['employee'] else False,
+                'direct_manager_user_id': mgr_info['user'].id if mgr_info['state'] == 'ok' and mgr_info['user'] else False,
+                'direct_manager_source': mgr_info['source'],
+                'direct_manager_warning': mgr_info['message'] if mgr_info['state'] != 'ok' else False,
                 'current_approver_ids': [Command.set(reviewers.ids)] if target_state == 'pending' else [Command.clear()],
             }
             if req:
@@ -118,8 +157,7 @@ class AttendanceCorrectionBridge(models.Model):
                 if corr.reviewer_id:
                     all_ids.add(corr.reviewer_id.id)
                 vals['all_approver_ids'] = [Command.set(sorted(all_ids))]
-                # Keep custom title if user entered one in Request; refresh default title if still default
-                if not req.title or req.title.startswith('Điều chỉnh công ngày '):
+                if not req.title or req.title.startswith(('Điều chỉnh công ngày ', 'Bổ sung chấm công (')):
                     vals['title'] = default_title
                 req.write(vals)
             else:
@@ -135,7 +173,11 @@ class AttendanceCorrectionBridge(models.Model):
 
             self._tp_sync_evidence_to_request(corr, req, owner_user)
 
-            # Sync single authoritative admin approval step snapshot
+            step_title = (
+                _('Quản lý trực tiếp / Admin hệ thống duyệt bổ sung chấm công')
+                if is_sup else
+                _('Quản lý trực tiếp / Admin hệ thống duyệt điều chỉnh công')
+            )
             step = req.step_ids.filtered(lambda s: s.request_version == (corr.version or 1))[:1]
             if target_state == 'pending':
                 prev_open = req.step_ids.filtered(lambda s: s.state in ('waiting', 'pending') and s != step)
@@ -145,30 +187,82 @@ class AttendanceCorrectionBridge(models.Model):
                     step = Step.create({
                         'request_id': req.id,
                         'sequence': 10,
-                        'name': _('Quản trị hệ thống phê duyệt'),
-                        'approver_rule': 'admin_group',
+                        'name': step_title,
+                        'approver_rule': 'direct_manager_and_system_admins',
                         'approval_policy': 'any_one',
                         'eligible_user_ids': [Command.set(reviewers.ids)],
                         'state': 'pending',
+                        'activated_at': corr.submitted_at or fields.Datetime.now(),
                         'sla_hours': rtype.sla_hours or 24.0,
                         'due_at': due,
                         'request_version': corr.version or 1,
                         'can_return': True,
-                        'can_reject': False,
+                        'can_reject': True,
                     })
                 else:
-                    step.sudo().with_context(**{BRIDGE_KEY: BRIDGE_INTERNAL}).write({'eligible_user_ids': [Command.set(reviewers.ids)], 'state': 'pending', 'due_at': due})
+                    step.sudo().with_context(**{BRIDGE_KEY: BRIDGE_INTERNAL}).write({
+                        'approver_rule': 'direct_manager_and_system_admins',
+                        'eligible_user_ids': [Command.set(reviewers.ids)],
+                        'state': 'pending',
+                        'due_at': due,
+                        'can_return': True,
+                        'can_reject': True,
+                    })
+                # Keep step_decision rows synced so ANY/OR peers and Đã xử lý stay consistent
+                by_uid = {d.user_id.id: d for d in step.decision_ids}
+                for u in reviewers:
+                    if u.id not in by_uid:
+                        Dec.create({
+                            'step_id': step.id,
+                            'request_id': req.id,
+                            'user_id': u.id,
+                            'decision': 'pending',
+                            'request_version': step.request_version,
+                        })
                 req.write({'current_step_id': step.id})
-            elif target_state in ('approved', 'returned', 'withdrawn'):
+            elif target_state in ('approved', 'returned', 'rejected', 'withdrawn', 'invalidated'):
                 open_step = req.current_step_id or req.step_ids.filtered(lambda s: s.state == 'pending')[:1]
-                if open_step:
-                    mapped = {'approved': 'approved', 'returned': 'returned', 'withdrawn': 'skipped'}[target_state]
+                peer_users = open_step.eligible_user_ids if open_step else reviewers
+                if open_step and target_state != 'invalidated':
+                    mapped = {
+                        'approved': 'approved',
+                        'returned': 'returned',
+                        'rejected': 'rejected',
+                        'withdrawn': 'skipped',
+                    }[target_state]
                     open_step.sudo().with_context(**{BRIDGE_KEY: BRIDGE_INTERNAL}).write({
                         'state': mapped,
-                        'decided_by_id': corr.reviewer_id.id if target_state in ('approved', 'returned') else False,
-                        'decided_at': corr.reviewed_at if target_state in ('approved', 'returned') else False,
-                        'decision_note': corr.review_note if target_state in ('approved', 'returned') else False,
+                        'decided_by_id': corr.reviewer_id.id if target_state in ('approved', 'returned', 'rejected') else False,
+                        'decided_at': corr.reviewed_at if target_state in ('approved', 'returned', 'rejected') else False,
+                        'decision_note': corr.review_note if target_state in ('approved', 'returned', 'rejected') else False,
+                        'decision_mode': 'assignee' if target_state in ('approved', 'returned', 'rejected') else False,
                     })
+                    if target_state in ('approved', 'returned', 'rejected') and corr.reviewer_id:
+                        actor_dec = open_step.decision_ids.filtered(lambda d: d.user_id == corr.reviewer_id)[:1]
+                        if actor_dec:
+                            actor_dec.sudo().with_context(**{BRIDGE_KEY: BRIDGE_INTERNAL}).write({
+                                'decision': mapped,
+                                'decided_at': corr.reviewed_at,
+                                'note': corr.review_note or False,
+                                'decision_mode': 'assignee',
+                            })
+                        else:
+                            Dec.create({
+                                'step_id': open_step.id,
+                                'request_id': req.id,
+                                'user_id': corr.reviewer_id.id,
+                                'decision': mapped,
+                                'decided_at': corr.reviewed_at,
+                                'note': corr.review_note or False,
+                                'decision_mode': 'assignee',
+                                'request_version': open_step.request_version,
+                            })
+                        others = open_step.decision_ids.filtered(
+                            lambda d: d.user_id != corr.reviewer_id and d.decision == 'pending',
+                        )
+                        if others:
+                            others.sudo().with_context(**{BRIDGE_KEY: BRIDGE_INTERNAL}).write({'decision': 'skipped'})
+                    req._tp_close_stale_notifications(peer_users | self.env.user)
                 req.write({'current_step_id': False})
 
             # History & internal notification on actual transitions
@@ -177,34 +271,69 @@ class AttendanceCorrectionBridge(models.Model):
                     action_event,
                     state_before=old_state,
                     state_after=target_state,
-                    step_name=_('Quản trị hệ thống phê duyệt') if action_event in ('approve_final', 'return', 'submit', 'resubmit') else '',
-                    note=note or corr.review_note or '',
+                    step_name=step_title if action_event in ('approve_final', 'return', 'reject', 'submit', 'resubmit', 'invalidate') else '',
+                    note=note or corr.review_note or corr.invalidate_reason or '',
                     result_ref=corr.name,
                 )
                 if action_event in ('submit', 'resubmit') and reviewers:
+                    concise_sub = req._tp_concise_notification_summary('Chờ duyệt')
                     req._tp_notify_internal(
                         reviewers,
-                        _('Đề nghị điều chỉnh công cần duyệt'),
-                        _('%(emp)s gửi đề nghị điều chỉnh công ngày %(day)s.',
-                          emp=corr.employee_name, day=format_date_vn(corr.work_date)),
+                        _('Đơn chấm công cần bạn duyệt'),
+                        concise_sub + ' ' + _('Chỉ cần 1 người duyệt là đơn có hiệu lực.'),
                         event_type='pending_approval',
                     )
-                elif action_event == 'approve_final':
+                    assignee_names = ', '.join(reviewers.sudo().mapped('name'))
                     req._tp_notify_internal(
                         owner_user,
-                        _('Đề nghị điều chỉnh công đã được duyệt'),
-                        _('%(actor)s đã duyệt %(code)s và cập nhật giờ vào/ra vào bảng công.',
-                          actor=self.env.user.name, code=corr.name),
+                        _('Đã gửi yêu cầu chấm công thành công'),
+                        concise_sub + ' ' + _('Đã chuyển tới: %s.', assignee_names),
+                        event_type='submitted',
+                    )
+                elif action_event == 'approve_final':
+                    concise_ok = req._tp_concise_notification_summary('Đã duyệt', actor_name=self.env.user.name)
+                    req._tp_notify_internal(
+                        owner_user,
+                        _('Đơn chấm công đã được phê duyệt'),
+                        concise_ok + ' ' + _('Đã cập nhật giờ vào/ra vào bảng công (%s).', corr.name),
                         event_type='approved',
                     )
+                    req._tp_push_decision_bus_to_peers(reviewers - self.env.user - owner_user, 'approved')
                 elif action_event == 'return':
+                    concise_ret = req._tp_concise_notification_summary('Cần bổ sung', actor_name=self.env.user.name)
                     req._tp_notify_internal(
                         owner_user,
-                        _('Đề nghị điều chỉnh công bị trả lại'),
-                        _('%(actor)s đã trả lại %(code)s. Lý do: %(note)s',
-                          actor=self.env.user.name, code=corr.name, note=corr.review_note or ''),
+                        _('Đơn chấm công cần bổ sung thông tin'),
+                        f'{concise_ret} Lý do: {corr.review_note or ""}',
                         event_type='returned',
                     )
+                    req._tp_push_decision_bus_to_peers(reviewers - self.env.user - owner_user, 'returned')
+                elif action_event == 'reject':
+                    concise_rej = req._tp_concise_notification_summary('Từ chối', actor_name=self.env.user.name)
+                    req._tp_notify_internal(
+                        owner_user,
+                        _('Đơn chấm công bị từ chối'),
+                        f'{concise_rej} Lý do: {corr.review_note or ""}',
+                        event_type='rejected',
+                    )
+                    req._tp_push_decision_bus_to_peers(reviewers - self.env.user - owner_user, 'rejected')
+                elif action_event == 'withdraw':
+                    req._tp_close_stale_notifications(reviewers)
+                    req._tp_notify_internal(
+                        reviewers,
+                        _('Đơn chấm công đã được người gửi thu hồi'),
+                        req._tp_concise_notification_summary('Đã thu hồi'),
+                        event_type='withdrawn',
+                    )
+                elif action_event == 'invalidate':
+                    concise_inv = req._tp_concise_notification_summary('Đã vô hiệu lực', actor_name=self.env.user.name)
+                    req._tp_notify_internal(
+                        owner_user,
+                        _('Đơn chấm công đã bị vô hiệu lực'),
+                        f'{concise_inv} Lý do: {corr.invalidate_reason or ""}',
+                        event_type='rejected',
+                    )
+                    req._tp_notify_attendance_bus()
 
     @api.model_create_multi
     def create(self, vals_list):
@@ -234,6 +363,16 @@ class AttendanceCorrectionBridge(models.Model):
     def action_return(self, note=None):
         res = super().action_return(note=note)
         self._tp_sync_to_request(action_event='return', note=note or '')
+        return res
+
+    def action_reject(self, note=None):
+        res = super().action_reject(note=note)
+        self._tp_sync_to_request(action_event='reject', note=note or '')
+        return res
+
+    def action_invalidate(self, reason=None):
+        res = super().action_invalidate(reason=reason)
+        self._tp_sync_to_request(action_event='invalidate', note=reason or '')
         return res
 
     def action_withdraw(self, reason=None):
@@ -341,6 +480,11 @@ class TpRequestAttendanceHelper(models.Model):
             'work_date': payload.get('att_work_date'),
             'requested_in': att_in,
             'requested_out': att_out,
+            'supplement_kind': (
+                payload.get('att_supplement_kind')
+                if rtype.handler_kind == 'attendance_supplement'
+                else 'adjust'
+            ),
             'reason': (payload.get('description') or '').strip() or False,
         }
         att_ids = [int(x) for x in (payload.get('attachment_ids') or []) if str(x).isdigit()]

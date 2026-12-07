@@ -1,342 +1,631 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <templates xml:space="preserve">
 
-<t t-name="tp_request.AttendanceLeaveDialog">
-    <Dialog title="'Xin nghỉ phép'" size="'lg'" contentClass="'tp_att_req_modal'">
-        <div class="tp_att_req_dialog_body">
-            <InlineErrors errors="this.state.fieldErrors" server="this.state.serverError" attempt="this.state.attempt"/>
-            <div t-if="this.state.loading" class="tp_att_req_loading" role="status">
-                <i class="fa fa-circle-o-notch fa-spin me-2"/>Đang tải thông tin nhân sự và lịch làm việc…
-            </div>
-            <t t-elif="this.state.ctx">
-                <t t-set="ctx" t-value="this.state.ctx"/>
-                <!-- Identity + Direct Manager + Recipients Strip -->
-                <section class="tp_att_req_meta_box" aria-label="Thông tin nhân viên và tuyến duyệt">
-                    <div class="tp_att_req_meta_grid">
-                        <div>
-                            <span class="tp_att_req_meta_label">Nhân viên</span>
-                            <strong t-out="ctx.employee.name"/>
-                            <small t-if="ctx.employee.code" class="ms-1 text-muted">(<t t-out="ctx.employee.code"/>)</small>
-                        </div>
-                        <div>
-                            <span class="tp_att_req_meta_label">Phòng ban</span>
-                            <strong t-out="ctx.employee.department_name"/>
-                            <span t-if="ctx.employee.is_virtual_dept" class="tp_att_req_virtual_pill ms-1">Phòng ảo</span>
-                        </div>
-                        <div>
-                            <span class="tp_att_req_meta_label">Quản lý trực tiếp</span>
-                            <strong t-if="ctx.direct_manager" t-out="ctx.direct_manager.name"/>
-                            <strong t-else="" class="text-warning">Chưa cấu hình</strong>
-                            <small class="d-block text-muted" t-out="ctx.direct_manager_source_label"/>
-                        </div>
-                        <div>
-                            <span class="tp_att_req_meta_label">Cơ chế duyệt</span>
-                            <span class="tp_att_req_policy_pill">Chỉ cần 1 người duyệt là đủ</span>
-                        </div>
-                    </div>
-                    <div t-if="ctx.direct_manager_warning" class="alert alert-warning py-2 px-3 mt-2 mb-0 small" role="status">
-                        <i class="oi me-1" data-icon="warning" aria-hidden="true"/>
-                        <t t-out="ctx.direct_manager_warning"/>
-                    </div>
-                    <div class="tp_att_req_recipients mt-2">
-                        <span class="tp_att_req_meta_label">Người nhận xử lý:</span>
-                        <div class="tp_att_req_recipient_pills">
-                            <span t-foreach="ctx.recipients" t-as="rcp" t-key="rcp.id" class="tp_att_req_rcp_chip">
-                                <strong t-out="rcp.name"/>
-                                <small t-out="rcp.role_label"/>
-                            </span>
-                            <span t-if="!ctx.recipients.length" class="text-danger small">Chưa có người xử lý hợp lệ</span>
-                        </div>
-                    </div>
-                </section>
+    <!-- 2-Step "Tạo yêu cầu" Dialog inside Chấm công (DEC-081 §5) -->
+    <t t-name="tp_request.AttCreateRequestDialog">
+        <Dialog title="this.dialogTitle" size="this.state.step === 1 ? 'lg' : 'lg'" modalRef="modalRef">
+            <div class="o_tp_att_modal">
+                <InlineErrors errors="this.state.fieldErrors" serverError="this.state.serverError" attempt="this.state.attempt"/>
 
-                <!-- 2-Column Desktop / 1-Column Mobile Form -->
-                <div class="tp_att_req_form_grid">
-                    <div class="tp_att_req_field">
-                        <label for="req_leave_kind">Loại nghỉ phép <span class="tp_req_star">*</span></label>
-                        <select id="req_leave_kind" class="form-select" t-att-value="this.state.leave_kind" t-on-change="(ev) => this.onFieldInput('leave_kind', ev)">
-                            <option t-foreach="ctx.leave_kinds" t-as="lk" t-key="lk.key" t-att-value="lk.key" t-att-selected="this.state.leave_kind === lk.key" t-out="lk.label"/>
-                        </select>
-                    </div>
-                    <div class="tp_att_req_field">
-                        <label for="req_leave_unit">Hình thức nghỉ <span class="tp_req_star">*</span></label>
-                        <select id="req_leave_unit" class="form-select" t-att-value="this.state.leave_unit" t-on-change="(ev) => this.onUnitChange(ev)">
-                            <option t-foreach="ctx.leave_units" t-as="lu" t-key="lu.key" t-att-value="lu.key" t-att-selected="this.state.leave_unit === lu.key" t-out="lu.label"/>
-                        </select>
-                        <small class="text-muted" t-if="ctx.schedule.half_day_configured">
-                            Sáng: <t t-out="ctx.schedule.morning_window"/> · Chiều: <t t-out="ctx.schedule.afternoon_window"/>
-                        </small>
-                        <small class="text-warning" t-elif="this.state.leave_unit !== 'full_day'">
-                            Chưa cấu hình khung giờ nghỉ trưa / ca sáng–chiều.
-                        </small>
-                    </div>
+                <div t-if="this.state.loading" class="o_tp_att_loading">
+                    <i class="fa fa-spinner fa-spin me-2"/>Đang tải biểu mẫu yêu cầu chấm công…
+                </div>
 
-                    <div class="tp_att_req_field">
-                        <label for="req_leave_from">Từ ngày <span class="tp_req_star">*</span></label>
-                        <input id="req_leave_from" type="date" class="form-control" t-att-value="this.state.date_from" t-on-change="(ev) => this.onDateFromChange(ev)"/>
-                    </div>
-                    <div class="tp_att_req_field">
-                        <label for="req_leave_to">Đến ngày <span class="tp_req_star">*</span></label>
-                        <input id="req_leave_to" type="date" class="form-control"
-                               t-att-value="this.state.leave_unit === 'full_day' ? this.state.date_to : this.state.date_from"
-                               t-att-disabled="this.state.leave_unit !== 'full_day'"
-                               t-on-change="(ev) => this.onDateToChange(ev)"/>
-                    </div>
-
-                    <!-- Live Schedule & Working Days Summary -->
-                    <div class="tp_att_req_field is-full">
-                        <div t-if="ctx.calculation.ok" class="tp_att_req_calc_box is-ok">
-                            <div class="tp_att_req_calc_main">
-                                <span>Thời lượng tính theo lịch làm việc:</span>
-                                <strong><t t-out="ctx.calculation.days_count"/> ngày</strong>
-                                <span t-if="ctx.calculation.duration_hours" class="text-muted">
-                                    (<t t-out="ctx.calculation.duration_hours"/> giờ<t t-if="ctx.calculation.session_window"> · <t t-out="ctx.calculation.session_window"/></t>)
-                                </span>
-                                <span t-if="this.state.recalculating" class="fa fa-circle-o-notch fa-spin ms-2"/>
+                <!-- STEP 1: Choose request type (3 clear groups, zero technical terms) -->
+                <t t-elif="this.state.step === 1 and this.state.bootstrap">
+                    <p class="o_tp_att_step_lead">
+                        Chọn loại yêu cầu chấm công phù hợp. Đơn sau khi gửi sẽ tự động chuyển tới Quản lý trực tiếp và Admin hệ thống.
+                    </p>
+                    <div class="o_tp_att_type_groups">
+                        <section t-foreach="this.state.bootstrap.groups" t-as="grp" t-key="grp.key" class="o_tp_att_type_group">
+                            <h4 class="o_tp_att_group_title" t-out="grp.label"/>
+                            <div class="o_tp_att_type_grid">
+                                <button t-foreach="grp.items" t-as="card" t-key="card.id"
+                                        type="button"
+                                        class="o_tp_att_type_card"
+                                        t-att-data-handler="card.handler_kind"
+                                        t-on-click="() => this.chooseType(card)">
+                                    <span class="o_tp_att_type_ico" t-attf-style="background: {{card.color}}18; color: {{card.color}}">
+                                        <i class="oi" t-att-data-icon="card.icon" aria-hidden="true"/>
+                                    </span>
+                                    <span class="o_tp_att_type_copy">
+                                        <strong t-out="card.name"/>
+                                        <small t-out="card.short_desc"/>
+                                    </span>
+                                    <i class="oi o_tp_att_type_arrow" data-icon="chevron_forward" aria-hidden="true"/>
+                                </button>
                             </div>
-                            <small class="d-block text-muted">
-                                Nguồn lịch: <t t-out="ctx.schedule.source_label"/>
-                                <t t-if="ctx.calculation.excluded_dates.length">
-                                    · Đã loại trừ <t t-out="ctx.calculation.excluded_dates.length"/> ngày nghỉ/ngày lễ
+                        </section>
+                    </div>
+                </t>
+
+                <!-- STEP 2: Type-specific form -->
+                <t t-elif="this.state.step === 2 and this.state.bootstrap">
+                    <div class="o_tp_att_step2_bar">
+                        <button t-if="!this.state.editingId" type="button" class="btn btn-sm btn-link o_tp_att_back_type"
+                                t-on-click="() => this.backToTypeSelect()">
+                            ← Đổi loại yêu cầu
+                        </button>
+                        <span t-if="this.state.bootstrap.existing?.return_reason" class="o_tp_att_return_chip">
+                            Yêu cầu bổ sung: <strong t-out="this.state.bootstrap.existing.return_reason"/>
+                        </span>
+                    </div>
+
+                    <!-- Auto-filled HR Identity & Direct Manager Strip -->
+                    <div class="o_tp_att_id_strip">
+                        <div>
+                            <span class="lbl">Nhân viên</span>
+                            <strong t-out="this.state.bootstrap.employee.name"/>
+                            <span t-if="this.state.bootstrap.employee.code" class="code" t-out="'· ' + this.state.bootstrap.employee.code"/>
+                        </div>
+                        <div>
+                            <span class="lbl">Phòng ban</span>
+                            <strong t-out="this.state.bootstrap.employee.department_name"/>
+                            <span t-if="this.state.bootstrap.employee.is_virtual_dept" class="o_tp_virt_tag">Phòng ảo</span>
+                        </div>
+                        <div>
+                            <span class="lbl">Quản lý trực tiếp</span>
+                            <strong t-if="this.state.bootstrap.direct_manager" t-out="this.state.bootstrap.direct_manager.name"/>
+                            <span t-else="" class="text-danger fw-semibold">Chưa cấu hình hợp lệ</span>
+                        </div>
+                    </div>
+
+                    <!-- 1. XIN NGHỈ PHÉP -->
+                    <t t-if="this.state.selectedHandler === 'leave_request'">
+                        <div class="o_tp_att_grid">
+                            <div class="o_tp_att_field">
+                                <label for="req_leave_kind">Loại nghỉ phép <span class="req">*</span></label>
+                                <select id="req_leave_kind" class="form-select"
+                                        t-att-value="this.state.leaveKind"
+                                        t-on-change="(ev) => this.setField('leaveKind', ev)">
+                                    <option t-foreach="this.state.bootstrap.options.leave_kinds" t-as="opt" t-key="opt.key"
+                                            t-att-value="opt.key" t-att-selected="this.state.leaveKind === opt.key" t-out="opt.label"/>
+                                </select>
+                            </div>
+                            <div class="o_tp_att_field">
+                                <label for="req_leave_unit">Hình thức nghỉ <span class="req">*</span></label>
+                                <select id="req_leave_unit" class="form-select"
+                                        t-att-class="{'is-invalid': this.hasErr('req_leave_unit')}"
+                                        t-att-value="this.state.leaveUnit"
+                                        t-on-change="(ev) => this.onLeaveUnitChange(ev)">
+                                    <option t-foreach="this.state.bootstrap.options.leave_units" t-as="opt" t-key="opt.key"
+                                            t-att-value="opt.key" t-att-selected="this.state.leaveUnit === opt.key" t-out="opt.label"/>
+                                </select>
+                            </div>
+                            <div class="o_tp_att_field">
+                                <label for="req_leave_from">Từ ngày <span class="req">*</span></label>
+                                <input id="req_leave_from" type="date" class="form-control"
+                                       t-att-class="{'is-invalid': this.hasErr('req_leave_from')}"
+                                       t-att-value="this.state.leaveDateFrom"
+                                       t-on-change="(ev) => this.onLeaveFromChange(ev)"/>
+                            </div>
+                            <div class="o_tp_att_field">
+                                <label for="req_leave_to">Đến ngày <span class="req">*</span></label>
+                                <input id="req_leave_to" type="date" class="form-control"
+                                       t-att-class="{'is-invalid': this.hasErr('req_leave_to')}"
+                                       t-att-value="this.state.leaveUnit === 'full_day' ? this.state.leaveDateTo : this.state.leaveDateFrom"
+                                       t-att-disabled="this.state.leaveUnit !== 'full_day'"
+                                       t-on-change="(ev) => this.onLeaveToChange(ev)"/>
+                            </div>
+                        </div>
+                        <div t-if="this.state.preview" class="o_tp_att_calc_box" t-att-class="{'is-error': !this.state.preview.ok}">
+                            <t t-if="this.state.preview.calculation?.ok">
+                                <div class="calc_main">
+                                    <span>Số ngày làm việc tính nghỉ: <strong t-out="this.state.preview.calculation.days_count"/> ngày</span>
+                                    <span t-if="this.state.preview.calculation.duration_hours">
+                                        (<t t-out="this.state.preview.calculation.duration_hours"/> giờ)
+                                    </span>
+                                    <span t-if="this.state.preview.calculation.session_window" class="pill" t-out="this.state.preview.calculation.session_window"/>
+                                </div>
+                                <div t-if="this.state.preview.calculation.excluded_dates?.length" class="calc_sub">
+                                    Đã tự động loại trừ <t t-out="this.state.preview.calculation.excluded_dates.length"/> ngày nghỉ theo lịch / ngày lễ.
+                                </div>
+                            </t>
+                            <div t-elif="this.state.preview.calculation?.error" class="calc_err" t-out="this.state.preview.calculation.error"/>
+                            <div t-if="this.state.preview.overlap_error" class="calc_err" t-out="this.state.preview.overlap_error"/>
+                            <div t-if="this.state.preview.period_lock_error" class="calc_err" t-out="this.state.preview.period_lock_error"/>
+                        </div>
+                        <div class="o_tp_att_hint" t-out="this.state.bootstrap.policy_notes.leave_balance"/>
+                    </t>
+
+                    <!-- 2. XIN ĐI MUỘN -->
+                    <t t-elif="this.state.selectedHandler === 'late_arrival'">
+                        <div class="o_tp_att_grid">
+                            <div class="o_tp_att_field">
+                                <label for="req_late_date">Ngày xin đi muộn <span class="req">*</span></label>
+                                <input id="req_late_date" type="date" class="form-control"
+                                       t-att-class="{'is-invalid': this.hasErr('req_late_date')}"
+                                       t-att-value="this.state.lateDate"
+                                       t-on-change="(ev) => this.onLateDateChange(ev)"/>
+                            </div>
+                            <div class="o_tp_att_field">
+                                <label for="req_late_expected">Giờ dự kiến có mặt (24h) <span class="req">*</span></label>
+                                <TpTime24Field id="'req_late_expected'"
+                                               value="this.state.lateExpectedTime"
+                                               placeholder="'09:00'"
+                                               invalid="this.hasErr('req_late_expected')"
+                                               onChange="(val) => this.onLateTimeChange(val)"/>
+                            </div>
+                        </div>
+                        <div t-if="this.state.preview" class="o_tp_att_calc_box" t-att-class="{'is-error': !this.state.preview.ok}">
+                            <t t-if="this.state.preview.calculation?.ok">
+                                <div class="calc_main">
+                                    <span>Giờ bắt đầu ca: <strong t-out="this.state.preview.calculation.schedule_start"/></span>
+                                    <span>· Xin muộn: <strong class="text-primary" t-out="this.state.preview.calculation.late_minutes + ' phút'"/></span>
+                                    <span t-if="this.state.preview.calculation.is_retroactive" class="pill pill-warn">Đơn gửi hồi tố</span>
+                                </div>
+                                <div t-if="this.state.preview.calculation.schedule_note" class="calc_sub" t-out="this.state.preview.calculation.schedule_note"/>
+                            </t>
+                            <div t-elif="this.state.preview.calculation?.error" class="calc_err" t-out="this.state.preview.calculation.error"/>
+                            <div t-if="this.state.preview.overlap_error" class="calc_err" t-out="this.state.preview.overlap_error"/>
+                            <div t-if="this.state.preview.period_lock_error" class="calc_err" t-out="this.state.preview.period_lock_error"/>
+                        </div>
+                        <div class="o_tp_att_hint">
+                            Giờ dự kiến có mặt chỉ là hạn mức được phép đi muộn; hệ thống giữ nguyên giờ chấm máy thực tế và không tự tạo giờ vào giả.
+                        </div>
+                    </t>
+
+                    <!-- 3. XIN VỀ SỚM -->
+                    <t t-elif="this.state.selectedHandler === 'early_leave'">
+                        <div class="o_tp_att_grid">
+                            <div class="o_tp_att_field">
+                                <label for="req_early_date">Ngày xin về sớm <span class="req">*</span></label>
+                                <input id="req_early_date" type="date" class="form-control"
+                                       t-att-class="{'is-invalid': this.hasErr('req_early_date')}"
+                                       t-att-value="this.state.earlyDate"
+                                       t-on-change="(ev) => this.onEarlyDateChange(ev)"/>
+                            </div>
+                            <div class="o_tp_att_field">
+                                <label for="req_early_expected">Giờ dự kiến về (24h) <span class="req">*</span></label>
+                                <TpTime24Field id="'req_early_expected'"
+                                               value="this.state.earlyExpectedTime"
+                                               placeholder="'16:00'"
+                                               invalid="this.hasErr('req_early_expected')"
+                                               onChange="(val) => this.onEarlyTimeChange(val)"/>
+                            </div>
+                        </div>
+                        <div t-if="this.state.preview" class="o_tp_att_calc_box" t-att-class="{'is-error': !this.state.preview.ok}">
+                            <t t-if="this.state.preview.calculation?.ok">
+                                <div class="calc_main">
+                                    <span>Giờ kết thúc ca: <strong t-out="this.state.preview.calculation.schedule_end"/></span>
+                                    <span>· Xin về sớm: <strong class="text-primary" t-out="this.state.preview.calculation.early_minutes + ' phút'"/></span>
+                                    <span t-if="this.state.preview.calculation.is_retroactive" class="pill pill-warn">Đơn gửi hồi tố</span>
+                                </div>
+                                <div t-if="this.state.preview.calculation.schedule_note" class="calc_sub" t-out="this.state.preview.calculation.schedule_note"/>
+                            </t>
+                            <div t-elif="this.state.preview.calculation?.error" class="calc_err" t-out="this.state.preview.calculation.error"/>
+                            <div t-if="this.state.preview.overlap_error" class="calc_err" t-out="this.state.preview.overlap_error"/>
+                            <div t-if="this.state.preview.period_lock_error" class="calc_err" t-out="this.state.preview.period_lock_error"/>
+                        </div>
+                        <div class="o_tp_att_hint">
+                            Hệ thống giữ nguyên giờ chấm máy gốc và tách rõ phần về sớm được cho phép với phần vượt phạm vi; chưa chấm ra sẽ không tự coi đã về.
+                        </div>
+                    </t>
+
+                    <!-- 4. BỔ SUNG CHẤM CÔNG -->
+                    <t t-elif="this.state.selectedHandler === 'attendance_supplement'">
+                        <div class="o_tp_att_grid">
+                            <div class="o_tp_att_field">
+                                <label for="req_att_work_date">Ngày công cần bổ sung <span class="req">*</span></label>
+                                <input id="req_att_work_date" type="date" class="form-control"
+                                       t-att-class="{'is-invalid': this.hasErr('req_att_work_date')}"
+                                       t-att-value="this.state.attWorkDate"
+                                       t-on-change="(ev) => this.onAttWorkDateChange(ev)"/>
+                            </div>
+                            <div class="o_tp_att_field">
+                                <label for="req_att_sup_kind">Hình thức bổ sung <span class="req">*</span></label>
+                                <select id="req_att_sup_kind" class="form-select"
+                                        t-att-value="this.state.attSupplementKind"
+                                        t-on-change="(ev) => this.onAttSupplementKindChange(ev)">
+                                    <option t-foreach="this.state.bootstrap.options.att_supplement_kinds" t-as="opt" t-key="opt.key"
+                                            t-att-value="opt.key" t-att-selected="this.state.attSupplementKind === opt.key" t-out="opt.label"/>
+                                </select>
+                            </div>
+                            <div t-if="this.state.attSupplementKind !== 'missing_out'" class="o_tp_att_field">
+                                <label for="req_att_in">Giờ vào đề nghị (24h) <span class="req">*</span></label>
+                                <TpTime24Field id="'req_att_in'"
+                                               value="this.state.attRequestedIn"
+                                               placeholder="'08:30'"
+                                               invalid="this.hasErr('req_att_in')"
+                                               onChange="(val) => this.onAttInChange(val)"/>
+                            </div>
+                            <div t-if="this.state.attSupplementKind !== 'missing_in'" class="o_tp_att_field">
+                                <label for="req_att_out">Giờ ra đề nghị (24h) <span class="req">*</span></label>
+                                <TpTime24Field id="'req_att_out'"
+                                               value="this.state.attRequestedOut"
+                                               placeholder="'17:00'"
+                                               invalid="this.hasErr('req_att_out')"
+                                               onChange="(val) => this.onAttOutChange(val)"/>
+                            </div>
+                        </div>
+                        <div t-if="this.state.preview" class="o_tp_att_calc_box" t-att-class="{'is-error': !this.state.preview.ok}">
+                            <div class="calc_main">
+                                <span>Đang ghi nhận ngày này:</span>
+                                <strong>Vào: <t t-out="this.state.preview.calculation?.current_in || 'Chưa có'"/></strong>
+                                <span>·</span>
+                                <strong>Ra: <t t-out="this.state.preview.calculation?.current_out || 'Chưa có'"/></strong>
+                            </div>
+                            <div t-if="this.state.preview.calculation?.error" class="calc_err" t-out="this.state.preview.calculation.error"/>
+                            <div t-if="this.state.preview.overlap_error" class="calc_err" t-out="this.state.preview.overlap_error"/>
+                            <div t-if="this.state.preview.period_lock_warning" class="calc_sub text-warning" t-out="this.state.preview.period_lock_warning"/>
+                        </div>
+                    </t>
+
+                    <!-- 5. ĐIỀU CHỈNH CÔNG -->
+                    <t t-elif="this.state.selectedHandler === 'attendance_correction'">
+                        <div class="o_tp_att_grid">
+                            <div class="o_tp_att_field o_tp_att_span2">
+                                <label for="req_att_work_date">Ngày công cần điều chỉnh <span class="req">*</span></label>
+                                <input id="req_att_work_date" type="date" class="form-control"
+                                       t-att-class="{'is-invalid': this.hasErr('req_att_work_date')}"
+                                       t-att-value="this.state.attWorkDate"
+                                       t-on-change="(ev) => this.onAttWorkDateChange(ev)"/>
+                            </div>
+                            <div class="o_tp_att_field">
+                                <label for="req_att_in">Giờ vào đúng (24h) <span class="req">*</span></label>
+                                <TpTime24Field id="'req_att_in'"
+                                               value="this.state.attRequestedIn"
+                                               placeholder="'08:30'"
+                                               invalid="this.hasErr('req_att_in')"
+                                               onChange="(val) => this.onAttInChange(val)"/>
+                            </div>
+                            <div class="o_tp_att_field">
+                                <label for="req_att_out">Giờ ra đúng (24h) <span class="req">*</span></label>
+                                <TpTime24Field id="'req_att_out'"
+                                               value="this.state.attRequestedOut"
+                                               placeholder="'17:00'"
+                                               invalid="this.hasErr('req_att_out')"
+                                               onChange="(val) => this.onAttOutChange(val)"/>
+                            </div>
+                        </div>
+                        <div t-if="this.state.preview" class="o_tp_att_calc_box" t-att-class="{'is-error': !this.state.preview.ok}">
+                            <div class="calc_main">
+                                <span>Dữ liệu hiện tại đang ghi nhận:</span>
+                                <strong>Vào: <t t-out="this.state.preview.calculation?.current_in || 'Chưa có'"/></strong>
+                                <span>·</span>
+                                <strong>Ra: <t t-out="this.state.preview.calculation?.current_out || 'Chưa có'"/></strong>
+                            </div>
+                            <div t-if="this.state.preview.calculation?.error" class="calc_err" t-out="this.state.preview.calculation.error"/>
+                            <div t-if="this.state.preview.overlap_error" class="calc_err" t-out="this.state.preview.overlap_error"/>
+                            <div t-if="this.state.preview.period_lock_warning" class="calc_sub text-warning" t-out="this.state.preview.period_lock_warning"/>
+                        </div>
+                    </t>
+
+                    <!-- 6. CÔNG TÁC / LÀM VIỆC NGOÀI VĂN PHÒNG -->
+                    <t t-elif="this.state.selectedHandler === 'business_trip'">
+                        <div class="o_tp_att_grid">
+                            <div class="o_tp_att_field o_tp_att_span2">
+                                <label for="req_trip_kind">Hình thức <span class="req">*</span></label>
+                                <select id="req_trip_kind" class="form-select"
+                                        t-att-value="this.state.tripKind"
+                                        t-on-change="(ev) => this.setField('tripKind', ev)">
+                                    <option t-foreach="this.state.bootstrap.options.trip_kinds" t-as="opt" t-key="opt.key"
+                                            t-att-value="opt.key" t-att-selected="this.state.tripKind === opt.key" t-out="opt.label"/>
+                                </select>
+                            </div>
+                            <div class="o_tp_att_field">
+                                <label for="req_leave_from">Từ ngày <span class="req">*</span></label>
+                                <input id="req_leave_from" type="date" class="form-control"
+                                       t-att-class="{'is-invalid': this.hasErr('req_leave_from')}"
+                                       t-att-value="this.state.tripDateFrom"
+                                       t-on-change="(ev) => this.onTripFromChange(ev)"/>
+                            </div>
+                            <div class="o_tp_att_field">
+                                <label for="req_leave_to">Đến ngày <span class="req">*</span></label>
+                                <input id="req_leave_to" type="date" class="form-control"
+                                       t-att-class="{'is-invalid': this.hasErr('req_leave_to')}"
+                                       t-att-value="this.state.tripDateTo"
+                                       t-on-change="(ev) => this.onTripToChange(ev)"/>
+                            </div>
+                            <div class="o_tp_att_field o_tp_att_span2">
+                                <label for="req_trip_dest">Địa điểm / Tuyến công tác <span class="req">*</span></label>
+                                <input id="req_trip_dest" type="text" class="form-control"
+                                       t-att-class="{'is-invalid': this.hasErr('req_trip_dest')}"
+                                       placeholder="Ví dụ: Công trường cầu Km18 / Sở GTVT..."
+                                       t-att-value="this.state.tripDestination"
+                                       t-on-input="(ev) => this.setField('tripDestination', ev)"/>
+                            </div>
+                        </div>
+                        <div t-if="this.state.preview" class="o_tp_att_calc_box" t-att-class="{'is-error': !this.state.preview.ok}">
+                            <t t-if="this.state.preview.calculation?.ok">
+                                <div class="calc_main">
+                                    <span>Tổng thời gian công tác: <strong t-out="this.state.preview.calculation.days_count"/> ngày</span>
+                                </div>
+                            </t>
+                            <div t-elif="this.state.preview.calculation?.error" class="calc_err" t-out="this.state.preview.calculation.error"/>
+                            <div t-if="this.state.preview.overlap_error" class="calc_err" t-out="this.state.preview.overlap_error"/>
+                            <div t-if="this.state.preview.period_lock_error" class="calc_err" t-out="this.state.preview.period_lock_error"/>
+                        </div>
+                        <div class="o_tp_att_hint" t-out="this.state.bootstrap.policy_notes.business_trip"/>
+                    </t>
+
+                    <!-- 7. ĐĂNG KÝ TĂNG CA -->
+                    <t t-elif="this.state.selectedHandler === 'overtime_request'">
+                        <div class="o_tp_att_grid">
+                            <div class="o_tp_att_field o_tp_att_span2">
+                                <label for="req_ot_date">Ngày tăng ca <span class="req">*</span></label>
+                                <input id="req_ot_date" type="date" class="form-control"
+                                       t-att-class="{'is-invalid': this.hasErr('req_ot_date')}"
+                                       t-att-value="this.state.otDate"
+                                       t-on-change="(ev) => this.onOtDateChange(ev)"/>
+                            </div>
+                            <div class="o_tp_att_field">
+                                <label for="req_ot_from">Từ giờ (24h) <span class="req">*</span></label>
+                                <TpTime24Field id="'req_ot_from'"
+                                               value="this.state.otTimeFrom"
+                                               placeholder="'17:30'"
+                                               invalid="this.hasErr('req_ot_from')"
+                                               onChange="(val) => this.onOtFromChange(val)"/>
+                            </div>
+                            <div class="o_tp_att_field">
+                                <label for="req_ot_to">Đến giờ (24h) <span class="req">*</span></label>
+                                <TpTime24Field id="'req_ot_to'"
+                                               value="this.state.otTimeTo"
+                                               placeholder="'19:30'"
+                                               invalid="this.hasErr('req_ot_to')"
+                                               onChange="(val) => this.onOtToChange(val)"/>
+                            </div>
+                            <div class="o_tp_att_field o_tp_att_span2">
+                                <label for="req_ot_work">Nội dung công việc tăng ca</label>
+                                <input id="req_ot_work" type="text" class="form-control"
+                                       placeholder="Ví dụ: Hoàn thiện bản vẽ hồ sơ giao chủ đầu tư..."
+                                       t-att-value="this.state.otWorkContent"
+                                       t-on-input="(ev) => this.setField('otWorkContent', ev)"/>
+                            </div>
+                        </div>
+                        <div t-if="this.state.preview" class="o_tp_att_calc_box" t-att-class="{'is-error': !this.state.preview.ok}">
+                            <t t-if="this.state.preview.calculation?.ok">
+                                <div class="calc_main">
+                                    <span>Thời gian được phép tăng ca: <strong class="text-primary" t-out="this.state.preview.calculation.planned_hours + ' giờ'"/></span>
+                                    <span>(<t t-out="this.state.preview.calculation.planned_minutes"/> phút)</span>
+                                    <span t-if="this.state.preview.calculation.day_kind_note" class="pill" t-out="this.state.preview.calculation.day_kind_note"/>
+                                </div>
+                            </t>
+                            <div t-elif="this.state.preview.calculation?.error" class="calc_err" t-out="this.state.preview.calculation.error"/>
+                            <div t-if="this.state.preview.overlap_error" class="calc_err" t-out="this.state.preview.overlap_error"/>
+                            <div t-if="this.state.preview.period_lock_error" class="calc_err" t-out="this.state.preview.period_lock_error"/>
+                        </div>
+                        <div class="o_tp_att_hint" t-out="this.state.bootstrap.policy_notes.overtime_pay"/>
+                    </t>
+
+                    <!-- 8. ĐỔI CA / LÀM BÙ -->
+                    <t t-elif="this.state.selectedHandler === 'shift_swap'">
+                        <div class="o_tp_att_grid">
+                            <div class="o_tp_att_field o_tp_att_span2">
+                                <label for="req_swap_kind">Hình thức <span class="req">*</span></label>
+                                <select id="req_swap_kind" class="form-select"
+                                        t-att-value="this.state.swapKind"
+                                        t-on-change="(ev) => this.setSwapField('swapKind', ev)">
+                                    <option t-foreach="this.state.bootstrap.options.swap_kinds" t-as="opt" t-key="opt.key"
+                                            t-att-value="opt.key" t-att-selected="this.state.swapKind === opt.key" t-out="opt.label"/>
+                                </select>
+                            </div>
+                            <div class="o_tp_att_field">
+                                <label for="req_swap_from_date">Ngày làm việc hiện tại <span class="req">*</span></label>
+                                <input id="req_swap_from_date" type="date" class="form-control"
+                                       t-att-class="{'is-invalid': this.hasErr('req_swap_from_date')}"
+                                       t-att-value="this.state.swapFromDate"
+                                       t-on-change="(ev) => this.setSwapField('swapFromDate', ev)"/>
+                            </div>
+                            <div class="o_tp_att_field">
+                                <label for="req_swap_to_date">Ngày thay thế / làm bù <span class="req">*</span></label>
+                                <input id="req_swap_to_date" type="date" class="form-control"
+                                       t-att-class="{'is-invalid': this.hasErr('req_swap_to_date')}"
+                                       t-att-value="this.state.swapToDate"
+                                       t-on-change="(ev) => this.setSwapField('swapToDate', ev)"/>
+                            </div>
+                            <div class="o_tp_att_field">
+                                <label for="req_swap_from_shift">Ca làm hiện tại</label>
+                                <input id="req_swap_from_shift" type="text" class="form-control"
+                                       placeholder="08:30-17:00"
+                                       t-att-value="this.state.swapFromShift"
+                                       t-on-input="(ev) => this.setField('swapFromShift', ev)"
+                                       t-on-change="(ev) => this.setSwapField('swapFromShift', ev)"/>
+                            </div>
+                            <div class="o_tp_att_field">
+                                <label for="req_swap_to_shift">Ca đề nghị thay thế</label>
+                                <input id="req_swap_to_shift" type="text" class="form-control"
+                                       t-att-class="{'is-invalid': this.hasErr('req_swap_to_shift')}"
+                                       placeholder="Ví dụ: 08:30-17:00 hoặc 07:30-16:00"
+                                       t-att-value="this.state.swapToShift"
+                                       t-on-input="(ev) => this.setField('swapToShift', ev)"
+                                       t-on-change="(ev) => this.setSwapField('swapToShift', ev)"/>
+                            </div>
+                        </div>
+                        <div t-if="this.state.preview" class="o_tp_att_calc_box" t-att-class="{'is-error': !this.state.preview.ok}">
+                            <t t-if="this.state.preview.calculation?.ok">
+                                <div class="calc_main">
+                                    <span t-if="this.state.preview.calculation.same_day">
+                                        Đổi khung giờ ca cùng ngày: <strong t-out="this.state.preview.calculation.to_shift"/>
+                                    </span>
+                                    <span t-else="">
+                                        Hoán đổi ngày làm việc cho riêng nhân viên (không sửa lịch chung công ty, không tính công trùng).
+                                    </span>
+                                </div>
+                            </t>
+                            <div t-elif="this.state.preview.calculation?.error" class="calc_err" t-out="this.state.preview.calculation.error"/>
+                            <div t-if="this.state.preview.overlap_error" class="calc_err" t-out="this.state.preview.overlap_error"/>
+                            <div t-if="this.state.preview.period_lock_error" class="calc_err" t-out="this.state.preview.period_lock_error"/>
+                        </div>
+                    </t>
+
+                    <!-- Reason (Mandatory for all 8 types) -->
+                    <div class="o_tp_att_field mt-3">
+                        <label for="req_description">Lý do / Giải trình <span class="req">*</span></label>
+                        <textarea id="req_description" rows="3" class="form-control"
+                                  t-att-class="{'is-invalid': this.hasErr('req_description')}"
+                                  placeholder="Nêu rõ lý do để Quản lý trực tiếp / Admin hệ thống xem xét nhanh..."
+                                  t-att-value="this.state.description"
+                                  t-on-input="(ev) => this.setField('description', ev)"/>
+                    </div>
+
+                    <!-- Collapsible Optional Details -->
+                    <details class="o_tp_att_optional mt-2">
+                        <summary>Thông tin bổ sung (không bắt buộc)</summary>
+                        <div class="o_tp_att_opt_body">
+                            <div class="o_tp_att_grid">
+                                <div class="o_tp_att_field o_tp_att_span2">
+                                    <label for="req_title">Tiêu đề tùy chỉnh (để trống hệ thống tự tạo)</label>
+                                    <input id="req_title" type="text" class="form-control"
+                                           placeholder="Tự động điền theo loại yêu cầu và ngày..."
+                                           t-att-value="this.state.title"
+                                           t-on-input="(ev) => this.setField('title', ev)"/>
+                                </div>
+
+                                <t t-if="this.state.selectedHandler === 'leave_request'">
+                                    <div class="o_tp_att_field">
+                                        <label for="req_handover_emp">Người nhận bàn giao</label>
+                                        <select id="req_handover_emp" class="form-select"
+                                                t-att-value="this.state.handoverEmployeeId"
+                                                t-on-change="(ev) => this.setField('handoverEmployeeId', ev)">
+                                            <option value="">-- Không chọn --</option>
+                                            <option t-foreach="this.state.bootstrap.options.handover_employees" t-as="he" t-key="he.id"
+                                                    t-att-value="he.id" t-att-selected="this.sameId(this.state.handoverEmployeeId, he.id)"
+                                                    t-out="he.name + (he.department ? ' · ' + he.department : '')"/>
+                                        </select>
+                                    </div>
+                                    <div class="o_tp_att_field">
+                                        <label for="req_handover_note">Ghi chú bàn giao</label>
+                                        <input id="req_handover_note" type="text" class="form-control"
+                                               placeholder="Công việc bàn giao..."
+                                               t-att-value="this.state.handoverNote"
+                                               t-on-input="(ev) => this.setField('handoverNote', ev)"/>
+                                    </div>
                                 </t>
-                            </small>
-                            <small t-if="ctx.leave_balance_note" class="d-block text-muted mt-1" t-out="ctx.leave_balance_note"/>
-                        </div>
-                        <div t-else="" class="alert alert-warning py-2 px-3 mb-0 small" role="alert">
-                            <i class="oi me-1" data-icon="info" aria-hidden="true"/>
-                            <t t-out="ctx.calculation.error"/>
-                        </div>
-                        <div t-if="ctx.overlap_error" class="alert alert-danger py-2 px-3 mt-2 mb-0 small" role="alert">
-                            <t t-out="ctx.overlap_error"/>
-                        </div>
-                        <div t-if="ctx.period_lock_error" class="alert alert-danger py-2 px-3 mt-2 mb-0 small" role="alert">
-                            <t t-out="ctx.period_lock_error"/>
-                        </div>
-                    </div>
 
-                    <div class="tp_att_req_field is-full">
-                        <label for="req_description">Lý do xin nghỉ <span class="tp_req_star">*</span></label>
-                        <textarea id="req_description" rows="3" class="form-control"
-                                  placeholder="Nêu rõ lý do xin nghỉ phép…"
-                                  t-att-value="this.state.reason"
-                                  t-on-input="(ev) => this.onFieldInput('reason', ev)"/>
-                    </div>
+                                <t t-if="this.state.selectedHandler === 'business_trip'">
+                                    <div class="o_tp_att_field">
+                                        <label for="req_trip_transport">Phương tiện di chuyển</label>
+                                        <input id="req_trip_transport" type="text" class="form-control"
+                                               placeholder="Ví dụ: Xe công ty / Xe cá nhân..."
+                                               t-att-value="this.state.tripTransport"
+                                               t-on-input="(ev) => this.setField('tripTransport', ev)"/>
+                                    </div>
+                                </t>
 
-                    <div class="tp_att_req_field">
-                        <label for="req_leave_handover_emp">Bàn giao công việc cho (tùy chọn)</label>
-                        <select id="req_leave_handover_emp" class="form-select"
-                                t-att-value="this.state.handover_employee_id"
-                                t-on-change="(ev) => this.onFieldInput('handover_employee_id', ev)">
-                            <option value="">— Không chọn —</option>
-                            <option t-foreach="ctx.handover_employees" t-as="emp" t-key="emp.id" t-att-value="emp.id">
-                                <t t-out="emp.name"/><t t-if="emp.code"> (<t t-out="emp.code"/>)</t><t t-if="emp.department"> · <t t-out="emp.department"/></t>
-                            </option>
-                        </select>
-                    </div>
-                    <div class="tp_att_req_field">
-                        <label for="req_leave_handover_note">Ghi chú bàn giao (tùy chọn)</label>
-                        <input id="req_leave_handover_note" type="text" class="form-control"
-                               placeholder="Đầu việc cần hỗ trợ trong thời gian nghỉ…"
-                               t-att-value="this.state.handover_note"
-                               t-on-input="(ev) => this.onFieldInput('handover_note', ev)"/>
-                    </div>
+                                <t t-if="this.state.selectedHandler === 'business_trip' or this.state.selectedHandler === 'overtime_request'">
+                                    <div class="o_tp_att_field">
+                                        <label for="req_project">Dự án liên quan</label>
+                                        <select id="req_project" class="form-select"
+                                                t-att-value="this.state.projectId"
+                                                t-on-change="(ev) => this.setField('projectId', ev)">
+                                            <option value="">-- Không gắn dự án --</option>
+                                            <option t-foreach="this.state.bootstrap.options.projects" t-as="p" t-key="p.id"
+                                                    t-att-value="p.id" t-att-selected="this.sameId(this.state.projectId, p.id)" t-out="p.name"/>
+                                        </select>
+                                    </div>
+                                </t>
 
-                    <div class="tp_att_req_field is-full">
-                        <label for="req_leave_file">Tệp đính kèm (tùy chọn)</label>
-                        <div class="d-flex flex-wrap align-items-center gap-2">
-                            <input id="req_leave_file" type="file" class="form-control form-control-sm tp_att_req_file_input" multiple="multiple"
-                                   t-att-disabled="this.state.uploading" t-on-change="(ev) => this.onFileChange(ev)"/>
-                            <span t-if="this.state.uploading" class="small text-muted"><i class="fa fa-circle-o-notch fa-spin me-1"/>Đang tải lên…</span>
+                                <div class="o_tp_att_field o_tp_att_span2">
+                                    <label for="req_attachments">Tệp minh chứng đính kèm (ảnh, PDF, tài liệu ≤ 15 MB)</label>
+                                    <input id="req_attachments" type="file" multiple="multiple" class="form-control"
+                                           t-att-disabled="this.state.uploading"
+                                           t-on-change="(ev) => this.onFileSelected(ev)"/>
+                                    <div t-if="this.state.uploading" class="small text-muted mt-1">
+                                        <i class="fa fa-spinner fa-spin me-1"/>Đang tải tệp lên…
+                                    </div>
+                                    <ul t-if="this.state.attachments.length" class="o_tp_att_file_list">
+                                        <li t-foreach="this.state.attachments" t-as="att" t-key="att.id">
+                                            <span t-out="att.name"/>
+                                            <small class="text-muted" t-out="'(' + this.formatFileSize(att.file_size) + ')'"/>
+                                            <button type="button" class="btn btn-sm btn-link text-danger p-0 ms-2"
+                                                    t-on-click="() => this.removeAttachment(att)">Gỡ</button>
+                                        </li>
+                                    </ul>
+                                </div>
+                            </div>
                         </div>
-                        <ul t-if="this.state.attachments.length" class="tp_att_req_att_list mt-2">
-                            <li t-foreach="this.state.attachments" t-as="att" t-key="att.id">
-                                <span t-out="att.name"/>
-                                <button type="button" class="btn btn-link btn-sm text-danger p-0 ms-2" t-on-click="() => this.removeAttachment(att.id)">Gỡ</button>
-                            </li>
-                        </ul>
-                    </div>
-                </div>
-            </t>
-        </div>
-        <t t-set-slot="footer">
-            <button type="button" class="btn btn-outline-secondary" t-att-disabled="this.state.submitting" t-on-click="() => this.props.close()">Hủy</button>
-            <button type="button" class="btn btn-outline-primary" t-att-disabled="this.state.loading or this.state.submitting or this.state.uploading" t-on-click="() => this.save(false)">
-                Lưu nháp
-            </button>
-            <button type="button" class="btn btn-primary" t-att-disabled="this.state.loading or this.state.submitting or this.state.uploading" t-on-click="() => this.save(true)">
-                <span t-if="this.state.submitting"><i class="fa fa-circle-o-notch fa-spin me-1"/>Đang gửi…</span>
-                <span t-else="">Gửi đơn</span>
-            </button>
-        </t>
-    </Dialog>
-</t>
+                    </details>
 
-<t t-name="tp_request.AttendanceLateDialog">
-    <Dialog title="'Xin đi muộn'" size="'lg'" contentClass="'tp_att_req_modal'">
-        <div class="tp_att_req_dialog_body">
-            <InlineErrors errors="this.state.fieldErrors" server="this.state.serverError" attempt="this.state.attempt"/>
-            <div t-if="this.state.loading" class="tp_att_req_loading" role="status">
-                <i class="fa fa-circle-o-notch fa-spin me-2"/>Đang tải lịch làm việc và tuyến phê duyệt…
-            </div>
-            <t t-elif="this.state.ctx">
-                <t t-set="ctx" t-value="this.state.ctx"/>
-                <section class="tp_att_req_meta_box" aria-label="Thông tin nhân viên và tuyến duyệt">
-                    <div class="tp_att_req_meta_grid">
-                        <div>
-                            <span class="tp_att_req_meta_label">Nhân viên</span>
-                            <strong t-out="ctx.employee.name"/>
-                            <small t-if="ctx.employee.code" class="ms-1 text-muted">(<t t-out="ctx.employee.code"/>)</small>
+                    <!-- Bottom "Đơn sẽ được gửi đến" Panel (Mandatory Direct Manager Gate — DEC-081 §1 & §6) -->
+                    <div class="o_tp_att_route_box mt-3" t-att-class="{'is-blocked': !this.canSubmitRoute}">
+                        <div class="route_head">
+                            <span class="route_title">Đơn sẽ được gửi đến</span>
+                            <span t-if="this.canSubmitRoute" class="route_policy" t-out="this.state.bootstrap.policy_label"/>
+                            <span t-else="" class="route_policy route_policy_err">Chưa đủ điều kiện gửi</span>
                         </div>
-                        <div>
-                            <span class="tp_att_req_meta_label">Phòng ban</span>
-                            <strong t-out="ctx.employee.department_name"/>
-                            <span t-if="ctx.employee.is_virtual_dept" class="tp_att_req_virtual_pill ms-1">Phòng ảo</span>
+
+                        <div t-if="!this.canSubmitRoute" class="route_block_box" role="alert">
+                            <div class="fw-semibold text-danger mb-1" t-out="this.state.bootstrap.direct_manager_warning"/>
+                            <div class="small" t-out="this.state.bootstrap.hr_contact_guidance"/>
                         </div>
-                        <div>
-                            <span class="tp_att_req_meta_label">Quản lý trực tiếp</span>
-                            <strong t-if="ctx.direct_manager" t-out="ctx.direct_manager.name"/>
-                            <strong t-else="" class="text-warning">Chưa cấu hình</strong>
-                            <small class="d-block text-muted" t-out="ctx.direct_manager_source_label"/>
-                        </div>
-                        <div>
-                            <span class="tp_att_req_meta_label">Cơ chế duyệt</span>
-                            <span class="tp_att_req_policy_pill">Chỉ cần 1 người duyệt là đủ</span>
-                        </div>
-                    </div>
-                    <div t-if="ctx.direct_manager_warning" class="alert alert-warning py-2 px-3 mt-2 mb-0 small" role="status">
-                        <i class="oi me-1" data-icon="warning" aria-hidden="true"/>
-                        <t t-out="ctx.direct_manager_warning"/>
-                    </div>
-                    <div class="tp_att_req_recipients mt-2">
-                        <span class="tp_att_req_meta_label">Người nhận xử lý:</span>
-                        <div class="tp_att_req_recipient_pills">
-                            <span t-foreach="ctx.recipients" t-as="rcp" t-key="rcp.id" class="tp_att_req_rcp_chip">
-                                <strong t-out="rcp.name"/>
-                                <small t-out="rcp.role_label"/>
+
+                        <div t-if="this.visibleRecipients.length" class="route_people">
+                            <span t-foreach="this.visibleRecipients" t-as="rec" t-key="rec.id" class="route_chip">
+                                <strong t-out="rec.name"/>
+                                <small t-out="rec.role_label"/>
                             </span>
-                            <span t-if="!ctx.recipients.length" class="text-danger small">Chưa có người xử lý hợp lệ</span>
+                            <button t-if="this.hiddenRecipientCount > 0" type="button" class="route_more_btn"
+                                    t-on-click="() => this.toggleShowAllRecipients()">
+                                +<t t-out="this.hiddenRecipientCount"/> người khác
+                            </button>
+                            <button t-elif="this.state.showAllRecipients and (this.state.bootstrap.recipients?.length || 0) > 4"
+                                    type="button" class="route_more_btn"
+                                    t-on-click="() => this.toggleShowAllRecipients()">
+                                Thu gọn
+                            </button>
                         </div>
                     </div>
-                </section>
+                </t>
+            </div>
 
-                <div class="tp_att_req_form_grid">
-                    <div class="tp_att_req_field">
-                        <label for="req_late_date">Ngày xin đi muộn <span class="tp_req_star">*</span></label>
-                        <input id="req_late_date" type="date" class="form-control" t-att-value="this.state.late_date" t-on-change="(ev) => this.onDateChange(ev)"/>
-                    </div>
-                    <div class="tp_att_req_field">
-                        <label>Giờ bắt đầu ca theo lịch</label>
-                        <div class="tp_att_req_readonly_val">
-                            <strong t-out="ctx.calculation.schedule_start or ctx.schedule.start_str or '—'"/>
-                            <small class="text-muted ms-2" t-out="ctx.schedule.source_label"/>
-                        </div>
-                    </div>
-
-                    <div class="tp_att_req_field">
-                        <label for="req_late_expected">Giờ dự kiến có mặt <span class="tp_req_star">*</span></label>
-                        <TpTime24Field id="'req_late_expected'" value="this.state.expected_time" onChange="(val) => this.onExpectedTimeChange(val)"/>
-                    </div>
-                    <div class="tp_att_req_field">
-                        <label>Số phút xin đi muộn (tự động tính)</label>
-                        <div class="tp_att_req_readonly_val">
-                            <strong t-if="ctx.calculation.ok" class="text-primary">+<t t-out="ctx.calculation.late_minutes"/> phút</strong>
-                            <span t-else="" class="text-muted">—</span>
-                            <span t-if="ctx.calculation.ok and ctx.calculation.is_retroactive" class="badge bg-warning-subtle text-warning-emphasis ms-2">Đơn hồi tố</span>
-                            <span t-if="this.state.recalculating" class="fa fa-circle-o-notch fa-spin ms-2"/>
-                        </div>
-                    </div>
-
-                    <div class="tp_att_req_field is-full" t-if="ctx.calculation.schedule_note">
-                        <div class="alert alert-info py-2 px-3 mb-0 small" role="status">
-                            <i class="oi me-1" data-icon="info" aria-hidden="true"/>
-                            <t t-out="ctx.calculation.schedule_note"/>
-                        </div>
-                    </div>
-                    <div class="tp_att_req_field is-full" t-if="!ctx.calculation.ok and ctx.calculation.error">
-                        <div class="alert alert-warning py-2 px-3 mb-0 small" role="alert">
-                            <t t-out="ctx.calculation.error"/>
-                        </div>
-                    </div>
-                    <div class="tp_att_req_field is-full" t-if="ctx.overlap_error">
-                        <div class="alert alert-danger py-2 px-3 mb-0 small" role="alert">
-                            <t t-out="ctx.overlap_error"/>
-                        </div>
-                    </div>
-                    <div class="tp_att_req_field is-full" t-if="ctx.period_lock_error">
-                        <div class="alert alert-danger py-2 px-3 mb-0 small" role="alert">
-                            <t t-out="ctx.period_lock_error"/>
-                        </div>
-                    </div>
-
-                    <div class="tp_att_req_field is-full">
-                        <label for="req_description">Lý do xin đi muộn <span class="tp_req_star">*</span></label>
-                        <textarea id="req_description" rows="3" class="form-control"
-                                  placeholder="Nêu rõ lý do đến muộn (đơn xin đi muộn không thay thế việc chấm công thực tế)…"
-                                  t-att-value="this.state.reason"
-                                  t-on-input="(ev) => this.onReasonInput(ev)"/>
-                    </div>
-
-                    <div class="tp_att_req_field is-full">
-                        <label for="req_late_file">Tệp đính kèm (tùy chọn)</label>
-                        <div class="d-flex flex-wrap align-items-center gap-2">
-                            <input id="req_late_file" type="file" class="form-control form-control-sm tp_att_req_file_input" multiple="multiple"
-                                   t-att-disabled="this.state.uploading" t-on-change="(ev) => this.onFileChange(ev)"/>
-                            <span t-if="this.state.uploading" class="small text-muted"><i class="fa fa-circle-o-notch fa-spin me-1"/>Đang tải lên…</span>
-                        </div>
-                        <ul t-if="this.state.attachments.length" class="tp_att_req_att_list mt-2">
-                            <li t-foreach="this.state.attachments" t-as="att" t-key="att.id">
-                                <span t-out="att.name"/>
-                                <button type="button" class="btn btn-link btn-sm text-danger p-0 ms-2" t-on-click="() => this.removeAttachment(att.id)">Gỡ</button>
-                            </li>
-                        </ul>
-                    </div>
+            <t t-set-slot="footer">
+                <div class="o_tp_att_modal_footer">
+                    <button type="button" class="btn btn-light" t-att-disabled="this.state.saving" t-on-click="() => this.props.close()">
+                        Hủy
+                    </button>
+                    <t t-if="this.state.step === 2">
+                        <button type="button" class="btn btn-outline-secondary"
+                                t-att-disabled="this.state.saving or this.state.loading or this.state.uploading"
+                                t-on-click="() => this.onSaveDraft()">
+                            <t t-if="this.state.saving">Đang lưu…</t>
+                            <t t-else="">Lưu nháp</t>
+                        </button>
+                        <button type="button" class="btn btn-primary"
+                                t-att-disabled="this.state.saving or this.state.loading or this.state.uploading or !this.canSubmitRoute"
+                                t-on-click="() => this.onSubmit()">
+                            <t t-if="this.state.saving">Đang gửi…</t>
+                            <t t-else="">Gửi yêu cầu</t>
+                        </button>
+                    </t>
                 </div>
             </t>
-        </div>
-        <t t-set-slot="footer">
-            <button type="button" class="btn btn-outline-secondary" t-att-disabled="this.state.submitting" t-on-click="() => this.props.close()">Hủy</button>
-            <button type="button" class="btn btn-outline-primary" t-att-disabled="this.state.loading or this.state.submitting or this.state.uploading" t-on-click="() => this.save(false)">
-                Lưu nháp
-            </button>
-            <button type="button" class="btn btn-primary" t-att-disabled="this.state.loading or this.state.submitting or this.state.uploading" t-on-click="() => this.save(true)">
-                <span t-if="this.state.submitting"><i class="fa fa-circle-o-notch fa-spin me-1"/>Đang gửi…</span>
-                <span t-else="">Gửi đơn</span>
-            </button>
-        </t>
-    </Dialog>
-</t>
+        </Dialog>
+    </t>
 
-<t t-name="tp_request.AttendanceDecisionDialog">
-    <Dialog title="this.meta.title" size="'md'" contentClass="'tp_att_req_modal'">
-        <div class="tp_att_req_dialog_body">
-            <InlineErrors errors="this.state.fieldErrors" server="this.state.serverError" attempt="this.state.attempt"/>
-            <div class="tp_att_req_dec_summary mb-3">
-                <div><strong t-out="this.props.row.code"/> · <span t-out="this.props.row.type_name"/></div>
-                <div class="small text-muted mt-1">
-                    <t t-out="this.props.row.requester_name"/>
-                    <t t-if="this.props.row.department_name"> · <t t-out="this.props.row.department_name"/></t>
-                    <t t-if="this.props.row.time_summary"> · <t t-out="this.props.row.time_summary"/></t>
+    <!-- Decision / Action Dialog (Approve / Return / Reject / Withdraw / Invalidate) -->
+    <t t-name="tp_request.AttDecisionDialog">
+        <Dialog title="this.title" size="'md'" modalRef="modalRef">
+            <div class="o_tp_att_modal">
+                <InlineErrors errors="this.state.fieldErrors" serverError="this.state.serverError" attempt="this.state.attempt"/>
+                <div class="o_tp_att_dec_meta">
+                    <div><strong t-out="this.record.code"/> · <span t-out="this.record.type_name || this.record.type_label"/></div>
+                    <div class="text-muted small">
+                        <span t-out="this.record.requester_name || this.record.requester?.name || ''"/>
+                        <t t-if="this.record.time_summary"> · <span t-out="this.record.time_summary"/></t>
+                    </div>
+                </div>
+                <div class="o_tp_att_field mt-3">
+                    <label for="att_dec_note">
+                        <t t-out="this.noteLabel"/>
+                        <span t-if="this.noteRequired" class="req"> *</span>
+                    </label>
+                    <textarea id="att_dec_note" rows="3" class="form-control"
+                              placeholder="Nhập nhận xét / lý do rõ ràng..."
+                              t-att-value="this.state.note"
+                              t-on-input="(ev) => this.setNote(ev)"/>
                 </div>
             </div>
-            <div class="tp_att_req_field">
-                <label for="tp_att_dec_note">
-                    <t t-out="this.meta.label"/>
-                    <span t-if="this.meta.requireNote" class="tp_req_star">*</span>
-                </label>
-                <textarea id="tp_att_dec_note" rows="3" class="form-control"
-                          t-att-placeholder="this.meta.placeholder"
-                          t-att-value="this.state.note"
-                          t-on-input="(ev) => this.state.note = ev.target.value"/>
-            </div>
-        </div>
-        <t t-set-slot="footer">
-            <button type="button" class="btn btn-outline-secondary" t-att-disabled="this.state.busy" t-on-click="() => this.props.close()">Đóng</button>
-            <button type="button" class="btn" t-att-class="this.meta.btnClass" t-att-disabled="this.state.busy" t-on-click="() => this.confirm()">
-                <span t-if="this.state.busy"><i class="fa fa-circle-o-notch fa-spin me-1"/>Đang xử lý…</span>
-                <span t-else="" t-out="this.meta.btn"/>
-            </button>
-        </t>
-    </Dialog>
-</t>
+            <t t-set-slot="footer">
+                <button type="button" class="btn btn-light" t-att-disabled="this.state.busy" t-on-click="() => this.props.close()">
+                    Đóng
+                </button>
+                <button type="button" t-att-class="this.confirmClass" t-att-disabled="this.state.busy" t-on-click="() => this.onConfirm()">
+                    <t t-if="this.state.busy">Đang xử lý…</t>
+                    <t t-else="" t-out="this.confirmLabel"/>
+                </button>
+            </t>
+        </Dialog>
+    </t>
 
 </templates>

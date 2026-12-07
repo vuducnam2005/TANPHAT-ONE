@@ -28,9 +28,13 @@ REQUEST_CATEGORIES = [
 
 DEFAULT_CATEGORY_BY_HANDLER = {
     'attendance_correction': 'hr_attendance',
+    'attendance_supplement': 'hr_attendance',
     'leave_request': 'hr_attendance',
     'late_arrival': 'hr_attendance',
+    'early_leave': 'hr_attendance',
     'business_trip': 'hr_attendance',
+    'overtime_request': 'hr_attendance',
+    'shift_swap': 'hr_attendance',
     'expense_advance': 'finance',
     'equipment_assign': 'equipment_it',
     'equipment_swap': 'equipment_it',
@@ -39,6 +43,37 @@ DEFAULT_CATEGORY_BY_HANDLER = {
     'it_support': 'equipment_it',
     'general': 'admin',
 }
+
+ALL_ATTENDANCE_HANDLER_KINDS = (
+    'leave_request',
+    'late_arrival',
+    'early_leave',
+    'attendance_supplement',
+    'attendance_correction',
+    'business_trip',
+    'overtime_request',
+    'shift_swap',
+)
+
+ATTENDANCE_BRIDGE_HANDLER_KINDS = ('attendance_correction', 'attendance_supplement')
+
+ATTENDANCE_TYPE_GROUPS = [
+    {
+        'key': 'leave_time',
+        'label': 'Nghỉ và thời gian làm việc',
+        'handlers': ('leave_request', 'late_arrival', 'early_leave'),
+    },
+    {
+        'key': 'supplement_adjust',
+        'label': 'Bổ sung và điều chỉnh',
+        'handlers': ('attendance_supplement', 'attendance_correction'),
+    },
+    {
+        'key': 'trip_schedule',
+        'label': 'Công tác và lịch làm',
+        'handlers': ('business_trip', 'overtime_request', 'shift_swap'),
+    },
+]
 
 CUSTOM_FIELD_TYPES = [
     ('char', 'Văn bản ngắn'),
@@ -61,10 +96,14 @@ SAFE_RELATION_MODELS = [
 ]
 
 HANDLER_KINDS = [
-    ('attendance_correction', 'Điều chỉnh công'),
-    ('leave_request', 'Nghỉ phép / Nghỉ việc riêng'),
+    ('leave_request', 'Xin nghỉ phép'),
     ('late_arrival', 'Xin đi muộn'),
-    ('business_trip', 'Công tác / Hiện trường'),
+    ('early_leave', 'Xin về sớm'),
+    ('attendance_supplement', 'Bổ sung chấm công'),
+    ('attendance_correction', 'Điều chỉnh công'),
+    ('business_trip', 'Công tác / Làm việc ngoài văn phòng'),
+    ('overtime_request', 'Đăng ký tăng ca'),
+    ('shift_swap', 'Đổi ca / Làm bù'),
     ('expense_advance', 'Tạm ứng / Thanh toán chi phí'),
     ('equipment_assign', 'Cấp thiết bị'),
     ('equipment_swap', 'Đổi thiết bị'),
@@ -72,6 +111,22 @@ HANDLER_KINDS = [
     ('equipment_repair', 'Sửa chữa / báo hỏng thiết bị'),
     ('it_support', 'Hỗ trợ IT'),
     ('general', 'Đề nghị nội bộ chung'),
+]
+
+ATT_SUPPLEMENT_KINDS = [
+    ('missing_in', 'Quên chấm vào'),
+    ('missing_out', 'Quên chấm ra'),
+    ('missing_both', 'Thiếu cả vào và ra'),
+]
+
+TRIP_KINDS = [
+    ('business_trip', 'Công tác'),
+    ('onsite_work', 'Làm việc ngoài văn phòng'),
+]
+
+SWAP_KINDS = [
+    ('shift_swap', 'Đổi ca'),
+    ('comp_work', 'Làm bù'),
 ]
 
 LEAVE_KINDS = [
@@ -624,7 +679,10 @@ def resolve_direct_manager(env, employee, company=None):
                     'state': 'missing',
                     'source': 'missing',
                     'source_label': source_labels['missing'],
-                    'message': 'Người gửi là Trưởng phòng và chưa khai báo Quản lý trực tiếp cấp trên; đơn sẽ chuyển tới Admin hệ thống và Admin tối cao.',
+                    'message': (
+                        'Người gửi đang là Trưởng phòng nhưng hồ sơ nhân sự chưa khai báo Quản lý trực tiếp cấp trên. '
+                        'Vui lòng lưu nháp và liên hệ bộ phận Nhân sự hoặc Admin hệ thống để cập nhật Quản lý trực tiếp.'
+                    ),
                 }
             if head_user:
                 head_emp = dept.sudo().manager_id
@@ -657,7 +715,10 @@ def resolve_direct_manager(env, employee, company=None):
         'state': 'missing',
         'source': 'missing',
         'source_label': source_labels['missing'],
-        'message': 'Hồ sơ nhân sự chưa cấu hình Quản lý trực tiếp (và phòng ban chưa có Trưởng phòng hợp lệ).',
+        'message': (
+            'Hồ sơ nhân sự chưa cấu hình Quản lý trực tiếp (và phòng ban chưa có Trưởng phòng hợp lệ khác người gửi). '
+            'Vui lòng lưu nháp và liên hệ bộ phận Nhân sự hoặc Admin hệ thống để cấu hình quản lý trực tiếp.'
+        ),
     }
 
 
@@ -936,12 +997,81 @@ def compute_leave_workdays(env, company, department, date_from, date_to, leave_u
     }
 
 
+def parse_shift_window_strict(raw_str):
+    """Parse 'HH:MM-HH:MM' (accepts hyphen or en-dash) -> (start_float, end_float, 'HH:MM-HH:MM') or (None, None, '')."""
+    text = str(raw_str or '').strip()
+    if not text:
+        return None, None, ''
+    m = re.match(r'^(\d{1,2}:\d{2})\s*[-–]\s*(\d{1,2}:\d{2})$', text)
+    if not m:
+        return None, None, ''
+    sh, s_str = parse_hhmm_strict(m.group(1))
+    eh, e_str = parse_hhmm_strict(m.group(2))
+    if sh is None or eh is None or eh <= sh:
+        return None, None, ''
+    return sh, eh, f'{s_str}-{e_str}'
+
+
+def resolve_employee_effective_day_schedule(env, employee, company, target_date, exclude_request_id=None):
+    """Per-employee effective day schedule respecting approved shift_swap/comp_work without mutating company calendar."""
+    dept = employee.sudo().department_id if employee else False
+    sched = dict(resolve_attendance_day_schedule(env, company, department=dept, target_date=target_date))
+    sched['swap_override'] = None
+    if not employee or not target_date or 'tp.request' not in env:
+        return sched
+    Req = env['tp.request'].sudo()
+    if 'swap_from_date' not in Req._fields:
+        return sched
+    dom = [
+        ('company_id', '=', (company or env.company).id),
+        ('requester_employee_id', '=', employee.id),
+        ('handler_kind', '=', 'shift_swap'),
+        ('approval_state', '=', 'approved'),
+        '|', ('swap_from_date', '=', target_date), ('swap_to_date', '=', target_date),
+    ]
+    if exclude_request_id:
+        dom.append(('id', '!=', int(exclude_request_id)))
+    swaps = Req.search(dom, order='approved_at desc, id desc')
+    if not swaps:
+        return sched
+    sw = swaps[0]
+    if sw.swap_from_date == target_date and sw.swap_to_date != target_date:
+        sched['is_workday'] = False
+        sched['is_rest_day'] = True
+        sched['swap_override'] = {
+            'role': 'swapped_off',
+            'request_id': sw.id,
+            'code': sw.code,
+            'swap_kind': sw.swap_kind or 'shift_swap',
+            'other_date': sw.swap_to_date.isoformat() if sw.swap_to_date else '',
+        }
+    elif sw.swap_to_date == target_date:
+        sh, eh, win_str = parse_shift_window_strict(sw.swap_to_shift)
+        if sh is not None and eh is not None:
+            sched['start_hour'] = sh
+            sched['end_hour'] = eh
+            sched['start_str'] = float_hour_to_hhmm(sh)
+            sched['end_str'] = float_hour_to_hhmm(eh)
+            sched['full_day_hours'] = round(max(0.0, eh - sh), 2)
+        if sw.swap_from_date != target_date:
+            sched['is_workday'] = not bool(sched.get('is_holiday'))
+            sched['is_rest_day'] = False
+        sched['swap_override'] = {
+            'role': 'same_day_shift' if sw.swap_from_date == target_date else 'swapped_in',
+            'request_id': sw.id,
+            'code': sw.code,
+            'swap_kind': sw.swap_kind or 'shift_swap',
+            'other_date': sw.swap_from_date.isoformat() if sw.swap_from_date else '',
+            'shift': win_str or f"{sched['start_str']}-{sched['end_str']}",
+        }
+    return sched
+
+
 def compute_late_arrival_details(env, employee, company, late_date, expected_time_str, exclude_request_id=None):
     """Validate and compute backend late-arrival minutes strictly against configured schedule & approved leave."""
     if not late_date:
         return {'ok': False, 'error': 'Vui lòng chọn ngày xin đi muộn.', 'field_id': 'req_late_date'}
-    dept = employee.sudo().department_id if employee else False
-    sched = resolve_attendance_day_schedule(env, company, department=dept, target_date=late_date)
+    sched = resolve_employee_effective_day_schedule(env, employee, company, late_date, exclude_request_id=exclude_request_id)
     if sched['is_holiday']:
         return {
             'ok': False,
@@ -1073,6 +1203,370 @@ def compute_late_arrival_details(env, employee, company, late_date, expected_tim
         'schedule_source': sched['source'],
         'schedule_label': sched['source_label'],
         'schedule': sched,
+    }
+
+
+def compute_early_leave_details(env, employee, company, early_date, expected_time_str, exclude_request_id=None):
+    """Validate and compute backend early-leave minutes strictly against configured schedule & approved leave."""
+    if not early_date:
+        return {'ok': False, 'error': 'Vui lòng chọn ngày xin về sớm.', 'field_id': 'req_early_date'}
+    sched = resolve_employee_effective_day_schedule(env, employee, company, early_date, exclude_request_id=exclude_request_id)
+    if sched['is_holiday']:
+        return {
+            'ok': False,
+            'error': f"Ngày {format_date_vn(early_date)} là ngày lễ ({sched['holiday_name']}), không thuộc ngày làm việc.",
+            'field_id': 'req_early_date',
+            'schedule': sched,
+        }
+    if sched['is_rest_day']:
+        return {
+            'ok': False,
+            'error': f"Ngày {format_date_vn(early_date)} là ngày nghỉ theo lịch làm việc ({sched['source_label']}), không cần gửi đơn xin về sớm.",
+            'field_id': 'req_early_date',
+            'schedule': sched,
+        }
+
+    baseline_start = sched['start_hour']
+    baseline_end = sched['end_hour']
+    schedule_note = ''
+
+    if employee and 'tp.request' in env:
+        dom = [
+            ('company_id', '=', company.id),
+            ('requester_employee_id', '=', employee.id),
+            ('handler_kind', '=', 'leave_request'),
+            ('approval_state', '=', 'approved'),
+            ('leave_date_from', '<=', early_date),
+            ('leave_date_to', '>=', early_date),
+        ]
+        if exclude_request_id:
+            dom.append(('id', '!=', int(exclude_request_id)))
+        leaves = env['tp.request'].sudo().search(dom)
+        units = set(leaves.mapped('leave_unit'))
+        if 'full_day' in units or ({'half_morning', 'half_afternoon'} <= units):
+            return {
+                'ok': False,
+                'error': f"Ngày {format_date_vn(early_date)} đã có đơn nghỉ phép cả ngày được phê duyệt, không thể gửi thêm đơn xin về sớm.",
+                'field_id': 'req_early_date',
+                'schedule': sched,
+            }
+        if 'half_afternoon' in units:
+            if sched['morning_window']:
+                baseline_start = sched['morning_window'][0]
+                baseline_end = sched['morning_window'][1]
+                schedule_note = (
+                    f"Đã có đơn nghỉ phép buổi chiều được duyệt; giờ kết thúc ca tính về sớm chuyển về cuối ca sáng "
+                    f"({float_hour_to_hhmm(baseline_end)})."
+                )
+            else:
+                return {
+                    'ok': False,
+                    'error': (
+                        f"Ngày {format_date_vn(early_date)} đã có đơn nghỉ phép buổi chiều nhưng chưa có cấu hình "
+                        f"giờ kết thúc ca sáng nên chưa xác định được mốc tính về sớm."
+                    ),
+                    'field_id': 'req_early_date',
+                    'schedule': sched,
+                }
+        elif 'half_morning' in units and sched['afternoon_window']:
+            baseline_start = sched['afternoon_window'][0]
+            baseline_end = sched['afternoon_window'][1]
+            schedule_note = (
+                f"Đã có đơn nghỉ phép buổi sáng được duyệt; khung giờ làm việc còn lại là ca chiều "
+                f"({float_hour_to_hhmm(baseline_start)}–{float_hour_to_hhmm(baseline_end)})."
+            )
+
+    baseline_start_str = float_hour_to_hhmm(baseline_start)
+    baseline_end_str = float_hour_to_hhmm(baseline_end)
+    if not expected_time_str:
+        return {
+            'ok': False,
+            'error': 'Vui lòng nhập Giờ dự kiến về theo định dạng HH:MM.',
+            'field_id': 'req_early_expected',
+            'schedule': sched,
+            'schedule_start': baseline_start_str,
+            'schedule_end': baseline_end_str,
+            'schedule_note': schedule_note,
+        }
+    exp_hour, exp_str = parse_hhmm_strict(expected_time_str)
+    if exp_hour is None:
+        return {
+            'ok': False,
+            'error': 'Giờ dự kiến về chưa đúng định dạng 24 giờ (HH:MM, ví dụ 16:00).',
+            'field_id': 'req_early_expected',
+            'schedule': sched,
+            'schedule_start': baseline_start_str,
+            'schedule_end': baseline_end_str,
+            'schedule_note': schedule_note,
+        }
+    early_minutes = round((baseline_end - exp_hour) * 60)
+    if early_minutes <= 0:
+        return {
+            'ok': False,
+            'error': f'Giờ dự kiến về ({exp_str}) phải trước giờ kết thúc ca ({baseline_end_str}); không chấp nhận số phút về sớm bằng 0 hoặc âm.',
+            'field_id': 'req_early_expected',
+            'schedule': sched,
+            'schedule_start': baseline_start_str,
+            'schedule_end': baseline_end_str,
+            'schedule_note': schedule_note,
+        }
+    if exp_hour < baseline_start:
+        return {
+            'ok': False,
+            'error': (
+                f'Giờ dự kiến về ({exp_str}) trước giờ bắt đầu ca ({baseline_start_str}). '
+                'Nếu nghỉ buổi hoặc cả ngày, vui lòng gửi Đơn xin nghỉ phép.'
+            ),
+            'field_id': 'req_early_expected',
+            'schedule': sched,
+            'schedule_start': baseline_start_str,
+            'schedule_end': baseline_end_str,
+            'schedule_note': schedule_note,
+        }
+
+    tz = ZoneInfo(sched['tz_name'] or DEFAULT_TZ)
+    now_local = fields.Datetime.now().replace(tzinfo=UTC).astimezone(tz)
+    now_hour = now_local.hour + now_local.minute / 60.0
+    is_retro = early_date < now_local.date() or (early_date == now_local.date() and now_hour > baseline_end)
+
+    return {
+        'ok': True,
+        'error': '',
+        'early_date': early_date,
+        'schedule_start': baseline_start_str,
+        'schedule_end': baseline_end_str,
+        'expected_time': exp_str,
+        'early_minutes': int(early_minutes),
+        'is_retroactive': bool(is_retro),
+        'schedule_note': schedule_note,
+        'schedule_source': sched['source'],
+        'schedule_label': sched['source_label'],
+        'schedule': sched,
+    }
+
+
+def compute_overtime_details(env, employee, company, ot_date, time_from_str, time_to_str, exclude_request_id=None):
+    """Validate and compute planned OT minutes/hours cleanly without inventing OT payroll multipliers."""
+    if not ot_date:
+        return {'ok': False, 'error': 'Vui lòng chọn ngày đăng ký tăng ca.', 'field_id': 'req_ot_date'}
+    sched = resolve_employee_effective_day_schedule(env, employee, company, ot_date, exclude_request_id=exclude_request_id)
+    f_hour, f_str = parse_hhmm_strict(time_from_str)
+    t_hour, t_str = parse_hhmm_strict(time_to_str)
+    if f_hour is None:
+        return {
+            'ok': False,
+            'error': 'Vui lòng nhập Giờ bắt đầu tăng ca theo định dạng HH:MM (ví dụ 17:30).',
+            'field_id': 'req_ot_from',
+            'schedule': sched,
+        }
+    if t_hour is None:
+        return {
+            'ok': False,
+            'error': 'Vui lòng nhập Giờ kết thúc tăng ca theo định dạng HH:MM (ví dụ 19:30).',
+            'field_id': 'req_ot_to',
+            'schedule': sched,
+        }
+    if t_hour <= f_hour:
+        return {
+            'ok': False,
+            'error': 'Giờ kết thúc tăng ca phải sau giờ bắt đầu trong cùng ngày.',
+            'field_id': 'req_ot_to',
+            'schedule': sched,
+        }
+    planned_min = round((t_hour - f_hour) * 60)
+    if planned_min < 15:
+        return {
+            'ok': False,
+            'error': 'Thời lượng tăng ca tối thiểu từ 15 phút trở lên.',
+            'field_id': 'req_ot_to',
+            'schedule': sched,
+        }
+    # On a scheduled working day, block OT window overlapping standard core shift hours
+    if sched['is_workday'] and sched['start_hour'] < sched['end_hour']:
+        # Allow lunch-break OT if break is configured; block overlap with active morning/afternoon working windows
+        active_wins = (
+            [sched['morning_window'], sched['afternoon_window']]
+            if sched.get('half_day_configured') and sched.get('morning_window') and sched.get('afternoon_window')
+            else [(sched['start_hour'], sched['end_hour'])]
+        )
+        for ws, we in active_wins:
+            if f_hour < we and t_hour > ws:
+                return {
+                    'ok': False,
+                    'error': (
+                        f'Khung giờ tăng ca ({f_str}–{t_str}) bị trùng với giờ làm việc hành chính '
+                        f'({float_hour_to_hhmm(ws)}–{float_hour_to_hhmm(we)}). Vui lòng chọn khung giờ ngoài ca hành chính.'
+                    ),
+                    'field_id': 'req_ot_from',
+                    'schedule': sched,
+                }
+    # Check full-day approved leave on ot_date
+    if employee and 'tp.request' in env:
+        has_full_leave = env['tp.request'].sudo().search_count([
+            ('company_id', '=', company.id),
+            ('requester_employee_id', '=', employee.id),
+            ('handler_kind', '=', 'leave_request'),
+            ('approval_state', '=', 'approved'),
+            ('leave_unit', '=', 'full_day'),
+            ('leave_date_from', '<=', ot_date),
+            ('leave_date_to', '>=', ot_date),
+        ])
+        if has_full_leave:
+            return {
+                'ok': False,
+                'error': f'Ngày {format_date_vn(ot_date)} đang có đơn nghỉ phép cả ngày đã duyệt; không thể đăng ký tăng ca.',
+                'field_id': 'req_ot_date',
+                'schedule': sched,
+            }
+    day_kind_note = (
+        f"Ngày lễ ({sched['holiday_name']})" if sched['is_holiday']
+        else ('Ngày nghỉ theo lịch' if sched['is_rest_day'] else f"Ngày làm việc ({sched['start_str']}–{sched['end_str']})")
+    )
+    return {
+        'ok': True,
+        'error': '',
+        'ot_date': ot_date,
+        'time_from': f_str,
+        'time_to': t_str,
+        'planned_minutes': int(planned_min),
+        'planned_hours': round(planned_min / 60.0, 2),
+        'day_kind_note': day_kind_note,
+        'schedule': sched,
+    }
+
+
+def compute_shift_swap_details(env, employee, company, swap_kind, from_date, to_date, from_shift_str='', to_shift_str='', exclude_request_id=None):
+    """Validate per-employee shift swap / compensatory workday without modifying company calendar."""
+    kind = swap_kind if swap_kind in ('shift_swap', 'comp_work') else 'shift_swap'
+    if not from_date:
+        return {'ok': False, 'error': 'Vui lòng chọn Ngày làm việc hiện tại cần đổi / nghỉ bù.', 'field_id': 'req_swap_from_date'}
+    if not to_date:
+        return {'ok': False, 'error': 'Vui lòng chọn Ngày thay thế / làm bù.', 'field_id': 'req_swap_to_date'}
+
+    dept = employee.sudo().department_id if employee else False
+    sched_from = resolve_attendance_day_schedule(env, company, department=dept, target_date=from_date)
+    sched_to = resolve_attendance_day_schedule(env, company, department=dept, target_date=to_date)
+
+    default_from_shift = f"{sched_from['start_str']}-{sched_from['end_str']}" if sched_from.get('start_str') and sched_from.get('end_str') else ''
+    from_shift = (from_shift_str or '').strip() or default_from_shift
+    to_shift_clean = (to_shift_str or '').strip()
+
+    if kind == 'comp_work':
+        if from_date == to_date:
+            return {
+                'ok': False,
+                'error': 'Đơn Làm bù yêu cầu Ngày nghỉ gốc và Ngày làm bù phải là hai ngày khác nhau.',
+                'field_id': 'req_swap_to_date',
+            }
+        if not sched_from['is_workday']:
+            return {
+                'ok': False,
+                'error': f'Ngày gốc ({format_date_vn(from_date)}) không phải ngày làm việc theo lịch nên không cần đăng ký làm bù.',
+                'field_id': 'req_swap_from_date',
+            }
+        if sched_to['is_workday']:
+            return {
+                'ok': False,
+                'error': (
+                    f'Ngày làm bù ({format_date_vn(to_date)}) vốn đã là ngày làm việc theo lịch; '
+                    'không thể đăng ký làm bù vào ngày làm việc thường để tránh tính công trùng.'
+                ),
+                'field_id': 'req_swap_to_date',
+            }
+        if to_shift_clean:
+            sh, _eh, win_str = parse_shift_window_strict(to_shift_clean)
+            if sh is None:
+                return {
+                    'ok': False,
+                    'error': 'Khung giờ ca làm bù phải đúng định dạng HH:MM-HH:MM (ví dụ 08:30-17:00).',
+                    'field_id': 'req_swap_to_shift',
+                }
+            to_shift_clean = win_str
+        else:
+            to_shift_clean = default_from_shift
+    else:
+        # shift_swap: either swap across two different dates (workday -> rest day) OR swap shift hours on same workday
+        if not sched_from['is_workday']:
+            return {
+                'ok': False,
+                'error': f'Ngày ca hiện tại ({format_date_vn(from_date)}) không phải ngày làm việc theo lịch.',
+                'field_id': 'req_swap_from_date',
+            }
+        if from_date == to_date:
+            sh, _eh, win_str = parse_shift_window_strict(to_shift_clean)
+            if sh is None:
+                return {
+                    'ok': False,
+                    'error': 'Khi đổi ca trong cùng một ngày, bắt buộc nhập Khung giờ ca đề nghị thay thế theo định dạng HH:MM-HH:MM (ví dụ 07:30-16:00).',
+                    'field_id': 'req_swap_to_shift',
+                }
+            if win_str == default_from_shift:
+                return {
+                    'ok': False,
+                    'error': f'Khung giờ ca đề nghị ({win_str}) trùng với ca hiện tại ({default_from_shift}).',
+                    'field_id': 'req_swap_to_shift',
+                }
+            to_shift_clean = win_str
+        else:
+            if sched_to['is_workday']:
+                return {
+                    'ok': False,
+                    'error': (
+                        f'Ngày đổi sang ({format_date_vn(to_date)}) đã là ngày làm việc theo lịch; '
+                        'vui lòng chọn ngày nghỉ để hoán đổi hoặc chọn cùng ngày để đổi khung giờ ca.'
+                    ),
+                    'field_id': 'req_swap_to_date',
+                }
+            if to_shift_clean:
+                sh, _eh, win_str = parse_shift_window_strict(to_shift_clean)
+                if sh is None:
+                    return {
+                        'ok': False,
+                        'error': 'Khung giờ ca đề nghị phải đúng định dạng HH:MM-HH:MM (ví dụ 08:30-17:00).',
+                        'field_id': 'req_swap_to_shift',
+                    }
+                to_shift_clean = win_str
+            else:
+                to_shift_clean = default_from_shift
+
+    return {
+        'ok': True,
+        'error': '',
+        'swap_kind': kind,
+        'from_date': from_date,
+        'to_date': to_date,
+        'from_shift': from_shift,
+        'to_shift': to_shift_clean,
+        'same_day': from_date == to_date,
+        'schedule_from': sched_from,
+        'schedule_to': sched_to,
+    }
+
+
+def compute_business_trip_details(env, company, department, date_from, date_to):
+    """Compute calendar & working days for business trip / onsite work without inventing punches."""
+    if not date_from or not date_to:
+        return {'ok': False, 'error': 'Vui lòng chọn đầy đủ Từ ngày và Đến ngày.'}
+    if date_to < date_from:
+        return {'ok': False, 'error': 'Đến ngày không được trước Từ ngày.'}
+    if (date_to - date_from).days > 180:
+        return {'ok': False, 'error': 'Khoảng thời gian công tác vượt quá 180 ngày trong một đơn.'}
+    working_dates = []
+    calendar_dates = []
+    cur = date_from
+    while cur <= date_to:
+        calendar_dates.append(cur.isoformat())
+        sched = resolve_attendance_day_schedule(env, company, department=department, target_date=cur)
+        if sched['is_workday']:
+            working_dates.append(cur.isoformat())
+        cur += timedelta(days=1)
+    days_count = float(len(working_dates)) if working_dates else float(len(calendar_dates))
+    return {
+        'ok': True,
+        'error': '',
+        'days_count': days_count,
+        'working_dates': working_dates,
+        'calendar_dates': calendar_dates,
     }
 
 

@@ -8,12 +8,23 @@ from odoo.exceptions import AccessError, UserError
 from odoo.fields import Domain
 
 from .request_common import (
+    ALL_ATTENDANCE_HANDLER_KINDS,
+    ATT_SUPPLEMENT_KINDS,
+    ATTENDANCE_BRIDGE_HANDLER_KINDS,
+    ATTENDANCE_TYPE_GROUPS,
     DIRECT_MANAGER_SOURCES,
+    HANDLER_KINDS,
     LEAVE_KINDS,
     LEAVE_UNITS,
+    SWAP_KINDS,
+    TRIP_KINDS,
     active_internal_users,
+    compute_business_trip_details,
+    compute_early_leave_details,
     compute_late_arrival_details,
     compute_leave_workdays,
+    compute_overtime_details,
+    compute_shift_swap_details,
     fold_text,
     format_date_vn,
     format_dt_local,
@@ -21,8 +32,10 @@ from .request_common import (
     is_live_admin_user,
     is_original_admin_user,
     original_admin_users,
+    parse_hhmm_strict,
     resolve_attendance_day_schedule,
     resolve_direct_manager,
+    resolve_employee_effective_day_schedule,
 )
 from odoo.addons.tp_hr_attendance.models.attendance_common import (
     can as att_can,
@@ -31,7 +44,29 @@ from odoo.addons.tp_hr_attendance.models.attendance_common import (
     internal as att_internal,
 )
 
-ATTENDANCE_HANDLER_KINDS = ('leave_request', 'late_arrival', 'attendance_correction')
+ATTENDANCE_HANDLER_KINDS = ALL_ATTENDANCE_HANDLER_KINDS
+
+ATTENDANCE_TYPE_CODE_BY_HANDLER = {
+    'leave_request': 'HR_LEAVE',
+    'late_arrival': 'HR_LATE_ARRIVAL',
+    'early_leave': 'HR_EARLY_LEAVE',
+    'attendance_supplement': 'HR_ATT_SUPPLEMENT',
+    'attendance_correction': 'ATT_CORRECTION',
+    'business_trip': 'HR_BUSINESS_TRIP',
+    'overtime_request': 'HR_OVERTIME',
+    'shift_swap': 'HR_SHIFT_SWAP',
+}
+
+ATTENDANCE_TYPE_SHORT_DESC = {
+    'leave_request': 'Nghỉ phép năm, nghỉ việc riêng, nghỉ không lương (cả ngày, nửa ngày, nhiều ngày).',
+    'late_arrival': 'Báo đến muộn so với giờ bắt đầu ca theo lịch làm việc.',
+    'early_leave': 'Báo về sớm so với giờ kết thúc ca theo lịch làm việc.',
+    'attendance_supplement': 'Bổ sung khi quên chấm vào, quên chấm ra hoặc thiếu cả hai.',
+    'attendance_correction': 'Đề nghị chỉnh lại giờ vào/ra đang bị ghi nhận sai lệch.',
+    'business_trip': 'Đăng ký đi công tác, khảo sát hiện trường hoặc làm việc ngoài văn phòng.',
+    'overtime_request': 'Đăng ký kế hoạch làm thêm giờ ngoài ca làm việc hành chính.',
+    'shift_swap': 'Hoán đổi khung giờ ca hoặc đăng ký làm bù sang ngày thay thế.',
+}
 
 
 def _overlap_units(u1, u2):
@@ -126,12 +161,162 @@ class TpRequestAttendanceLeaveLate(models.Model):
             )
         return ''
 
+    def _tp_check_early_overlap(self, employee, early_date, exclude_id=None):
+        """Block duplicate pending/approved early-leave requests on the same date."""
+        if not employee or not early_date:
+            return ''
+        ex_id = exclude_id if exclude_id is not None else (self.id if self.id else 0)
+        dom = [
+            ('company_id', '=', (self.company_id or self.env.company).id),
+            ('requester_employee_id', '=', employee.id),
+            ('handler_kind', '=', 'early_leave'),
+            ('approval_state', 'in', ('pending', 'approved')),
+            ('early_date', '=', early_date),
+        ]
+        if ex_id:
+            dom.append(('id', '!=', int(ex_id)))
+        other = self.env['tp.request'].sudo().search(dom, limit=1)
+        if other:
+            st_lbl = 'đang chờ duyệt' if other.approval_state == 'pending' else 'đã duyệt'
+            return _(
+                'Ngày %(date)s đã có đơn xin về sớm %(code)s (dự kiến %(time)s, %(state)s). '
+                'Không thể gửi trùng đơn xin về sớm cho cùng ngày.',
+                date=format_date_vn(early_date),
+                code=other.code,
+                time=other.early_expected_time or '—',
+                state=st_lbl,
+            )
+        return ''
+
+    def _tp_check_business_trip_overlap(self, employee, date_from, date_to, exclude_id=None):
+        """Block overlapping business trip / onsite work or full-day leave requests."""
+        if not employee or not date_from or not date_to:
+            return ''
+        ex_id = exclude_id if exclude_id is not None else (self.id if self.id else 0)
+        dom = [
+            ('company_id', '=', (self.company_id or self.env.company).id),
+            ('requester_employee_id', '=', employee.id),
+            ('handler_kind', 'in', ('business_trip', 'leave_request')),
+            ('approval_state', 'in', ('pending', 'approved')),
+            ('leave_date_from', '<=', date_to),
+            ('leave_date_to', '>=', date_from),
+        ]
+        if ex_id:
+            dom.append(('id', '!=', int(ex_id)))
+        for other in self.env['tp.request'].sudo().search(dom, order='leave_date_from asc, id asc'):
+            if other.handler_kind == 'leave_request' and other.leave_unit in ('half_morning', 'half_afternoon'):
+                continue
+            st_lbl = 'đang chờ duyệt' if other.approval_state == 'pending' else 'đã duyệt'
+            other_lbl = 'đơn nghỉ phép' if other.handler_kind == 'leave_request' else 'đơn công tác / làm ngoài VP'
+            return _(
+                'Khoảng thời gian bị trùng với %(kind)s %(code)s (%(d1)s–%(d2)s, %(state)s). '
+                'Vui lòng kiểm tra lại hoặc thu hồi đơn cũ trước khi gửi.',
+                kind=other_lbl,
+                code=other.code,
+                d1=format_date_vn(other.leave_date_from),
+                d2=format_date_vn(other.leave_date_to),
+                state=st_lbl,
+            )
+        return ''
+
+    def _tp_check_overtime_overlap(self, employee, ot_date, time_from, time_to, exclude_id=None):
+        """Block overlapping pending/approved overtime windows on the same date."""
+        if not employee or not ot_date:
+            return ''
+        f1, _ = parse_hhmm_strict(time_from)
+        t1, _ = parse_hhmm_strict(time_to)
+        if f1 is None or t1 is None:
+            return ''
+        ex_id = exclude_id if exclude_id is not None else (self.id if self.id else 0)
+        dom = [
+            ('company_id', '=', (self.company_id or self.env.company).id),
+            ('requester_employee_id', '=', employee.id),
+            ('handler_kind', '=', 'overtime_request'),
+            ('approval_state', 'in', ('pending', 'approved')),
+            ('ot_date', '=', ot_date),
+        ]
+        if ex_id:
+            dom.append(('id', '!=', int(ex_id)))
+        for other in self.env['tp.request'].sudo().search(dom):
+            f2, _ = parse_hhmm_strict(other.ot_time_from)
+            t2, _ = parse_hhmm_strict(other.ot_time_to)
+            if f2 is not None and t2 is not None and f1 < t2 and t1 > f2:
+                st_lbl = 'đang chờ duyệt' if other.approval_state == 'pending' else 'đã duyệt'
+                return _(
+                    'Khung giờ tăng ca ngày %(date)s bị trùng với đơn %(code)s (%(f)s–%(t)s, %(state)s).',
+                    date=format_date_vn(ot_date),
+                    code=other.code,
+                    f=other.ot_time_from or '—',
+                    t=other.ot_time_to or '—',
+                    state=st_lbl,
+                )
+        return ''
+
+    def _tp_check_shift_swap_overlap(self, employee, from_date, to_date, exclude_id=None):
+        """Block overlapping pending/approved shift swap / comp work touching either date."""
+        if not employee or not from_date or not to_date:
+            return ''
+        ex_id = exclude_id if exclude_id is not None else (self.id if self.id else 0)
+        dates = list({from_date, to_date})
+        dom = [
+            ('company_id', '=', (self.company_id or self.env.company).id),
+            ('requester_employee_id', '=', employee.id),
+            ('handler_kind', '=', 'shift_swap'),
+            ('approval_state', 'in', ('pending', 'approved')),
+            '|', ('swap_from_date', 'in', dates), ('swap_to_date', 'in', dates),
+        ]
+        if ex_id:
+            dom.append(('id', '!=', int(ex_id)))
+        other = self.env['tp.request'].sudo().search(dom, limit=1)
+        if other:
+            st_lbl = 'đang chờ duyệt' if other.approval_state == 'pending' else 'đã duyệt'
+            return _(
+                'Ngày đổi ca / làm bù bị trùng với đơn %(code)s (%(d1)s → %(d2)s, %(state)s). '
+                'Không thể đăng ký trùng ngày để tránh sai lệch lịch làm việc.',
+                code=other.code,
+                d1=format_date_vn(other.swap_from_date),
+                d2=format_date_vn(other.swap_to_date),
+                state=st_lbl,
+            )
+        return ''
+
+    @api.model
+    def _tp_recorded_day_clocks(self, company, employee, work_date):
+        """Return (in_str, out_str) currently recorded for (employee, work_date), respecting clear_day tombstones."""
+        if not employee or not work_date or 'tp.hr.attendance.day' not in self.env:
+            return '', ''
+        company = company or self.env.company
+        latest_corr = self.env['tp.hr.attendance.correction'].sudo().search([
+            ('company_id', '=', company.id),
+            ('employee_id', '=', employee.id),
+            ('work_date', '=', work_date),
+            ('state', '=', 'approved'),
+        ], order='reviewed_at desc, id desc', limit=1)
+        if latest_corr and latest_corr.operation_kind == 'clear_day':
+            return '', ''
+        day = self.env['tp.hr.attendance.day'].sudo().search([
+            ('company_id', '=', company.id),
+            ('employee_id', '=', employee.id),
+            ('work_date', '=', work_date),
+        ], limit=1)
+        if day:
+            return (day.in_time or '').strip(), (day.out_time or '').strip()
+        return '', ''
+
     def _tp_affected_attendance_range(self):
         self.ensure_one()
-        if self.handler_kind == 'leave_request' and self.leave_date_from and self.leave_date_to:
+        if self.handler_kind in ('leave_request', 'business_trip') and self.leave_date_from and self.leave_date_to:
             return self.leave_date_from, self.leave_date_to
         if self.handler_kind == 'late_arrival' and self.late_date:
             return self.late_date, self.late_date
+        if self.handler_kind == 'early_leave' and self.early_date:
+            return self.early_date, self.early_date
+        if self.handler_kind in ATTENDANCE_BRIDGE_HANDLER_KINDS and self.att_work_date:
+            return self.att_work_date, self.att_work_date
+        if self.handler_kind == 'overtime_request' and self.ot_date:
+            return self.ot_date, self.ot_date
+        if self.handler_kind == 'shift_swap' and self.swap_from_date and self.swap_to_date:
+            return min(self.swap_from_date, self.swap_to_date), max(self.swap_from_date, self.swap_to_date)
         return False, False
 
     def _tp_locked_attendance_periods(self, date_from, date_to):
@@ -226,6 +411,49 @@ class TpRequestAttendanceLeaveLate(models.Model):
                     'late_is_retroactive': bool(lcalc['is_retroactive']),
                     'late_schedule_note': lcalc.get('schedule_note') or False,
                 })
+        elif self.handler_kind == 'early_leave' and self.early_date:
+            ecalc = compute_early_leave_details(
+                self.env, emp, self.company_id, self.early_date, self.early_expected_time,
+                exclude_request_id=self.id,
+            )
+            if ecalc.get('ok'):
+                internal(self).write({
+                    'early_schedule_end': ecalc['schedule_end'],
+                    'early_expected_time': ecalc['expected_time'],
+                    'early_minutes': ecalc['early_minutes'],
+                    'early_is_retroactive': bool(ecalc['is_retroactive']),
+                    'early_schedule_note': ecalc.get('schedule_note') or False,
+                })
+        elif self.handler_kind == 'business_trip' and self.leave_date_from and self.leave_date_to and self.leave_date_to >= self.leave_date_from:
+            tcalc = compute_business_trip_details(
+                self.env, self.company_id, emp.sudo().department_id if emp else False,
+                self.leave_date_from, self.leave_date_to,
+            )
+            if tcalc.get('ok'):
+                internal(self).write({'leave_days_count': tcalc['days_count']})
+        elif self.handler_kind == 'overtime_request' and self.ot_date:
+            ocalc = compute_overtime_details(
+                self.env, emp, self.company_id, self.ot_date, self.ot_time_from, self.ot_time_to,
+                exclude_request_id=self.id,
+            )
+            if ocalc.get('ok'):
+                internal(self).write({
+                    'ot_time_from': ocalc['time_from'],
+                    'ot_time_to': ocalc['time_to'],
+                    'ot_planned_minutes': ocalc['planned_minutes'],
+                    'ot_planned_hours': ocalc['planned_hours'],
+                })
+        elif self.handler_kind == 'shift_swap' and self.swap_from_date and self.swap_to_date:
+            scalc = compute_shift_swap_details(
+                self.env, emp, self.company_id, self.swap_kind or 'shift_swap',
+                self.swap_from_date, self.swap_to_date, self.swap_from_shift, self.swap_to_shift,
+                exclude_request_id=self.id,
+            )
+            if scalc.get('ok'):
+                internal(self).write({
+                    'swap_from_shift': scalc['from_shift'] or False,
+                    'swap_to_shift': scalc['to_shift'] or False,
+                })
 
     # ------------------------------------------------------------------ Presentation & Notification Helpers
     def _tp_decided_step(self):
@@ -310,15 +538,76 @@ class TpRequestAttendanceLeaveLate(models.Model):
             mins = int(self.late_minutes or 0)
             parts = [p for p in (d, f'Có mặt {exp}', f'+{mins} phút' if mins else '') if p]
             return ' · '.join(parts)
+        if self.handler_kind == 'early_leave':
+            d = format_date_vn(self.early_date)
+            exp = self.early_expected_time or '—'
+            mins = int(self.early_minutes or 0)
+            parts = [p for p in (d, f'Về {exp}', f'Sớm {mins} phút' if mins else '') if p]
+            return ' · '.join(parts)
+        if self.handler_kind == 'attendance_supplement' and self.att_work_date:
+            d = format_date_vn(self.att_work_date)
+            sk = dict(ATT_SUPPLEMENT_KINDS).get(self.att_supplement_kind or '', 'Bổ sung')
+            return f'{d} · {sk}'
         if self.handler_kind == 'attendance_correction' and self.att_work_date:
             return format_date_vn(self.att_work_date)
+        if self.handler_kind == 'business_trip':
+            d1 = format_date_vn(self.leave_date_from)
+            d2 = format_date_vn(self.leave_date_to)
+            tk = dict(TRIP_KINDS).get(self.trip_kind or 'business_trip', 'Công tác')
+            if d1 and d2 and d1 != d2:
+                return f'{d1} – {d2} · {tk}'
+            return f'{d1} · {tk}' if d1 else tk
+        if self.handler_kind == 'overtime_request':
+            d = format_date_vn(self.ot_date)
+            rng = f'{self.ot_time_from}–{self.ot_time_to}' if (self.ot_time_from and self.ot_time_to) else ''
+            hrs = f'{self.ot_planned_hours:g} giờ' if self.ot_planned_hours else ''
+            return ' · '.join(p for p in (d, rng, hrs) if p)
+        if self.handler_kind == 'shift_swap':
+            d1 = format_date_vn(self.swap_from_date)
+            d2 = format_date_vn(self.swap_to_date)
+            sk = dict(SWAP_KINDS).get(self.swap_kind or 'shift_swap', 'Đổi ca')
+            if d1 and d2 and d1 != d2:
+                return f'{sk}: {d1} → {d2}'
+            if d1 and self.swap_to_shift:
+                return f'{sk} {d1} ({self.swap_to_shift})'
+            return f'{sk} {d1}' if d1 else sk
+        return ''
+
+    def _tp_attendance_effect_summary(self):
+        """Honest summary of how this request affects attendance data."""
+        self.ensure_one()
+        st = self.approval_state
+        if st != 'approved':
+            if st == 'invalidated':
+                return 'Đơn đã bị vô hiệu lực; mọi hiệu lực dẫn xuất trên bảng công đã được gỡ bỏ.'
+            return 'Chưa áp dụng lên dữ liệu chấm công cho đến khi được phê duyệt.'
+        hk = self.handler_kind
+        if hk == 'leave_request':
+            return 'Đã ghi nhận căn cứ nghỉ phép trên bảng công theo đúng ngày/buổi duyệt; không tạo giờ vào/ra giả.'
+        if hk == 'late_arrival':
+            return 'Đã áp dụng hạn mức đi muộn cho phép để tách rõ muộn thực tế / được phép / vượt; giữ nguyên giờ chấm gốc.'
+        if hk == 'early_leave':
+            return 'Đã áp dụng hạn mức về sớm cho phép để tách rõ về sớm thực tế / được phép / vượt; giữ nguyên giờ chấm gốc.'
+        if hk in ATTENDANCE_BRIDGE_HANDLER_KINDS:
+            code = self.attendance_correction_id.sudo().name if self.attendance_correction_id else ''
+            return f'Đã cập nhật phiên giờ công được duyệt ({code}) vào bảng công; lưu vết giờ gốc và bảo vệ trước đồng bộ ENTI.'
+        if hk == 'business_trip':
+            lbl = dict(TRIP_KINDS).get(self.trip_kind or 'business_trip', 'Công tác')
+            return f'Đã ghi nhận căn cứ {lbl.lower()} trên bảng công; không tự tạo giờ chấm máy giả.'
+        if hk == 'overtime_request':
+            return (
+                f'Đã ghi nhận cho phép tăng ca {self.ot_planned_hours:g} giờ ({self.ot_time_from}–{self.ot_time_to}); '
+                'số giờ tăng ca thực tế luôn đối chiếu với giờ chấm công thực tế, không tự áp hệ số lương.'
+            )
+        if hk == 'shift_swap':
+            return 'Đã áp dụng điều chỉnh ca / ngày làm bù riêng cho nhân viên trên các ngày tương ứng; không sửa lịch chung công ty và không tính trùng ngày công.'
         return ''
 
     def _tp_concise_notification_summary(self, status_text, actor_name=''):
         """Concise, privacy-safe notification line: sender, type, time, status (never full sensitive reason/files)."""
         self.ensure_one()
         req_name = self.requester_name_snap or self.requester_user_id.sudo().name
-        kind_lbl = 'Nghỉ phép' if self.handler_kind == 'leave_request' else 'Xin đi muộn'
+        kind_lbl = dict(HANDLER_KINDS).get(self.handler_kind, self.type_id.sudo().name or 'Đơn chấm công')
         time_lbl = self._tp_attendance_time_summary() or '—'
         tail = f'{status_text} ({actor_name})' if actor_name else status_text
         prefix = f'[{self.code}] ' if self.code else ''
@@ -361,14 +650,14 @@ class TpRequestAttendanceLeaveLate(models.Model):
     # ------------------------------------------------------------------ Live Reconciliation on Manager / Transfer Change
     @api.model
     def _tp_reconcile_pending_attendance_approvers(self, employee_ids, reason=''):
-        """Keep pending Leave/Late requests aligned when an employee's manager or department changes."""
+        """Keep ALL pending attendance requests aligned when an employee's manager or department changes."""
         emp_ids = [int(eid) for eid in (employee_ids or []) if eid]
         if not emp_ids:
             return 0
         pending = self.sudo().search([
             ('requester_employee_id', 'in', emp_ids),
             ('approval_state', '=', 'pending'),
-            ('handler_kind', 'in', ('leave_request', 'late_arrival')),
+            ('handler_kind', 'in', ALL_ATTENDANCE_HANDLER_KINDS),
         ])
         updated = 0
         Dec = internal(self.env['tp.request.step.decision'])
@@ -388,7 +677,6 @@ class TpRequestAttendanceLeaveLate(models.Model):
             removed = old_pool - new_pool
             added = new_pool - old_pool
             internal(step).write({'eligible_user_ids': [Command.set(new_pool.ids)]})
-            # Update step decisions: skip removed pending voters, add new pending voters
             if removed:
                 rem_decs = step.decision_ids.filtered(lambda d: d.user_id in removed and d.decision == 'pending')
                 if rem_decs:
@@ -413,6 +701,15 @@ class TpRequestAttendanceLeaveLate(models.Model):
                 'route_needs_review': bool(mgr_info['state'] != 'ok'),
                 'version': req.version + 1,
             })
+            # Also synchronize the linked authoritative correction reviewers when present
+            if req.attendance_correction_id and req.attendance_correction_id.sudo().state == 'submitted':
+                corr = req.attendance_correction_id.sudo()
+                all_rev = set(corr.all_reviewer_user_ids.ids) | set(new_pool.ids)
+                att_internal(corr).write({
+                    'direct_manager_user_id': mgr_user.id if mgr_user else False,
+                    'reviewer_user_ids': [Command.set(new_pool.ids)],
+                    'all_reviewer_user_ids': [Command.set(sorted(all_rev))],
+                })
             old_names = ', '.join(old_pool.sudo().mapped('name')) or '—'
             new_names = ', '.join(new_pool.sudo().mapped('name')) or '—'
             note_txt = _('Cập nhật người xử lý do thay đổi quản lý/điều chuyển nhân sự: %(old)s → %(new)s.',
@@ -610,15 +907,345 @@ class TpRequestAttendanceLeaveLate(models.Model):
             'period_lock_error': period_lock_error,
         }
 
+    @api.model
+    def tp_attendance_request_form_bootstrap(self, initial_date=None, handler_kind=None, request_id=None):
+        """Unified bootstrap payload for the 2-step 'Tạo yêu cầu' modal inside Chấm công (all 8 types)."""
+        company = self.env.company
+        user = self.env.user
+        emp = self._tp_own_employee(user, company)
+        dept = emp.sudo().department_id if emp else False
+        today = fields.Date.context_today(user)
+        base_date = fields.Date.from_string(initial_date) if initial_date else today
+
+        # Load active attendance types keyed by handler_kind
+        types_by_handler = {}
+        for hk, code in ATTENDANCE_TYPE_CODE_BY_HANDLER.items():
+            rtype = self._tp_ensure_attendance_type(code)
+            if not rtype:
+                rtype = self.env['tp.request.type'].sudo().search([
+                    ('handler_kind', '=', hk),
+                    ('active', '=', True),
+                    ('company_id', 'in', [False, company.id]),
+                ], order='company_id desc, id asc', limit=1)
+            if rtype and rtype._tp_user_can_submit(user, employee=emp):
+                types_by_handler[hk] = rtype
+
+        # Single canonical route preview (identical across all 8 attendance request types per DEC-081)
+        sample_type = next(iter(types_by_handler.values()), None)
+        route_preview = (
+            sample_type._tp_resolve_route_preview(user, company=company, employee=emp)
+            if sample_type else {'can_submit': False, 'missing_reasons': ['Chưa có loại yêu cầu chấm công nào đang hoạt động.'], 'route': {}}
+        )
+        route = route_preview.get('route') or {}
+
+        groups = []
+        for grp in ATTENDANCE_TYPE_GROUPS:
+            cards = []
+            for hk in grp['handlers']:
+                rt = types_by_handler.get(hk)
+                if not rt:
+                    continue
+                cards.append({
+                    'id': rt.id,
+                    'code': rt.code,
+                    'name': rt.name,
+                    'handler_kind': hk,
+                    'short_desc': ATTENDANCE_TYPE_SHORT_DESC.get(hk, rt.description or ''),
+                    'icon': rt.icon or 'assignment',
+                    'color': rt.color or '#2563EB',
+                    'require_attachment': bool(rt.require_attachment),
+                    'allow_attachment': bool(rt.allow_attachment),
+                })
+            if cards:
+                groups.append({'key': grp['key'], 'label': grp['label'], 'items': cards})
+
+        sched = resolve_employee_effective_day_schedule(self.env, emp, company, base_date)
+        projects = self.env['project.project'].search([('tp_managed', '=', True)], order='name', limit=200)
+        project_opts = [{'id': p.id, 'name': f'{p.tp_code} · {p.name}' if p.tp_code else p.name} for p in projects]
+
+        existing = None
+        if request_id:
+            rec = self.browse(int(request_id)).exists()
+            if rec:
+                rec.check_access('write')
+                if rec.requester_user_id == user and rec.approval_state in ('draft', 'returned'):
+                    existing = {
+                        'id': rec.id,
+                        'code': rec.code,
+                        'version': rec.version,
+                        'approval_state': rec.approval_state,
+                        'return_reason': rec.return_reason or '',
+                        'handler_kind': rec.handler_kind,
+                        'type_id': rec.type_id.id,
+                        'title': rec.title or '',
+                        'description': rec.description or '',
+                        'project_id': rec.project_id.id or False,
+                        'leave_kind': rec.leave_kind or 'annual',
+                        'leave_unit': rec.leave_unit or 'full_day',
+                        'leave_date_from': rec.leave_date_from.isoformat() if rec.leave_date_from else '',
+                        'leave_date_to': rec.leave_date_to.isoformat() if rec.leave_date_to else '',
+                        'leave_handover_employee_id': rec.leave_handover_employee_id.id or False,
+                        'leave_handover_note': rec.leave_handover_note or '',
+                        'late_date': rec.late_date.isoformat() if rec.late_date else '',
+                        'late_expected_time': rec.late_expected_time or '',
+                        'early_date': rec.early_date.isoformat() if rec.early_date else '',
+                        'early_expected_time': rec.early_expected_time or '',
+                        'att_supplement_kind': rec.att_supplement_kind or 'missing_out',
+                        'att_work_date': rec.att_work_date.isoformat() if rec.att_work_date else '',
+                        'att_requested_in': f'{int(rec.att_requested_in):02d}:{round((rec.att_requested_in % 1) * 60):02d}' if rec.att_requested_in else '',
+                        'att_requested_out': f'{int(rec.att_requested_out):02d}:{round((rec.att_requested_out % 1) * 60):02d}' if rec.att_requested_out else '',
+                        'trip_kind': rec.trip_kind or 'business_trip',
+                        'trip_destination': rec.trip_destination or '',
+                        'trip_transport': rec.trip_transport or '',
+                        'ot_date': rec.ot_date.isoformat() if rec.ot_date else '',
+                        'ot_time_from': rec.ot_time_from or '',
+                        'ot_time_to': rec.ot_time_to or '',
+                        'ot_work_content': rec.ot_work_content or '',
+                        'swap_kind': rec.swap_kind or 'shift_swap',
+                        'swap_from_date': rec.swap_from_date.isoformat() if rec.swap_from_date else '',
+                        'swap_to_date': rec.swap_to_date.isoformat() if rec.swap_to_date else '',
+                        'swap_from_shift': rec.swap_from_shift or '',
+                        'swap_to_shift': rec.swap_to_shift or '',
+                        'attachments': [{
+                            'id': a.id, 'name': a.name, 'file_size': a.file_size or 0,
+                            'download_url': f'/tp_request/attachment/{a.id}',
+                        } for a in rec.attachment_ids.sudo() if a.res_model == 'tp.request' and a.res_id == rec.id],
+                    }
+
+        return {
+            'today': today.isoformat(),
+            'initial_date': base_date.isoformat(),
+            'initial_handler_kind': (existing['handler_kind'] if existing else (handler_kind or '')),
+            'existing': existing,
+            'employee': {
+                'id': emp.id if emp else False,
+                'name': emp.sudo().name if emp else user.name,
+                'code': emp.sudo().tp_employee_code if emp else '',
+                'department_id': dept.id if dept else False,
+                'department_name': dept.sudo().name if dept else 'Chưa khai báo',
+                'is_virtual_dept': bool(dept and getattr(dept.sudo(), 'tp_department_kind', '') == 'virtual'),
+            },
+            'direct_manager': route.get('direct_manager'),
+            'direct_manager_state': route.get('direct_manager_state') or 'missing',
+            'direct_manager_source': route.get('direct_manager_source') or 'missing',
+            'direct_manager_source_label': route.get('direct_manager_source_label') or dict(DIRECT_MANAGER_SOURCES).get('missing'),
+            'direct_manager_warning': route.get('direct_manager_warning') or '',
+            'hr_contact_guidance': route.get('hr_contact_guidance') or '',
+            'has_valid_direct_manager': bool(route.get('has_valid_direct_manager')),
+            'recipients': route.get('recipients') or [],
+            'policy_label': route.get('policy_label') or 'Chỉ cần 1 người duyệt là đơn có hiệu lực',
+            'can_submit_route': bool(route_preview.get('can_submit')),
+            'route_missing_reasons': route_preview.get('missing_reasons') or [],
+            'groups': groups,
+            'schedule': {
+                'source': sched['source'],
+                'source_label': sched['source_label'],
+                'start_str': sched['start_str'],
+                'end_str': sched['end_str'],
+                'half_day_configured': bool(sched['half_day_configured']),
+                'missing_half_day_reason': sched['missing_half_day_reason'],
+                'morning_window': f"{sched['morning_window'][0]:g}h–{sched['morning_window'][1]:g}h" if sched['morning_window'] else '',
+                'afternoon_window': f"{sched['afternoon_window'][0]:g}h–{sched['afternoon_window'][1]:g}h" if sched['afternoon_window'] else '',
+            },
+            'options': {
+                'leave_kinds': [{'key': k, 'label': v} for k, v in LEAVE_KINDS],
+                'leave_units': [{'key': k, 'label': v} for k, v in LEAVE_UNITS],
+                'att_supplement_kinds': [{'key': k, 'label': v} for k, v in ATT_SUPPLEMENT_KINDS],
+                'trip_kinds': [{'key': k, 'label': v} for k, v in TRIP_KINDS],
+                'swap_kinds': [{'key': k, 'label': v} for k, v in SWAP_KINDS],
+                'handover_employees': self._tp_safe_handover_colleagues(company, exclude_emp_id=emp.id if emp else 0),
+                'projects': project_opts,
+            },
+            'policy_notes': {
+                'leave_balance': 'Hệ thống hiện chưa thiết lập quỹ số dư phép năm và chính sách nghỉ theo giờ; đơn nghỉ theo ngày/buổi hoạt động đầy đủ và đồng bộ lên bảng công.',
+                'overtime_pay': 'Hệ thống ghi nhận thời gian được phép tăng ca và đối chiếu giờ chấm công thực tế; chưa áp dụng hệ số hoặc đơn giá lương tăng ca.',
+                'business_trip': 'Đơn công tác / làm việc ngoài văn phòng được duyệt sẽ ghi nhận căn cứ công tác trên bảng công mà không tự tạo giờ chấm máy giả.',
+            },
+        }
+
+    @api.model
+    def tp_attendance_request_preview(self, handler_kind, params=None):
+        """Live backend calculation & validation preview for any of the 8 attendance request types."""
+        params = dict(params or {})
+        company = self.env.company
+        user = self.env.user
+        emp = self._tp_own_employee(user, company)
+        dept = emp.sudo().department_id if emp else False
+        req_id = int(params.get('request_id') or 0)
+        checker = self.new({'company_id': company.id, 'requester_user_id': user.id})
+
+        if handler_kind == 'leave_request':
+            d_from = fields.Date.from_string(params['leave_date_from']) if params.get('leave_date_from') else None
+            d_to = fields.Date.from_string(params['leave_date_to']) if params.get('leave_date_to') else d_from
+            unit = params.get('leave_unit') or 'full_day'
+            if unit != 'full_day' and d_from:
+                d_to = d_from
+            calc = compute_leave_workdays(self.env, company, dept, d_from, d_to, unit) if (d_from and d_to) else {'ok': False, 'error': ''}
+            ov = checker._tp_check_leave_overlap(emp, d_from, d_to, unit, working_dates=calc.get('working_dates'), exclude_id=req_id) if calc.get('ok') else ''
+            lk = checker._tp_check_attendance_period_lock_submit(d_from, d_to) if (d_from and d_to) else ''
+            return {
+                'ok': bool(calc.get('ok') and not ov and not lk),
+                'calculation': {
+                    'ok': bool(calc.get('ok')),
+                    'error': calc.get('error') or '',
+                    'days_count': calc.get('days_count') or 0.0,
+                    'duration_hours': calc.get('duration_hours') or 0.0,
+                    'session_window': calc.get('session_window') or '',
+                    'working_dates': calc.get('working_dates') or [],
+                    'excluded_dates': calc.get('excluded_dates') or [],
+                },
+                'overlap_error': ov,
+                'period_lock_error': lk,
+            }
+
+        if handler_kind == 'late_arrival':
+            d_late = fields.Date.from_string(params['late_date']) if params.get('late_date') else None
+            calc = compute_late_arrival_details(self.env, emp, company, d_late, params.get('late_expected_time') or '', exclude_request_id=req_id or None) if d_late else {'ok': False, 'error': ''}
+            ov = checker._tp_check_late_overlap(emp, d_late, exclude_id=req_id) if d_late else ''
+            lk = checker._tp_check_attendance_period_lock_submit(d_late, d_late) if d_late else ''
+            return {
+                'ok': bool(calc.get('ok') and not ov and not lk),
+                'calculation': {
+                    'ok': bool(calc.get('ok')),
+                    'error': calc.get('error') or '',
+                    'schedule_start': calc.get('schedule_start') or '',
+                    'schedule_end': calc.get('schedule_end') or '',
+                    'expected_time': calc.get('expected_time') or '',
+                    'late_minutes': int(calc.get('late_minutes') or 0),
+                    'is_retroactive': bool(calc.get('is_retroactive')),
+                    'schedule_note': calc.get('schedule_note') or '',
+                },
+                'overlap_error': ov,
+                'period_lock_error': lk,
+            }
+
+        if handler_kind == 'early_leave':
+            d_early = fields.Date.from_string(params['early_date']) if params.get('early_date') else None
+            calc = compute_early_leave_details(self.env, emp, company, d_early, params.get('early_expected_time') or '', exclude_request_id=req_id or None) if d_early else {'ok': False, 'error': ''}
+            ov = checker._tp_check_early_overlap(emp, d_early, exclude_id=req_id) if d_early else ''
+            lk = checker._tp_check_attendance_period_lock_submit(d_early, d_early) if d_early else ''
+            return {
+                'ok': bool(calc.get('ok') and not ov and not lk),
+                'calculation': {
+                    'ok': bool(calc.get('ok')),
+                    'error': calc.get('error') or '',
+                    'schedule_start': calc.get('schedule_start') or '',
+                    'schedule_end': calc.get('schedule_end') or '',
+                    'expected_time': calc.get('expected_time') or '',
+                    'early_minutes': int(calc.get('early_minutes') or 0),
+                    'is_retroactive': bool(calc.get('is_retroactive')),
+                    'schedule_note': calc.get('schedule_note') or '',
+                },
+                'overlap_error': ov,
+                'period_lock_error': lk,
+            }
+
+        if handler_kind in ATTENDANCE_BRIDGE_HANDLER_KINDS:
+            d_work = fields.Date.from_string(params['att_work_date']) if params.get('att_work_date') else None
+            cur_in, cur_out = self._tp_recorded_day_clocks(company, emp, d_work) if d_work else ('', '')
+            today = fields.Date.context_today(user)
+            err = ''
+            if d_work and d_work > today:
+                err = 'Không thể đề nghị bổ sung hoặc điều chỉnh công cho ngày chưa đến.'
+            ov = ''
+            if d_work and emp:
+                pending_corr = self.env['tp.hr.attendance.correction'].sudo().search([
+                    ('employee_id', '=', emp.id),
+                    ('work_date', '=', d_work),
+                    ('state', '=', 'submitted'),
+                ], limit=1)
+                if pending_corr and (not req_id or pending_corr.tp_request_id.id != req_id):
+                    ov = f'Ngày {format_date_vn(d_work)} đã có phiếu {pending_corr.name} đang chờ duyệt.'
+            lk = ''
+            if d_work and self._tp_locked_attendance_periods(d_work, d_work):
+                lk = f'Ngày {format_date_vn(d_work)} thuộc kỳ công đã chốt; khi phê duyệt cần Admin hệ thống có quyền kỳ chốt kèm lý do đính chính.'
+            return {
+                'ok': not bool(err or ov),
+                'calculation': {
+                    'ok': not bool(err),
+                    'error': err,
+                    'current_in': cur_in,
+                    'current_out': cur_out,
+                },
+                'overlap_error': ov,
+                'period_lock_warning': lk,
+            }
+
+        if handler_kind == 'business_trip':
+            d_from = fields.Date.from_string(params['leave_date_from']) if params.get('leave_date_from') else None
+            d_to = fields.Date.from_string(params['leave_date_to']) if params.get('leave_date_to') else d_from
+            calc = compute_business_trip_details(self.env, company, dept, d_from, d_to) if (d_from and d_to) else {'ok': False, 'error': ''}
+            ov = checker._tp_check_business_trip_overlap(emp, d_from, d_to, exclude_id=req_id) if calc.get('ok') else ''
+            lk = checker._tp_check_attendance_period_lock_submit(d_from, d_to) if (d_from and d_to) else ''
+            return {
+                'ok': bool(calc.get('ok') and not ov and not lk),
+                'calculation': {
+                    'ok': bool(calc.get('ok')),
+                    'error': calc.get('error') or '',
+                    'days_count': calc.get('days_count') or 0.0,
+                    'working_dates': calc.get('working_dates') or [],
+                },
+                'overlap_error': ov,
+                'period_lock_error': lk,
+            }
+
+        if handler_kind == 'overtime_request':
+            d_ot = fields.Date.from_string(params['ot_date']) if params.get('ot_date') else None
+            calc = compute_overtime_details(
+                self.env, emp, company, d_ot, params.get('ot_time_from') or '', params.get('ot_time_to') or '',
+                exclude_request_id=req_id or None,
+            ) if d_ot else {'ok': False, 'error': ''}
+            ov = checker._tp_check_overtime_overlap(emp, d_ot, calc.get('time_from'), calc.get('time_to'), exclude_id=req_id) if calc.get('ok') else ''
+            lk = checker._tp_check_attendance_period_lock_submit(d_ot, d_ot) if d_ot else ''
+            return {
+                'ok': bool(calc.get('ok') and not ov and not lk),
+                'calculation': {
+                    'ok': bool(calc.get('ok')),
+                    'error': calc.get('error') or '',
+                    'planned_minutes': int(calc.get('planned_minutes') or 0),
+                    'planned_hours': float(calc.get('planned_hours') or 0.0),
+                    'day_kind_note': calc.get('day_kind_note') or '',
+                },
+                'overlap_error': ov,
+                'period_lock_error': lk,
+            }
+
+        if handler_kind == 'shift_swap':
+            d_from = fields.Date.from_string(params['swap_from_date']) if params.get('swap_from_date') else None
+            d_to = fields.Date.from_string(params['swap_to_date']) if params.get('swap_to_date') else None
+            calc = compute_shift_swap_details(
+                self.env, emp, company, params.get('swap_kind') or 'shift_swap',
+                d_from, d_to, params.get('swap_from_shift') or '', params.get('swap_to_shift') or '',
+                exclude_request_id=req_id or None,
+            ) if (d_from and d_to) else {'ok': False, 'error': ''}
+            ov = checker._tp_check_shift_swap_overlap(emp, d_from, d_to, exclude_id=req_id) if calc.get('ok') else ''
+            lk = (
+                (checker._tp_check_attendance_period_lock_submit(d_from, d_from) if d_from else '')
+                or (checker._tp_check_attendance_period_lock_submit(d_to, d_to) if d_to else '')
+            )
+            return {
+                'ok': bool(calc.get('ok') and not ov and not lk),
+                'calculation': {
+                    'ok': bool(calc.get('ok')),
+                    'error': calc.get('error') or '',
+                    'from_shift': calc.get('from_shift') or '',
+                    'to_shift': calc.get('to_shift') or '',
+                    'same_day': bool(calc.get('same_day')),
+                },
+                'overlap_error': ov,
+                'period_lock_error': lk,
+            }
+
+        return {'ok': False, 'calculation': {'ok': False, 'error': 'Loại yêu cầu không hợp lệ.'}}
+
     # ------------------------------------------------------------------ Attendance-Scoped List, Counts & Menu Gate
     @api.model
     def _tp_user_attendance_approval_capabilities(self, user=None, company=None):
-        """Determine whether caller can see 'Cần tôi duyệt' & 'Đã xử lý' in Chấm công."""
+        """Determine whether caller can see 'Cần tôi duyệt' & 'Đã xử lý' in Chấm công (DEC-081 §1 & §11)."""
         user = user or self.env.user
         company = company or self.env.company
         is_sys = is_original_admin_user(user, company=company)
         is_live_adm = is_live_admin_user(user, company=company)
-        is_hr_mgr = bool(user.has_group('hr.group_hr_manager'))
 
         # Check if user is direct manager of >=1 active employee or manager of >=1 active department
         own_emp = self._tp_own_employee(user, company)
@@ -645,7 +1272,8 @@ class TpRequestAttendanceLeaveLate(models.Model):
             '|', ('step_ids.decided_by_id', '=', user.id), ('all_approver_ids', 'in', [user.id]),
         ]))
         can_see_to_approve = bool(is_sys or has_reports or bool(pending_live))
-        can_see_processed = bool(can_see_to_approve or is_live_adm or is_hr_mgr or has_handled)
+        # Business Admin without direct reports / handled attendance requests does NOT get extra scope (§11)
+        can_see_processed = bool(can_see_to_approve or has_handled)
         return {
             'is_system_admin': is_sys,
             'is_live_admin': is_live_adm,
@@ -657,11 +1285,10 @@ class TpRequestAttendanceLeaveLate(models.Model):
 
     @api.model
     def _tp_live_attendance_to_approve_ids(self, user=None, company=None):
-        """Return IDs of pending attendance requests caller is LIVE-authorized to decide right now."""
+        """Return IDs of pending attendance requests caller is LIVE-authorized to decide right now (all 8 types)."""
         user = user or self.env.user
         company = company or self.env.company
         is_sys = is_original_admin_user(user, company=company)
-        # Candidate pending attendance requests visible to caller
         base_dom = [
             ('company_id', '=', company.id),
             ('handler_kind', 'in', ATTENDANCE_HANDLER_KINDS),
@@ -673,12 +1300,12 @@ class TpRequestAttendanceLeaveLate(models.Model):
         candidates = self.search(base_dom, order='submitted_at desc, id desc')
         valid_ids = []
         for rec in candidates:
+            if rec.handler_kind in ATTENDANCE_BRIDGE_HANDLER_KINDS and rec.attendance_correction_id:
+                if rec.attendance_correction_id._tp_is_live_reviewer(user=user):
+                    valid_ids.append(rec.id)
+                continue
             step = rec.current_step_id
             if not step or step.state != 'pending':
-                continue
-            if rec.handler_kind == 'attendance_correction':
-                if is_live_admin_user(user, company=company):
-                    valid_ids.append(rec.id)
                 continue
             if rec._tp_user_valid_for_step(step, user, lock=False):
                 valid_ids.append(rec.id)
@@ -686,7 +1313,7 @@ class TpRequestAttendanceLeaveLate(models.Model):
 
     @api.model
     def tp_attendance_request_counts(self):
-        """Live badge counts & menu visibility flags for Chấm công -> Yêu cầu chấm công."""
+        """Live badge counts & menu/tab visibility flags for Chấm công -> Yêu cầu."""
         uid = self.env.uid
         company = self.env.company
         caps = self._tp_user_attendance_approval_capabilities(self.env.user, company)
@@ -702,10 +1329,13 @@ class TpRequestAttendanceLeaveLate(models.Model):
             ('requester_user_id', '=', uid),
             ('approval_state', '=', 'returned'),
         ])
+        to_approve_cnt = len(caps['pending_to_approve_ids'])
+        badge_count = to_approve_cnt + mine_returned
         return {
-            'to_approve': len(caps['pending_to_approve_ids']),
+            'to_approve': to_approve_cnt,
             'mine_pending': mine_pending,
             'mine_returned': mine_returned,
+            'badge_count': badge_count,
             'can_see_to_approve': caps['can_see_to_approve'],
             'can_see_processed': caps['can_see_processed'],
             'is_system_admin': caps['is_system_admin'],
@@ -801,7 +1431,7 @@ class TpRequestAttendanceLeaveLate(models.Model):
         if dec_uid:
             dom.append(('step_ids.decided_by_id', '=', dec_uid))
 
-        # Filter: date range (matches leave date range, late date, correction date, or submitted date)
+        # Filter: date range across all 8 attendance request types
         d_from_raw = (params.get('date_from') or '').strip()
         d_to_raw = (params.get('date_to') or '').strip()
         if d_from_raw or d_to_raw:
@@ -809,19 +1439,33 @@ class TpRequestAttendanceLeaveLate(models.Model):
             d_to = fields.Date.from_string(d_to_raw) if d_to_raw else None
             if d_from and d_to and d_to < d_from:
                 raise UserError(_('Ngày bắt đầu lọc không được sau ngày kết thúc.'))
-            # Leave overlaps [d_from, d_to]; late_date in [d_from, d_to]; att_work_date in [d_from, d_to]
-            leave_t = [('handler_kind', '=', 'leave_request')]
+            leave_t = [('handler_kind', 'in', ('leave_request', 'business_trip'))]
             late_t = [('handler_kind', '=', 'late_arrival')]
-            att_t = [('handler_kind', '=', 'attendance_correction')]
+            early_t = [('handler_kind', '=', 'early_leave')]
+            att_t = [('handler_kind', 'in', ATTENDANCE_BRIDGE_HANDLER_KINDS)]
+            ot_t = [('handler_kind', '=', 'overtime_request')]
+            swap_from_t = [('handler_kind', '=', 'shift_swap')]
+            swap_to_t = [('handler_kind', '=', 'shift_swap')]
             if d_from:
                 leave_t.append(('leave_date_to', '>=', d_from))
                 late_t.append(('late_date', '>=', d_from))
+                early_t.append(('early_date', '>=', d_from))
                 att_t.append(('att_work_date', '>=', d_from))
+                ot_t.append(('ot_date', '>=', d_from))
+                swap_from_t.append(('swap_from_date', '>=', d_from))
+                swap_to_t.append(('swap_to_date', '>=', d_from))
             if d_to:
                 leave_t.append(('leave_date_from', '<=', d_to))
                 late_t.append(('late_date', '<=', d_to))
+                early_t.append(('early_date', '<=', d_to))
                 att_t.append(('att_work_date', '<=', d_to))
-            dom.extend(list(Domain(leave_t) | Domain(late_t) | Domain(att_t)))
+                ot_t.append(('ot_date', '<=', d_to))
+                swap_from_t.append(('swap_from_date', '<=', d_to))
+                swap_to_t.append(('swap_to_date', '<=', d_to))
+            dom.extend(list(
+                Domain(leave_t) | Domain(late_t) | Domain(early_t)
+                | Domain(att_t) | Domain(ot_t) | Domain(swap_from_t) | Domain(swap_to_t),
+            ))
 
         # Filter: search (Vietnamese tone-insensitive on code, title, requester name/code)
         search_q = (params.get('search') or '').strip()
@@ -847,6 +1491,10 @@ class TpRequestAttendanceLeaveLate(models.Model):
         live_approve_set = set(caps['pending_to_approve_ids'])
         for row, rec in zip(rows, page_recs, strict=True):
             row['can_approve'] = rec.id in live_approve_set
+            row['can_edit'] = bool(
+                rec.requester_user_id.id == uid
+                and rec.approval_state in ('draft', 'returned'),
+            )
             row['can_withdraw'] = bool(
                 rec.requester_user_id.id == uid
                 and rec.approval_state in ('draft', 'pending', 'returned')
@@ -856,7 +1504,8 @@ class TpRequestAttendanceLeaveLate(models.Model):
                 caps['is_system_admin']
                 and rec.approval_state == 'approved'
                 and rec.requester_user_id.id != uid
-                and rec.handler_kind in ('leave_request', 'late_arrival'),
+                and rec.handler_kind in ATTENDANCE_HANDLER_KINDS
+                and not rec._tp_invalidation_block_reason(),
             )
 
         # Build strictly permission-scoped filter options from records ALREADY in caller's authorized scope_dom

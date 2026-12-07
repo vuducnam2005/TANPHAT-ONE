@@ -1,4 +1,6 @@
-import { onMounted } from "@odoo/owl";
+import { onMounted, onWillUnmount, proxy } from "@odoo/owl";
+import { browser } from "@web/core/browser/browser";
+import { useService } from "@web/core/utils/hooks";
 import { WebClient } from "@web/webclient/webclient";
 import { TpHrPrefs, TpHrSidebar } from "@tp_hr_workspace/sidebar/sidebar";
 import {
@@ -11,7 +13,6 @@ import {
 
 const ATT_GROUP_ICONS = {
     "tp_hr_attendance.menu_group_attendance": "schedule",
-    "tp_request.menu_att_requests_group": "fact_check",
     "tp_hr_attendance.menu_group_attendance_admin": "tune",
     "tp_hr_attendance.menu_group_attendance_config": "settings",
 };
@@ -20,9 +21,7 @@ const ATT_LEAF_ICONS = {
     "tp_hr_attendance.menu_dashboard": "dashboard",
     "tp_hr_attendance.menu_board": "table_view",
     "tp_hr_attendance.menu_mine": "event_available",
-    "tp_request.menu_att_req_mine": "assignment",
-    "tp_request.menu_att_req_to_approve": "pending_actions",
-    "tp_request.menu_att_req_processed": "task_alt",
+    "tp_request.menu_att_requests_hub": "fact_check",
 };
 
 const ACTION_TO_LEAF_XMLIDS = {
@@ -32,9 +31,10 @@ const ACTION_TO_LEAF_XMLIDS = {
     "tp_hr_attendance.action_board": ["tp_hr_attendance.menu_board"],
     "tp_hr_attendance.action_mine": ["tp_hr_attendance.menu_mine"],
     "tp_hr_attendance.action_my_requests": ["tp_hr_attendance.menu_mine"],
-    "tp_request.action_att_req_mine": ["tp_request.menu_att_req_mine"],
-    "tp_request.action_att_req_to_approve": ["tp_request.menu_att_req_to_approve"],
-    "tp_request.action_att_req_processed": ["tp_request.menu_att_req_processed"],
+    "tp_request.action_att_requests_hub": ["tp_request.menu_att_requests_hub"],
+    "tp_request.action_att_req_mine": ["tp_request.menu_att_requests_hub"],
+    "tp_request.action_att_req_to_approve": ["tp_request.menu_att_requests_hub"],
+    "tp_request.action_att_req_processed": ["tp_request.menu_att_requests_hub"],
     "tp_hr_attendance.action_sources": ["tp_hr_attendance.menu_sources"],
     "tp_hr_attendance.action_enti_employee_images": ["tp_hr_attendance.menu_admin_enti_images", "tp_hr_attendance.menu_sources"],
     "tp_hr_attendance.action_events": ["tp_hr_attendance.menu_admin_events", "tp_hr_attendance.menu_sources"],
@@ -85,6 +85,7 @@ function isAttendanceAction(action) {
         str(action.tag).startsWith("tp_hr_attendance.") ||
         str(action.res_model).startsWith("tp.hr.attendance.") ||
         str(action.tag) === "tp_request.att_requests" ||
+        str(action.xml_id) === "tp_request.action_att_requests_hub" ||
         str(action.xml_id).startsWith("tp_request.action_att_req_")
     );
 }
@@ -173,8 +174,53 @@ export class TpAttendanceSidebar extends TpHrSidebar {
 
     setup() {
         super.setup();
+        this.orm = useService("orm");
+        this.busService = useService("bus_service");
+        this.attBadgeState = proxy({ requestBadge: 0 });
         this._switchingApp = false;
-        onMounted(() => this.syncActive());
+        this._badgeTimer = null;
+        this._unsubReqBus = null;
+        this._badgeLoaded = false;
+
+        onMounted(() => {
+            this.syncActive();
+            this._refreshRequestBadge();
+            try {
+                this._unsubReqBus = this.busService.subscribe("tp_request/updated", () => {
+                    browser.clearTimeout(this._badgeTimer);
+                    this._badgeTimer = browser.setTimeout(() => this._refreshRequestBadge(), 300);
+                });
+                this.busService.start();
+            } catch {
+                this._unsubReqBus = null;
+            }
+        });
+        onWillUnmount(() => {
+            browser.clearTimeout(this._badgeTimer);
+            if (typeof this._unsubReqBus === "function") {
+                this._unsubReqBus();
+            }
+        });
+    }
+
+    async _refreshRequestBadge() {
+        if (!this.app()) {
+            return;
+        }
+        try {
+            const counts = await this.orm.call("tp.request", "tp_attendance_request_counts", []);
+            this.attBadgeState.requestBadge = Number(counts?.badge_count || 0);
+            this._badgeLoaded = true;
+        } catch {
+            // tp_request may not be available or user session refreshed; keep badge quiet.
+        }
+    }
+
+    leafBadge(leaf) {
+        if (leaf?.xmlid === "tp_request.menu_att_requests_hub") {
+            return this.attBadgeState?.requestBadge || 0;
+        }
+        return 0;
     }
 
     syncActive() {
@@ -191,6 +237,9 @@ export class TpAttendanceSidebar extends TpHrSidebar {
             }
         }
         super.syncActive();
+        if (this.app() && !this._badgeLoaded) {
+            this._refreshRequestBadge();
+        }
     }
 
     resolveFallbackLeaf(leaves, current, controllerModel = "") {

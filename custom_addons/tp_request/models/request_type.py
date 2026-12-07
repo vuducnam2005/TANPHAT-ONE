@@ -7,6 +7,7 @@ from odoo import _, api, fields, models
 from odoo.exceptions import AccessError, UserError, ValidationError
 
 from .request_common import (
+    ALL_ATTENDANCE_HANDLER_KINDS,
     ALL_REQUIRED_LABEL,
     APPROVAL_POLICIES,
     APPROVER_RULES,
@@ -353,9 +354,7 @@ class TpRequestType(models.Model):
             ], limit=1)
         else:
             employee = employee.sudo()
-        if self.handler_kind == 'attendance_correction':
-            return self._tp_resolve_configured_preview(requester, company, employee, project)
-        if self.handler_kind in ('leave_request', 'late_arrival') or any(
+        if self.handler_kind in ALL_ATTENDANCE_HANDLER_KINDS or any(
             s.approver_rule == 'direct_manager_and_system_admins' for s in self.step_ids
         ):
             return self._tp_resolve_direct_manager_and_admins_preview(requester, company, employee)
@@ -612,26 +611,46 @@ class TpRequestType(models.Model):
             })
 
         first_cfg = self.step_ids.sorted(lambda s: (s.sequence, s.id))[:1]
+        default_step_names = {
+            'leave_request': _('Quản lý trực tiếp / Admin hệ thống duyệt nghỉ phép'),
+            'late_arrival': _('Quản lý trực tiếp / Admin hệ thống duyệt xin đi muộn'),
+            'early_leave': _('Quản lý trực tiếp / Admin hệ thống duyệt xin về sớm'),
+            'attendance_supplement': _('Quản lý trực tiếp / Admin hệ thống duyệt bổ sung chấm công'),
+            'attendance_correction': _('Quản lý trực tiếp / Admin hệ thống duyệt điều chỉnh công'),
+            'business_trip': _('Quản lý trực tiếp / Admin hệ thống duyệt công tác / làm ngoài VP'),
+            'overtime_request': _('Quản lý trực tiếp / Admin hệ thống duyệt tăng ca'),
+            'shift_swap': _('Quản lý trực tiếp / Admin hệ thống duyệt đổi ca / làm bù'),
+        }
         step_name = (
             first_cfg.name if first_cfg and first_cfg.approver_rule == 'direct_manager_and_system_admins'
-            else (
-                _('Quản lý trực tiếp / Admin hệ thống duyệt nghỉ phép')
-                if self.handler_kind == 'leave_request'
-                else _('Quản lý trực tiếp / Admin hệ thống duyệt xin đi muộn')
+            else default_step_names.get(self.handler_kind, _('Quản lý trực tiếp / Admin hệ thống phê duyệt'))
+        )
+        sla_hours = (
+            (first_cfg.sla_hours if first_cfg else 0.0)
+            or self.sla_hours
+            or (8.0 if self.handler_kind in ('late_arrival', 'early_leave') else 16.0)
+        )
+
+        # DEC-081 (§1 & §6): Direct Manager is MANDATORY for EVERY requester tier (Employee, Dept Head,
+        # Business Admin, System Admin, Supreme Admin). Missing/self/archived/locked direct manager allows
+        # saving as DRAFT only and HARD-BLOCKS submitting (never silently bypasses to System Admins!).
+        missing_reasons = []
+        has_valid_direct_manager = bool(mgr_info['state'] == 'ok' and mgr_user and mgr_user.id != requester.id)
+        mgr_warning = '' if has_valid_direct_manager else (
+            mgr_info['message']
+            or _(
+                'Hồ sơ nhân sự chưa có Quản lý trực tiếp hợp lệ khác người gửi. '
+                'Vui lòng lưu nháp và liên hệ bộ phận Nhân sự hoặc Admin hệ thống để cập nhật.',
             )
         )
-        sla_hours = (first_cfg.sla_hours if first_cfg else 0.0) or self.sla_hours or (8.0 if self.handler_kind == 'late_arrival' else 16.0)
-
-        missing_reasons = []
-        mgr_warning = mgr_info['message'] if mgr_info['state'] != 'ok' else ''
-        if not pool:
-            msg = _(
-                'Không tìm thấy bất kỳ người xử lý hợp lệ nào (Quản lý trực tiếp, Admin hệ thống hoặc Admin tối cao '
-                'khác người gửi trong công ty). Vui lòng bổ sung cấu hình trước khi gửi đơn.',
-            )
-            if mgr_warning:
-                msg = f'{mgr_warning} {msg}'
-            missing_reasons.append(msg)
+        if not has_valid_direct_manager:
+            missing_reasons.append(mgr_warning)
+        elif not pool:
+            missing_reasons.append(_(
+                'Không tìm thấy người xử lý hợp lệ khác người gửi trong công ty. '
+                'Vui lòng liên hệ bộ phận Nhân sự hoặc Admin hệ thống để kiểm tra cấu hình.',
+            ))
+        can_submit_ok = bool(has_valid_direct_manager and pool)
 
         steps_data = [{
             'step_template_id': first_cfg.id if first_cfg else False,
@@ -650,7 +669,7 @@ class TpRequestType(models.Model):
             'approver_ids': pool.ids,
             'approvers': recipients,
             'missing_reason': missing_reasons[0] if missing_reasons else '',
-            'ready': bool(pool),
+            'ready': can_submit_ok,
         }]
 
         return {
@@ -667,13 +686,13 @@ class TpRequestType(models.Model):
             'executor_ids': [],
             'executors': [],
             'executor_missing': '',
-            'can_submit': bool(pool),
-            'can_submit_now': bool(pool),
+            'can_submit': can_submit_ok,
+            'can_submit_now': can_submit_ok,
             'missing_reasons': missing_reasons,
             'route': {
                 'mode': 'direct_manager_and_system_admins',
                 'special_label': _(
-                    'Đơn gửi đồng thời tới Quản lý trực tiếp, Admin hệ thống và Admin tối cao. '
+                    'Đơn bắt buộc gửi tới Quản lý trực tiếp cùng Admin hệ thống và Admin tối cao. '
                     'Chỉ cần MỘT người có quyền phê duyệt là đơn có hiệu lực ngay.',
                 ),
                 'department_name': employee.department_id.sudo().name if employee and employee.department_id else '',
@@ -683,13 +702,19 @@ class TpRequestType(models.Model):
                         'user_id': mgr_user.id,
                         'name': mgr_info['employee'].name if mgr_info['employee'] else mgr_user.sudo().name,
                     }
-                    if mgr_info['state'] == 'ok' and mgr_user else None
+                    if has_valid_direct_manager else None
                 ),
                 'direct_manager_state': mgr_info['state'],
                 'direct_manager_source': mgr_info['source'],
                 'direct_manager_source_label': mgr_info['source_label'],
                 'direct_manager_warning': mgr_warning,
-                'needs_manager_config': bool(mgr_warning and pool),
+                'direct_manager_required': True,
+                'has_valid_direct_manager': has_valid_direct_manager,
+                'needs_manager_config': not has_valid_direct_manager,
+                'hr_contact_guidance': (
+                    _('Bạn vẫn có thể lưu nháp đơn này. Vui lòng liên hệ bộ phận Nhân sự hoặc Admin hệ thống để cập nhật Quản lý trực tiếp trên hồ sơ nhân sự.')
+                    if not has_valid_direct_manager else ''
+                ),
                 'recipients': recipients,
                 'needs_admin_choice': False,
                 'admin_candidates': [],

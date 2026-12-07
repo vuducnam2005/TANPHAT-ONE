@@ -803,10 +803,11 @@ export class MyAttendance extends Component {
         return Boolean(this.env.services?.tp_att_request_dialogs);
     }
 
-    openLeaveRequest(workDate = "") {
-        const defaultDate = workDate || this.data?.today || "";
-        this.env.services?.tp_att_request_dialogs?.openLeaveDialog({
-            defaultDate,
+    openCreateAttRequest(workDate = "", handlerKind = "") {
+        const initialDate = workDate || this.data?.today || "";
+        this.env.services?.tp_att_request_dialogs?.openCreateDialog({
+            initialDate,
+            initialHandlerKind: handlerKind,
             onSaved: () => {
                 if (workDate) {
                     this.state.expandedDate = workDate;
@@ -816,17 +817,12 @@ export class MyAttendance extends Component {
         });
     }
 
+    openLeaveRequest(workDate = "") {
+        return this.openCreateAttRequest(workDate, "leave_request");
+    }
+
     openLateRequest(workDate = "") {
-        const defaultDate = workDate || this.data?.today || "";
-        this.env.services?.tp_att_request_dialogs?.openLateDialog({
-            defaultDate,
-            onSaved: () => {
-                if (workDate) {
-                    this.state.expandedDate = workDate;
-                }
-                this.load();
-            },
-        });
+        return this.openCreateAttRequest(workDate, "late_arrival");
     }
 
     openAttRequestDetail(reqId) {
@@ -842,7 +838,7 @@ export class MyAttendance extends Component {
     }
 
     openAttRequestsList() {
-        return this.action.doAction("tp_request.action_att_req_mine");
+        return this.action.doAction("tp_request.action_att_requests_hub");
     }
 
     openStandalone() {

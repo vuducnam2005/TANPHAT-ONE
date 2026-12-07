@@ -22,7 +22,6 @@ from odoo.exceptions import AccessError, ConcurrencyError, UserError, Validation
 from .attendance_common import (
     DEFAULT_TZ,
     can,
-    correction_admins,
     internal,
     is_internal,
     is_original_admin,
@@ -30,20 +29,28 @@ from .attendance_common import (
     local_today,
     normalize_location,
     require,
-    require_correction_admin,
     require_original_admin,
+    resolve_direct_manager_att,
+    system_admin_users,
     utc_to_local,
 )
 from .attendance_import import ADVISORY_KEY
 from .attendance_logic import WEEKDAY_FULL_LABELS
 
 STATES = [
-    ('draft', 'Nháp'), ('submitted', 'Chờ admin duyệt'), ('withdrawn', 'Đã thu hồi'),
-    ('approved', 'Đã duyệt'), ('returned', 'Trả lại'), ('cancelled', 'Đã hủy'),
+    ('draft', 'Nháp'), ('submitted', 'Chờ duyệt'), ('withdrawn', 'Đã thu hồi'),
+    ('approved', 'Đã duyệt'), ('returned', 'Trả lại'), ('rejected', 'Từ chối'),
+    ('cancelled', 'Đã hủy'), ('invalidated', 'Đã vô hiệu lực'),
 ]
 OPERATION_KINDS = [
     ('adjust', 'Điều chỉnh / sửa giờ'),
     ('clear_day', 'Xóa công ngày'),
+]
+SUPPLEMENT_KINDS = [
+    ('adjust', 'Điều chỉnh công'),
+    ('missing_in', 'Quên chấm vào'),
+    ('missing_out', 'Quên chấm ra'),
+    ('missing_both', 'Thiếu cả vào và ra'),
 ]
 SOURCE_KIND_LABELS = {
     'enti': 'API chấm công ENTI',
@@ -52,13 +59,15 @@ SOURCE_KIND_LABELS = {
     'api': 'API máy chấm công',
 }
 CORRECTION_BUS_TYPE = 'tp_hr_attendance/correction_updated'
-OWNER_FIELDS = {'work_date', 'requested_in', 'requested_out', 'reason', 'evidence_file', 'evidence_name'}
+OWNER_FIELDS = {'work_date', 'requested_in', 'requested_out', 'supplement_kind', 'reason', 'evidence_file', 'evidence_name'}
 # Derived on create from the session user's employee; client values are recomputed, never trusted.
 DERIVED_FIELDS = {'employee_id', 'company_id', 'department_id', 'employee_code', 'employee_name'}
 # Values the web client may echo back for a new record; anything else on a system field is refused.
-NEUTRAL = {'state': 'draft', 'name': 'Mới', 'version': 1, 'operation_kind': 'adjust'}
-NO_REVIEWER = ('Chưa có admin (admin gốc hoặc admin được ủy quyền đang hiệu lực) khác bạn để nhận duyệt điều chỉnh công '
-               'của công ty này. Vui lòng liên hệ quản trị hệ thống.')
+NEUTRAL = {'state': 'draft', 'name': 'Mới', 'version': 1, 'operation_kind': 'adjust', 'supplement_kind': 'adjust'}
+NO_REVIEWER = (
+    'Hồ sơ nhân sự chưa có Quản lý trực tiếp hợp lệ để nhận đơn. '
+    'Bạn có thể lưu nháp và liên hệ bộ phận Nhân sự hoặc Admin hệ thống để cập nhật quản lý trực tiếp.'
+)
 
 
 def float_clock(value):
@@ -130,6 +139,9 @@ class AttendanceCorrection(models.Model):
     operation_kind = fields.Selection(
         OPERATION_KINDS, 'Loại thao tác', default='adjust', required=True, readonly=True, index=True, copy=False,
     )
+    supplement_kind = fields.Selection(
+        SUPPLEMENT_KINDS, 'Loại bổ sung / điều chỉnh', default='adjust', required=True, index=True, copy=False,
+    )
     requested_in = fields.Float('Giờ vào đúng')
     # Empty only on an admin direct edit (DEC-068) or explicit clear_day (DEC-078); see _tp_validate.
     requested_out = fields.Float('Giờ ra đúng')
@@ -148,8 +160,14 @@ class AttendanceCorrection(models.Model):
     reviewer_id = fields.Many2one('res.users', 'Người xử lý', readonly=True, copy=False)
     reviewed_at = fields.Datetime('Xử lý lúc', readonly=True, copy=False)
     review_note = fields.Text('Ý kiến người xử lý', readonly=True, copy=False)
+    direct_manager_user_id = fields.Many2one('res.users', 'Quản lý trực tiếp', readonly=True, index=True, copy=False)
     reviewer_user_ids = fields.Many2many('res.users', 'tp_hr_att_correction_reviewer_rel', 'correction_id', 'user_id',
-                                         'Admin nhận duyệt', readonly=True, copy=False)
+                                         'Người nhận duyệt', readonly=True, copy=False)
+    all_reviewer_user_ids = fields.Many2many('res.users', 'tp_hr_att_correction_all_reviewer_rel', 'correction_id', 'user_id',
+                                             'Lịch sử người nhận duyệt', readonly=True, copy=False)
+    invalidated_by_id = fields.Many2one('res.users', 'Người vô hiệu lực', readonly=True, copy=False)
+    invalidated_at = fields.Datetime('Vô hiệu lực lúc', readonly=True, copy=False)
+    invalidate_reason = fields.Text('Lý do vô hiệu lực', readonly=True, copy=False)
     is_amendment = fields.Boolean('Đính chính kỳ đã chốt', readonly=True, copy=False)
     period_id = fields.Many2one('tp.hr.attendance.period', 'Kỳ đã đính chính', readonly=True, copy=False)
     day_id = fields.Many2one('tp.hr.attendance.day', 'Ngày công tổng hợp', readonly=True, copy=False, ondelete='set null')
@@ -174,22 +192,21 @@ class AttendanceCorrection(models.Model):
     @api.depends_context('uid')
     def _compute_tp_flags(self):
         Period = self.env['tp.hr.attendance.period']
-        admins = {}
         for record in self:
             company = record.company_id
-            if company.id not in admins:
-                admins[company.id] = self._tp_reviewers_for(company)
-            owner = record.sudo().employee_id.user_id if record.employee_id else self.env.user
+            emp = record.sudo().employee_id
+            owner = emp.user_id if emp else self.env.user
             locked = bool(record.work_date and company and Period._tp_is_locked(company.id, record.work_date))
             record.tp_is_owner = owner == self.env.user
             record.tp_period_locked = locked
-            # Display hint only: _tp_check_reviewer re-checks the live admin right on every action.
+            is_live_rev = record._tp_is_live_reviewer(user=self.env.user) if record.state == 'submitted' else False
             record.tp_can_review = bool(
                 record.state == 'submitted' and owner != self.env.user
-                and company in self.env.companies and self.env.user in admins[company.id]
-                and (not locked or can(self.env, 'lock', company)))
+                and company in self.env.companies and is_live_rev
+                and (not locked or (is_original_admin(self.env, company) and can(self.env, 'lock', company))))
             record.tp_can_withdraw = bool(owner == self.env.user and record.state == 'submitted' and not locked)
-            record.tp_has_reviewer = bool(admins[company.id] - owner)
+            mgr_info = resolve_direct_manager_att(self.env, emp, company) if (emp and company) else {'state': 'missing'}
+            record.tp_has_reviewer = bool(mgr_info['state'] == 'ok')
 
     @api.depends('name', 'employee_name', 'work_date')
     def _compute_display_name(self):
@@ -206,27 +223,69 @@ class AttendanceCorrection(models.Model):
         return self.env['hr.employee'].sudo().search([('user_id', '=', self.env.uid), ('company_id', '=', company.id)], limit=1)
 
     @api.model
-    def _tp_reviewers_for(self, company, department=None, owner=None):
-        """Every department's requests go to the company's admins (Original + live delegated); never the requester.
+    def _tp_reviewers_for(self, company, department=None, owner=None, employee=None):
+        """DEC-081 unified routing: Direct Manager + System Admins + Supreme Admin (deduplicated, never self).
 
-        ``department`` is kept for callers but no longer narrows the list: department heads and
-        attendance assignments do not approve. No admin = empty list (no substitute).
+        Business/Delegated Admins (``admin_level='admin'``) are NOT included unless they ARE the
+        requester's direct manager.
         """
         users = self.env['res.users']
         if not company:
             return users
-        users = correction_admins(self.env, company)
-        return users - owner if owner else users
+        emp = employee
+        if not emp and owner:
+            emp = self.env['hr.employee'].sudo().search([
+                ('user_id', '=', owner.id), ('company_id', '=', company.id),
+            ], limit=1)
+        mgr_u = self.env['res.users']
+        if emp:
+            mgr_info = resolve_direct_manager_att(self.env, emp, company)
+            if mgr_info['state'] == 'ok':
+                mgr_u = mgr_info['user']
+        sys_admins = system_admin_users(self.env, company)
+        pool = mgr_u | sys_admins
+        return pool - owner if owner else pool
+
+    def _tp_is_live_reviewer(self, user=None, lock=False):
+        """Live check: active System Admin / Supreme Admin OR live Direct Manager of employee; never self."""
+        self.ensure_one()
+        user = (user or self.env.user).sudo().with_context(active_test=False)
+        company = self.company_id
+        if not company or not user.active or user.share or user.id == 1:
+            return False
+        if 'tp_hr_locked' in user._fields and user.tp_hr_locked:
+            return False
+        if company not in user.company_ids:
+            return False
+        emp = self.sudo().employee_id
+        if emp and emp.user_id and emp.user_id.id == user.id:
+            return False
+        if is_original_admin(self.with_user(user.id).env, company, lock=lock):
+            return True
+        if emp:
+            mgr = resolve_direct_manager_att(self.env, emp, company)
+            return bool(mgr['state'] == 'ok' and mgr['user'].id == user.id)
+        return False
 
     def _tp_sync_reviewers(self):
-        """Stored recipient list = the company's admins now (Original + live delegated), never the requester."""
+        """Stored recipient list = Direct Manager + System Admins + Supreme Admin, never the requester."""
         for record in internal(self):
             if record.state == 'draft':
                 wanted = record.env['res.users']
             else:
-                wanted = self._tp_reviewers_for(record.company_id, record.department_id, record.employee_id.user_id)
+                wanted = self._tp_reviewers_for(
+                    record.company_id, record.department_id, record.employee_id.user_id, employee=record.employee_id,
+                )
+            vals = {}
             if set(wanted.ids) != set(record.reviewer_user_ids.ids):
-                record.write({'reviewer_user_ids': [(6, 0, wanted.ids)]})
+                vals['reviewer_user_ids'] = [(6, 0, wanted.ids)]
+            all_ids = set(record.all_reviewer_user_ids.ids) | set(wanted.ids)
+            if record.reviewer_id:
+                all_ids.add(record.reviewer_id.id)
+            if all_ids != set(record.all_reviewer_user_ids.ids):
+                vals['all_reviewer_user_ids'] = [(6, 0, sorted(all_ids))]
+            if vals:
+                record.write(vals)
 
     @api.model
     def _tp_refresh_reviewers(self, companies=None):
@@ -257,8 +316,9 @@ class AttendanceCorrection(models.Model):
             start, end = float_clock(record.requested_in), float_clock(record.requested_out)
             if start is None or end is None:
                 raise ValidationError(self.env._('Giờ vào/ra phải nằm trong ngày (00:00–23:59).'))
-            # Only the admin direct edit may leave the out empty; an employee request always gives both times.
-            if (record.requested_out or not record.admin_edit) and end <= start:
+            # Admin direct edit OR 'missing_in' supplement without recorded out may leave requested_out empty (0.0).
+            allow_open_out = bool(record.admin_edit or record.supplement_kind == 'missing_in')
+            if (record.requested_out or not allow_open_out) and end <= start:
                 raise ValidationError(self.env._('Giờ ra phải sau giờ vào trong cùng ngày công.'))
 
     def _tp_log(self, action, **detail):
@@ -286,7 +346,7 @@ class AttendanceCorrection(models.Model):
         Bus = self.env['bus.bus'].sudo()
         for record in self.sudo():
             owner = record.employee_id.user_id
-            admins = self._tp_reviewers_for(record.company_id, record.department_id, owner)
+            admins = self._tp_reviewers_for(record.company_id, record.department_id, owner, employee=record.employee_id)
             recipients = (owner | admins).filtered(lambda u: u.active)
             payload = {
                 'correction_id': record.id,
@@ -436,7 +496,13 @@ class AttendanceCorrection(models.Model):
             record._tp_validate()
             if not (record.reason or '').strip():
                 raise UserError(self.env._('Nhập giải trình trước khi gửi duyệt.'))
-            reviewers = self._tp_reviewers_for(record.company_id, record.department_id, self.env.user)
+            # DEC-081 (§1 & §6): Mandatory Direct Manager check — NEVER silently bypass to System Admins!
+            mgr_info = resolve_direct_manager_att(self.env, record.employee_id, record.company_id)
+            if mgr_info['state'] != 'ok' or not mgr_info['user'] or mgr_info['user'].id == self.env.uid:
+                raise UserError(mgr_info['message'] or self.env._(NO_REVIEWER))
+            reviewers = self._tp_reviewers_for(
+                record.company_id, record.department_id, self.env.user, employee=record.employee_id,
+            )
             if not reviewers:
                 raise UserError(self.env._(NO_REVIEWER))
             if self.sudo().search_count([('id', '!=', record.id), ('employee_id', '=', record.employee_id.id),
@@ -444,10 +510,14 @@ class AttendanceCorrection(models.Model):
                 raise UserError(self.env._('Ngày này đã có phiếu đang chờ duyệt; chờ kết quả hoặc thu hồi phiếu đó.'))
             day = self.env['tp.hr.attendance.day'].sudo().search(
                 [('employee_id', '=', record.employee_id.id), ('work_date', '=', record.work_date)], limit=1)
+            all_rev = sorted(set(record.all_reviewer_user_ids.ids) | set(reviewers.ids))
             internal(record).write({
                 'state': 'submitted', 'submitted_at': fields.Datetime.now(), 'version': record.version + 1,
                 'current_in': day.in_time or False, 'current_out': day.out_time or False, 'day_id': day.id or False,
-                'reviewer_user_ids': [(6, 0, reviewers.ids)], 'reviewer_id': False, 'reviewed_at': False, 'review_note': False,
+                'direct_manager_user_id': mgr_info['user'].id,
+                'reviewer_user_ids': [(6, 0, reviewers.ids)],
+                'all_reviewer_user_ids': [(6, 0, all_rev)],
+                'reviewer_id': False, 'reviewed_at': False, 'review_note': False,
             })
             record._tp_log('correction_submit', reviewers=reviewers.ids)
             record._tp_notify_bus('submit')
@@ -506,7 +576,91 @@ class AttendanceCorrection(models.Model):
         self.check_access('read')
         if self.sudo().employee_id.user_id == self.env.user:
             raise AccessError(self.env._('Không tự duyệt hoặc trả đề nghị của chính mình.'))
-        require_correction_admin(self.env, self.company_id)
+        if not self._tp_is_live_reviewer(user=self.env.user, lock=True):
+            raise AccessError(self.env._(
+                'Chỉ Quản lý trực tiếp của nhân viên, Admin hệ thống hoặc Admin tối cao mới có quyền xử lý '
+                'đơn bổ sung / điều chỉnh công này. Admin nghiệp vụ không có quyền duyệt nếu không phải Quản lý trực tiếp.',
+            ))
+
+    def action_reject(self, note=None):
+        self.ensure_one()
+        self.check_access('read')
+        self._tp_lock_rows()
+        if self.state != 'submitted':
+            raise UserError(self.env._('Phiếu không còn chờ duyệt (đã được xử lý trước đó).'))
+        self._tp_check_reviewer()
+        if not (note or '').strip():
+            raise UserError(self.env._('Nhập lý do từ chối trước khi xác nhận.'))
+        internal(self).write({
+            'state': 'rejected', 'reviewer_id': self.env.user.id, 'reviewed_at': fields.Datetime.now(),
+            'review_note': note.strip(), 'version': self.version + 1,
+        })
+        self._tp_sync_reviewers()
+        self._tp_log('correction_reject')
+        self._tp_notify_bus('reject')
+        return True
+
+    def action_invalidate(self, reason=None):
+        """System Admin invalidates an approved adjustment/supplement, cleanly reverting derived day session."""
+        self.ensure_one()
+        self.check_access('read')
+        self._tp_lock_rows()
+        if not is_original_admin(self.env, self.company_id, lock=True):
+            raise AccessError(self.env._('Chỉ Admin hệ thống mới có quyền vô hiệu lực phiếu đã duyệt.'))
+        if self.sudo().employee_id.user_id == self.env.user:
+            raise AccessError(self.env._('Không tự vô hiệu lực phiếu do chính mình gửi.'))
+        if self.state != 'approved':
+            raise UserError(self.env._('Chỉ vô hiệu lực được phiếu đang ở trạng thái Đã duyệt.'))
+        if self.operation_kind == 'clear_day':
+            raise UserError(self.env._('Không thể vô hiệu lực thao tác xóa công trực tiếp qua luồng đơn.'))
+        clean_reason = (reason or '').strip()
+        if not clean_reason:
+            raise UserError(self.env._('Bắt buộc nhập lý do vô hiệu lực.'))
+        self.env.cr.execute('SELECT pg_advisory_xact_lock(%s, %s)', [ADVISORY_KEY, self.company_id.id])
+        period = self.env['tp.hr.attendance.period'].sudo().search([
+            ('company_id', '=', self.company_id.id), ('state', '=', 'locked'),
+            ('date_from', '<=', self.work_date), ('date_to', '>=', self.work_date)], limit=1)
+        if period:
+            require(self.env, 'lock', self.company_id)
+            internal(period).write({'version': period.version + 1})
+            self.env['tp.hr.attendance.log']._tp_log(period, 'period_amend', {
+                'request': self.name, 'operation_kind': 'invalidate',
+                'employee_id': self.employee_id.id, 'work_date': self.work_date,
+                'version': period.version, 'reason': clean_reason,
+            })
+        # Check if a newer clear_day tombstone exists on this date (NEVER revive deleted punches!)
+        has_clear_day = bool(self.sudo().search_count([
+            ('company_id', '=', self.company_id.id),
+            ('employee_id', '=', self.employee_id.id),
+            ('work_date', '=', self.work_date),
+            ('state', '=', 'approved'),
+            ('operation_kind', '=', 'clear_day'),
+        ]))
+        Session = internal(self.env['tp.hr.attendance.session']).with_context(active_test=False)
+        if self.session_id and self.session_id.active:
+            internal(self.session_id).write({'active': False, 'superseded_reason': f'Vô hiệu lực {self.name}: {clean_reason}'})
+        if not has_clear_day:
+            prior = Session.search([
+                ('employee_id', '=', self.employee_id.id),
+                ('work_date', '=', self.work_date),
+                ('active', '=', False),
+                ('superseded_by_id', '=', self.id),
+            ])
+            if prior:
+                prior.write({'active': True, 'superseded_by_id': False, 'superseded_reason': False})
+        internal(self).write({
+            'state': 'invalidated',
+            'invalidated_by_id': self.env.user.id,
+            'invalidated_at': fields.Datetime.now(),
+            'invalidate_reason': clean_reason,
+            'version': self.version + 1,
+        })
+        self.env['tp.hr.attendance.day']._tp_refresh(
+            self.company_id, {(self.employee_id.id, self.work_date)}, allow_locked=bool(period),
+        )
+        self._tp_log('correction_invalidate', reason=clean_reason, amendment=bool(period))
+        self._tp_notify_bus('invalidate')
+        return True
 
     def action_return(self, note=None):
         self.ensure_one()
@@ -580,7 +734,10 @@ class AttendanceCorrection(models.Model):
             ('date_from', '<=', self.work_date), ('date_to', '>=', self.work_date)], limit=1)
         note = (note or '').strip()
         if period:
-            require(self.env, 'lock', self.company_id)
+            if not is_original_admin(self.env, self.company_id, lock=True) or not can(self.env, 'lock', self.company_id):
+                raise AccessError(self.env._(
+                    'Ngày công thuộc kỳ đã chốt; chỉ Admin hệ thống có quyền chốt kỳ mới được phê duyệt đính chính kèm lý do.',
+                ))
             if not note:
                 raise UserError(self.env._('Ngày thuộc kỳ đã chốt: nhập lý do đính chính trước khi duyệt.'))
         check_in = local_to_utc(self.work_date, float_clock(self.requested_in), DEFAULT_TZ)

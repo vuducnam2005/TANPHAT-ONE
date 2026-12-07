@@ -7,10 +7,9 @@ from odoo.exceptions import AccessError, UserError
 
 from .request_common import (
     ADMIN_LEVEL_RULES,
-    APPROVAL_STATES,
-    HANDLER_KINDS,
-    INTERNAL,
-    active_internal_users,
+    ALL_ATTENDANCE_HANDLER_KINDS,
+    ATTENDANCE_BRIDGE_HANDLER_KINDS,
+    add_company_working_hours,
     format_dt_local,
     internal,
     is_live_admin_user,
@@ -317,7 +316,6 @@ class TpRequestLifecycle(models.Model):
         self._tp_finish_step_for_others(step, delegate_user)
 
         if next_step:
-            from .request_common import add_company_working_hours
             next_due = add_company_working_hours(
                 self.env, now, next_step.sla_hours or self.type_id.sla_hours or 24.0,
                 company=self.company_id, department=self.department_id,
@@ -349,7 +347,6 @@ class TpRequestLifecycle(models.Model):
             )
             return {'status': 'next_step', 'next_label': _('Đã chấp thuận thay mặt %s; chuyển bước: %s.', seat_user.sudo().name, next_step.name)}
 
-        from .request_common import add_company_working_hours
         exec_required = self.type_id.requires_execution
         executors = self.executor_user_ids or self.type_id._tp_resolve_executors(company=self.company_id)
         exec_due = (
@@ -639,8 +636,12 @@ class TpRequestLifecycle(models.Model):
         self.ensure_one()
         if self.approval_state != 'approved':
             return _('Chỉ có thể vô hiệu lực hồ sơ đang ở trạng thái Đã duyệt.')
-        if self.handler_kind == 'attendance_correction':
-            return _('Phiếu điều chỉnh công thuộc diện khóa công (DEC-061/068), không thể vô hiệu lực từ phân hệ Đề nghị.')
+        if self.handler_kind in ATTENDANCE_BRIDGE_HANDLER_KINDS:
+            if not self.attendance_correction_id:
+                return _('Không tìm thấy phiếu điều chỉnh / bổ sung công gốc để vô hiệu lực.')
+            if self.attendance_correction_id.sudo().operation_kind == 'clear_day':
+                return _('Thao tác xóa công trực tiếp của Admin hệ thống không thuộc phạm vi vô hiệu lực từ đề nghị.')
+            return ''
         if self.execution_state == 'done':
             return _('Hồ sơ đã hoàn thành thực hiện nên không thể vô hiệu lực.')
         if self.equipment_move_ids or self.equipment_repair_id:
@@ -670,7 +671,12 @@ class TpRequestLifecycle(models.Model):
         block = self._tp_invalidation_block_reason()
         if block:
             raise UserError(block)
-        if self.handler_kind in ('leave_request', 'late_arrival'):
+        if self.handler_kind in ATTENDANCE_BRIDGE_HANDLER_KINDS and self.attendance_correction_id:
+            with self.env.cr.savepoint():
+                self.attendance_correction_id.action_invalidate(reason=clean_reason)
+                self.invalidate_recordset()
+            return True
+        if self.handler_kind in ALL_ATTENDANCE_HANDLER_KINDS:
             self._tp_assert_attendance_period_amendment(action_label='vô hiệu lực đơn', reason=clean_reason)
 
         now = fields.Datetime.now()
@@ -695,8 +701,9 @@ class TpRequestLifecycle(models.Model):
         recipients = (self.requester_user_id | self.executor_user_ids | self.assigned_executor_id | self.follower_user_ids) - self.env.user
         if recipients:
             self._tp_close_stale_notifications(recipients)
-            if self.handler_kind in ('leave_request', 'late_arrival'):
+            if self.handler_kind in ALL_ATTENDANCE_HANDLER_KINDS:
                 summary_txt = self._tp_concise_notification_summary('Đã vô hiệu lực', actor_name=self.env.user.name)
+                summary_txt = f'{summary_txt} Lý do: {clean_reason}'
             else:
                 summary_txt = _('Admin hệ thống %(adm)s đã vô hiệu lực đề nghị "%(title)s". Lý do: %(reason)s',
                                 adm=self.env.user.name, title=self.title, reason=clean_reason)
@@ -706,7 +713,7 @@ class TpRequestLifecycle(models.Model):
                 summary_txt,
                 event_type='rejected',
             )
-        if self.handler_kind in ('leave_request', 'late_arrival'):
+        if self.handler_kind in ALL_ATTENDANCE_HANDLER_KINDS:
             self._tp_notify_attendance_bus()
         return True
 

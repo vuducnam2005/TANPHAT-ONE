@@ -381,7 +381,8 @@ class AttendanceDayOverview(models.Model):
             ], order='approved_at asc, id asc'):
                 unit = (req.leave_unit or 'full_day') if (has_unit and req.handler_kind == 'leave_request') else 'full_day'
                 if req.handler_kind == 'business_trip':
-                    label = 'Công tác đã duyệt'
+                    tk = getattr(req, 'trip_kind', 'business_trip') or 'business_trip'
+                    label = 'Làm việc ngoài VP đã duyệt' if tk == 'onsite_work' else 'Công tác đã duyệt'
                 elif unit == 'half_morning':
                     label = 'Nghỉ phép sáng đã duyệt'
                 elif unit == 'half_afternoon':
@@ -411,7 +412,7 @@ class AttendanceDayOverview(models.Model):
                     'handler_kind': req.handler_kind,
                     'leave_unit': unit,
                     'days_count': req.leave_days_count or 0.0,
-                    'url': f'/app/de-nghi/ho-so/{req.id}',
+                    'url': f'/app/cham-cong/yeu-cau?don={req.id}',
                 }
                 for day in target_days:
                     _merge_entry((req.requester_employee_id.id, day), unit, label, req.handler_kind, req_info=req_info)
@@ -442,8 +443,125 @@ class AttendanceDayOverview(models.Model):
                 'expected_time': req.late_expected_time or '',
                 'approved_minutes': int(req.late_minutes or 0),
                 'schedule_note': req.late_schedule_note or '',
-                'url': f'/app/de-nghi/ho-so/{req.id}',
+                'url': f'/app/cham-cong/yeu-cau?don={req.id}',
             }
+        return result
+
+    @api.model
+    def _tp_early_leave_requests(self, company, employee_ids, start, end):
+        """``{(employee_id, date): info_dict}`` of approved early-leave requests in tp.request."""
+        if not employee_ids or 'tp.request' not in self.env:
+            return {}
+        Request = self.env['tp.request'].sudo()
+        if 'early_date' not in Request._fields:
+            return {}
+        result = {}
+        for req in Request.search([
+            ('company_id', '=', company.id),
+            ('requester_employee_id', 'in', list(employee_ids)),
+            ('approval_state', '=', 'approved'),
+            ('handler_kind', '=', 'early_leave'),
+            ('early_date', '>=', start),
+            ('early_date', '<=', end),
+        ], order='approved_at asc, id asc'):
+            result[req.requester_employee_id.id, req.early_date] = {
+                'id': req.id,
+                'code': req.code,
+                'title': req.title,
+                'schedule_end': req.early_schedule_end or '',
+                'expected_time': req.early_expected_time or '',
+                'approved_minutes': int(req.early_minutes or 0),
+                'schedule_note': req.early_schedule_note or '',
+                'url': f'/app/cham-cong/yeu-cau?don={req.id}',
+            }
+        return result
+
+    @api.model
+    def _tp_overtime_requests(self, company, employee_ids, start, end):
+        """``{(employee_id, date): [info_dict, ...]}`` of approved overtime requests in tp.request."""
+        if not employee_ids or 'tp.request' not in self.env:
+            return {}
+        Request = self.env['tp.request'].sudo()
+        if 'ot_date' not in Request._fields:
+            return {}
+        result = defaultdict(list)
+        for req in Request.search([
+            ('company_id', '=', company.id),
+            ('requester_employee_id', 'in', list(employee_ids)),
+            ('approval_state', '=', 'approved'),
+            ('handler_kind', '=', 'overtime_request'),
+            ('ot_date', '>=', start),
+            ('ot_date', '<=', end),
+        ], order='ot_time_from asc, id asc'):
+            result[req.requester_employee_id.id, req.ot_date].append({
+                'id': req.id,
+                'code': req.code,
+                'title': req.title,
+                'time_from': req.ot_time_from or '',
+                'time_to': req.ot_time_to or '',
+                'planned_minutes': int(req.ot_planned_minutes or 0),
+                'planned_hours': float(req.ot_planned_hours or 0.0),
+                'work_content': req.ot_work_content or '',
+                'url': f'/app/cham-cong/yeu-cau?don={req.id}',
+            })
+        return result
+
+    @api.model
+    def _tp_shift_swap_requests(self, company, employee_ids, start, end):
+        """``{(employee_id, date): info_dict}`` of approved per-employee shift swap / comp work overrides."""
+        if not employee_ids or 'tp.request' not in self.env:
+            return {}
+        Request = self.env['tp.request'].sudo()
+        if 'swap_from_date' not in Request._fields:
+            return {}
+        result = {}
+        recs = Request.search([
+            ('company_id', '=', company.id),
+            ('requester_employee_id', 'in', list(employee_ids)),
+            ('approval_state', '=', 'approved'),
+            ('handler_kind', '=', 'shift_swap'),
+            '|',
+            '&', ('swap_from_date', '>=', start), ('swap_from_date', '<=', end),
+            '&', ('swap_to_date', '>=', start), ('swap_to_date', '<=', end),
+        ], order='approved_at asc, id asc')
+        for req in recs:
+            emp_id = req.requester_employee_id.id
+            sk = req.swap_kind or 'shift_swap'
+            sk_lbl = 'Làm bù' if sk == 'comp_work' else 'Đổi ca'
+            same_day = bool(req.swap_from_date and req.swap_from_date == req.swap_to_date)
+            if same_day and start <= req.swap_from_date <= end:
+                result[emp_id, req.swap_from_date] = {
+                    'id': req.id, 'code': req.code, 'swap_kind': sk, 'role': 'same_day_shift',
+                    'from_date': req.swap_from_date.isoformat(),
+                    'to_date': req.swap_to_date.isoformat(),
+                    'from_shift': req.swap_from_shift or '',
+                    'to_shift': req.swap_to_shift or '',
+                    'label': f"{sk_lbl} {req.code}: {req.swap_to_shift or '—'}",
+                    'url': f'/app/cham-cong/yeu-cau?don={req.id}',
+                }
+            else:
+                if req.swap_from_date and start <= req.swap_from_date <= end:
+                    to_lbl = req.swap_to_date.strftime('%d/%m/%Y') if req.swap_to_date else '—'
+                    result[emp_id, req.swap_from_date] = {
+                        'id': req.id, 'code': req.code, 'swap_kind': sk, 'role': 'swapped_off',
+                        'from_date': req.swap_from_date.isoformat(),
+                        'to_date': req.swap_to_date.isoformat() if req.swap_to_date else '',
+                        'from_shift': req.swap_from_shift or '',
+                        'to_shift': req.swap_to_shift or '',
+                        'label': f"{sk_lbl} {req.code}: chuyển sang {to_lbl}",
+                        'url': f'/app/cham-cong/yeu-cau?don={req.id}',
+                    }
+                if req.swap_to_date and start <= req.swap_to_date <= end:
+                    fr_lbl = req.swap_from_date.strftime('%d/%m/%Y') if req.swap_from_date else '—'
+                    result[emp_id, req.swap_to_date] = {
+                        'id': req.id, 'code': req.code, 'swap_kind': sk, 'role': 'swapped_in',
+                        'from_date': req.swap_from_date.isoformat() if req.swap_from_date else '',
+                        'to_date': req.swap_to_date.isoformat(),
+                        'from_shift': req.swap_from_shift or '',
+                        'to_shift': req.swap_to_shift or '',
+                        'label': f"{sk_lbl} {req.code}: làm thay ngày {fr_lbl}",
+                        'url': f'/app/cham-cong/yeu-cau?don={req.id}',
+                    }
         return result
 
     @api.model
@@ -481,6 +599,9 @@ class AttendanceDayOverview(models.Model):
         result = {}
         leave = self._tp_leave_days(company, ids, start, end) if ids else None
         late_reqs = self._tp_late_arrival_requests(company, ids, start, end) if ids else {}
+        early_reqs = self._tp_early_leave_requests(company, ids, start, end) if ids else {}
+        ot_reqs = self._tp_overtime_requests(company, ids, start, end) if ids else {}
+        swap_reqs = self._tp_shift_swap_requests(company, ids, start, end) if ids else {}
         if not ids:
             return result, leave is not None
         days = self.search([('company_id', '=', company.id), ('employee_id', 'in', ids), ('work_date', '>=', start),
@@ -522,10 +643,25 @@ class AttendanceDayOverview(models.Model):
             except (ValueError, TypeError):
                 return None
 
+        def _hhmm_to_min(clock_str):
+            if not clock_str or ':' not in str(clock_str):
+                return None
+            try:
+                hh, mm = (int(p) for p in str(clock_str).split(':', 1))
+                return hh * 60 + mm
+            except (ValueError, TypeError):
+                return None
+
         for employee_id in ids:
             for work_date in dates_between(start, end):
                 key = (employee_id, work_date)
+                swap_info = swap_reqs.get(key)
                 scheduled = plan.scheduled(employee_id, work_date)
+                if swap_info:
+                    if swap_info['role'] == 'swapped_off':
+                        scheduled = False
+                    elif swap_info['role'] == 'swapped_in':
+                        scheduled = True
                 raw_leave = leave.get(key) if isinstance(leave, dict) else (
                     {'unit': 'full_day', 'label': 'Nghỉ đã xác nhận', 'handler_kind': 'hr_leave', 'requests': []}
                     if (leave and key in leave) else None
@@ -536,10 +672,13 @@ class AttendanceDayOverview(models.Model):
                     raw_leave = None
                 leave_unit = raw_leave['unit'] if raw_leave else ''
                 leave_label = raw_leave['label'] if raw_leave else ''
+                is_business_trip = bool(raw_leave and raw_leave.get('handler_kind') == 'business_trip')
                 is_full_leave = bool(raw_leave and leave_unit == 'full_day')
                 is_half_leave = bool(raw_leave and leave_unit in ('half_morning', 'half_afternoon'))
                 half_label = 'Nghỉ sáng' if leave_unit == 'half_morning' else ('Nghỉ chiều' if leave_unit == 'half_afternoon' else '')
                 late_req = late_reqs.get(key)
+                early_req = early_reqs.get(key)
+                day_ots = list(ot_reqs.get(key) or [])
                 cell = {
                     'in': '', 'out': '', 'source': '', 'day_id': False, 'late': None, 'early': None,
                     'in_at': None, 'out_at': None, 'location': '', 'location_override': False,
@@ -552,6 +691,17 @@ class AttendanceDayOverview(models.Model):
                     'late_request': late_req,
                     'late_actual': None, 'late_excused': None, 'late_unexcused': None,
                     'late_effective_actual': None, 'late_request_note': '',
+                    'early_request': early_req,
+                    'early_actual': None, 'early_excused': None, 'early_unexcused': None,
+                    'early_request_note': '',
+                    'ot_requests': day_ots,
+                    'ot_planned_minutes': sum(int(o.get('planned_minutes') or 0) for o in day_ots),
+                    'ot_actual_minutes': None,
+                    'ot_note': '',
+                    'swap_info': swap_info,
+                    'swap_role': swap_info['role'] if swap_info else '',
+                    'swap_note': swap_info['label'] if swap_info else '',
+                    'is_business_trip': is_business_trip,
                 }
                 day = day_map.get(key)
                 rec = enti.get(key)
@@ -592,7 +742,9 @@ class AttendanceDayOverview(models.Model):
                         location=((day.location_name or '').strip() if day_overridden else event_loc),
                         location_override=day_overridden,
                     )
-                    if is_full_leave and (cell['in'] or cell['out']):
+                    if is_business_trip:
+                        cell['leave_note'] = f"{leave_label} (có ghi nhận chấm công thực tế {cell['in'] or '—'}–{cell['out'] or '—'})"
+                    elif is_full_leave and (cell['in'] or cell['out']):
                         cell['state'] = 'review'
                         cell['tp_leave_conflict'] = True
                         cell['conflict_note'] = (
@@ -617,7 +769,9 @@ class AttendanceDayOverview(models.Model):
                     # ENTI late belongs to ENTI's own first-in; a corrected first-in makes it unknown.
                     if rec and (rec.vao_dau or '') == (day.in_time or ''):
                         cell['late'], cell['early'] = rec.di_muon or 0, rec.ve_som or 0
-                    if is_full_leave and src_kind != 'correction' and (cell['in'] or cell['out']):
+                    if is_business_trip:
+                        cell['leave_note'] = f"{leave_label} (có ghi nhận chấm công thực tế {cell['in'] or '—'}–{cell['out'] or '—'})"
+                    elif is_full_leave and src_kind != 'correction' and (cell['in'] or cell['out']):
                         cell['state'] = 'review'
                         cell['tp_leave_conflict'] = True
                         cell['conflict_note'] = (
@@ -717,6 +871,79 @@ class AttendanceDayOverview(models.Model):
                                 f"Đơn đi muộn {late_req['code']} đã duyệt đến {exp_time} ({approved_min} phút) · "
                                 f"Chưa xác định số phút muộn thực tế từ nguồn."
                             )
+
+                # Approved Early Leave overlay: NEVER fabricates punch-out or alters raw ENTI timestamps!
+                if early_req:
+                    approved_e = max(0, int(early_req.get('approved_minutes') or 0))
+                    exp_e = early_req.get('expected_time') or '—'
+                    if work_date > today or not cell['out']:
+                        cell['early_actual'] = None
+                        cell['early_excused'] = 0
+                        cell['early_unexcused'] = None
+                        cell['early_request_note'] = (
+                            f"Đơn về sớm {early_req['code']} đã duyệt lúc {exp_e} ({approved_e} phút)"
+                            + ('' if work_date > today else ' · Chưa ghi nhận giờ ra thực tế.')
+                        )
+                    else:
+                        actual_early = cell['early']
+                        if is_half_leave and leave_unit == 'half_afternoon':
+                            rule_obj = plan.rule(employee_id, work_date)
+                            out_f = _hhmm_to_float(cell['out'])
+                            if rule_obj and rule_obj.start_hour < rule_obj.break_start < rule_obj.break_end < rule_obj.end_hour and out_f is not None:
+                                actual_early = max(0, round((rule_obj.break_start - out_f) * 60))
+                        elif actual_early is None:
+                            sched_end_m = _hhmm_to_min(early_req.get('schedule_end'))
+                            out_m = _hhmm_to_min(cell['out'])
+                            if sched_end_m is not None and out_m is not None:
+                                actual_early = max(0, sched_end_m - out_m)
+                        if actual_early is not None:
+                            act_int = max(0, int(actual_early))
+                            exc = min(act_int, approved_e)
+                            unexc = max(0, act_int - exc)
+                            cell['early_actual'] = act_int
+                            cell['early_excused'] = exc
+                            cell['early_unexcused'] = unexc
+                            cell['early_request_note'] = (
+                                f"Đơn về sớm {early_req['code']} (duyệt {approved_e}p): "
+                                f"Sớm thực tế {act_int}p · Cho phép {exc}p · Vượt {unexc}p."
+                            )
+                        else:
+                            cell['early_request_note'] = (
+                                f"Đơn về sớm {early_req['code']} đã duyệt lúc {exp_e} ({approved_e} phút) · "
+                                f"Chưa xác định số phút về sớm thực tế từ nguồn."
+                            )
+
+                # Approved Overtime overlay: strictly distinguishes PLANNED vs ACTUAL punched overlap!
+                if day_ots:
+                    planned_total = cell['ot_planned_minutes']
+                    codes_txt = ', '.join(o['code'] for o in day_ots)
+                    in_m = _hhmm_to_min(cell['in'])
+                    out_m = _hhmm_to_min(cell['out'])
+                    if work_date <= today and in_m is not None and out_m is not None and out_m > in_m:
+                        actual_ot = 0
+                        for o in day_ots:
+                            of_m = _hhmm_to_min(o.get('time_from'))
+                            ot_m = _hhmm_to_min(o.get('time_to'))
+                            if of_m is not None and ot_m is not None and ot_m > of_m:
+                                actual_ot += max(0, min(out_m, ot_m) - max(in_m, of_m))
+                        cell['ot_actual_minutes'] = actual_ot
+                        cell['ot_note'] = (
+                            f"Tăng ca {codes_txt}: được phép {planned_total}p ({round(planned_total / 60, 2):g}h) · "
+                            f"đối chiếu chấm công thực tế {actual_ot}p ({round(actual_ot / 60, 2):g}h)."
+                        )
+                    else:
+                        cell['ot_actual_minutes'] = None
+                        cell['ot_note'] = (
+                            f"Tăng ca {codes_txt}: được phép {planned_total}p ({round(planned_total / 60, 2):g}h)"
+                            + ('' if work_date > today else ' · Chưa đủ giờ chấm công thực tế để đối chiếu.')
+                        )
+
+                # Shift swap double-punch warning (keeps real punches without double-counting workdays)
+                if swap_info and swap_info['role'] == 'swapped_off' and work_date <= today and (cell['in'] or cell['out']):
+                    cell['swap_note'] = (
+                        f"{swap_info['label']} · Có ghi nhận chấm công thực tế ({cell['in'] or '—'}–{cell['out'] or '—'}); "
+                        'không tính trùng ngày công với ngày thay thế.'
+                    )
 
                 cell['label'] = LABELS.get(cell['state'], '')
                 result[key] = cell
@@ -1236,6 +1463,9 @@ class AttendanceDayOverview(models.Model):
                                       'in', 'out', 'state', 'label', 'late', 'cleared',
                                       'leave_note', 'conflict_note', 'leave_unit', 'leave_half_label',
                                       'late_request', 'late_actual', 'late_excused', 'late_unexcused', 'late_request_note',
+                                      'early_request', 'early_actual', 'early_excused', 'early_unexcused', 'early_request_note',
+                                      'ot_planned_minutes', 'ot_actual_minutes', 'ot_note',
+                                      'swap_role', 'swap_note', 'is_business_trip',
                                   )}}
                               for day in days])
         result.update(day_columns=[{'date': day.isoformat(), 'label': str(day.day),
@@ -1272,6 +1502,17 @@ class AttendanceDayOverview(models.Model):
                          'late_excused': cell.get('late_excused'),
                          'late_unexcused': cell.get('late_unexcused'),
                          'late_request_note': cell.get('late_request_note') or '',
+                         'early_request': cell.get('early_request'),
+                         'early_actual': cell.get('early_actual'),
+                         'early_excused': cell.get('early_excused'),
+                         'early_unexcused': cell.get('early_unexcused'),
+                         'early_request_note': cell.get('early_request_note') or '',
+                         'ot_planned_minutes': cell.get('ot_planned_minutes') or 0,
+                         'ot_actual_minutes': cell.get('ot_actual_minutes'),
+                         'ot_note': cell.get('ot_note') or '',
+                         'swap_role': cell.get('swap_role') or '',
+                         'swap_note': cell.get('swap_note') or '',
+                         'is_business_trip': bool(cell.get('is_business_trip')),
                          'can_delete': _cell_can_delete(cell)})
         return {'employee': {key: person[key] for key in ('id', 'name', 'code', 'department')},
                 'start': start.isoformat(), 'end': end.isoformat(), 'period_label': range_label(start, end),
@@ -1345,15 +1586,28 @@ class AttendanceDayOverview(models.Model):
                 ).strftime('%d/%m/%Y %H:%M') if req.withdrawn_at else '',
                 'can_withdraw': req.tp_can_withdraw,
             })
-        # Load caller's own leave_request & late_arrival requests in [start, end] for direct day linking
+        # Load caller's own attendance requests (all 8 types) in [start, end] for direct day linking
         by_date_att_reqs = defaultdict(list)
         if 'tp.request' in self.env:
             Req = self.env['tp.request']
-            has_late = 'late_date' in Req._fields
+            att_kinds = (
+                'leave_request', 'late_arrival', 'early_leave', 'attendance_supplement',
+                'attendance_correction', 'business_trip', 'overtime_request', 'shift_swap',
+            )
+            kind_labels = {
+                'leave_request': 'Nghỉ phép',
+                'late_arrival': 'Xin đi muộn',
+                'early_leave': 'Xin về sớm',
+                'attendance_supplement': 'Bổ sung chấm công',
+                'attendance_correction': 'Điều chỉnh công',
+                'business_trip': 'Công tác / Ngoài VP',
+                'overtime_request': 'Đăng ký tăng ca',
+                'shift_swap': 'Đổi ca / Làm bù',
+            }
             req_dom = [
                 ('company_id', '=', company.id),
                 ('requester_user_id', '=', self.env.uid),
-                ('handler_kind', 'in', ('leave_request', 'late_arrival') if has_late else ('leave_request',)),
+                ('handler_kind', 'in', att_kinds),
             ]
             for areq in Req.search(req_dom, order='submitted_at desc, id desc'):
                 info = {
@@ -1362,21 +1616,37 @@ class AttendanceDayOverview(models.Model):
                     'code': areq.code,
                     'title': areq.title,
                     'handler_kind': areq.handler_kind,
-                    'type_label': 'Nghỉ phép' if areq.handler_kind == 'leave_request' else 'Xin đi muộn',
+                    'type_label': kind_labels.get(areq.handler_kind, areq.type_id.name or 'Yêu cầu'),
                     'approval_state': areq.approval_state,
                     'status_label': areq._tp_status_label() if hasattr(areq, '_tp_status_label') else areq.approval_state,
                     'time_summary': areq._tp_attendance_time_summary() if hasattr(areq, '_tp_attendance_time_summary') else '',
                     'decided_summary': areq._tp_decided_summary() if hasattr(areq, '_tp_decided_summary') else '',
                     'can_withdraw': bool(areq.approval_state in ('draft', 'pending', 'returned') and areq.type_id.allow_withdraw),
-                    'url': f'/app/de-nghi/ho-so/{areq.id}',
+                    'url': f'/app/cham-cong/yeu-cau?don={areq.id}',
                 }
-                if areq.handler_kind == 'leave_request' and areq.leave_date_from and areq.leave_date_to:
+                hk = areq.handler_kind
+                if hk in ('leave_request', 'business_trip') and areq.leave_date_from and areq.leave_date_to:
                     if areq.leave_date_from <= end and areq.leave_date_to >= start:
                         for d in dates_between(max(areq.leave_date_from, start), min(areq.leave_date_to, end)):
                             by_date_att_reqs[d].append(info)
-                elif has_late and areq.handler_kind == 'late_arrival' and areq.late_date:
+                elif hk == 'late_arrival' and getattr(areq, 'late_date', False):
                     if start <= areq.late_date <= end:
                         by_date_att_reqs[areq.late_date].append(info)
+                elif hk == 'early_leave' and getattr(areq, 'early_date', False):
+                    if start <= areq.early_date <= end:
+                        by_date_att_reqs[areq.early_date].append(info)
+                elif hk in ('attendance_supplement', 'attendance_correction') and areq.att_work_date:
+                    if start <= areq.att_work_date <= end:
+                        by_date_att_reqs[areq.att_work_date].append(info)
+                elif hk == 'overtime_request' and getattr(areq, 'ot_date', False):
+                    if start <= areq.ot_date <= end:
+                        by_date_att_reqs[areq.ot_date].append(info)
+                elif hk == 'shift_swap':
+                    seen_sw = set()
+                    for sd in (getattr(areq, 'swap_from_date', False), getattr(areq, 'swap_to_date', False)):
+                        if sd and sd not in seen_sw and start <= sd <= end:
+                            seen_sw.add(sd)
+                            by_date_att_reqs[sd].append(info)
 
         Period = self.env['tp.hr.attendance.period']
         locked_ranges = Period._tp_locked_ranges([company.id])
@@ -1436,6 +1706,17 @@ class AttendanceDayOverview(models.Model):
                 'late_unexcused': cell.get('late_unexcused'),
                 'late_request': cell.get('late_request'),
                 'late_request_note': late_request_note,
+                'early_actual': cell.get('early_actual'),
+                'early_excused': cell.get('early_excused'),
+                'early_unexcused': cell.get('early_unexcused'),
+                'early_request': cell.get('early_request'),
+                'early_request_note': cell.get('early_request_note') or '',
+                'ot_planned_minutes': cell.get('ot_planned_minutes') or 0,
+                'ot_actual_minutes': cell.get('ot_actual_minutes'),
+                'ot_note': cell.get('ot_note') or '',
+                'swap_role': cell.get('swap_role') or '',
+                'swap_note': cell.get('swap_note') or '',
+                'is_business_trip': bool(cell.get('is_business_trip')),
                 'leave_unit': cell.get('leave_unit') or '',
                 'leave_half_label': cell.get('leave_half_label') or '',
                 'weekend': weekday_index >= 5,

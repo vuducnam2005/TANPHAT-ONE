@@ -17,7 +17,7 @@
             <field name="allow_attachment" eval="True"/>
             <field name="require_needed_date" eval="False"/>
             <field name="show_project_field" eval="False"/>
-            <field name="allow_reject" eval="False"/>
+            <field name="allow_reject" eval="True"/>
             <field name="allow_return" eval="True"/>
             <field name="allow_withdraw" eval="True"/>
             <field name="sla_hours">24.0</field>
@@ -28,12 +28,12 @@
         <record id="step_att_correction_1" model="tp.request.type.step">
             <field name="type_id" ref="type_attendance_correction"/>
             <field name="sequence">10</field>
-            <field name="name">Quản trị hệ thống phê duyệt</field>
-            <field name="approver_rule">admin_group</field>
+            <field name="name">Quản lý trực tiếp / Admin hệ thống duyệt điều chỉnh công</field>
+            <field name="approver_rule">direct_manager_and_system_admins</field>
             <field name="approval_policy">any_one</field>
             <field name="sla_hours">24.0</field>
             <field name="can_return" eval="True"/>
-            <field name="can_reject" eval="False"/>
+            <field name="can_reject" eval="True"/>
         </record>
 
         <!-- 2. Cấp phát thiết bị -->

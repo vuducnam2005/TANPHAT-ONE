@@ -86,12 +86,16 @@ def _machine_id_value(raw):
 
 
 def worked_days_count(cells):
-    """Count unique non-Sunday days in ``cells`` (``{date: cell}``) with a valid clock-in or clock-out."""
+    """Count unique worked scheduled days without double-counting swapped-off days; counts approved comp/swap-in days even on Sunday."""
     count = 0
     for day in sorted(cells):
-        if day.weekday() == 6:
-            continue
         cell = cells[day] or {}
+        swap_role = cell.get('swap_role') or ''
+        # Swapped-off date transferred to another replacement day -> do not double count!
+        if swap_role == 'swapped_off':
+            continue
+        if day.weekday() == 6 and swap_role != 'swapped_in':
+            continue
         if cell.get('state') in NON_WORKED_STATES:
             continue
         if as_time(cell.get('in')) is not None or as_time(cell.get('out')) is not None:
@@ -155,9 +159,33 @@ def person_note(
     anomaly = [day for day, cell in ordered
                if cell.get('state') == 'review'
                and as_time(cell.get('in')) is not None and as_time(cell.get('out')) is not None]
-    leave_days = [day for day, cell in ordered if cell.get('state') == 'leave']
+    leave_days = [day for day, cell in ordered if cell.get('state') == 'leave' and not cell.get('is_business_trip')]
+    trip_days = [day for day, cell in ordered if cell.get('is_business_trip')]
     half_morning_days = [day for day, cell in ordered if cell.get('leave_unit') == 'half_morning' and cell.get('state') != 'leave']
     half_afternoon_days = [day for day, cell in ordered if cell.get('leave_unit') == 'half_afternoon' and cell.get('state') != 'leave']
+    early_req_notes = []
+    ot_notes = []
+    swap_notes = []
+    for day, cell in ordered:
+        ereq = cell.get('early_request')
+        if ereq:
+            if cell.get('early_actual') is not None and cell.get('early_excused') is not None:
+                early_req_notes.append(
+                    f"{day:%d/%m} (thực tế {cell['early_actual']}p, cho phép {cell['early_excused']}p, vượt {cell.get('early_unexcused') or 0}p)",
+                )
+            elif not cell.get('out'):
+                early_req_notes.append(f"{day:%d/%m} (duyệt {ereq.get('approved_minutes') or 0}p, chưa chấm ra)")
+            else:
+                early_req_notes.append(f"{day:%d/%m} (duyệt {ereq.get('approved_minutes') or 0}p)")
+        ot_p = int(cell.get('ot_planned_minutes') or 0)
+        if ot_p > 0:
+            ot_a = cell.get('ot_actual_minutes')
+            if ot_a is not None:
+                ot_notes.append(f"{day:%d/%m} (duyệt {ot_p}p, thực tế {ot_a}p)")
+            else:
+                ot_notes.append(f"{day:%d/%m} (duyệt {ot_p}p, chưa đủ giờ đối chiếu)")
+        if cell.get('swap_role'):
+            swap_notes.append(f"{day:%d/%m} ({cell.get('swap_note') or cell['swap_role']})")
     late_req_notes = []
     for day, cell in ordered:
         lreq = cell.get('late_request')
@@ -184,6 +212,8 @@ def person_note(
         parts.append(f'Có bản ghi trùng cần đối chiếu: {_dates(dup_days)}')
     if leave_days:
         parts.append(f'Nghỉ: {_dates(leave_days)}')
+    if trip_days:
+        parts.append(f'Công tác / ngoài VP: {_dates(trip_days)}')
     if half_morning_days:
         parts.append(f'Nghỉ sáng: {_dates(half_morning_days)}')
     if half_afternoon_days:
@@ -193,6 +223,21 @@ def person_note(
         if len(late_req_notes) > NOTE_DATES:
             shown_l += f' … (+{len(late_req_notes) - NOTE_DATES})'
         parts.append(f'Xin đi muộn đã duyệt: {shown_l}')
+    if early_req_notes:
+        shown_e = ', '.join(early_req_notes[:NOTE_DATES])
+        if len(early_req_notes) > NOTE_DATES:
+            shown_e += f' … (+{len(early_req_notes) - NOTE_DATES})'
+        parts.append(f'Xin về sớm đã duyệt: {shown_e}')
+    if ot_notes:
+        shown_o = ', '.join(ot_notes[:NOTE_DATES])
+        if len(ot_notes) > NOTE_DATES:
+            shown_o += f' … (+{len(ot_notes) - NOTE_DATES})'
+        parts.append(f'Tăng ca: {shown_o}')
+    if swap_notes:
+        shown_s = ', '.join(swap_notes[:NOTE_DATES])
+        if len(swap_notes) > NOTE_DATES:
+            shown_s += f' … (+{len(swap_notes) - NOTE_DATES})'
+        parts.append(f'Đổi ca / làm bù: {shown_s}')
     if include_adjustments:
         cleared_days = [day for day, cell in ordered if cell.get('cleared')]
         corrected_days = [

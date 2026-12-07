@@ -151,6 +151,113 @@ def require_correction_admin(env, company):
                                 'đề nghị điều chỉnh công. Trưởng phòng, HR và người được phân công không có quyền này.'))
 
 
+def system_admin_users(env, company=None):
+    """All active co-equal System Admins + Supreme Admin of ``company`` (DEC-076/DEC-081).
+
+    Excludes Business/Delegated Admins (``admin_level='admin'``); they only participate in
+    attendance request approvals when they are the requester's direct manager.
+    """
+    if not _delegation_ready(env):
+        return env['res.users']
+    Users = env['res.users'].sudo().with_context(active_test=False)
+    domain = [('active', '=', True), ('share', '=', False), ('id', '!=', 1)]
+    if company:
+        domain.append(('company_ids', 'in', company.id))
+    grp_orig = env.ref(ORIGINAL_ADMIN, raise_if_not_found=False)
+    if grp_orig:
+        domain.append(('all_group_ids', 'in', grp_orig.id))
+    users = Users.search(domain).filtered(
+        lambda u: not getattr(u, 'tp_hr_locked', False)
+        and u._tp_is_original_admin(company=company or None),
+    )
+    return env['res.users'].browse(users.ids)
+
+
+def resolve_direct_manager_att(env, employee, company=None):
+    """Resolve official direct manager from HR strictly (mirrors tp_request.resolve_direct_manager).
+
+    1. Official ``employee.parent_id`` first (detects self-reference, archived, locked/missing/cross-company user).
+    2. Verified ``employee.department_id.manager_id`` ONLY when ``parent_id`` is empty and NOT self.
+    Returns dict(user, employee, state in ok|missing|invalid, source, message).
+    """
+    Users = env['res.users']
+    Emps = env['hr.employee']
+    if not employee:
+        return {
+            'user': Users, 'employee': Emps, 'state': 'missing', 'source': 'missing',
+            'message': 'Tài khoản chưa liên kết hồ sơ nhân sự nên chưa xác định được Quản lý trực tiếp. '
+                       'Vui lòng lưu nháp và liên hệ Nhân sự / Admin hệ thống.',
+        }
+    emp = employee.sudo().with_context(active_test=False)
+    company = company or emp.company_id or env.company
+    req_uid = emp.user_id.id if emp.user_id else False
+
+    def _valid_internal(u):
+        if not u:
+            return Users
+        u = u.sudo().with_context(active_test=False)
+        if not u.active or u.share or u.id == 1:
+            return Users
+        if 'tp_hr_locked' in u._fields and u.tp_hr_locked:
+            return Users
+        if company and company not in u.company_ids:
+            return Users
+        return env['res.users'].browse(u.id)
+
+    if emp.parent_id:
+        mgr = emp.parent_id.sudo().with_context(active_test=False)
+        if mgr.id == emp.id or (req_uid and mgr.user_id and mgr.user_id.id == req_uid):
+            return {
+                'user': Users, 'employee': mgr, 'state': 'invalid', 'source': 'invalid',
+                'message': f'Hồ sơ nhân sự đang cấu hình tự quản lý trực tiếp ({mgr.name}). '
+                           'Vui lòng lưu nháp và liên hệ Nhân sự / Admin hệ thống điều chỉnh.',
+            }
+        if not mgr.active:
+            return {
+                'user': Users, 'employee': mgr, 'state': 'invalid', 'source': 'invalid',
+                'message': f'Quản lý trực tiếp ({mgr.name}) đã ngừng hoạt động hoặc lưu trữ. '
+                           'Vui lòng lưu nháp và liên hệ Nhân sự / Admin hệ thống cập nhật.',
+            }
+        mgr_u = _valid_internal(mgr.user_id)
+        if not mgr_u:
+            return {
+                'user': Users, 'employee': mgr, 'state': 'invalid', 'source': 'invalid',
+                'message': f'Tài khoản của Quản lý trực tiếp ({mgr.name}) chưa kích hoạt, bị khóa hoặc ngoài công ty. '
+                           'Vui lòng lưu nháp và liên hệ Nhân sự / Admin hệ thống.',
+            }
+        return {'user': mgr_u, 'employee': mgr, 'state': 'ok', 'source': 'direct_manager', 'message': ''}
+
+    dept = emp.department_id
+    if dept and dept.sudo().manager_id:
+        head_emp = dept.sudo().manager_id.sudo().with_context(active_test=False)
+        if head_emp.id == emp.id or (req_uid and head_emp.user_id and head_emp.user_id.id == req_uid):
+            return {
+                'user': Users, 'employee': Emps, 'state': 'missing', 'source': 'missing',
+                'message': 'Người gửi đang là Trưởng phòng nhưng chưa khai báo Quản lý trực tiếp cấp trên. '
+                           'Vui lòng lưu nháp và liên hệ Nhân sự / Admin hệ thống để cập nhật.',
+            }
+        if not head_emp.active:
+            return {
+                'user': Users, 'employee': head_emp, 'state': 'invalid', 'source': 'invalid',
+                'message': f'Trưởng phòng ({head_emp.name}) đã ngừng hoạt động. '
+                           'Vui lòng lưu nháp và liên hệ Nhân sự / Admin hệ thống.',
+            }
+        head_u = _valid_internal(head_emp.user_id)
+        if not head_u:
+            return {
+                'user': Users, 'employee': head_emp, 'state': 'invalid', 'source': 'invalid',
+                'message': f'Tài khoản Trưởng phòng ({head_emp.name}) chưa kích hoạt, bị khóa hoặc ngoài công ty. '
+                           'Vui lòng lưu nháp và liên hệ Nhân sự / Admin hệ thống.',
+            }
+        return {'user': head_u, 'employee': head_emp, 'state': 'ok', 'source': 'department_manager', 'message': ''}
+
+    return {
+        'user': Users, 'employee': Emps, 'state': 'missing', 'source': 'missing',
+        'message': 'Hồ sơ nhân sự chưa cấu hình Quản lý trực tiếp (và phòng ban chưa có Trưởng phòng hợp lệ). '
+                   'Vui lòng lưu nháp và liên hệ Nhân sự / Admin hệ thống để cập nhật trước khi gửi.',
+    }
+
+
 def is_original_admin(env, company, lock=False):
     """True for every active co-equal System Admin (`Admin hệ thống`) with ``company`` open in the session (DEC-068/DEC-076)."""
     if not company or company not in env.companies or not _delegation_ready(env):

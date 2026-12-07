@@ -527,12 +527,15 @@ class TestTpRequestWorkflow(TransactionCase):
         req = self.env['tp.request'].browse(res['id'])
         self.assertEqual(req.with_user(self.user_delegated).description, req.description)
 
+        # DEC-081: Direct manager (user_mgr) IS an authorized reviewer and can read the correction;
+        # unrelated users (even with group_request_manager!) and revoked delegated admins stay blocked!
+        self.assertEqual(req.with_user(self.user_mgr).description, req.description)
         request_manager = self.env.ref('tp_request.group_request_manager')
-        self.user_mgr.write({'group_ids': [Command.link(request_manager.id)]})
+        self.user_outsider.write({'group_ids': [Command.link(request_manager.id)]})
         self.env['tp.admin.delegation'].with_user(self.admin)._change(
             self.user_delegated, self.company, 'revoke', 'Synthetic privacy revoke',
         )
-        for user in (self.user_mgr, self.user_delegated):
+        for user in (self.user_outsider, self.user_delegated):
             with self.subTest(user=user.login):
                 view = req.with_user(user)
                 self.assertFalse(view.search_count([('id', '=', req.id)]))

@@ -249,6 +249,16 @@ export const ROUTE_DEFINITIONS = [
         aliases: ["/app/cong-cua-toi", "/app/nhan-su/cham-cong/cua-toi"],
     },
     {
+        url: "/app/cham-cong/yeu-cau",
+        action_xml_id: "tp_request.action_att_requests_hub",
+        action_tag: "tp_request.att_requests",
+        native_slug: "cham-cong-yeu-cau",
+        name: "Yêu cầu chấm công",
+        module: "tp_hr_attendance",
+        has_detail: false,
+        aliases: [],
+    },
+    {
         url: "/app/cham-cong/don-cua-toi",
         action_xml_id: "tp_request.action_att_req_mine",
         action_tag: "tp_request.att_requests",

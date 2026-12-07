@@ -14,6 +14,7 @@ from odoo.http.stream import content_disposition
 from odoo.addons.tp_request.models.attendance_bridge import CORR_EVIDENCE_TAG
 from odoo.addons.tp_request.models.request_common import (
     APPROVAL_STATES,
+    ATTENDANCE_BRIDGE_HANDLER_KINDS,
     DEFAULT_CATEGORY_BY_HANDLER,
     EXECUTION_STATES,
     FINANCIAL_SETTLEMENT_STATES,
@@ -128,7 +129,7 @@ class TpRequestController(http.Controller):
             if hasattr(rec, '_tp_record_attachment_audit'):
                 rec._tp_record_attachment_audit('attachment_add', att.name, att.file_size or len(raw), mimetype)
             if (
-                rec.handler_kind == 'attendance_correction'
+                rec.handler_kind in ATTENDANCE_BRIDGE_HANDLER_KINDS
                 and rec.attendance_correction_id
                 and rec.requester_user_id.id == request.env.uid
                 and rec.approval_state in ('draft', 'returned')
@@ -164,7 +165,7 @@ class TpRequestController(http.Controller):
             if not rec or rec.requester_user_id.id != request.env.uid or rec.approval_state not in ('draft', 'returned'):
                 return request.make_json_response({'ok': False, 'error': 'Không có quyền gỡ tệp đính kèm này.'}, status=403)
             was_corr_evidence = att.description == CORR_EVIDENCE_TAG
-            if rec.handler_kind == 'attendance_correction' and rec.attendance_correction_id:
+            if rec.handler_kind in ATTENDANCE_BRIDGE_HANDLER_KINDS and rec.attendance_correction_id:
                 corr_id = rec.attendance_correction_id.id
             internal(rec).write({'attachment_ids': [(3, att.id)]})
             removed_name = att.name

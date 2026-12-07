@@ -96,13 +96,14 @@ class TestEnterpriseRequestTypes(TransactionCase):
         self.assertEqual(leave_rec.approval_state, 'approved')
         self.assertEqual(leave_rec.leave_days_count, 2.0)
 
+        d3 = d2 + timedelta(days=1)
         # Business trip requires destination
         bad_trip = Req.tp_save_request({
             'type_id': self.type_trip.id,
             'title': 'Công tác khảo sát cầu',
             'description': 'Khảo sát địa hình',
-            'leave_date_from': d1.isoformat(),
-            'leave_date_to': d1.isoformat(),
+            'leave_date_from': d3.isoformat(),
+            'leave_date_to': d3.isoformat(),
             'leave_days_count': 1.0,
             'trip_destination': '',
         }, submit=True)
@@ -113,8 +114,8 @@ class TestEnterpriseRequestTypes(TransactionCase):
             'type_id': self.type_trip.id,
             'title': 'Công tác khảo sát cầu vượt Km18',
             'description': 'Đo đạc cao độ mố trụ',
-            'leave_date_from': d1.isoformat(),
-            'leave_date_to': d1.isoformat(),
+            'leave_date_from': d3.isoformat(),
+            'leave_date_to': d3.isoformat(),
             'leave_days_count': 1.0,
             'trip_destination': 'Quảng Ngãi - Km18',
             'trip_transport': 'Xe công ty',

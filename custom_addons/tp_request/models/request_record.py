@@ -13,10 +13,13 @@ from odoo.tools import SQL
 
 from .request_common import (
     ADMIN_LEVEL_RULES,
+    ALL_ATTENDANCE_HANDLER_KINDS,
     ALL_REQUIRED_LABEL,
     APPROVAL_POLICIES,
     APPROVAL_STATES,
     APPROVER_RULES,
+    ATT_SUPPLEMENT_KINDS,
+    ATTENDANCE_BRIDGE_HANDLER_KINDS,
     CUSTOM_FIELD_TYPES,
     DEFAULT_CATEGORY_BY_HANDLER,
     DEFAULT_TZ,
@@ -41,11 +44,17 @@ from .request_common import (
     STEP_DECISION_MODES,
     STEP_STATES,
     SUBMITTER_SCOPES,
+    SWAP_KINDS,
+    TRIP_KINDS,
     TYPE_APPROVER_RULE_KEYS,
     active_internal_users,
     add_company_working_hours,
+    compute_business_trip_details,
+    compute_early_leave_details,
     compute_late_arrival_details,
     compute_leave_workdays,
+    compute_overtime_details,
+    compute_shift_swap_details,
     delegated_admin_users,
     elapsed_company_working_hours,
     evaluate_visible_condition,
@@ -94,6 +103,7 @@ OWNER_EDITABLE_FIELDS = frozenset({
     'att_work_date',
     'att_requested_in',
     'att_requested_out',
+    'att_supplement_kind',
     'leave_kind',
     'leave_unit',
     'leave_date_from',
@@ -103,8 +113,20 @@ OWNER_EDITABLE_FIELDS = frozenset({
     'leave_handover_note',
     'late_date',
     'late_expected_time',
+    'early_date',
+    'early_expected_time',
+    'trip_kind',
     'trip_destination',
     'trip_transport',
+    'ot_date',
+    'ot_time_from',
+    'ot_time_to',
+    'ot_work_content',
+    'swap_kind',
+    'swap_from_date',
+    'swap_to_date',
+    'swap_from_shift',
+    'swap_to_shift',
     'expense_kind',
     'requested_amount',
     'beneficiary_note',
@@ -185,6 +207,12 @@ SYSTEM_GUARDED_FIELDS = frozenset({
     'late_minutes',
     'late_is_retroactive',
     'late_schedule_note',
+    'early_schedule_end',
+    'early_minutes',
+    'early_is_retroactive',
+    'early_schedule_note',
+    'ot_planned_minutes',
+    'ot_planned_hours',
     'direct_manager_employee_id',
     'direct_manager_user_id',
     'direct_manager_source',
@@ -353,6 +381,7 @@ class TpRequest(models.Model):
     att_requested_out = fields.Float(string='Giờ ra đề nghị')
     att_current_in = fields.Char(string='Giờ vào đang ghi', readonly=True, copy=False)
     att_current_out = fields.Char(string='Giờ ra đang ghi', readonly=True, copy=False)
+    att_supplement_kind = fields.Selection(ATT_SUPPLEMENT_KINDS, string='Loại bổ sung chấm công', default='missing_out')
 
     # ------------------------------------------------------------------ Equipment & IT fields
     equipment_id = fields.Many2one('maintenance.equipment', string='Thiết bị đang dùng liên quan', ondelete='restrict')
@@ -398,6 +427,12 @@ class TpRequest(models.Model):
     late_minutes = fields.Integer(string='Số phút xin đi muộn', default=0, readonly=True)
     late_is_retroactive = fields.Boolean(string='Đơn đi muộn hồi tố', default=False, readonly=True)
     late_schedule_note = fields.Char(string='Ghi chú lịch làm việc', readonly=True)
+    early_date = fields.Date(string='Ngày xin về sớm', index=True)
+    early_schedule_end = fields.Char(string='Giờ kết thúc ca theo lịch', readonly=True)
+    early_expected_time = fields.Char(string='Giờ dự kiến về')
+    early_minutes = fields.Integer(string='Số phút xin về sớm', default=0, readonly=True)
+    early_is_retroactive = fields.Boolean(string='Đơn về sớm hồi tố', default=False, readonly=True)
+    early_schedule_note = fields.Char(string='Ghi chú lịch về sớm', readonly=True)
     direct_manager_employee_id = fields.Many2one(
         'hr.employee', string='Quản lý trực tiếp (lúc gửi)', readonly=True, copy=False, ondelete='set null',
     )
@@ -408,8 +443,20 @@ class TpRequest(models.Model):
         DIRECT_MANAGER_SOURCES, string='Nguồn xác định quản lý', readonly=True, copy=False,
     )
     direct_manager_warning = fields.Char(string='Cảnh báo cấu hình quản lý', readonly=True, copy=False)
+    trip_kind = fields.Selection(TRIP_KINDS, string='Hình thức công tác', default='business_trip')
     trip_destination = fields.Char(string='Địa điểm / Tuyến công tác')
     trip_transport = fields.Char(string='Phương tiện di chuyển')
+    ot_date = fields.Date(string='Ngày đăng ký tăng ca', index=True)
+    ot_time_from = fields.Char(string='Giờ bắt đầu tăng ca')
+    ot_time_to = fields.Char(string='Giờ kết thúc tăng ca')
+    ot_planned_minutes = fields.Integer(string='Số phút tăng ca được phép', default=0, readonly=True)
+    ot_planned_hours = fields.Float(string='Số giờ tăng ca được phép', default=0.0, digits=(8, 2), readonly=True)
+    ot_work_content = fields.Char(string='Nội dung công việc tăng ca')
+    swap_kind = fields.Selection(SWAP_KINDS, string='Hình thức đổi ca / làm bù', default='shift_swap')
+    swap_from_date = fields.Date(string='Ngày làm / ca hiện tại', index=True)
+    swap_to_date = fields.Date(string='Ngày / ca thay thế', index=True)
+    swap_from_shift = fields.Char(string='Ca làm hiện tại')
+    swap_to_shift = fields.Char(string='Ca đề nghị thay thế')
 
     expense_kind = fields.Selection(EXPENSE_KINDS, string='Phân loại chi phí', default='advance')
     currency_id = fields.Many2one(
@@ -533,7 +580,11 @@ class TpRequest(models.Model):
         users = active_internal_users(recipients, company=self.company_id)
         if not users:
             return
-        url = f'/app/de-nghi/ho-so/{self.id}'
+        url = (
+            f'/app/cham-cong/yeu-cau?don={self.id}'
+            if self.handler_kind in ALL_ATTENDANCE_HANDLER_KINDS
+            else f'/app/de-nghi/ho-so/{self.id}'
+        )
         html_body = Markup(
             '<p><strong>%s</strong> — <a href="%s">%s: %s</a></p><p>%s</p>',
         ) % (escape(subject), escape(url), escape(self.code), escape(self.title), escape(body_text))
@@ -943,18 +994,22 @@ class TpRequest(models.Model):
                            'message': 'Loại đề nghị này yêu cầu đính kèm ít nhất một tệp minh chứng.'})
 
         kind = rtype.handler_kind
-        if kind == 'attendance_correction':
+        if kind in ATTENDANCE_BRIDGE_HANDLER_KINDS:
+            loc_lbl = 'Bổ sung chấm công' if kind == 'attendance_supplement' else 'Điều chỉnh công'
+            sup_kind = self.att_supplement_kind or 'missing_both'
             if not self.att_work_date:
-                errors.append({'id': 'req_att_work_date', 'label': 'Ngày công', 'location': 'Điều chỉnh công',
-                               'message': 'Vui lòng chọn Ngày công cần điều chỉnh.'})
-            if not self.att_requested_in and self.att_requested_in != 0:
-                errors.append({'id': 'req_att_in', 'label': 'Giờ vào đúng', 'location': 'Điều chỉnh công',
-                               'message': 'Vui lòng nhập Giờ vào đúng.'})
-            if not self.att_requested_out:
-                errors.append({'id': 'req_att_out', 'label': 'Giờ ra đúng', 'location': 'Điều chỉnh công',
-                               'message': 'Vui lòng nhập Giờ ra đúng.'})
-            elif self.att_requested_out <= (self.att_requested_in or 0):
-                errors.append({'id': 'req_att_out', 'label': 'Giờ ra đúng', 'location': 'Điều chỉnh công',
+                errors.append({'id': 'req_att_work_date', 'label': 'Ngày công', 'location': loc_lbl,
+                               'message': 'Vui lòng chọn Ngày công liên quan.'})
+            if kind == 'attendance_correction' or sup_kind in ('missing_in', 'missing_both'):
+                if not self.att_requested_in and self.att_requested_in != 0:
+                    errors.append({'id': 'req_att_in', 'label': 'Giờ vào đề nghị', 'location': loc_lbl,
+                                   'message': 'Vui lòng nhập Giờ vào đề nghị.'})
+            if kind == 'attendance_correction' or sup_kind in ('missing_out', 'missing_both'):
+                if not self.att_requested_out:
+                    errors.append({'id': 'req_att_out', 'label': 'Giờ ra đề nghị', 'location': loc_lbl,
+                                   'message': 'Vui lòng nhập Giờ ra đề nghị.'})
+            if self.att_requested_out and self.att_requested_out <= (self.att_requested_in or 0):
+                errors.append({'id': 'req_att_out', 'label': 'Giờ ra đề nghị', 'location': loc_lbl,
                                'message': 'Giờ ra phải sau giờ vào trong cùng ngày công.'})
         elif kind == 'equipment_assign':
             if not self.equipment_category_id and not (self.equipment_desired_spec or '').strip():
@@ -1023,9 +1078,20 @@ class TpRequest(models.Model):
             elif not self.leave_days_count or self.leave_days_count <= 0:
                 errors.append({'id': 'req_leave_days', 'label': 'Số ngày', 'location': loc_lbl,
                                'message': 'Số ngày đăng ký phải lớn hơn 0.'})
-            if kind == 'business_trip' and not (self.trip_destination or '').strip():
-                errors.append({'id': 'req_trip_dest', 'label': 'Địa điểm công tác', 'location': loc_lbl,
-                               'message': 'Vui lòng nhập Địa điểm / Tuyến công tác.'})
+            if kind == 'business_trip':
+                if not (self.trip_destination or '').strip():
+                    errors.append({'id': 'req_trip_dest', 'label': 'Địa điểm công tác', 'location': loc_lbl,
+                                   'message': 'Vui lòng nhập Địa điểm / Tuyến công tác.'})
+                if self.leave_date_from and self.leave_date_to and self.leave_date_to >= self.leave_date_from:
+                    emp = self._tp_own_employee(self.requester_user_id, self.company_id) or self.requester_employee_id
+                    ov_trip = self._tp_check_business_trip_overlap(emp, self.leave_date_from, self.leave_date_to)
+                    if ov_trip:
+                        errors.append({'id': 'req_leave_from', 'label': 'Trùng lịch công tác', 'location': loc_lbl,
+                                       'message': ov_trip})
+                    lock_err = self._tp_check_attendance_period_lock_submit(self.leave_date_from, self.leave_date_to)
+                    if lock_err:
+                        errors.append({'id': 'req_leave_from', 'label': 'Kỳ công đã chốt', 'location': loc_lbl,
+                                       'message': lock_err})
         elif kind == 'late_arrival':
             loc_lbl = 'Chi tiết xin đi muộn'
             emp = self._tp_own_employee(self.requester_user_id, self.company_id) or self.requester_employee_id
@@ -1048,6 +1114,78 @@ class TpRequest(models.Model):
                 lock_err = self._tp_check_attendance_period_lock_submit(self.late_date, self.late_date)
                 if lock_err:
                     errors.append({'id': 'req_late_date', 'label': 'Kỳ công đã chốt', 'location': loc_lbl,
+                                   'message': lock_err})
+        elif kind == 'early_leave':
+            loc_lbl = 'Chi tiết xin về sớm'
+            emp = self._tp_own_employee(self.requester_user_id, self.company_id) or self.requester_employee_id
+            early_calc = compute_early_leave_details(
+                self.env, emp, self.company_id, self.early_date, self.early_expected_time,
+                exclude_request_id=self.id,
+            )
+            if not early_calc['ok']:
+                errors.append({
+                    'id': early_calc.get('field_id') or 'req_early_expected',
+                    'label': 'Thông tin về sớm',
+                    'location': loc_lbl,
+                    'message': early_calc['error'],
+                })
+            else:
+                dup_err = self._tp_check_early_overlap(emp, self.early_date)
+                if dup_err:
+                    errors.append({'id': 'req_early_date', 'label': 'Trùng đơn về sớm', 'location': loc_lbl,
+                                   'message': dup_err})
+                lock_err = self._tp_check_attendance_period_lock_submit(self.early_date, self.early_date)
+                if lock_err:
+                    errors.append({'id': 'req_early_date', 'label': 'Kỳ công đã chốt', 'location': loc_lbl,
+                                   'message': lock_err})
+        elif kind == 'overtime_request':
+            loc_lbl = 'Chi tiết đăng ký tăng ca'
+            emp = self._tp_own_employee(self.requester_user_id, self.company_id) or self.requester_employee_id
+            ot_calc = compute_overtime_details(
+                self.env, emp, self.company_id, self.ot_date, self.ot_time_from, self.ot_time_to,
+                exclude_request_id=self.id,
+            )
+            if not ot_calc['ok']:
+                errors.append({
+                    'id': ot_calc.get('field_id') or 'req_ot_from',
+                    'label': 'Thông tin tăng ca',
+                    'location': loc_lbl,
+                    'message': ot_calc['error'],
+                })
+            else:
+                ov_ot = self._tp_check_overtime_overlap(emp, self.ot_date, ot_calc['time_from'], ot_calc['time_to'])
+                if ov_ot:
+                    errors.append({'id': 'req_ot_from', 'label': 'Trùng khung giờ tăng ca', 'location': loc_lbl,
+                                   'message': ov_ot})
+                lock_err = self._tp_check_attendance_period_lock_submit(self.ot_date, self.ot_date)
+                if lock_err:
+                    errors.append({'id': 'req_ot_date', 'label': 'Kỳ công đã chốt', 'location': loc_lbl,
+                                   'message': lock_err})
+        elif kind == 'shift_swap':
+            loc_lbl = 'Chi tiết đổi ca / làm bù'
+            emp = self._tp_own_employee(self.requester_user_id, self.company_id) or self.requester_employee_id
+            sw_calc = compute_shift_swap_details(
+                self.env, emp, self.company_id, self.swap_kind or 'shift_swap',
+                self.swap_from_date, self.swap_to_date, self.swap_from_shift, self.swap_to_shift,
+                exclude_request_id=self.id,
+            )
+            if not sw_calc['ok']:
+                errors.append({
+                    'id': sw_calc.get('field_id') or 'req_swap_from_date',
+                    'label': 'Thông tin đổi ca / làm bù',
+                    'location': loc_lbl,
+                    'message': sw_calc['error'],
+                })
+            else:
+                ov_sw = self._tp_check_shift_swap_overlap(emp, self.swap_from_date, self.swap_to_date)
+                if ov_sw:
+                    errors.append({'id': 'req_swap_from_date', 'label': 'Trùng đơn đổi ca / làm bù', 'location': loc_lbl,
+                                   'message': ov_sw})
+                d_lo = min(self.swap_from_date, self.swap_to_date)
+                d_hi = max(self.swap_from_date, self.swap_to_date)
+                lock_err = self._tp_check_attendance_period_lock_submit(d_lo, d_lo) or self._tp_check_attendance_period_lock_submit(d_hi, d_hi)
+                if lock_err:
+                    errors.append({'id': 'req_swap_from_date', 'label': 'Kỳ công đã chốt', 'location': loc_lbl,
                                    'message': lock_err})
         elif kind == 'expense_advance':
             if not self.requested_amount or self.requested_amount <= 0:
@@ -1181,10 +1319,11 @@ class TpRequest(models.Model):
         if not self.type_id.active:
             raise UserError(_('Loại đề nghị “%s” đã ngừng sử dụng, không thể gửi mới.', self.type_id.name))
 
-        # Attendance correction delegates authoritatively to tp.hr.attendance.correction
-        if self.handler_kind == 'attendance_correction' and self.attendance_correction_id:
-            self.attendance_correction_id.action_submit()
-            self.invalidate_recordset()
+        # Attendance correction & supplement delegate authoritatively to tp.hr.attendance.correction inside one savepoint
+        if self.handler_kind in ATTENDANCE_BRIDGE_HANDLER_KINDS and self.attendance_correction_id:
+            with self.env.cr.savepoint():
+                self.attendance_correction_id.action_submit()
+                self.invalidate_recordset()
             return True
 
         errors = self._tp_collect_validation_errors()
@@ -1290,6 +1429,49 @@ class TpRequest(models.Model):
                     'late_is_retroactive': bool(lcalc['is_retroactive']),
                     'late_schedule_note': lcalc.get('schedule_note') or False,
                 })
+        elif self.handler_kind == 'early_leave' and self.early_date:
+            ecalc = compute_early_leave_details(
+                self.env, emp, self.company_id, self.early_date, self.early_expected_time,
+                exclude_request_id=self.id,
+            )
+            if ecalc.get('ok'):
+                extra_submit_vals.update({
+                    'early_schedule_end': ecalc['schedule_end'],
+                    'early_expected_time': ecalc['expected_time'],
+                    'early_minutes': ecalc['early_minutes'],
+                    'early_is_retroactive': bool(ecalc['is_retroactive']),
+                    'early_schedule_note': ecalc.get('schedule_note') or False,
+                })
+        elif self.handler_kind == 'business_trip' and self.leave_date_from and self.leave_date_to:
+            tcalc = compute_business_trip_details(
+                self.env, self.company_id, emp.department_id if emp else False,
+                self.leave_date_from, self.leave_date_to,
+            )
+            if tcalc.get('ok'):
+                extra_submit_vals['leave_days_count'] = tcalc['days_count']
+        elif self.handler_kind == 'overtime_request' and self.ot_date:
+            ocalc = compute_overtime_details(
+                self.env, emp, self.company_id, self.ot_date, self.ot_time_from, self.ot_time_to,
+                exclude_request_id=self.id,
+            )
+            if ocalc.get('ok'):
+                extra_submit_vals.update({
+                    'ot_time_from': ocalc['time_from'],
+                    'ot_time_to': ocalc['time_to'],
+                    'ot_planned_minutes': ocalc['planned_minutes'],
+                    'ot_planned_hours': ocalc['planned_hours'],
+                })
+        elif self.handler_kind == 'shift_swap' and self.swap_from_date and self.swap_to_date:
+            scalc = compute_shift_swap_details(
+                self.env, emp, self.company_id, self.swap_kind or 'shift_swap',
+                self.swap_from_date, self.swap_to_date, self.swap_from_shift, self.swap_to_shift,
+                exclude_request_id=self.id,
+            )
+            if scalc.get('ok'):
+                extra_submit_vals.update({
+                    'swap_from_shift': scalc['from_shift'] or False,
+                    'swap_to_shift': scalc['to_shift'] or False,
+                })
         if route.get('mode') == 'direct_manager_and_system_admins':
             dm = route.get('direct_manager') or {}
             extra_submit_vals.update({
@@ -1364,13 +1546,19 @@ class TpRequest(models.Model):
             note=(_('Gửi lại đề nghị phiên bản %s.', new_version) if is_resubmit else _('Gửi đề nghị chờ duyệt.')) + ' ' + route_note,
         )
         requester_name = self.requester_name_snap or self.requester_user_id.sudo().name
-        if self.handler_kind in ('leave_request', 'late_arrival'):
+        if self.handler_kind in ALL_ATTENDANCE_HANDLER_KINDS:
             concise_body = self._tp_concise_notification_summary('Chờ duyệt')
             self._tp_notify_internal(
                 assignees,
                 _('Đơn chấm công cần bạn duyệt'),
                 concise_body + ' ' + _('Chỉ cần 1 người duyệt là đơn có hiệu lực.'),
                 event_type='pending_approval',
+            )
+            self._tp_notify_internal(
+                self.requester_user_id,
+                _('Đã gửi yêu cầu chấm công thành công'),
+                concise_body + ' ' + _('Đã chuyển tới: %s.', assignee_names),
+                event_type='submitted',
             )
             self._tp_notify_monitors(
                 _('Đơn chấm công mới'),
@@ -1451,7 +1639,7 @@ class TpRequest(models.Model):
     def _tp_intervention_reasons(self):
         """Why the Admin hệ thống should step in (empty list = route healthy)."""
         self.ensure_one()
-        if self.approval_state != 'pending' or self.handler_kind == 'attendance_correction':
+        if self.approval_state != 'pending' or self.handler_kind in ATTENDANCE_BRIDGE_HANDLER_KINDS:
             return []
         reasons = []
         step = self.current_step_id
@@ -1575,16 +1763,17 @@ class TpRequest(models.Model):
             decided_msg = self._tp_already_decided_message()
             raise UserError(decided_msg or _('Hồ sơ đã thay đổi trước thao tác này. Vui lòng tải lại để xem trạng thái mới nhất.'))
 
-        if self.handler_kind == 'attendance_correction' and self.attendance_correction_id:
-            self.attendance_correction_id.action_approve(note=note)
-            self.invalidate_recordset()
+        if self.handler_kind in ATTENDANCE_BRIDGE_HANDLER_KINDS and self.attendance_correction_id:
+            with self.env.cr.savepoint():
+                self.attendance_correction_id.action_approve(note=note)
+                self.invalidate_recordset()
             return {'status': 'approved', 'next_label': _('Đã duyệt và cập nhật bảng công')}
 
         step, intervention = self._tp_check_current_approver(allow_intervention=bool(intervene))
         clean_note = self._tp_require_intervention_reason(note, intervention)
         if not intervention and self.type_id.require_note_on_approve and not clean_note:
             raise UserError(_('Loại đề nghị này bắt buộc nhập ý kiến phê duyệt khi chấp thuận.'))
-        if self.handler_kind in ('leave_request', 'late_arrival'):
+        if self.handler_kind in ALL_ATTENDANCE_HANDLER_KINDS:
             self._tp_assert_attendance_period_amendment(action_label='phê duyệt đơn', reason=clean_note)
         now = fields.Datetime.now()
         new_version = self.version + 1
@@ -1753,7 +1942,7 @@ class TpRequest(models.Model):
                   else clean_note or _('Hoàn tất phê duyệt đề nghị')),
         )
         requester_side = self.requester_user_id | self.follower_user_ids
-        if self.handler_kind in ('leave_request', 'late_arrival'):
+        if self.handler_kind in ALL_ATTENDANCE_HANDLER_KINDS:
             concise_ok = self._tp_concise_notification_summary('Đã duyệt', actor_name=self.env.user.name)
             self._tp_notify_internal(
                 requester_side,
@@ -1814,9 +2003,10 @@ class TpRequest(models.Model):
         if not clean_reason:
             raise UserError(_('Bắt buộc nhập lý do trả lại để người gửi bổ sung thông tin.'))
 
-        if self.handler_kind == 'attendance_correction' and self.attendance_correction_id:
-            self.attendance_correction_id.action_return(note=clean_reason)
-            self.invalidate_recordset()
+        if self.handler_kind in ATTENDANCE_BRIDGE_HANDLER_KINDS and self.attendance_correction_id:
+            with self.env.cr.savepoint():
+                self.attendance_correction_id.action_return(note=clean_reason)
+                self.invalidate_recordset()
             return True
 
         step, intervention = self._tp_check_current_approver(allow_intervention=bool(intervene))
@@ -1853,7 +2043,7 @@ class TpRequest(models.Model):
             step_name=step.name,
             note=_('Trả lại bổ sung (can thiệp). Lý do: %s', clean_reason) if intervention else clean_reason,
         )
-        if self.handler_kind in ('leave_request', 'late_arrival'):
+        if self.handler_kind in ALL_ATTENDANCE_HANDLER_KINDS:
             concise_ret = self._tp_concise_notification_summary('Cần bổ sung', actor_name=self.env.user.name)
             self._tp_notify_internal(
                 self.requester_user_id,
@@ -1889,14 +2079,18 @@ class TpRequest(models.Model):
         """Reject request definitively; mandatory reason."""
         self.ensure_one()
         self.check_access('read')
-        lock_rows(self)
+        self._tp_lock_with_corrections()
         if expected_version is not None and self.version != int(expected_version):
-            raise UserError(_('Hồ sơ đã thay đổi trước thao tác này. Vui lòng tải lại.'))
+            decided_msg = self._tp_already_decided_message()
+            raise UserError(decided_msg or _('Hồ sơ đã thay đổi trước thao tác này. Vui lòng tải lại.'))
         clean_reason = (reason or '').strip()
         if not clean_reason:
             raise UserError(_('Bắt buộc nhập lý do từ chối đề nghị.'))
-        if self.handler_kind == 'attendance_correction':
-            raise UserError(_('Đề nghị điều chỉnh công sử dụng thao tác "Trả lại bổ sung" thay vì từ chối.'))
+        if self.handler_kind in ATTENDANCE_BRIDGE_HANDLER_KINDS and self.attendance_correction_id:
+            with self.env.cr.savepoint():
+                self.attendance_correction_id.action_reject(note=clean_reason)
+                self.invalidate_recordset()
+            return True
 
         step, intervention = self._tp_check_current_approver(allow_intervention=bool(intervene))
         if not step.can_reject or not self.type_id.allow_reject:
@@ -1934,12 +2128,12 @@ class TpRequest(models.Model):
             note=_('Từ chối (can thiệp). Lý do: %s', clean_reason) if intervention else clean_reason,
         )
         requester_side = self.requester_user_id | self.follower_user_ids
-        if self.handler_kind in ('leave_request', 'late_arrival'):
+        if self.handler_kind in ALL_ATTENDANCE_HANDLER_KINDS:
             concise_rej = self._tp_concise_notification_summary('Từ chối', actor_name=self.env.user.name)
             self._tp_notify_internal(
                 requester_side,
                 _('Đơn chấm công bị từ chối'),
-                concise_rej,
+                f'{concise_rej} Lý do: {clean_reason}',
                 event_type='rejected',
             )
             self._tp_push_decision_bus_to_peers(step.eligible_user_ids - self.env.user - requester_side, 'rejected')
@@ -1979,8 +2173,8 @@ class TpRequest(models.Model):
         if expected_version is not None and self.version != int(expected_version):
             decided_msg = self._tp_already_decided_message()
             raise UserError(decided_msg or _('Hồ sơ đã thay đổi trước thao tác này. Vui lòng tải lại để xem trạng thái mới nhất.'))
-        if self.handler_kind == 'attendance_correction':
-            raise UserError(_('Điều chỉnh công tuân theo quy định chuyên biệt (DEC-061), không chuyển tuyến thủ công.'))
+        if self.handler_kind in ATTENDANCE_BRIDGE_HANDLER_KINDS:
+            raise UserError(_('Đơn bổ sung / điều chỉnh công áp dụng tuyến quản lý trực tiếp + Admin hệ thống, không chuyển tuyến thủ công.'))
         step, _intervention = self._tp_check_current_approver()
         if step.approver_rule != 'department_manager':
             raise UserError(_('Chỉ bước Trưởng phòng duyệt mới có thao tác “Chuyển lên admin”.'))
@@ -2096,7 +2290,7 @@ class TpRequest(models.Model):
         self._tp_lock_with_corrections()
         if expected_version is not None and self.version != int(expected_version):
             raise UserError(_('Hồ sơ đã thay đổi trước thao tác này. Vui lòng tải lại.'))
-        if self.handler_kind == 'attendance_correction' or not self.type_id.allow_forward:
+        if self.handler_kind in ATTENDANCE_BRIDGE_HANDLER_KINDS or not self.type_id.allow_forward:
             raise UserError(_('Loại đề nghị này không cho phép chuyển tiếp xử lý.'))
 
         step, intervention = self._tp_check_current_approver(allow_intervention=bool(intervene))
@@ -2348,12 +2542,13 @@ class TpRequest(models.Model):
         if self.approval_state not in ('draft', 'pending', 'returned'):
             raise UserError(_('Hồ sơ đã có quyết định cuối cùng hoặc đã chuyển thực hiện nên không thể rút.'))
 
-        if self.handler_kind == 'attendance_correction' and self.attendance_correction_id:
-            if self.attendance_correction_id.state == 'submitted':
-                self.attendance_correction_id.action_withdraw(reason=reason)
-            else:
-                self.attendance_correction_id.action_cancel()
-            self.invalidate_recordset()
+        if self.handler_kind in ATTENDANCE_BRIDGE_HANDLER_KINDS and self.attendance_correction_id:
+            with self.env.cr.savepoint():
+                if self.attendance_correction_id.state == 'submitted':
+                    self.attendance_correction_id.action_withdraw(reason=reason)
+                else:
+                    self.attendance_correction_id.action_cancel()
+                self.invalidate_recordset()
             return True
 
         old_state = self.approval_state
@@ -2380,7 +2575,7 @@ class TpRequest(models.Model):
         )
         if prev_approvers:
             self._tp_close_stale_notifications(prev_approvers)
-            if self.handler_kind in ('leave_request', 'late_arrival'):
+            if self.handler_kind in ALL_ATTENDANCE_HANDLER_KINDS:
                 self._tp_notify_internal(
                     prev_approvers,
                     _('Đơn chấm công đã được người gửi thu hồi'),
@@ -2427,8 +2622,8 @@ class TpRequest(models.Model):
             raise UserError(_('Hồ sơ đã thay đổi. Vui lòng tải lại.'))
         if self.approval_state != 'pending' or not self.current_step_id:
             raise UserError(_('Chỉ chuyển giao người duyệt khi hồ sơ đang ở trạng thái Chờ duyệt.'))
-        if self.handler_kind == 'attendance_correction':
-            raise UserError(_('Điều chỉnh công tuân theo quy tắc Admin gốc/ủy quyền (DEC-061), không chuyển giao người duyệt thủ công.'))
+        if self.handler_kind in ATTENDANCE_BRIDGE_HANDLER_KINDS:
+            raise UserError(_('Đơn bổ sung / điều chỉnh công tuân theo tuyến quản lý trực tiếp + Admin hệ thống, không chuyển giao thủ công.'))
         clean_reason = (reason or '').strip()
         if not clean_reason:
             raise UserError(_('Nhập lý do chuyển giao người duyệt.'))
@@ -2511,12 +2706,27 @@ class TpRequest(models.Model):
             'it_device_id': self.it_device_id.id or False,
             'it_urgency_impact': self.it_urgency_impact,
             'leave_kind': self.leave_kind,
+            'leave_unit': self.leave_unit,
             'leave_date_from': self.leave_date_from,
             'leave_date_to': self.leave_date_to,
             'leave_days_count': self.leave_days_count,
             'leave_handover_note': self.leave_handover_note,
+            'late_date': self.late_date,
+            'late_expected_time': self.late_expected_time,
+            'early_date': self.early_date,
+            'early_expected_time': self.early_expected_time,
+            'trip_kind': self.trip_kind,
             'trip_destination': self.trip_destination,
             'trip_transport': self.trip_transport,
+            'ot_date': self.ot_date,
+            'ot_time_from': self.ot_time_from,
+            'ot_time_to': self.ot_time_to,
+            'ot_work_content': self.ot_work_content,
+            'swap_kind': self.swap_kind,
+            'swap_from_date': self.swap_from_date,
+            'swap_to_date': self.swap_to_date,
+            'swap_from_shift': self.swap_from_shift,
+            'swap_to_shift': self.swap_to_shift,
             'expense_kind': self.expense_kind,
             'requested_amount': self.requested_amount,
             'beneficiary_note': self.beneficiary_note,
@@ -3179,8 +3389,8 @@ class TpRequest(models.Model):
         self.ensure_one()
         if self.approval_state == 'pending':
             step = self.current_step_id
-            if self.handler_kind == 'attendance_correction':
-                return 'Chờ admin duyệt'
+            if self.handler_kind in ALL_ATTENDANCE_HANDLER_KINDS:
+                return route_status_label('direct_manager_and_system_admins', step.name if step else '')
             return route_status_label(step.approver_rule if step else '', step.name if step else '')
         return APPROVAL_DISPLAY.get(self.approval_state, STATE_LABELS.get(self.approval_state, self.approval_state))
 
@@ -3642,13 +3852,22 @@ class TpRequest(models.Model):
             'is_bookmarked': self.id in (bookmarked_ids or set()),
             'version': self.version,
             'url': f'/app/de-nghi/ho-so/{self.id}',
+            'att_url': f'/app/cham-cong/yeu-cau?don={self.id}' if self.handler_kind in ALL_ATTENDANCE_HANDLER_KINDS else f'/app/de-nghi/ho-so/{self.id}',
             'time_summary': self._tp_attendance_time_summary(),
             'decided_summary': self._tp_decided_summary(),
             'decided_by_name': self._tp_decided_by_name(),
+            'direct_manager_name': self.direct_manager_employee_id.sudo().name if self.direct_manager_employee_id else '',
             'leave_unit': self.leave_unit or 'full_day',
             'leave_days_count': self.leave_days_count or 0.0,
             'late_minutes': self.late_minutes or 0,
             'late_expected_time': self.late_expected_time or '',
+            'early_minutes': self.early_minutes or 0,
+            'early_expected_time': self.early_expected_time or '',
+            'ot_planned_hours': self.ot_planned_hours or 0.0,
+            'ot_planned_minutes': self.ot_planned_minutes or 0,
+            'att_supplement_kind': self.att_supplement_kind or '',
+            'trip_kind': self.trip_kind or 'business_trip',
+            'swap_kind': self.swap_kind or 'shift_swap',
         }
 
     # ------------------------------------------------------------------ Public RPCs for OWL UI
@@ -4264,6 +4483,9 @@ class TpRequest(models.Model):
             'it_impacts': [{'key': k, 'label': v} for k, v in IT_IMPACTS],
             'leave_kinds': [{'key': k, 'label': v} for k, v in LEAVE_KINDS],
             'leave_units': [{'key': k, 'label': v} for k, v in LEAVE_UNITS],
+            'att_supplement_kinds': [{'key': k, 'label': v} for k, v in ATT_SUPPLEMENT_KINDS],
+            'trip_kinds': [{'key': k, 'label': v} for k, v in TRIP_KINDS],
+            'swap_kinds': [{'key': k, 'label': v} for k, v in SWAP_KINDS],
             'expense_kinds': [{'key': k, 'label': v} for k, v in EXPENSE_KINDS],
         }
 
@@ -4346,6 +4568,44 @@ class TpRequest(models.Model):
             if ld_s:
                 d_lbl = format_date_vn(fields.Date.from_string(ld_s))
                 title = f'Xin đi muộn ngày {d_lbl}' + (f' (dự kiến {exp_s})' if exp_s else '')
+        elif not title and rtype and rtype.handler_kind == 'early_leave':
+            ed_s = (payload.get('early_date') or '').strip()
+            exp_s = (payload.get('early_expected_time') or '').strip()
+            if ed_s:
+                d_lbl = format_date_vn(fields.Date.from_string(ed_s))
+                title = f'Xin về sớm ngày {d_lbl}' + (f' (dự kiến {exp_s})' if exp_s else '')
+        elif not title and rtype and rtype.handler_kind == 'attendance_supplement':
+            wd_s = (payload.get('att_work_date') or '').strip()
+            sk_lbl = dict(ATT_SUPPLEMENT_KINDS).get(payload.get('att_supplement_kind') or 'missing_out', 'Bổ sung chấm công')
+            if wd_s:
+                title = f'Bổ sung chấm công ({sk_lbl}) ngày {format_date_vn(fields.Date.from_string(wd_s))}'
+        elif not title and rtype and rtype.handler_kind == 'attendance_correction':
+            wd_s = (payload.get('att_work_date') or '').strip()
+            if wd_s:
+                title = f'Điều chỉnh công ngày {format_date_vn(fields.Date.from_string(wd_s))}'
+        elif not title and rtype and rtype.handler_kind == 'business_trip':
+            lf_s = (payload.get('leave_date_from') or '').strip()
+            lt_s = (payload.get('leave_date_to') or '').strip() or lf_s
+            tk_lbl = dict(TRIP_KINDS).get(payload.get('trip_kind') or 'business_trip', 'Công tác')
+            if lf_s:
+                d1 = format_date_vn(fields.Date.from_string(lf_s))
+                d2 = format_date_vn(fields.Date.from_string(lt_s))
+                title = f'{tk_lbl} ({d1})' if d1 == d2 else f'{tk_lbl} ({d1}–{d2})'
+        elif not title and rtype and rtype.handler_kind == 'overtime_request':
+            od_s = (payload.get('ot_date') or '').strip()
+            of_s = (payload.get('ot_time_from') or '').strip()
+            ot_s = (payload.get('ot_time_to') or '').strip()
+            if od_s:
+                rng = f' ({of_s}–{ot_s})' if (of_s and ot_s) else ''
+                title = f'Đăng ký tăng ca ngày {format_date_vn(fields.Date.from_string(od_s))}{rng}'
+        elif not title and rtype and rtype.handler_kind == 'shift_swap':
+            sf_s = (payload.get('swap_from_date') or '').strip()
+            st_s = (payload.get('swap_to_date') or '').strip() or sf_s
+            sw_lbl = dict(SWAP_KINDS).get(payload.get('swap_kind') or 'shift_swap', 'Đổi ca')
+            if sf_s:
+                d1 = format_date_vn(fields.Date.from_string(sf_s))
+                d2 = format_date_vn(fields.Date.from_string(st_s))
+                title = f'{sw_lbl} ngày {d1}' if d1 == d2 else f'{sw_lbl} ({d1} → {d2})'
         if not title:
             field_errors.append({'id': 'req_title', 'label': 'Tiêu đề đề nghị', 'location': 'Thông tin chung',
                                  'message': 'Vui lòng nhập Tiêu đề đề nghị.'})
@@ -4440,13 +4700,29 @@ class TpRequest(models.Model):
                             field_errors.append({'id': 'req_leave_from', 'label': 'Kỳ công đã chốt', 'location': loc_lbl,
                                                  'message': lk_err})
                 elif rtype.handler_kind == 'business_trip':
-                    try:
-                        ldays = float(payload.get('leave_days_count') or 0)
-                    except (TypeError, ValueError):
-                        ldays = 0
-                    if ldays <= 0:
-                        field_errors.append({'id': 'req_leave_days', 'label': 'Số ngày', 'location': loc_lbl,
-                                             'message': 'Số ngày đăng ký phải lớn hơn 0.'})
+                    if lf and lt and lt >= lf:
+                        d_from = fields.Date.from_string(lf)
+                        d_to = fields.Date.from_string(lt)
+                        comp = rec.company_id if rec else self.env.company
+                        emp_now = self._tp_own_employee(self.env.user, comp)
+                        tcalc = compute_business_trip_details(
+                            self.env, comp, emp_now.sudo().department_id if emp_now else False, d_from, d_to,
+                        )
+                        if not tcalc['ok']:
+                            field_errors.append({'id': 'req_leave_from', 'label': 'Thời gian công tác', 'location': loc_lbl,
+                                                 'message': tcalc['error']})
+                        else:
+                            checker = rec if rec else self.new({'company_id': comp.id, 'requester_user_id': self.env.uid})
+                            ov_trip = checker._tp_check_business_trip_overlap(
+                                emp_now, d_from, d_to, exclude_id=rec.id if rec else 0,
+                            )
+                            if ov_trip:
+                                field_errors.append({'id': 'req_leave_from', 'label': 'Trùng lịch công tác', 'location': loc_lbl,
+                                                     'message': ov_trip})
+                            lk_err = checker._tp_check_attendance_period_lock_submit(d_from, d_to)
+                            if lk_err:
+                                field_errors.append({'id': 'req_leave_from', 'label': 'Kỳ công đã chốt', 'location': loc_lbl,
+                                                     'message': lk_err})
                     if not (payload.get('trip_destination') or '').strip():
                         field_errors.append({'id': 'req_trip_dest', 'label': 'Địa điểm công tác', 'location': loc_lbl,
                                              'message': 'Vui lòng nhập Địa điểm / Tuyến công tác.'})
@@ -4482,6 +4758,116 @@ class TpRequest(models.Model):
                         if lk_err:
                             field_errors.append({'id': 'req_late_date', 'label': 'Kỳ công đã chốt', 'location': loc_lbl,
                                                  'message': lk_err})
+            elif rtype.handler_kind == 'early_leave':
+                loc_lbl = 'Chi tiết xin về sớm'
+                ed_raw = (payload.get('early_date') or '').strip()
+                exp_raw = (payload.get('early_expected_time') or '').strip()
+                if not ed_raw:
+                    field_errors.append({'id': 'req_early_date', 'label': 'Ngày xin về sớm', 'location': loc_lbl,
+                                         'message': 'Vui lòng chọn Ngày xin về sớm.'})
+                else:
+                    d_early = fields.Date.from_string(ed_raw)
+                    comp = rec.company_id if rec else self.env.company
+                    emp_now = self._tp_own_employee(self.env.user, comp)
+                    ecalc = compute_early_leave_details(
+                        self.env, emp_now, comp, d_early, exp_raw,
+                        exclude_request_id=rec.id if rec else None,
+                    )
+                    if not ecalc['ok']:
+                        field_errors.append({
+                            'id': ecalc.get('field_id') or 'req_early_expected',
+                            'label': 'Thông tin về sớm',
+                            'location': loc_lbl,
+                            'message': ecalc['error'],
+                        })
+                    else:
+                        checker = rec if rec else self.new({'company_id': comp.id, 'requester_user_id': self.env.uid})
+                        dup_err = checker._tp_check_early_overlap(emp_now, d_early, exclude_id=rec.id if rec else 0)
+                        if dup_err:
+                            field_errors.append({'id': 'req_early_date', 'label': 'Trùng đơn về sớm', 'location': loc_lbl,
+                                                 'message': dup_err})
+                        lk_err = checker._tp_check_attendance_period_lock_submit(d_early, d_early)
+                        if lk_err:
+                            field_errors.append({'id': 'req_early_date', 'label': 'Kỳ công đã chốt', 'location': loc_lbl,
+                                                 'message': lk_err})
+            elif rtype.handler_kind == 'overtime_request':
+                loc_lbl = 'Chi tiết đăng ký tăng ca'
+                od_raw = (payload.get('ot_date') or '').strip()
+                of_raw = (payload.get('ot_time_from') or '').strip()
+                ot_raw = (payload.get('ot_time_to') or '').strip()
+                if not od_raw:
+                    field_errors.append({'id': 'req_ot_date', 'label': 'Ngày tăng ca', 'location': loc_lbl,
+                                         'message': 'Vui lòng chọn Ngày đăng ký tăng ca.'})
+                else:
+                    d_ot = fields.Date.from_string(od_raw)
+                    comp = rec.company_id if rec else self.env.company
+                    emp_now = self._tp_own_employee(self.env.user, comp)
+                    ocalc = compute_overtime_details(
+                        self.env, emp_now, comp, d_ot, of_raw, ot_raw,
+                        exclude_request_id=rec.id if rec else None,
+                    )
+                    if not ocalc['ok']:
+                        field_errors.append({
+                            'id': ocalc.get('field_id') or 'req_ot_from',
+                            'label': 'Thông tin tăng ca',
+                            'location': loc_lbl,
+                            'message': ocalc['error'],
+                        })
+                    else:
+                        checker = rec if rec else self.new({'company_id': comp.id, 'requester_user_id': self.env.uid})
+                        ov_ot = checker._tp_check_overtime_overlap(
+                            emp_now, d_ot, ocalc['time_from'], ocalc['time_to'], exclude_id=rec.id if rec else 0,
+                        )
+                        if ov_ot:
+                            field_errors.append({'id': 'req_ot_from', 'label': 'Trùng khung giờ tăng ca', 'location': loc_lbl,
+                                                 'message': ov_ot})
+                        lk_err = checker._tp_check_attendance_period_lock_submit(d_ot, d_ot)
+                        if lk_err:
+                            field_errors.append({'id': 'req_ot_date', 'label': 'Kỳ công đã chốt', 'location': loc_lbl,
+                                                 'message': lk_err})
+            elif rtype.handler_kind == 'shift_swap':
+                loc_lbl = 'Chi tiết đổi ca / làm bù'
+                sf_raw = (payload.get('swap_from_date') or '').strip()
+                st_raw = (payload.get('swap_to_date') or '').strip()
+                sk_raw = (payload.get('swap_kind') or 'shift_swap').strip()
+                if not sf_raw:
+                    field_errors.append({'id': 'req_swap_from_date', 'label': 'Ngày hiện tại', 'location': loc_lbl,
+                                         'message': 'Vui lòng chọn Ngày làm việc hiện tại.'})
+                elif not st_raw:
+                    field_errors.append({'id': 'req_swap_to_date', 'label': 'Ngày thay thế', 'location': loc_lbl,
+                                         'message': 'Vui lòng chọn Ngày thay thế / làm bù.'})
+                else:
+                    d_sf = fields.Date.from_string(sf_raw)
+                    d_st = fields.Date.from_string(st_raw)
+                    comp = rec.company_id if rec else self.env.company
+                    emp_now = self._tp_own_employee(self.env.user, comp)
+                    scalc = compute_shift_swap_details(
+                        self.env, emp_now, comp, sk_raw, d_sf, d_st,
+                        payload.get('swap_from_shift') or '', payload.get('swap_to_shift') or '',
+                        exclude_request_id=rec.id if rec else None,
+                    )
+                    if not scalc['ok']:
+                        field_errors.append({
+                            'id': scalc.get('field_id') or 'req_swap_from_date',
+                            'label': 'Thông tin đổi ca / làm bù',
+                            'location': loc_lbl,
+                            'message': scalc['error'],
+                        })
+                    else:
+                        checker = rec if rec else self.new({'company_id': comp.id, 'requester_user_id': self.env.uid})
+                        ov_sw = checker._tp_check_shift_swap_overlap(
+                            emp_now, d_sf, d_st, exclude_id=rec.id if rec else 0,
+                        )
+                        if ov_sw:
+                            field_errors.append({'id': 'req_swap_from_date', 'label': 'Trùng đơn đổi ca / làm bù', 'location': loc_lbl,
+                                                 'message': ov_sw})
+                        lk_err = (
+                            checker._tp_check_attendance_period_lock_submit(d_sf, d_sf)
+                            or checker._tp_check_attendance_period_lock_submit(d_st, d_st)
+                        )
+                        if lk_err:
+                            field_errors.append({'id': 'req_swap_from_date', 'label': 'Kỳ công đã chốt', 'location': loc_lbl,
+                                                 'message': lk_err})
             elif rtype.handler_kind == 'expense_advance':
                 try:
                     amt = float(payload.get('requested_amount') or 0)
@@ -4509,27 +4895,75 @@ class TpRequest(models.Model):
         if field_errors:
             return {'ok': False, 'field_errors': field_errors}
 
-        # Special 1-1 bridge for Attendance Correction (single authoritative tp.hr.attendance.correction record!)
-        if rtype.handler_kind == 'attendance_correction':
+        # Special 1-1 bridge for Attendance Correction & Supplement (single authoritative tp.hr.attendance.correction!)
+        if rtype.handler_kind in ATTENDANCE_BRIDGE_HANDLER_KINDS:
+            is_sup = rtype.handler_kind == 'attendance_supplement'
+            sup_kind = (payload.get('att_supplement_kind') or 'missing_out').strip() if is_sup else 'adjust'
+            if is_sup and sup_kind not in ('missing_in', 'missing_out', 'missing_both'):
+                sup_kind = 'missing_both'
+            loc_lbl = 'Bổ sung chấm công' if is_sup else 'Điều chỉnh công'
             att_errors = []
-            if not payload.get('att_work_date'):
-                att_errors.append({'id': 'req_att_work_date', 'label': 'Ngày công', 'location': 'Điều chỉnh công',
-                                   'message': 'Vui lòng chọn Ngày công cần điều chỉnh.'})
-            if att_in is None:
-                att_errors.append({'id': 'req_att_in', 'label': 'Giờ vào đúng', 'location': 'Điều chỉnh công',
-                                   'message': 'Vui lòng nhập Giờ vào đúng theo định dạng HH:MM.'})
-            if att_out is None:
-                att_errors.append({'id': 'req_att_out', 'label': 'Giờ ra đúng', 'location': 'Điều chỉnh công',
-                                   'message': 'Vui lòng nhập Giờ ra đúng theo định dạng HH:MM.'})
-            elif att_in is not None and att_out <= att_in:
-                att_errors.append({'id': 'req_att_out', 'label': 'Giờ ra đúng', 'location': 'Điều chỉnh công',
-                                   'message': 'Giờ ra phải sau giờ vào trong cùng ngày công.'})
+            wd_raw = (payload.get('att_work_date') or '').strip()
+            if not wd_raw:
+                att_errors.append({'id': 'req_att_work_date', 'label': 'Ngày công', 'location': loc_lbl,
+                                   'message': 'Vui lòng chọn Ngày công liên quan.'})
+            eff_in = att_in
+            eff_out = att_out
+            if is_sup and wd_raw:
+                comp = rec.company_id if rec else self.env.company
+                emp_now = self._tp_own_employee(self.env.user, comp)
+                cur_in_s, cur_out_s = self._tp_recorded_day_clocks(comp, emp_now, fields.Date.from_string(wd_raw))
+                if sup_kind == 'missing_in':
+                    if eff_in is None:
+                        att_errors.append({'id': 'req_att_in', 'label': 'Giờ vào đề nghị', 'location': loc_lbl,
+                                           'message': 'Vui lòng nhập Giờ vào đề nghị theo định dạng HH:MM.'})
+                    if eff_out is None:
+                        eff_out = _parse_clock_to_float(cur_out_s) if cur_out_s else 0.0
+                    if eff_in is not None and eff_out and eff_out <= eff_in:
+                        att_errors.append({'id': 'req_att_in', 'label': 'Giờ vào đề nghị', 'location': loc_lbl,
+                                           'message': f'Giờ vào đề nghị phải trước giờ ra đang ghi ({cur_out_s or _clock_str(eff_out)}).'})
+                elif sup_kind == 'missing_out':
+                    if eff_out is None:
+                        att_errors.append({'id': 'req_att_out', 'label': 'Giờ ra đề nghị', 'location': loc_lbl,
+                                           'message': 'Vui lòng nhập Giờ ra đề nghị theo định dạng HH:MM.'})
+                    if eff_in is None:
+                        eff_in = _parse_clock_to_float(cur_in_s) if cur_in_s else None
+                    if eff_in is None:
+                        att_errors.append({'id': 'req_att_in', 'label': 'Giờ vào hiện có', 'location': loc_lbl,
+                                           'message': 'Ngày này chưa có giờ vào được ghi nhận; vui lòng chọn “Thiếu cả vào và ra” để nhập đủ cả hai giờ.'})
+                    elif eff_out is not None and eff_out <= eff_in:
+                        att_errors.append({'id': 'req_att_out', 'label': 'Giờ ra đề nghị', 'location': loc_lbl,
+                                           'message': f'Giờ ra đề nghị phải sau giờ vào đang ghi ({cur_in_s or _clock_str(eff_in)}).'})
+                else:
+                    if eff_in is None:
+                        att_errors.append({'id': 'req_att_in', 'label': 'Giờ vào đề nghị', 'location': loc_lbl,
+                                           'message': 'Vui lòng nhập Giờ vào đề nghị theo định dạng HH:MM.'})
+                    if eff_out is None:
+                        att_errors.append({'id': 'req_att_out', 'label': 'Giờ ra đề nghị', 'location': loc_lbl,
+                                           'message': 'Vui lòng nhập Giờ ra đề nghị theo định dạng HH:MM.'})
+                    elif eff_in is not None and eff_out <= eff_in:
+                        att_errors.append({'id': 'req_att_out', 'label': 'Giờ ra đề nghị', 'location': loc_lbl,
+                                           'message': 'Giờ ra phải sau giờ vào trong cùng ngày công.'})
+            else:
+                if eff_in is None:
+                    att_errors.append({'id': 'req_att_in', 'label': 'Giờ vào đúng', 'location': loc_lbl,
+                                       'message': 'Vui lòng nhập Giờ vào đúng theo định dạng HH:MM.'})
+                if eff_out is None:
+                    att_errors.append({'id': 'req_att_out', 'label': 'Giờ ra đúng', 'location': loc_lbl,
+                                       'message': 'Vui lòng nhập Giờ ra đúng theo định dạng HH:MM.'})
+                elif eff_in is not None and eff_out <= eff_in:
+                    att_errors.append({'id': 'req_att_out', 'label': 'Giờ ra đúng', 'location': loc_lbl,
+                                       'message': 'Giờ ra phải sau giờ vào trong cùng ngày công.'})
             if att_errors:
                 return {'ok': False, 'field_errors': att_errors}
-            # Binds payload['attachment_ids'] and syncs evidence_file <-> attachment_ids before submit
-            rec = self._tp_save_attendance_request(rec, rtype, payload, att_in, att_out, submit=submit)
-            if submit_key and not rec.client_submit_key:
-                internal(rec).write({'client_submit_key': submit_key})
+            # Atomic savepoint so failed submit NEVER creates an orphan draft record!
+            with self.env.cr.savepoint():
+                rec = self._tp_save_attendance_request(
+                    rec, rtype, dict(payload, title=title, att_supplement_kind=sup_kind),
+                    eff_in, eff_out or 0.0, submit=submit,
+                )
+                if submit_key and not rec.client_submit_key:
+                    internal(rec).write({'client_submit_key': submit_key})
             return {'ok': True, 'id': rec.id, 'code': rec.code, 'approval_state': rec.approval_state}
 
         handover_emp_id = False
@@ -4567,8 +5001,20 @@ class TpRequest(models.Model):
             'leave_handover_note': (payload.get('leave_handover_note') or '').strip() or False,
             'late_date': payload.get('late_date') or False,
             'late_expected_time': parse_hhmm_strict(payload.get('late_expected_time'))[1] or (payload.get('late_expected_time') or '').strip() or False,
+            'early_date': payload.get('early_date') or False,
+            'early_expected_time': parse_hhmm_strict(payload.get('early_expected_time'))[1] or (payload.get('early_expected_time') or '').strip() or False,
+            'trip_kind': payload.get('trip_kind') if payload.get('trip_kind') in ('business_trip', 'onsite_work') else 'business_trip',
             'trip_destination': (payload.get('trip_destination') or '').strip() or False,
             'trip_transport': (payload.get('trip_transport') or '').strip() or False,
+            'ot_date': payload.get('ot_date') or False,
+            'ot_time_from': parse_hhmm_strict(payload.get('ot_time_from'))[1] or (payload.get('ot_time_from') or '').strip() or False,
+            'ot_time_to': parse_hhmm_strict(payload.get('ot_time_to'))[1] or (payload.get('ot_time_to') or '').strip() or False,
+            'ot_work_content': (payload.get('ot_work_content') or '').strip() or False,
+            'swap_kind': payload.get('swap_kind') if payload.get('swap_kind') in ('shift_swap', 'comp_work') else 'shift_swap',
+            'swap_from_date': payload.get('swap_from_date') or False,
+            'swap_to_date': payload.get('swap_to_date') or False,
+            'swap_from_shift': (payload.get('swap_from_shift') or '').strip() or False,
+            'swap_to_shift': (payload.get('swap_to_shift') or '').strip() or False,
             'expense_kind': payload.get('expense_kind') or 'advance',
             'requested_amount': float(payload.get('requested_amount') or 0.0),
             'beneficiary_note': (payload.get('beneficiary_note') or '').strip() or False,
@@ -4579,32 +5025,34 @@ class TpRequest(models.Model):
             valid_followers = active_internal_users(self.env['res.users'].browse(fids), company=self.env.company)
             vals['follower_user_ids'] = [Command.set(valid_followers.ids)]
 
-        if rec:
-            rec.write(vals)
-            if (rec.type_config_version or 1) < (rtype.published_version or rtype.config_version or 1):
-                internal(rec).write({'type_config_version': rtype.published_version or rtype.config_version or 1})
-        else:
-            vals['type_id'] = rtype.id
-            rec = self.create(vals)
-            if submit_key:
-                internal(rec).write({'client_submit_key': submit_key})
+        # Atomic savepoint when submit=True so a routing/validation block NEVER leaves behind an orphan draft (§5)
+        with self.env.cr.savepoint():
+            if rec:
+                rec.write(vals)
+                if (rec.type_config_version or 1) < (rtype.published_version or rtype.config_version or 1):
+                    internal(rec).write({'type_config_version': rtype.published_version or rtype.config_version or 1})
+            else:
+                vals['type_id'] = rtype.id
+                rec = self.create(vals)
+                if submit_key:
+                    internal(rec).write({'client_submit_key': submit_key})
 
-        # Keep backend-derived leave/late fields synchronized even on draft saves
-        rec._tp_sync_attendance_derived_fields()
+            # Keep backend-derived attendance fields synchronized even on draft saves
+            rec._tp_sync_attendance_derived_fields()
 
-        # Attach any uploaded draft attachment IDs owned by caller
-        att_ids = [int(x) for x in (payload.get('attachment_ids') or []) if str(x).isdigit()]
-        if att_ids:
-            atts = self.env['ir.attachment'].browse(att_ids).exists()
-            for att in atts:
-                if att.create_uid == self.env.user and (
-                    (att.res_model == 'tp.request' and att.res_id == rec.id) or not att.res_model
-                ):
-                    att.sudo().write({'res_model': 'tp.request', 'res_id': rec.id, 'public': False, 'access_token': False})
-            internal(rec).write({'attachment_ids': [Command.link(a.id) for a in atts if a.res_model == 'tp.request' and a.res_id == rec.id]})
+            # Attach any uploaded draft attachment IDs owned by caller
+            att_ids = [int(x) for x in (payload.get('attachment_ids') or []) if str(x).isdigit()]
+            if att_ids:
+                atts = self.env['ir.attachment'].browse(att_ids).exists()
+                for att in atts:
+                    if att.create_uid == self.env.user and (
+                        (att.res_model == 'tp.request' and att.res_id == rec.id) or not att.res_model
+                    ):
+                        att.sudo().write({'res_model': 'tp.request', 'res_id': rec.id, 'public': False, 'access_token': False})
+                internal(rec).write({'attachment_ids': [Command.link(a.id) for a in atts if a.res_model == 'tp.request' and a.res_id == rec.id]})
 
-        if submit:
-            rec.action_submit(expected_version=rec.version, route_choice=payload.get('route_choice'))
+            if submit:
+                rec.action_submit(expected_version=rec.version, route_choice=payload.get('route_choice'))
         return {'ok': True, 'id': rec.id, 'code': rec.code, 'approval_state': rec.approval_state}
 
     @api.model
@@ -4631,7 +5079,7 @@ class TpRequest(models.Model):
         is_system_admin = is_original_admin_user(user, company=rec.company_id)
         cur_step = rec.current_step_id
         if rec.approval_state == 'pending' and not is_owner and cur_step and cur_step.state == 'pending' \
-                and rec.handler_kind != 'attendance_correction':
+                and rec.handler_kind not in ATTENDANCE_BRIDGE_HANDLER_KINDS:
             if rec._tp_user_valid_for_step(cur_step, user):
                 can_approve = True
                 can_return = bool(cur_step.can_return)
@@ -4652,23 +5100,31 @@ class TpRequest(models.Model):
                     is_last_vote = not bool(other_pending)
                 approve_needs_admin_choice = bool(is_last_vote and nxt and nxt.approver_rule in ADMIN_LEVEL_RULES and not nxt.eligible_user_ids)
 
-        # Attendance correction period lock check for approver UI
+        # Attendance correction & supplement: live Direct Manager OR System Admin / Supreme Admin (DEC-081)
         att_period_locked = False
         att_can_lock = False
-        if rec.handler_kind == 'attendance_correction' and rec.attendance_correction_id:
+        if rec.handler_kind in ATTENDANCE_BRIDGE_HANDLER_KINDS and rec.attendance_correction_id:
             corr = rec.attendance_correction_id
             att_period_locked = bool(corr.tp_period_locked)
-            att_can_lock = bool(corr.tp_can_review)
+            is_live_rev = bool(
+                rec.approval_state == 'pending' and not is_owner
+                and corr._tp_is_live_reviewer(user=user),
+            )
+            att_can_lock = bool(is_live_rev and corr.tp_can_review)
             can_approve = bool(corr.tp_can_review)
-            can_return = bool(rec.approval_state == 'pending' and not is_owner and is_live_admin_user(user, company=rec.company_id))
-            can_reject = False
+            can_return = is_live_rev
+            can_reject = is_live_rev
 
         can_edit = bool(is_owner and rec.approval_state in ('draft', 'returned'))
         can_submit = can_edit
         can_withdraw = bool(is_owner and rec.type_id.allow_withdraw and rec.approval_state in ('draft', 'pending', 'returned'))
         can_clone = bool(is_owner and rec.approval_state in ('rejected', 'withdrawn') and rec.type_id.active)
         can_transfer = bool(is_system_admin and not is_owner and rec.approval_state == 'pending'
-                            and rec.handler_kind != 'attendance_correction')
+                            and rec.handler_kind not in ATTENDANCE_BRIDGE_HANDLER_KINDS)
+        can_invalidate = bool(
+            is_system_admin and not is_owner and rec.approval_state == 'approved'
+            and not rec._tp_invalidation_block_reason(),
+        )
         can_edit_followers = rec._tp_can_edit_followers(user)
 
         can_execute = False
@@ -5185,9 +5641,11 @@ class TpRequest(models.Model):
                 'work_date': rec.att_work_date.isoformat() if rec.att_work_date else '',
                 'work_date_display': format_date_vn(rec.att_work_date),
                 'requested_in': _clock_str(rec.att_requested_in),
-                'requested_out': _clock_str(rec.att_requested_out),
+                'requested_out': _clock_str(rec.att_requested_out) if rec.att_requested_out else '',
                 'current_in': rec.att_current_in or '—',
                 'current_out': rec.att_current_out or '—',
+                'supplement_kind': rec.att_supplement_kind or 'missing_out',
+                'supplement_kind_label': dict(ATT_SUPPLEMENT_KINDS).get(rec.att_supplement_kind, ''),
                 'period_locked': att_period_locked,
                 'can_lock_amend': att_can_lock,
                 'correction_code': rec.attendance_correction_id.sudo().name if rec.attendance_correction_id else '',
@@ -5230,6 +5688,8 @@ class TpRequest(models.Model):
                 'handover_employee_id': rec.leave_handover_employee_id.id or False,
                 'handover_employee_name': rec.leave_handover_employee_id.sudo().name if rec.leave_handover_employee_id else '',
                 'handover_note': rec.leave_handover_note or '',
+                'trip_kind': rec.trip_kind or 'business_trip',
+                'trip_kind_label': dict(TRIP_KINDS).get(rec.trip_kind or 'business_trip', 'Công tác'),
                 'trip_destination': rec.trip_destination or '',
                 'trip_transport': rec.trip_transport or '',
             },
@@ -5242,13 +5702,47 @@ class TpRequest(models.Model):
                 'is_retroactive': bool(rec.late_is_retroactive),
                 'schedule_note': rec.late_schedule_note or '',
             },
+            'early_leave': {
+                'date': rec.early_date.isoformat() if rec.early_date else '',
+                'date_display': format_date_vn(rec.early_date),
+                'schedule_end': rec.early_schedule_end or '',
+                'expected_time': rec.early_expected_time or '',
+                'minutes': rec.early_minutes or 0,
+                'is_retroactive': bool(rec.early_is_retroactive),
+                'schedule_note': rec.early_schedule_note or '',
+            },
+            'overtime': {
+                'date': rec.ot_date.isoformat() if rec.ot_date else '',
+                'date_display': format_date_vn(rec.ot_date),
+                'time_from': rec.ot_time_from or '',
+                'time_to': rec.ot_time_to or '',
+                'planned_minutes': rec.ot_planned_minutes or 0,
+                'planned_hours': rec.ot_planned_hours or 0.0,
+                'work_content': rec.ot_work_content or '',
+            },
+            'shift_swap': {
+                'swap_kind': rec.swap_kind or 'shift_swap',
+                'swap_kind_label': dict(SWAP_KINDS).get(rec.swap_kind or 'shift_swap', 'Đổi ca'),
+                'from_date': rec.swap_from_date.isoformat() if rec.swap_from_date else '',
+                'from_date_display': format_date_vn(rec.swap_from_date),
+                'to_date': rec.swap_to_date.isoformat() if rec.swap_to_date else '',
+                'to_date_display': format_date_vn(rec.swap_to_date),
+                'from_shift': rec.swap_from_shift or '',
+                'to_shift': rec.swap_to_shift or '',
+            },
             'attendance_routing': {
                 'direct_manager_name': rec.direct_manager_employee_id.sudo().name if rec.direct_manager_employee_id else '',
                 'direct_manager_source': rec.direct_manager_source or '',
                 'direct_manager_source_label': dict(DIRECT_MANAGER_SOURCES).get(rec.direct_manager_source, ''),
                 'direct_manager_warning': rec.direct_manager_warning or '',
                 'decided_summary': rec._tp_decided_summary(),
-                'is_any_one_attendance': rec.handler_kind in ('leave_request', 'late_arrival'),
+                'is_any_one_attendance': rec.handler_kind in ALL_ATTENDANCE_HANDLER_KINDS,
+                'time_summary': rec._tp_attendance_time_summary(),
+                'related_date': rec._tp_affected_attendance_range()[0].isoformat() if rec._tp_affected_attendance_range()[0] else '',
+                'attendance_link_url': '/app/cham-cong/cua-toi' if is_owner else '/app/cham-cong/bang-cong',
+                'attendance_link_label': 'Xem ngày công của tôi' if is_owner else 'Xem bảng chấm công',
+                'request_module_url': f'/app/de-nghi/ho-so/{rec.id}',
+                'effect_summary': rec._tp_attendance_effect_summary(),
             },
             'expense': {
                 'expense_kind': rec.expense_kind or 'advance',
@@ -5304,6 +5798,7 @@ class TpRequest(models.Model):
                 'can_execute': can_execute,
                 'can_clone': can_clone,
                 'can_transfer': can_transfer,
+                'can_invalidate': can_invalidate,
                 'can_confirm_settlement': can_confirm_settlement,
                 'can_create_task': can_create_task,
                 'can_upload_attachment': bool(can_edit or can_execute or can_confirm_settlement),

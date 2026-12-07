@@ -39,6 +39,19 @@ class TestAttendanceCorrection(AttendanceCase):
 
         cls.admin_factory = staticmethod(admin)
         cls.root = admin('att005.synthetic.root')
+        # DEC-081: Every requester must have a valid Direct Manager from official HR data.
+        cls.direct_mgr_user = Users.create({
+            'name': 'Synthetic Quản Lý Trực Tiếp', 'login': 'att005.synthetic.dmgr',
+            'company_id': cls.company.id, 'company_ids': [Command.set([cls.company.id])],
+            'group_ids': [Command.set([cls.env.ref('base.group_user').id])],
+        })
+        cls.emp_direct_mgr = cls.env['hr.employee'].with_company(cls.company).with_context(
+            _tp_roster_write=_ROSTER_WRITE,
+        ).create({
+            'name': 'Synthetic Quản Lý Trực Tiếp', 'department_id': cls.dept.id,
+            'company_id': cls.company.id, 'user_id': cls.direct_mgr_user.id,
+        })
+        (cls.emp_a | cls.emp_b).sudo().write({'parent_id': cls.emp_direct_mgr.id})
 
     def request(self, user=None, **vals):
         return self.env_for(user or self.viewer)['tp.hr.attendance.correction'].create(dict(
@@ -62,21 +75,24 @@ class TestAttendanceCorrection(AttendanceCase):
             'files': [{'file_name': 'synthetic.xlsx', 'data': base64.b64encode(raw).decode()}]})
         self.assertEqual(result['error_count'], 0, result)
 
-    def delegate(self, login='att005.synthetic.delegate', companies=None):
-        """A Full Admin granted through tp_admin_delegation by the synthetic Original Admin."""
+    def delegate(self, login='att005.synthetic.delegate', companies=None, admin_level='admin'):
+        """An Admin (Business or System Admin) granted through tp_admin_delegation by the synthetic Original Admin."""
         companies = companies or self.company
         user = self.env['res.users'].with_context(no_reset_password=True).create({
             'name': login, 'login': login, 'company_id': self.company.id,
             'company_ids': [Command.set(companies.ids)], 'group_ids': [Command.set([self.env.ref('base.group_user').id])]})
-        self.delegation(user, 'grant')
-        self.assertTrue(user._tp_has_live_admin_grant(company=self.company))
-        self.assertTrue(user.has_group('hr.group_hr_manager'))
-        self.assertFalse(user._tp_is_original_admin())
+        self.delegation(user, 'grant', admin_level=admin_level)
+        if admin_level == 'system_admin':
+            self.assertTrue(user._tp_is_original_admin(company=self.company))
+        else:
+            self.assertTrue(user._tp_has_live_admin_grant(company=self.company))
+            self.assertTrue(user.has_group('hr.group_hr_manager'))
+            self.assertFalse(user._tp_is_original_admin())
         return user
 
-    def delegation(self, user, operation):
+    def delegation(self, user, operation, admin_level='admin'):
         self.env['tp.admin.delegation'].with_user(self.root).with_context(allowed_company_ids=[self.company.id])._change(
-            user, self.company, operation, f'Synthetic {operation} full admin')
+            user, self.company, operation, f'Synthetic {operation} {admin_level}', admin_level=admin_level)
 
     # ----------------------------------------------------------------- owner
     def test_at06a_owner_is_session_even_with_foreign_id(self):
@@ -98,12 +114,12 @@ class TestAttendanceCorrection(AttendanceCase):
                 'check_in': '2026-11-09 01:00:00', 'check_out': '2026-11-09 10:00:00', 'source': 'correction'})
 
     def test_admin005_no_original_admin_means_no_submit_and_no_substitute(self):
-        # The only admin loses the role: nobody inherits it (system rights or assignments alone do not count).
-        self.root.write({'group_ids': [Command.unlink(self.env.ref('tp_admin_delegation.group_original_admin').id)]})
-        self.assertTrue(self.root.has_group('base.group_system'))
+        # DEC-081: Missing valid Direct Manager blocks submission even when System Admins & attendance officers exist.
+        self.emp_a.sudo().write({'parent_id': False})
+        self.dept.sudo().write({'manager_id': False})
         self.assign()
         request = self.request()
-        with self.assertRaisesRegex(UserError, 'admin gốc hoặc admin được ủy quyền'):
+        with self.assertRaisesRegex(UserError, 'Quản lý trực tiếp'):
             request.action_submit()
         self.assertEqual(request.state, 'draft')
         self.assertFalse(request.reviewer_user_ids)
@@ -114,7 +130,7 @@ class TestAttendanceCorrection(AttendanceCase):
         attachment = self.env_for(self.viewer)['ir.attachment'].create({'name': 'synthetic.txt', 'raw': b'synthetic',
             'res_model': request._name, 'res_id': request.id})
         request.action_submit()
-        self.assertEqual(request.reviewer_user_ids, self.root)
+        self.assertEqual(request.reviewer_user_ids, self.direct_mgr_user | self.root)
         foreign = self.env_for(self.colleague)['tp.hr.attendance.correction']
         self.assertFalse(foreign.search([('reason', 'ilike', 'Synthetic')]))
         self.assertEqual(foreign.search_count([('id', '=', request.id)]), 0)
@@ -129,23 +145,27 @@ class TestAttendanceCorrection(AttendanceCase):
         with self.assertRaises(AccessError):
             attachment.write({'res_model': 'res.partner'})
         self.assertEqual(self.as_user(self.root, request).reason, 'Synthetic private reason')
+        self.assertEqual(self.as_user(self.direct_mgr_user, request).reason, 'Synthetic private reason')
 
     # ------------------------------------------------------- who may approve
     def test_at03c_roles_never_approve_only_admins(self):
-        """HR manager, review assignee and department head are refused in the backend; a delegated Full Admin approves."""
+        """DEC-081: HR manager, review assignee, and unrelated Business Admin are refused; Direct Manager & System Admin approve (ANY/OR)."""
         self.assign()
         head_user = self.env['res.users'].with_context(no_reset_password=True).create({
             'name': 'att005.synthetic.head', 'login': 'att005.synthetic.head', 'company_id': self.company.id,
-            'company_ids': [Command.set([self.company.id])], 'group_ids': [Command.set([self.env.ref('hr.group_hr_user').id])]})
+            'company_ids': [Command.set([self.company.id])], 'group_ids': [Command.set([self.env.ref('base.group_user').id])]})
         head = self.employee(name='Synthetic Trưởng Phòng', department_id=self.dept.id, user_id=head_user.id)
         self.dept.manager_id = head
-        delegate = self.delegate()
+        self.emp_a.sudo().write({'parent_id': head.id})
+        biz_admin = self.delegate(login='att005.synthetic.bizadm', admin_level='admin')
+        sys_delegate = self.delegate(login='att005.synthetic.sysdel', admin_level='system_admin')
         request = self.request()
         request.action_submit()
-        self.assertEqual(request.reviewer_user_ids, self.root | delegate)
+        self.assertEqual(request.reviewer_user_ids, head_user | self.root | sys_delegate)
+        self.assertNotIn(biz_admin, request.reviewer_user_ids)
         self.assertTrue(self.as_user(self.manager, request).read(['reason']))
-        self.assertTrue(self.as_user(delegate, request).read(['reason']))
-        for user in (self.manager, self.officer, head_user):
+        self.assertTrue(self.as_user(head_user, request).read(['reason']))
+        for user in (self.manager, self.officer, biz_admin):
             record = self.as_user(user, request)
             with self.assertRaises(AccessError):
                 record.action_approve()
@@ -159,15 +179,15 @@ class TestAttendanceCorrection(AttendanceCase):
         request.invalidate_recordset()
         self.assertEqual(request.state, 'submitted')
         self.assertFalse(self.as_user(self.manager, request).tp_can_review)
+        self.assertFalse(self.as_user(biz_admin, request).tp_can_review)
         self.assertTrue(self.as_user(self.root, request).tp_can_review)
-        self.assertTrue(self.as_user(delegate, request).tp_can_review)
+        self.assertTrue(self.as_user(head_user, request).tp_can_review)
+        self.assertTrue(self.as_user(sys_delegate, request).tp_can_review)
         self.assertTrue(self.env_for(self.manager)['tp.hr.attendance.rule'].has_access('create'))
-        # Full admin rights include handling corrections: the delegate approves through the same dialog.
-        self.as_user(delegate, request).action_open_approve()
-        wizard = self.env_for(delegate)['tp.hr.attendance.review.wizard'].create({'correction_id': request.id, 'decision': 'approve'})
-        self.assertEqual(wizard.action_confirm()['params']['type'], 'success')
+        # Direct Manager approves directly (single-level ANY/OR) without blanket attendance write rights!
+        self.as_user(head_user, request).action_approve()
         request.invalidate_recordset()
-        self.assertEqual((request.state, request.reviewer_id), ('approved', delegate))
+        self.assertEqual((request.state, request.reviewer_id), ('approved', head_user))
         self.assertEqual(request.session_id.source, 'correction')
         with self.assertRaisesRegex(UserError, 'không còn chờ duyệt'):
             self.as_user(self.root, request).action_approve()
@@ -175,8 +195,8 @@ class TestAttendanceCorrection(AttendanceCase):
     def test_admin012_delegate_returns_own_blocked_and_revoke_is_immediate(self):
         other = self.env['res.company'].create({'name': 'Synthetic ADM012 Other Company'})
         self.root.write({'company_ids': [Command.link(other.id)]})
-        delegate = self.delegate(companies=self.company | other)
-        # The grant is per company: same user, system rights and access to the other company, but no grant there.
+        delegate = self.delegate(companies=self.company | other, admin_level='system_admin')
+        # The grant is per company: same user has system_admin in self.company only, not in other company.
         self.assertIn(delegate, correction_admins(self.env, self.company))
         self.assertNotIn(delegate, correction_admins(self.env, other))
         request = self.request()
@@ -187,18 +207,21 @@ class TestAttendanceCorrection(AttendanceCase):
         self.assertTrue(record.action_return('Synthetic bổ sung căn cứ'))
         request.invalidate_recordset()
         self.assertEqual((request.state, request.reviewer_id, request.review_note), ('returned', delegate, 'Synthetic bổ sung căn cứ'))
-        # The delegate's own request goes to the other admins only; self-approval stays blocked.
-        self.employee(name='Synthetic Admin Ủy Quyền', department_id=self.dept_other.id, user_id=delegate.id)
+        # The delegated System Admin's own request MUST route to Direct Manager + other System Admins; self-approval blocked!
+        self.employee(
+            name='Synthetic Admin Hệ Thống', department_id=self.dept_other.id,
+            user_id=delegate.id, parent_id=self.emp_direct_mgr.id,
+        )
         own = self.request(user=delegate)
         own.action_submit()
-        self.assertEqual(own.reviewer_user_ids, self.root)
+        self.assertEqual(own.reviewer_user_ids, self.direct_mgr_user | self.root)
         with self.assertRaises(AccessError):
             own.action_approve()
         # Revoke by the Original Admin: no approval, no return, no private read, list recomputed on next submit.
         request.action_submit()
-        self.assertEqual(request.reviewer_user_ids, self.root | delegate)
+        self.assertEqual(request.reviewer_user_ids, self.direct_mgr_user | self.root | delegate)
         self.delegation(delegate, 'revoke')
-        self.assertFalse(delegate._tp_has_live_admin_grant(company=self.company))
+        self.assertFalse(delegate._tp_is_original_admin(company=self.company))
         stale = self.as_user(delegate, request)
         for call in (stale.action_approve, lambda: stale.action_return('Synthetic'), stale.action_open_approve,
                      lambda: stale.read(['reason'])):
@@ -209,7 +232,10 @@ class TestAttendanceCorrection(AttendanceCase):
         self.assertEqual(request.state, 'submitted')
         self.as_user(self.root, request).action_approve()
         request.invalidate_recordset()
-        self.assertEqual((request.state, request.reviewer_id, request.reviewer_user_ids), ('approved', self.root, self.root))
+        self.assertEqual(
+            (request.state, request.reviewer_id, request.reviewer_user_ids),
+            ('approved', self.root, self.direct_mgr_user | self.root),
+        )
 
     def test_admin005_menu_follows_admin_right(self):
         menu = self.env.ref('tp_hr_attendance.menu_review')
@@ -229,7 +255,7 @@ class TestAttendanceCorrection(AttendanceCase):
         request = self.request()
         request.write({'reason': 'Updated synthetic'})
         request.action_submit()
-        self.assertEqual(dict(request._fields['state'].selection)[request.state], 'Chờ admin duyệt')
+        self.assertEqual(dict(request._fields['state'].selection)[request.state], 'Chờ duyệt')
         with self.assertRaises(UserError):
             request.write({'requested_out': 18.0})
         admin = self.as_user(self.root, request)
@@ -263,19 +289,20 @@ class TestAttendanceCorrection(AttendanceCase):
 
     def test_at06c_self_approval_retry_and_preserved_punch(self):
         self.run_batch(report([{'code': '991', 'name': 'Synthetic Người Một', 'times': [('07:37', '17:05')]}], DAY, 1))
-        # The Original Admin's own request cannot go to themselves; a second Original Admin handles it.
-        self.employee(name='Synthetic Admin Chính', department_id=self.dept_other.id, user_id=self.root.id)
+        # The Original Admin's own request requires a valid Direct Manager & cannot go to themselves.
+        emp_root = self.employee(name='Synthetic Admin Chính', department_id=self.dept_other.id, user_id=self.root.id)
         own = self.request(user=self.root)
         with self.assertRaises(UserError):
             own.action_submit()
         second = self.admin_factory('att005.synthetic.root2')
+        emp_root.sudo().write({'parent_id': self.emp_direct_mgr.id})
         own.action_submit()
-        self.assertEqual(own.reviewer_user_ids, second)
+        self.assertEqual(own.reviewer_user_ids, self.direct_mgr_user | second)
         with self.assertRaises(AccessError):
             own.action_approve()
         request = self.request()
         request.action_submit()
-        self.assertEqual(request.reviewer_user_ids, self.root | second)
+        self.assertEqual(request.reviewer_user_ids, self.direct_mgr_user | self.root | second)
         with self.assertRaises(AccessError):
             request.action_approve()
         admin = self.as_user(self.root, request)

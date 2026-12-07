@@ -128,6 +128,9 @@ export class TpHrSidebar extends Component {
     get leafIcons() {
         return EMPTY_ICONS;
     }
+    leafBadge(_leaf) {
+        return 0;
+    }
     get bodyClassConfig() {
         return HR_BODY_CLASSES;
     }

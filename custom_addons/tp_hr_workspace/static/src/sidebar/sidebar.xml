@@ -124,6 +124,8 @@
                                    t-on-click="(ev) => this.onLeafClick(ev, entry.leaf)">
                                     <i class="oi o_tp_hr_sb_ico" t-att-data-icon="entry.icon" aria-hidden="true"/>
                                     <span class="o_tp_hr_sb_label" t-out="entry.name"/>
+                                    <span t-if="this.leafBadge(entry.leaf) > 0" class="o_tp_hr_sb_badge"
+                                          t-out="this.leafBadge(entry.leaf) > 99 ? '99+' : this.leafBadge(entry.leaf)"/>
                                 </a>
                             </li>
                             <li t-else="" class="o_tp_hr_sb_group"
@@ -146,6 +148,8 @@
                                                t-att-aria-current="leaf.id === this.state.active ? 'page' : null"
                                                t-on-click="(ev) => this.onLeafClick(ev, leaf)">
                                                 <span class="o_tp_hr_sb_label" t-out="leaf.name"/>
+                                                <span t-if="this.leafBadge(leaf) > 0" class="o_tp_hr_sb_badge"
+                                                      t-out="this.leafBadge(leaf) > 99 ? '99+' : this.leafBadge(leaf)"/>
                                             </a>
                                         </li>
                                     </ul>
