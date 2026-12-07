@@ -1,13 +1,13 @@
 {
   "schema_version": 1,
   "scope_version": 1,
-  "updated_at": "2026-12-07T04:56:19.953190+00:00",
-  "last_change_id": "CHG-20261207-001",
+  "updated_at": "2026-12-07T05:16:06.824773+00:00",
+  "last_change_id": "CHG-20261207-002",
   "code_digest": "7f6419616067d677e1a53e79379069f23dbe50a9a370ad0235a06f614123d1d6",
   "code_file_count": 946,
   "documentation": {
-    "docs/PROJECT_STATUS.md": "1e2f1f124e4377ebed34e3b2c17c6df0885138f6dad7033cf91aa04332d42cac",
-    "docs/CHANGELOG.md": "53bc0740b4351c8ec8cdf782a100b4925e427ddd106654049e2b548e37f5a9df",
+    "docs/PROJECT_STATUS.md": "ea876d73fb2266f4a0ab73457d63861daa3d5a4d11405b06dbbb57c9d3a4ca09",
+    "docs/CHANGELOG.md": "de97062f0a214f76fb0444f27046b6f8c2932253ddcbc36a6e5d16c06d75ca06",
     "AGENTS.md": "d18b361622deb43c95a4813b571c8802da7c6e49771695b57a352b5a241ea8ab",
     "README_TANPHAT.md": "405fa341eb32b5cfa3d590f5ba8c68dc181026c7cfc2a851dbfd37fb27bc9bf2",
     "docs/AI_CHANGE_WORKFLOW.md": "66b9552e89cd4b5bf1ce0d3a5a2abe487f0aad60db6d2490ed9790f9e56d4528",
@@ -20,6 +20,6 @@
     "docs/architecture/TP_PRODUCT_NAMING.md": "008b98f50c87a5a441f7da5c6c2c30072a99ac4d103cfeecadcd3a310d43d105"
   },
   "reported_checks": [
-    "py_compile/ruff/node--check/XML 0 err; tp_tanphat_test upgrade 6 modules RC=0; TestVirtualDepartment 3/3 PASS; TestAttendanceLeaveLate 6/6 PASS; TestHrWorkspace 12/12 + TestEnterpriseRequestTypes 4/4 + TestRequestManagementRoute 22/22 PASS; TestAttendanceLeaveLateHttp Playwright Chromium Desktop 1440x900 & Mobile 390x844 PASS (0 console/page errors); DEV deploy-dev 45542785 on tp-dev-odoo (8079/tp_tanphat_review) PASS (health 200, neutralized=True, 0 log errors); PROD untouched"
+    "Production release-prod rel-20261207-001 (d7b5817a) OK; backup C:\\TANPHAT-backups\\prod-env\\20261207T120423 (10540390 B, SHA256 152D8A0E...F86); 6 modules upgraded RC=0 (UPGRADE_ERR_COUNT=0, PROD_ERR_COUNT=0); PRE_SNAP==POST_SNAP==14|39|12|20|1442|1; https://tpdholding.vn health=200 env=production release=d7b5817a; tp-dev-odoo/tp-9router/laptop-9router/retail_ai intact"
   ]
 }

@@ -1,5 +1,10 @@
 # TANPHAT ONE — Nhật ký thay đổi
 
+## CHG-20261207-002 — 2026-12-07 — HR-VIRTUAL-AND-ATT-LEAVE-LATE-001 (DEC-080): Biên nhận phát hành PRODUCTION `rel-20261207-001` lên `https://tpdholding.vn` theo lệnh `"deploy tpd"` (`d7b5817a`)
+
+- Hợp nhất fast-forward `dev → main`, gắn tag `rel-20261207-001` (`d7b5817a`), sao lưu tự động Production tại `C:\TANPHAT-backups\prod-env\20261207T120423\` (`tp_tanphat_dev.dump` `10.540.390` B, `17.772` dòng TOC, SHA256 `152D8A0E...F86`; `filestore` SHA256 `5B47155B...CA1`), đóng gói image bất biến `tanphat-one-prod:rel-20261207-001`, nâng cấp sạch 6 module (`tp_organization 20.0.2.4.0`, `tp_hr_workspace 20.0.1.25.0`, `tp_hr_attendance 20.0.4.0.16`, `tp_request 20.0.2.6.0`, `tp_branding 20.0.2.8.0`, `tp_enterprise_ops 20.0.1.1.3`) trên `tp_tanphat_dev` (`65.827s`, `UPGRADE_ERR_COUNT=0`, `PROD_ERR_COUNT=0`).
+- Xác minh thực tế Production: `PRE_SNAP == POST_SNAP == 14|39|12|20|1442|1` (`14` phòng ban `standard`, `1` nguồn ENTI live, `neutralized=NULL`), `HR_LEAVE`/`HR_LATE_ARRIVAL` đạt 1 bước `direct_manager_and_system_admins / any_one`, `FIN_EXPENSE_ADVANCE` nguyên vẹn 2 bước, đủ 4 menu `Yêu cầu chấm công`; `https://tpdholding.vn` `/web/health` `200`, `/dang-nhap` `200`, `/app/cham-cong/don-cua-toi` & `/app/nhan-su/phong-ban` `303` (`X-TP-Env=production`, `X-TP-Release=d7b5817a`); `tp-dev-odoo`, `tp-9router`, laptop `9router` (`200`) và `retail_ai_*` giữ nguyên.
+
 ## CHG-20261207-001 — 2026-12-07 — HR-VIRTUAL-AND-ATT-LEAVE-LATE-001 (DEC-080): Phòng ảo trong Nhân sự & Đơn nghỉ phép / Đi muộn trực tiếp trong Chấm công theo duyệt một cấp ANY/OR (nhánh `dev` `45542785`, chỉ deploy DEV/REVIEW)
 
 - **Phòng ảo trong Nhân sự (`tp_organization 20.0.2.4.0`, `tp_hr_workspace 20.0.1.25.0`):**

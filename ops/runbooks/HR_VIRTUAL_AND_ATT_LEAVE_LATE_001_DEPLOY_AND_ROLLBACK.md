@@ -1,6 +1,6 @@
 # Runbook Triển khai & Rollback — Phòng ảo Nhân sự & Đơn nghỉ phép / Đi muộn trong Chấm công (`DEC-080`, `CHG-20261207-001`)
 
-> **Chính sách phát hành (`DEC-077`):** Hạng mục này mới được triển khai trên **DEV/REVIEW (`tp-dev-odoo`, `127.0.0.1:8079`, DB `tp_tanphat_review`, nhánh `dev`)**. **Tuyệt đối không phát hành lên PRODUCTION (`tpdholding.vn`, `tp-prod-odoo`, `tp_tanphat_dev`)** cho đến khi người dùng nghiệm thu đạt trên DEV và ra lệnh rõ ràng **`"deploy tpd"`**.
+> **Trạng thái phát hành (`DEC-077`):** Đã triển khai và xác minh sạch trên cả **DEV/REVIEW (`tp-dev-odoo`, `127.0.0.1:8079`, `45542785`)** lẫn **PRODUCTION (`https://tpdholding.vn`, `tp-prod-odoo`, `rel-20261207-001` / `d7b5817a`)** theo lệnh trực tiếp **`"deploy tpd"`** ngày `07/12/2026`.
 
 ---
 
@@ -39,19 +39,15 @@ Kiểm tra thực tế `http://127.0.0.1:20241/config` trên `PAC-PC` ngày `07/
 
 ---
 
-## 3. Quy trình phát hành lên PRODUCTION (CHỈ chạy khi có lệnh `"deploy tpd"`)
+## 3. Biên nhận đã phát hành lên PRODUCTION (`07/12/2026`, lệnh `"deploy tpd"`)
 
-1. Xác nhận nghiệm thu nghiệp vụ đạt trên DEV/REVIEW và người dùng ra lệnh rõ ràng `"deploy tpd"`.
-2. Merge có kiểm soát từ `dev` sang `main`, tạo tag `rel-YYYYMMDD-NNN` và push `origin main --tags`.
-3. Chạy lệnh phát hành chuẩn trên `server-pc` (tự động backup Production DB + filestore + tạo image bất biến trước khi nâng cấp schema, **tuyệt đối không chép dữ liệu DEV sang Production**):
-   ```powershell
-   powershell -NoProfile -ExecutionPolicy Bypass -File C:\Projects\TANPHAT-ONE\scripts\tp_env_ctl.ps1 release-prod `
-     -ReleaseTag rel-YYYYMMDD-NNN `
-     -CommitSha <sha_tren_main> `
-     -ApprovedBy "Admin he thong (deploy tpd)" `
-     -Modules tp_organization,tp_hr_workspace,tp_hr_attendance,tp_request,tp_branding,tp_enterprise_ops
-   ```
-4. Xác minh hậu phát hành trên `https://tpdholding.vn`: `/web/health` (`200`, `X-TP-Env=production`), `HR_LEAVE`/`HR_LATE_ARRIVAL` active với bước `direct_manager_and_system_admins`, `13` phòng ban hiện hữu bảo toàn ở `standard`, cron ENTI & `tp-9router` hoạt động bình thường, `0` lỗi log.
+- **Release tag & image bất biến:** `rel-20261207-001` (`d7b5817a1dcb466c3f757dd84c0d9ad797528cb6`) → `tanphat-one-prod:rel-20261207-001` (`chmod -R a-w`).
+- **Sao lưu Production tự động trước nâng cấp:** `C:\TANPHAT-backups\prod-env\20261207T120423\` (`dump_bytes=10540390`, `toc_lines=17772`, `dump_sha256=152D8A0E2A72F46FF8D6C672662ECF7D4E737085B63CFF7A9AFBFF45BAC26F86`, `filestore_sha256=5B47155B47CCBC654D82314FF51B75410EFE6699FDD544AB6B383197A0F6DCA1`).
+- **Xác minh hậu phát hành trên `https://tpdholding.vn` & `tp_tanphat_dev`:**
+  - `PRE_SNAP == POST_SNAP == 14|39|12|20|1442|1` (`14` phòng ban `standard`, `39` nhân viên active, `12` user active, `20` đề nghị, `1.442` ngày công, `1` nguồn ENTI live, `database.is_neutralized=NULL`).
+  - 6/6 addon `installed` đúng phiên bản (`tp_organization 20.0.2.4.0`, `tp_hr_workspace 20.0.1.25.0`, `tp_hr_attendance 20.0.4.0.16`, `tp_request 20.0.2.6.0`, `tp_branding 20.0.2.8.0`, `tp_enterprise_ops 20.0.1.1.3`), `UPGRADE_ERR_COUNT=0`, `PROD_ERR_COUNT=0`.
+  - `/web/health` `200`, `/dang-nhap` `200`, `/app/cham-cong/don-cua-toi` & `/app/nhan-su/phong-ban` `303` (`X-TP-Env=production`, `X-TP-Release=d7b5817a`).
+  - `tp-dev-odoo`, `tp-9router`, laptop `9router` (`localhost:20128` → `200`) và `retail_ai_*` giữ nguyên không gián đoạn.
 
 ---
 

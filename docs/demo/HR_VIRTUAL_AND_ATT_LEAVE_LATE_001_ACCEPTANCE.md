@@ -1,12 +1,12 @@
 # Biên bản Nghiệm thu Kỹ thuật — Phòng ảo Nhân sự & Đơn nghỉ phép / Đi muộn trong Chấm công (`DEC-080`, `CHG-20261207-001`)
 
 - **Ngày hoàn tất & kiểm thử:** `07/12/2026`
-- **Cam kết mã nguồn trên nhánh `dev`:** `45542785` (nhánh `main` giữ nguyên mốc Production `6e4b8b1f`, chưa phát hành Production)
+- **Cam kết & bản phát hành:** nhánh `dev` / `main` `d7b5817a` (tag `rel-20261207-001`, image bất biến `tanphat-one-prod:rel-20261207-001`)
 - **Các addon nâng cấp:** `tp_organization 20.0.2.4.0`, `tp_hr_workspace 20.0.1.25.0`, `tp_hr_attendance 20.0.4.0.16`, `tp_request 20.0.2.6.0`, `tp_branding 20.0.2.8.0`, `tp_enterprise_ops 20.0.1.1.3`
 - **Trạng thái môi trường:**
   - **Local test (`tp_tanphat_test`, `:18079`):** ĐẠT toàn bộ 24 kịch bản nghiệm thu (Backend/ORM/Security/Attendance + Playwright Chromium Desktop `1440×900` & Mobile `390×844`, `0` lỗi console/page).
   - **DEV/REVIEW (`tp-dev-odoo`, `127.0.0.1:8079`, DB `tp_tanphat_review`):** ĐÃ TRIỂN KHAI & XÁC MINH SẠCH (`X-TP-Env=dev-review`, `X-TP-Release=45542785`, `database.is_neutralized=True`, `0` lỗi log).
-  - **PRODUCTION (`https://tpdholding.vn`, `tp-prod-odoo`, `rel-20261206-002`):** KHÔNG CHẠM TỚI (đứng yên theo chính sách `"deploy tpd"` tại `DEC-077`).
+  - **PRODUCTION (`https://tpdholding.vn`, `tp-prod-odoo`, `rel-20261207-001` / `d7b5817a`):** ĐÃ PHÁT HÀNH THEO LỆNH `"deploy tpd"` (`C:\TANPHAT-backups\prod-env\20261207T120423\`, SHA256 `152D8A0E...F86`), `PRE_SNAP == POST_SNAP == 14|39|12|20|1442|1`, `X-TP-Env=production`, `X-TP-Release=d7b5817a`, `0` lỗi log upgrade & runtime.
   - **Lưu ý trung thực hạ tầng Cloudflare:** kiểm tra thực tế `http://127.0.0.1:20241/config` trên `PAC-PC` ngày `07/12/2026` cho thấy Cloudflare Zero Trust Tunnel `tpone` vẫn đang trỏ `tpone.tadic.vn -> http://localhost:8069` (Production) thay vì `http://127.0.0.1:8079` (DEV/REVIEW). Vì vậy `https://tpone.tadic.vn/web/health` hiện trả `X-TP-Env=production`; người dùng cần đổi Public Hostname `tpone.tadic.vn` sang `http://127.0.0.1:8079` trên Cloudflare Zero Trust để xem bản DEV mới qua tên miền công khai.
 
 ---
