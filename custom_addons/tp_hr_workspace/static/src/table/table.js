@@ -2,6 +2,7 @@ import { Component, onPatched, onWillStart, onWillUnmount, proxy, useProps } fro
 import { browser } from "@web/core/browser/browser";
 import { Dialog } from "@web/core/dialog/dialog";
 import { download } from "@web/core/network/download";
+import { rpcBus } from "@web/core/network/rpc";
 import { formatDateTime } from "@web/core/l10n/dates";
 import { registry } from "@web/core/registry";
 import { useBus, useService } from "@web/core/utils/hooks";
@@ -9,6 +10,7 @@ import { useSortable } from "@web/core/utils/sortable_owl";
 import { RelationalModel } from "@web/model/relational_model/relational_model";
 import { render } from "@web/owl2/utils";
 import { session } from "@web/session";
+import { user } from "@web/core/user";
 import { standardFieldProps } from "@web/views/fields/standard_field_props";
 import { ListController } from "@web/views/list/list_controller";
 import { ListRenderer } from "@web/views/list/list_renderer";
@@ -24,12 +26,22 @@ import {
     analyzeEmployeeReorderState,
     isDepartmentCompleteDomain,
 } from "./employee_reorder_rules";
+import {
+    DEPT_REORDER_CONFLICT_MESSAGE,
+    DEPT_REORDER_LOCK_GUIDANCE,
+    DEPT_REORDER_SUCCESS_TOAST,
+    analyzeDepartmentReorderState,
+    computeStepAnchors,
+    isDepartmentReorderDomainAllowed,
+} from "./department_reorder_rules";
+import { DepartmentDragController } from "./department_reorder_drag";
 import "./filter_profiles";
 
 // Shared motion so neighbours making room and the dropped row settling feel like one gesture.
 const ROW_MOTION_EASING = "cubic-bezier(0.2, 0, 0, 1)";
 const ROW_SHIFT_MS = 180;
 const ROW_SETTLE_MS = 220;
+const DEPT_SHIFT_MS = 190;
 const DROP_SETTLE_MAX_WAIT_MS = 1000;
 
 export class HrEmployeeExportDialog extends Component {
@@ -128,6 +140,8 @@ export class HrTableTools extends Component {
     }
 }
 
+const TP_HR_ORDER_CACHE_TABLES = ["web_read_group", "web_search_read", "formatted_read_group"];
+
 export class HrListRenderer extends ListRenderer {
     static template = "tp_hr_workspace.ListRenderer";
     static recordRowTemplate = "tp_hr_workspace.RecordRow";
@@ -137,25 +151,93 @@ export class HrListRenderer extends ListRenderer {
     setup() {
         super.setup();
         this.tpReorderBusy = false;
+        this.tpDeptReorderBusy = false;
         // FORM-VALIDATION-002: a rejected reorder is explained above the list it happened in.
         this.tpReorderError = null;
         this.tpReorderAttempt = 0;
         this._tpSuppressClickUntil = 0;
         this._tpCleanupDragPointer = null;
         this._tpRowAnimations = new Map();
+        this._tpDeptAnimations = new Map();
         this._tpDropSettle = null;
+        this._tpDeptDropSettle = null;
+        this._tpDeptRefocusId = 0;
+        this._tpPendingScrollRestore = null;
+        this._tpLastFailedDeptMove = null;
+        this._tpDeptOrderVersion = null;
+        this._tpDeptMetaCompanyId = null;
+        this._tpDeptVirtualIds = new Set();
+        this._tpDeptCompanyById = new Map();
+        this._tpDeptMetaSig = "";
+        this._tpDeptMetaInFlight = false;
+        this.tpDeptLiveAnnouncement = "";
         this._tpUnmounted = false;
         // The optimistic reorder is only in the DOM once Owl has patched; animating earlier
         // measures the old row order and makes neighbours jump a full row on release.
-        onPatched(() => this.settleDroppedRow());
+        onPatched(() => {
+            this.settleDroppedRow();
+            this.settleDroppedDepartmentGroup();
+            this.syncDepartmentOrderMeta();
+            if (this._tpPendingScrollRestore && !this._tpUnmounted) {
+                const pendingScroll = this._tpPendingScrollRestore;
+                this._tpPendingScrollRestore = null;
+                pendingScroll.el.scrollTop = pendingScroll.top;
+                pendingScroll.el.scrollLeft = pendingScroll.left;
+            }
+            if (this._tpDeptRefocusId && !this._tpUnmounted) {
+                const targetDeptId = this._tpDeptRefocusId;
+                this._tpDeptRefocusId = 0;
+                const handle = this.tableRef()?.querySelector(
+                    `tbody.o_tp_hr_dept_tbody[data-dept-id="${targetDeptId}"] .o_tp_hr_dept_drag_handle`
+                );
+                handle?.focus?.({ preventScroll: true });
+            }
+        });
         onWillUnmount(() => {
             this._tpUnmounted = true;
             this._tpDropSettle = null;
+            this._tpDeptDropSettle = null;
+            this._tpPendingScrollRestore = null;
+            this.tpDeptDrag?.destroy?.();
             for (const animation of this._tpRowAnimations.values()) {
                 animation.cancel();
             }
             this._tpRowAnimations.clear();
+            for (const animation of this._tpDeptAnimations.values()) {
+                animation.cancel();
+            }
+            this._tpDeptAnimations.clear();
         });
+
+        this.tpDeptDrag = typeof DepartmentDragController === "function"
+            ? new DepartmentDragController({
+                  getRootEl: () => this.rootRef?.(),
+                  getTableEl: () => this.tableRef?.(),
+                  canStart: () =>
+                      this.canDragDepartmentsNow &&
+                      !this.tpDeptReorderBusy &&
+                      !this.tpReorderBusy &&
+                      !this.tpDragState?.dragging &&
+                      !this.props.list.editedRecord,
+                  onDragStateChange: () => {
+                      this._tpSuppressClickUntil = Date.now() + 500;
+                  },
+                  onDrop: ({ deptId, beforeDeptId, afterDeptId, beforePositions }) =>
+                      this.onDepartmentGroupDrop({
+                          deptId,
+                          beforeDeptId,
+                          afterDeptId,
+                          beforePositions,
+                      }),
+                  onCancel: (reason) => {
+                      this._tpSuppressClickUntil = Date.now() + 350;
+                      if (reason === "escape" && !this._tpUnmounted) {
+                          this.tpDeptLiveAnnouncement = "Đã hủy sắp xếp phòng ban.";
+                          render(this);
+                      }
+                  },
+              })
+            : null;
 
         let activeSourceGroup = null;
         let lastPointer = null;
@@ -193,13 +275,18 @@ export class HrListRenderer extends ListRenderer {
         onWillUnmount(cleanupPointerTracking);
 
         this.tpDragState = useSortable({
-            enable: () => this.canDragEmployeesNow && !this.tpReorderBusy,
+            enable: () => this.canDragEmployeesNow && !this.tpReorderBusy && !this.tpDeptReorderBusy,
             ref: this.rootRef,
             elements: ".o_tp_hr_draggable_row",
             groups: "tbody.o_tp_hr_dept_tbody",
             connectGroups: false,
             ignore: ".o_list_record_selector, button, a, input, select, textarea, label, [role=button], [contenteditable=true]",
-            preventDrag: () => Boolean(this.props.list.editedRecord),
+            preventDrag: () =>
+                Boolean(
+                    this.props.list.editedRecord ||
+                    this.tpDeptDrag?.state?.dragging ||
+                    this.tpDeptReorderBusy
+                ),
             cursor: "grabbing",
             placeholderClasses: ["d-table-row", "o_tp_hr_drop_placeholder"],
             followingElementClasses: ["o_tp_hr_drag_preview"],
@@ -257,6 +344,13 @@ export class HrListRenderer extends ListRenderer {
                 await this.onEmployeeDropInDepartment({ element, group, previous, next, releaseRect });
             },
         });
+        if (typeof queueMicrotask === "function") {
+            queueMicrotask(() => {
+                if (!this._tpUnmounted) {
+                    this.syncDepartmentOrderMeta();
+                }
+            });
+        }
     }
 
     get getEmptyRowIds() {
@@ -283,10 +377,51 @@ export class HrListRenderer extends ListRenderer {
         return this.employeeReorderState.canDrag;
     }
 
+    get draggableDepartmentIds() {
+        const groups = this.props.list?.groups;
+        if (!Array.isArray(groups)) {
+            return [];
+        }
+        return groups.map((group) => this.hrGroupDeptId(group)).filter((id) => id > 0);
+    }
+
+    get departmentReorderState() {
+        const list = this.props.list;
+        if (typeof analyzeDepartmentReorderState !== "function") {
+            return {
+                authorized: false,
+                canDrag: false,
+                showHandles: false,
+                showLockBanner: false,
+                isCustomOrder: true,
+                singleDeptGroup: false,
+                domainAllowed: true,
+                hasEnoughGroups: false,
+            };
+        }
+        return analyzeDepartmentReorderState({
+            resModel: list.resModel,
+            isGrouped: list.isGrouped,
+            groupBy: list.groupBy,
+            orderBy: list.orderBy,
+            domain: list.domain,
+            context: list.context,
+            displayName: this.env.config?.displayName,
+            canReorderDepartmentsSession: Boolean(session.tp_hr_can_reorder_departments),
+            readonly: Boolean(this.props.readonly),
+            canEditView: this.props.activeActions?.edit,
+            draggableGroupCount: this.draggableDepartmentIds.length,
+        });
+    }
+
+    get canDragDepartmentsNow() {
+        return this.departmentReorderState.canDrag;
+    }
+
     get isDeptGroupedEmployeeList() {
         const list = this.props.list;
         return (
-            list.resModel === "hr.employee" &&
+            isEmployeeListModel(list.resModel) &&
             list.isGrouped &&
             list.groupBy?.length === 1 &&
             list.groupBy[0] === "department_id"
@@ -298,6 +433,78 @@ export class HrListRenderer extends ListRenderer {
             group?.record?.resId ||
             (Array.isArray(group?.value) ? group.value[0] : group?.value);
         return typeof raw === "number" && raw > 0 ? raw : 0;
+    }
+
+    hrGroupKey(group) {
+        const deptId = this.hrGroupDeptId(group);
+        return deptId ? `dept_${deptId}` : `dept_none_${group.id}`;
+    }
+
+    hrGroupCompanyId(group) {
+        return this._tpDeptCompanyById?.get(this.hrGroupDeptId(group)) || 0;
+    }
+
+    isDepartmentGroupDraggable(group) {
+        return (
+            this.isDeptGroupedEmployeeList &&
+            this.canDragDepartmentsNow &&
+            this.hrGroupDeptId(group) > 0
+        );
+    }
+
+    deptDragHandleLabel(group) {
+        return `Sắp xếp phòng ${this.hrGroupLabel(group)}`;
+    }
+
+    canMoveDepartmentGroup(group, delta) {
+        if (
+            !this.isDepartmentGroupDraggable(group) ||
+            this.tpDeptReorderBusy ||
+            this.tpReorderBusy ||
+            typeof computeStepAnchors !== "function"
+        ) {
+            return false;
+        }
+        return Boolean(
+            computeStepAnchors(this.draggableDepartmentIds, this.hrGroupDeptId(group), delta)
+        );
+    }
+
+    getGroupConfigMenuProps(group) {
+        const base = super.getGroupConfigMenuProps(group);
+        if (!this.isDepartmentGroupDraggable(group)) {
+            return base;
+        }
+        const canUp = this.canMoveDepartmentGroup(group, -1);
+        const canDown = this.canMoveDepartmentGroup(group, 1);
+        const extraItems = [
+            [
+                "tp_move_dept_up",
+                {
+                    label: "Di chuyển lên",
+                    isVisible: () => canUp,
+                    class: "o_tp_hr_dept_move_up",
+                    icon: "arrow_upward",
+                    iconClass: "oi-fw",
+                    method: () => this.moveDepartmentByStep(group, -1),
+                },
+            ],
+            [
+                "tp_move_dept_down",
+                {
+                    label: "Di chuyển xuống",
+                    isVisible: () => canDown,
+                    class: "o_tp_hr_dept_move_down",
+                    icon: "arrow_downward",
+                    iconClass: "oi-fw",
+                    method: () => this.moveDepartmentByStep(group, 1),
+                },
+            ],
+        ];
+        return {
+            ...base,
+            configItems: [...extraItems, ...(base.configItems || [])],
+        };
     }
 
     get hasSelectors() {
@@ -328,6 +535,7 @@ export class HrListRenderer extends ListRenderer {
     _shouldSuppressAfterDrag(ev) {
         if (
             this.tpDragState?.dragging ||
+            this.tpDeptDrag?.state?.dragging ||
             Date.now() < this._tpSuppressClickUntil
         ) {
             ev?.stopPropagation?.();
@@ -352,10 +560,475 @@ export class HrListRenderer extends ListRenderer {
     }
 
     toggleRecordSelection(record, ev) {
-        if (this.tpDragState?.dragging || Date.now() < this._tpSuppressClickUntil) {
+        if (
+            this.tpDragState?.dragging ||
+            this.tpDeptDrag?.state?.dragging ||
+            Date.now() < this._tpSuppressClickUntil
+        ) {
             return;
         }
         return super.toggleRecordSelection(record, ev);
+    }
+
+    async onGroupHeaderClicked(ev, group) {
+        if (
+            this.tpDeptDrag?.state?.dragging ||
+            Date.now() < this._tpSuppressClickUntil ||
+            ev?.target?.closest?.(".o_tp_hr_dept_drag_handle, .o_group_config")
+        ) {
+            return;
+        }
+        return super.onGroupHeaderClicked(ev, group);
+    }
+
+    onDeptHandleClick() {}
+
+    onDeptHandlePointerDown(ev, group) {
+        const deptId = this.hrGroupDeptId(group);
+        if (!deptId || !this.isDepartmentGroupDraggable(group)) {
+            return;
+        }
+        this.tpDeptDrag?.startFromHandle(ev, {
+            deptId,
+            label: this.hrGroupLabel(group),
+            countText: this.getGroupText(group),
+            isVirtual: Boolean(this._tpDeptVirtualIds?.has(deptId)),
+            companyId: this.hrGroupCompanyId(group),
+        });
+    }
+
+    onDeptHandleKeydown(ev, group) {
+        if (ev.key === "Tab") {
+            // Bypass ListRenderer.onCellKeydownReadOnlyMode group-button tab trap.
+            ev.stopPropagation();
+            return;
+        }
+        if (ev.key === "Escape") {
+            if (this.tpDeptDrag?.state?.dragging) {
+                ev.preventDefault();
+                ev.stopPropagation();
+                this.tpDeptDrag.cancel("escape");
+            }
+            return;
+        }
+        if (ev.key === "ArrowUp" || ev.key === "ArrowDown") {
+            ev.preventDefault();
+            ev.stopPropagation();
+            this.moveDepartmentByStep(group, ev.key === "ArrowUp" ? -1 : 1, {
+                fromKeyboard: true,
+            });
+            return;
+        }
+        if (ev.key === "Enter" || ev.key === " ") {
+            ev.preventDefault();
+            ev.stopPropagation();
+        }
+    }
+
+    async moveDepartmentByStep(group, delta, { fromKeyboard = false } = {}) {
+        const deptId = this.hrGroupDeptId(group);
+        if (!this.canMoveDepartmentGroup(group, delta)) {
+            return;
+        }
+        const anchors = computeStepAnchors(this.draggableDepartmentIds, deptId, delta);
+        if (!anchors) {
+            return;
+        }
+        const beforePositions = this.departmentTbodyPositions();
+        await this.onDepartmentGroupDrop({
+            deptId,
+            beforeDeptId: anchors.beforeId,
+            afterDeptId: anchors.afterId,
+            beforePositions,
+            refocusHandle: fromKeyboard,
+        });
+    }
+
+    _activeCompanyId() {
+        const ctxCompany = this.props.list?.context?.allowed_company_ids?.[0];
+        if (typeof ctxCompany === "number" && ctxCompany > 0) {
+            return ctxCompany;
+        }
+        const activeId = typeof user !== "undefined" ? user?.activeCompany?.id : null;
+        return typeof activeId === "number" && activeId > 0 ? activeId : null;
+    }
+
+    _computeDeptMetaSig() {
+        const cid = this._activeCompanyId() || 0;
+        return `${cid}:${this.draggableDepartmentIds.join(",")}`;
+    }
+
+    async syncDepartmentOrderMeta(force = false) {
+        if (
+            this._tpUnmounted ||
+            this.tpDeptReorderBusy ||
+            this._tpDeptMetaInFlight ||
+            !this.isDeptGroupedEmployeeList ||
+            !this.departmentReorderState?.authorized ||
+            typeof this.orm?.call !== "function"
+        ) {
+            return;
+        }
+        const sig = this._computeDeptMetaSig();
+        if (!force && sig === this._tpDeptMetaSig) {
+            return;
+        }
+        this._tpDeptMetaInFlight = true;
+        try {
+            const meta = await this.orm.call(
+                "hr.department",
+                "tp_get_department_order_meta",
+                [this._activeCompanyId() || null]
+            );
+            if (this._tpUnmounted) {
+                return;
+            }
+            if (meta && meta.can_reorder) {
+                this._tpDeptOrderVersion = meta.order_version || null;
+                this._tpDeptMetaCompanyId = meta.company_id || null;
+                this._tpDeptVirtualIds = new Set(meta.virtual_ids || []);
+                const companyMap = new Map();
+                for (const [k, v] of Object.entries(meta.company_by_id || {})) {
+                    companyMap.set(Number(k), Number(v || 0));
+                }
+                this._tpDeptCompanyById = companyMap;
+                this._tpDeptMetaSig = this._computeDeptMetaSig();
+                render(this);
+            }
+        } catch {
+            // Ignore passive metadata errors; backend validates every drop authoritatively.
+        } finally {
+            this._tpDeptMetaInFlight = false;
+        }
+    }
+
+    departmentTbodyPositions() {
+        const map = new Map();
+        const table = this.tableRef?.();
+        if (!table) {
+            return map;
+        }
+        for (const tb of table.querySelectorAll("tbody.o_tp_hr_dept_tbody")) {
+            const deptId = Number(tb.dataset.deptId || 0);
+            if (deptId > 0) {
+                map.set(deptId, tb.getBoundingClientRect().top);
+            }
+        }
+        return map;
+    }
+
+    settleDroppedDepartmentGroup() {
+        const settle = this._tpDeptDropSettle;
+        if (!settle) {
+            return;
+        }
+        if (this._tpUnmounted || Date.now() - settle.at > DROP_SETTLE_MAX_WAIT_MS) {
+            this._tpDeptDropSettle = null;
+            return;
+        }
+        this._tpDeptDropSettle = null;
+        if (this.prefersReducedMotion) {
+            return;
+        }
+        const table = this.tableRef?.();
+        if (!table) {
+            return;
+        }
+        for (const tb of table.querySelectorAll("tbody.o_tp_hr_dept_tbody")) {
+            const deptId = Number(tb.dataset.deptId || 0);
+            if (!deptId) {
+                continue;
+            }
+            const prevTop = settle.beforePositions.get(deptId);
+            if (prevTop === undefined) {
+                continue;
+            }
+            const delta = prevTop - tb.getBoundingClientRect().top;
+            if (Math.abs(delta) >= 1) {
+                this._tpDeptAnimations.get(tb)?.cancel();
+                const anim = tb.animate?.(
+                    [{ transform: `translateY(${delta}px)` }, { transform: "translateY(0)" }],
+                    { duration: DEPT_SHIFT_MS, easing: ROW_MOTION_EASING }
+                );
+                if (anim) {
+                    this._tpDeptAnimations.set(tb, anim);
+                    const clear = () => {
+                        if (this._tpDeptAnimations.get(tb) === anim) {
+                            this._tpDeptAnimations.delete(tb);
+                        }
+                    };
+                    anim.finished.then(clear, clear);
+                }
+            }
+            if (deptId === settle.movedDeptId) {
+                tb.classList.add("o_tp_hr_dept_just_moved");
+                browser.setTimeout?.(
+                    () => tb.classList?.remove("o_tp_hr_dept_just_moved"),
+                    450
+                );
+            }
+        }
+    }
+
+    dismissDeptReorderError() {
+        this.tpReorderError = null;
+        this._tpLastFailedDeptMove = null;
+        render(this);
+    }
+
+    retryLastDepartmentReorder() {
+        const failed = this._tpLastFailedDeptMove;
+        if (!failed || this.tpDeptReorderBusy || this.tpReorderBusy) {
+            return;
+        }
+        const beforePositions = this.departmentTbodyPositions();
+        return this.onDepartmentGroupDrop({
+            ...failed,
+            beforePositions,
+        });
+    }
+
+    async _reloadListPreservingState(
+        rootList,
+        { savedScrollTop, savedScrollLeft, savedSelectedResIds, savedFoldByDept }
+    ) {
+        if (!rootList?.model?.root?.load) {
+            return;
+        }
+        await rootList.model.root.load();
+        if (this._tpUnmounted || this.props.list !== rootList) {
+            return;
+        }
+        const groups = rootList.groups || [];
+        for (const group of groups) {
+            const did = this.hrGroupDeptId(group);
+            if (savedFoldByDept?.has(did)) {
+                const wantFolded = savedFoldByDept.get(did);
+                if (Boolean(group.isFolded) !== wantFolded) {
+                    await group.toggle?.();
+                }
+            }
+            if (savedSelectedResIds?.size && Array.isArray(group.list?.records)) {
+                for (const rec of group.list.records) {
+                    if (savedSelectedResIds.has(rec.resId) && !rec.selected) {
+                        rec.toggleSelection?.(true);
+                    }
+                }
+            }
+        }
+        const scrollEl =
+            this.tpDeptDrag?._resolveScrollContainer(this.rootRef?.(), this.tableRef?.()) ||
+            this.rootRef?.();
+        if (scrollEl) {
+            scrollEl.scrollTop = savedScrollTop;
+            scrollEl.scrollLeft = savedScrollLeft;
+        }
+        await this.syncDepartmentOrderMeta(true);
+        render(this);
+    }
+
+    async onDepartmentGroupDrop({
+        deptId,
+        beforeDeptId = null,
+        afterDeptId = null,
+        beforePositions = null,
+        refocusHandle = false,
+    }) {
+        if (
+            this.tpDeptReorderBusy ||
+            this.tpReorderBusy ||
+            !this.canDragDepartmentsNow ||
+            !deptId ||
+            (!beforeDeptId && !afterDeptId)
+        ) {
+            return;
+        }
+        const rootList = this.props.list;
+        const groups = rootList?.groups;
+        if (!Array.isArray(groups)) {
+            return;
+        }
+        const movedIndex = groups.findIndex((item) => this.hrGroupDeptId(item) === deptId);
+        if (movedIndex < 0) {
+            return;
+        }
+        const originalGroups = [...groups];
+        const scrollContainer =
+            this.tpDeptDrag?._resolveScrollContainer(this.rootRef?.(), this.tableRef?.()) ||
+            this.rootRef?.();
+        const savedScrollTop = scrollContainer ? scrollContainer.scrollTop : 0;
+        const savedScrollLeft = scrollContainer ? scrollContainer.scrollLeft : 0;
+        const savedSelectedResIds = new Set(
+            (rootList.selection || []).map((rec) => rec.resId).filter(Boolean)
+        );
+        const savedFoldByDept = new Map(
+            originalGroups.map((group) => [this.hrGroupDeptId(group), Boolean(group.isFolded)])
+        );
+
+        const [moved] = groups.splice(movedIndex, 1);
+        let insertIndex = -1;
+        if (beforeDeptId) {
+            const idx = groups.findIndex((item) => this.hrGroupDeptId(item) === beforeDeptId);
+            if (idx >= 0) {
+                insertIndex = idx;
+            }
+        } else if (afterDeptId) {
+            const idx = groups.findIndex((item) => this.hrGroupDeptId(item) === afterDeptId);
+            if (idx >= 0) {
+                insertIndex = idx + 1;
+            }
+        }
+        if (insertIndex < 0) {
+            groups.splice(0, groups.length, ...originalGroups);
+            return;
+        }
+        groups.splice(insertIndex, 0, moved);
+
+        this._tpDeptDropSettle = beforePositions
+            ? {
+                  movedDeptId: deptId,
+                  beforePositions,
+                  at: Date.now(),
+              }
+            : null;
+        this.tpDeptReorderBusy = true;
+        this.tpReorderError = null;
+        this._tpLastFailedDeptMove = null;
+        if (scrollContainer) {
+            this._tpPendingScrollRestore = {
+                el: scrollContainer,
+                top: savedScrollTop,
+                left: savedScrollLeft,
+            };
+        }
+        render(this);
+        if (scrollContainer) {
+            scrollContainer.scrollTop = savedScrollTop;
+            scrollContainer.scrollLeft = savedScrollLeft;
+        }
+
+        const isCurrentRoot = () =>
+            !this._tpUnmounted && this.props.list === rootList && rootList.groups === groups;
+
+        try {
+            const companyArg = this._tpDeptMetaCompanyId || this._activeCompanyId() || null;
+            const result = await this.orm.call("hr.department", "tp_reorder_department", [
+                deptId,
+                beforeDeptId || null,
+                afterDeptId || null,
+                companyArg,
+                this._tpDeptOrderVersion || null,
+            ]);
+            if (!isCurrentRoot()) {
+                return;
+            }
+            if (result && result.ok === false && result.conflict) {
+                groups.splice(0, groups.length, ...originalGroups);
+                this._tpDeptDropSettle = null;
+                if (result.order_version) {
+                    this._tpDeptOrderVersion = result.order_version;
+                }
+                (typeof rpcBus !== "undefined" ? rpcBus : null)?.trigger?.("CLEAR-CACHES", TP_HR_ORDER_CACHE_TABLES);
+                render(this);
+                try {
+                    await this._reloadListPreservingState(rootList, {
+                        savedScrollTop,
+                        savedScrollLeft,
+                        savedSelectedResIds,
+                        savedFoldByDept,
+                    });
+                } catch {
+                    // ignore secondary reload failure
+                }
+                if (!this._tpUnmounted && this.props.list === rootList) {
+                    this.tpReorderError = {
+                        kind: "business",
+                        title: "Thứ tự phòng ban đã thay đổi",
+                        message: result.message || DEPT_REORDER_CONFLICT_MESSAGE,
+                        note: "Danh sách đã được cập nhật theo thứ tự mới nhất từ máy chủ.",
+                    };
+                    this.tpDeptLiveAnnouncement = DEPT_REORDER_CONFLICT_MESSAGE;
+                    render(this);
+                }
+                return;
+            }
+
+            if (result?.order_version) {
+                this._tpDeptOrderVersion = result.order_version;
+            }
+            (typeof rpcBus !== "undefined" ? rpcBus : null)?.trigger?.("CLEAR-CACHES", TP_HR_ORDER_CACHE_TABLES);
+            if (Array.isArray(result?.ordered_ids)) {
+                const rank = new Map(result.ordered_ids.map((id, idx) => [id, idx]));
+                const realGroups = groups.filter((g) => this.hrGroupDeptId(g) > 0);
+                const unassignedGroups = groups.filter((g) => this.hrGroupDeptId(g) === 0);
+                if (realGroups.every((g) => rank.has(this.hrGroupDeptId(g)))) {
+                    realGroups.sort(
+                        (a, b) => rank.get(this.hrGroupDeptId(a)) - rank.get(this.hrGroupDeptId(b))
+                    );
+                    groups.splice(0, groups.length, ...realGroups, ...unassignedGroups);
+                }
+            }
+            this._tpDeptMetaSig = this._computeDeptMetaSig();
+            const draggableIds = this.draggableDepartmentIds;
+            const posIndex = draggableIds.indexOf(deptId);
+            if (posIndex >= 0) {
+                this.tpDeptLiveAnnouncement = `Đã chuyển phòng ${this.hrGroupLabel(moved)} đến vị trí ${posIndex + 1} trên ${draggableIds.length}.`;
+            }
+            if (refocusHandle) {
+                this._tpDeptRefocusId = deptId;
+            }
+            if (scrollContainer) {
+                this._tpPendingScrollRestore = {
+                    el: scrollContainer,
+                    top: savedScrollTop,
+                    left: savedScrollLeft,
+                };
+            }
+            render(this);
+            if (scrollContainer) {
+                scrollContainer.scrollTop = savedScrollTop;
+                scrollContainer.scrollLeft = savedScrollLeft;
+            }
+            if (result?.changed !== false) {
+                this.notificationService.add(DEPT_REORDER_SUCCESS_TOAST, { type: "success" });
+            }
+        } catch (err) {
+            if (!isCurrentRoot()) {
+                return;
+            }
+            groups.splice(0, groups.length, ...originalGroups);
+            this._tpDeptDropSettle = null;
+            this._tpLastFailedDeptMove = { deptId, beforeDeptId, afterDeptId };
+            this.tpReorderError = saveError(err, {
+                verb: "sắp xếp phòng ban",
+                note: "Đã khôi phục vị trí cũ trong danh sách.",
+            });
+            this.tpDeptLiveAnnouncement = "Không lưu được thứ tự phòng ban. Đã khôi phục vị trí cũ.";
+            if (scrollContainer) {
+                this._tpPendingScrollRestore = {
+                    el: scrollContainer,
+                    top: savedScrollTop,
+                    left: savedScrollLeft,
+                };
+            }
+            render(this);
+            if (scrollContainer) {
+                scrollContainer.scrollTop = savedScrollTop;
+                scrollContainer.scrollLeft = savedScrollLeft;
+            }
+        } finally {
+            this.tpDeptReorderBusy = false;
+            if (!this._tpUnmounted) {
+                if (scrollContainer) {
+                    this._tpPendingScrollRestore = {
+                        el: scrollContainer,
+                        top: savedScrollTop,
+                        left: savedScrollLeft,
+                    };
+                }
+                render(this);
+            }
+        }
     }
 
     employeeRowPositions() {
@@ -461,7 +1134,7 @@ export class HrListRenderer extends ListRenderer {
     }
 
     async onEmployeeDropInDepartment({ element, group, previous, next, releaseRect }) {
-        if (this.tpReorderBusy || !this.canDragEmployeesNow) {
+        if (this.tpReorderBusy || this.tpDeptReorderBusy || !this.canDragEmployeesNow) {
             return;
         }
         const employeeId = Number(element?.dataset?.resId || 0);
@@ -522,6 +1195,7 @@ export class HrListRenderer extends ListRenderer {
                 afterId,
             ]);
             saved = true;
+            (typeof rpcBus !== "undefined" ? rpcBus : null)?.trigger?.("CLEAR-CACHES", TP_HR_ORDER_CACHE_TABLES);
             if (!isCurrentList()) {
                 return;
             }
@@ -581,10 +1255,10 @@ export class HrListRenderer extends ListRenderer {
 
     hrGroupLabel(group) {
         return isEmployeeListModel(this.props.list.resModel) &&
-            group.groupByField.name === "department_id" &&
+            group?.groupByField?.name === "department_id" &&
             !group.value
             ? "Chưa khai báo phòng ban"
-            : group.displayName;
+            : group?.displayName || (Array.isArray(group?.value) ? group.value[1] : "") || "";
     }
 }
 
@@ -823,7 +1497,9 @@ export class HrListController extends ListController {
     }
 
     get hrReorderGuidanceText() {
-        return REORDER_LOCK_GUIDANCE;
+        return this.showEmployeeReorderLockBanner
+            ? REORDER_LOCK_GUIDANCE
+            : DEPT_REORDER_LOCK_GUIDANCE;
     }
 
     get showEmployeeReorderLockBanner() {
@@ -845,25 +1521,62 @@ export class HrListController extends ListController {
         }).showLockBanner;
     }
 
+    get showDepartmentReorderLockBanner() {
+        if (!this.model?.isReady?.() || typeof analyzeDepartmentReorderState !== "function") {
+            return false;
+        }
+        const root = this.model.root;
+        const draggableCount = Array.isArray(root.groups)
+            ? root.groups.filter((g) => {
+                  const raw = g?.record?.resId || (Array.isArray(g?.value) ? g.value[0] : g?.value);
+                  return typeof raw === "number" && raw > 0;
+              }).length
+            : 0;
+        return analyzeDepartmentReorderState({
+            resModel: this.props.resModel,
+            isGrouped: root.isGrouped,
+            groupBy: root.groupBy,
+            orderBy: root.orderBy,
+            domain: root.domain,
+            context: root.context || this.props.context,
+            displayName: this.env.config?.displayName,
+            canReorderDepartmentsSession: Boolean(session.tp_hr_can_reorder_departments),
+            readonly: false,
+            canEditView: this.activeActions?.edit,
+            draggableGroupCount: draggableCount,
+        }).showLockBanner;
+    }
+
+    get showAnyReorderLockBanner() {
+        return this.showEmployeeReorderLockBanner || this.showDepartmentReorderLockBanner;
+    }
+
     async resetToEmployeeCustomOrder() {
         const sm = this.env.searchModel;
+        const keepDeptKind = !this.showEmployeeReorderLockBanner && this.showDepartmentReorderLockBanner;
         if (sm) {
             for (const facet of [...(sm.facets || [])]) {
                 // Keep department-only filter facets; remove any employee-hiding or sub-group facets.
-                let isDeptOnlyFacet = false;
+                let keepFacet = false;
                 if (facet.type === "field") {
                     const searchItems = sm.getSearchItems(
-                        (item) => item.groupId === facet.groupId && item.fieldName === "department_id"
+                        (item) =>
+                            item.groupId === facet.groupId &&
+                            (item.fieldName === "department_id" ||
+                                (keepDeptKind && item.fieldName === "tp_department_kind"))
                     );
-                    isDeptOnlyFacet = searchItems.length > 0;
+                    keepFacet = searchItems.length > 0;
                 }
-                if (!isDeptOnlyFacet) {
+                if (!keepFacet) {
                     sm.deactivateGroup(facet.groupId);
                 }
             }
         }
         const root = this.model.root;
-        if (!isDepartmentCompleteDomain(root.domain)) {
+        const domainReady = keepDeptKind
+            ? isDepartmentReorderDomainAllowed(root.domain)
+            : isDepartmentCompleteDomain(root.domain);
+        if (!domainReady) {
             await this.env.services.action.doAction("tp_hr_workspace.action_employees");
             return;
         }

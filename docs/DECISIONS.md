@@ -1,5 +1,15 @@
 # TANPHAT ONE — Sổ quyết định
 
+## DEC-081 — Kéo thả sắp xếp thứ tự hiển thị phòng ban ngay trên danh sách nhân sự (`tp_hr_workspace 20.0.1.26.0`, HR-DEPT-ORDER-001, 07/12/2026)
+
+**Người dùng yêu cầu trực tiếp** bổ sung thao tác **kéo thả sắp xếp thứ tự phòng ban** trên màn hình Danh sách nhân viên đang nhóm theo phòng ban (`hr.employee` và danh bạ `hr.employee.public`), bảo toàn tuyệt đối cơ cấu tổ chức & nhân sự hiện hữu:
+
+- **Một nguồn thứ tự chuẩn (`hr.department.tp_sequence`):** tái sử dụng trường `tp_sequence` (`aggregator=None`, `_order = 'tp_sequence, id'`) làm nguồn thứ tự chung toàn công ty; không tạo trường thứ tự phòng ban thứ hai, không lưu cục bộ `localStorage`, và không thêm thư viện kéo thả nặng. Phòng Ảo (`tp_department_kind='virtual'`) và phòng thường bình đẳng theo thứ tự đã lưu.
+- **Tách biệt hoàn toàn với kéo thả nhân viên:** tay nắm kéo ở tiêu đề nhóm (`DepartmentDragController` trong `department_reorder_drag.js` + `department_reorder_rules.js`) chỉ sắp xếp danh sách phòng ban; tay nắm ở dòng nhân viên (`useSortable`) chỉ sắp xếp nhân viên trong chính phòng hiện tại và tiếp tục chặn kéo nhân viên sang phòng khác. Kéo phòng ban không ghi `parent_id`, `manager_id`, `company_id`, `tp_department_kind`, phòng ban/quản lý/chức vụ nhân viên hay thứ tự nhân viên bên trong phòng.
+- **Trải nghiệm mượt, đồng bộ cache Odoo 20 & di động/A11y:** hỗ trợ xem trước gọn, vạch chỉ vị trí thả, tạm thu gọn nhóm đang kéo, chuyển động FLIP `190ms` tôn trọng `prefers-reduced-motion`, tự cuộn mép trong `.o_list_renderer`, vùng chạm `42px` + ngưỡng di chuyển `160ms` trên mobile, `GroupConfigMenu` (`Di chuyển lên`/`xuống`), phím `ArrowUp`/`ArrowDown` + live region, rollback lỗi mạng/xung đột qua `InlineErrors` + nút thử lại giữ nguyên cuộn/gập mở/chọn nhân viên, và phát `CLEAR-CACHES` qua `rpcBus` cho `web_read_group` để F5 luôn hiển thị thứ tự mới từ máy chủ.
+- **Kiểm quyền sống & khóa giao dịch backend (`HrDepartmentOrder`):** `tp_reorder_department()` khóa `pg_advisory_xact_lock(761102, company_id)` + `UPDATE res_company` + `FOR UPDATE OF d`, kiểm tra `expected_version`, xác thực quyền ghi và tầm nhìn đủ phòng ban trong công ty (Admin tối cao, Admin hệ thống, Admin nghiệp vụ, HR đủ quyền; chặn chỉ xem/trưởng phòng thường/chéo công ty/nhóm chưa xếp phòng `deptId=0`). Xem [biên bản nghiệm thu](demo/HR_DEPT_ORDER_001_ACCEPTANCE.md).
+- **Phát hành theo `DEC-077`:** đóng gói lên nhánh `dev` và triển khai trước lên **DEV/REVIEW (`tpone.tadic.vn` / `127.0.0.1:8079`)**; **PRODUCTION (`tpdholding.vn`, `rel-20261207-001`)** đứng yên cho tới khi người dùng chốt lệnh `"deploy tpd"`.
+
 ## DEC-080 — Phòng ảo trong Nhân sự & Đơn xin nghỉ phép / Đi muộn tích hợp trực tiếp Chấm công theo luồng duyệt một cấp ANY/OR (`tp_organization 20.0.2.4.0`, `tp_hr_workspace 20.0.1.25.0`, `tp_hr_attendance 20.0.4.0.16`, `tp_request 20.0.2.6.0`, `tp_enterprise_ops 20.0.1.1.3`, 07/12/2026)
 
 **Người dùng xác nhận trực tiếp** hai hạng mục cốt lõi về Nhân sự và Chấm công trên nền hiện hữu (tái sử dụng `hr.department`, `hr.employee`, `tp.request`, `tp_hr_attendance`, `tp_admin_delegation`; không tạo hệ thống đơn hay mô hình phòng ban song song):

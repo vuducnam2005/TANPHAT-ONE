@@ -40,6 +40,9 @@
         flex: 1 1 auto;
         min-height: 0;
         height: 100%;
+        overflow: auto;
+        overflow-anchor: none;
+        position: relative;
     }
     .o_list_table { --TableRow-striped-bg: #fff; }
     .o_list_table thead {
@@ -98,8 +101,202 @@
     .is-drop-forbidden .o_data_row td { background-color: #fff1f2; }
     .o_tp_hr_drop_invalid .o_tp_hr_drop_placeholder { visibility: hidden !important; }
     .o_tp_hr_reorder_guidance { padding: 8px 16px; background: #eff6ff; }
+    .o_tp_hr_dept_drag_handle {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 28px;
+        height: 28px;
+        margin: -2px 6px -2px -4px;
+        padding: 0;
+        border: 1px solid transparent;
+        border-radius: 6px;
+        background: transparent;
+        color: #0f5f73;
+        cursor: grab;
+        flex: 0 0 auto;
+        transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+        &:hover:not(:disabled) {
+            background: rgba(24, 49, 83, 0.08);
+            border-color: rgba(24, 49, 83, 0.16);
+            color: #183153;
+        }
+        &:active:not(:disabled) { cursor: grabbing; }
+        &:focus-visible {
+            outline: 2px solid #2563eb;
+            outline-offset: 2px;
+            background: #e0f2fe;
+        }
+        &:disabled { opacity: .45; cursor: not-allowed; }
+    }
+    .o_tp_hr_dept_tbody {
+        transition: transform 180ms cubic-bezier(0.2, 0, 0, 1);
+    }
+    .o_tp_hr_dept_source_dragging .o_group_header {
+        th, td {
+            background: #dbeafe !important;
+            color: #1e3a8a;
+            box-shadow: inset 0 1px 0 #93c5fd, inset 0 -1px 0 #93c5fd;
+        }
+    }
+    .o_tp_hr_dept_temp_collapsed > .o_data_row {
+        display: none !important;
+    }
+    .is-dept-drop-before > .o_group_header > th,
+    .is-dept-drop-before > .o_group_header > td {
+        transform: translateY(2px);
+        transition: transform 170ms cubic-bezier(0.2, 0, 0, 1);
+    }
+    .is-dept-drop-after > .o_group_header > th,
+    .is-dept-drop-after > .o_group_header > td {
+        transform: translateY(-2px);
+        transition: transform 170ms cubic-bezier(0.2, 0, 0, 1);
+    }
+    .o_tp_hr_dept_just_moved > .o_group_header > th,
+    .o_tp_hr_dept_just_moved > .o_group_header > td {
+        animation: tpHrDeptMovedFlash 450ms ease-out;
+    }
+    .o_list_renderer > .tp_validation_summary {
+        position: sticky;
+        top: 0;
+        left: 0;
+        z-index: 8;
+        margin: 8px 12px 4px;
+    }
+    .o_list_renderer > .o_tp_hr_dept_error_wrap {
+        position: sticky;
+        top: 0;
+        left: 0;
+        z-index: 8;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        margin: 8px 12px;
+        .tp_validation_summary {
+            margin: 0;
+        }
+    }
+    .o_tp_hr_dept_retry_bar {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin: 0;
+        padding: 6px 12px;
+        background: #fef2f2;
+        border: 1px solid #fecaca;
+        border-radius: 8px;
+    }
+    .o_tp_hr_dept_saving_pill {
+        position: fixed;
+        right: 20px;
+        bottom: 20px;
+        z-index: 1060;
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 8px 14px;
+        border-radius: 999px;
+        background: #183153;
+        color: #fff;
+        font-size: 13px;
+        font-weight: 500;
+        box-shadow: 0 6px 18px rgba(24, 49, 83, 0.25);
+        pointer-events: none;
+    }
+    .o_tp_hr_dept_spinner {
+        width: 14px;
+        height: 14px;
+        border: 2px solid rgba(255, 255, 255, 0.35);
+        border-top-color: #fff;
+        border-radius: 50%;
+        animation: tpHrDeptSpin 700ms linear infinite;
+    }
+}
+@media (max-width: 991.98px), (pointer: coarse) {
+    .o_tp_hr_employee_list .o_group_header .o_group_config {
+        visibility: visible;
+    }
+    .o_tp_hr_employee_list .o_tp_hr_dept_drag_handle {
+        min-width: 42px;
+        min-height: 42px;
+        width: 42px;
+        height: 42px;
+        margin: -6px 6px -6px -8px;
+        font-size: 18px;
+    }
+}
+.o_tp_hr_dept_drag_preview {
+    position: fixed;
+    top: 0;
+    left: 0;
+    z-index: 1090;
+    pointer-events: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    max-width: 360px;
+    padding: 8px 14px;
+    background: #fff;
+    border: 1.5px solid #2563eb;
+    border-radius: 8px;
+    box-shadow: 0 10px 26px rgba(24, 49, 83, 0.24);
+    color: #183153;
+    font-size: 14px;
+    font-weight: 600;
+    will-change: transform;
+    .o_tp_hr_dept_drag_preview_icon { color: #2563eb; flex: 0 0 auto; }
+    .o_tp_hr_dept_drag_preview_name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .o_tp_hr_dept_drag_preview_count { color: #64748b; font-weight: 500; font-size: 13px; white-space: nowrap; }
+}
+@media (max-width: 400px) {
+    .o_tp_hr_dept_drag_preview {
+        max-width: calc(100vw - 24px);
+    }
+}
+.o_tp_hr_dept_drop_line {
+    position: fixed;
+    z-index: 1085;
+    height: 3px;
+    background: #2563eb;
+    border-radius: 999px;
+    pointer-events: none;
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.9);
+    &::before, &::after {
+        content: "";
+        position: absolute;
+        top: -3.5px;
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        background: #2563eb;
+        border: 2px solid #fff;
+    }
+    &::before { left: -4px; }
+    &::after { right: -4px; }
+}
+body.o_tp_hr_dept_dragging_body,
+body.o_tp_hr_dept_dragging_body * {
+    cursor: grabbing !important;
+    user-select: none !important;
 }
 body.o_tp_hr_drop_forbidden_cursor, body.o_tp_hr_drop_forbidden_cursor * { cursor: not-allowed !important; }
+@keyframes tpHrDeptMovedFlash {
+    from { box-shadow: inset 0 0 0 2px #2563eb; }
+    to { box-shadow: inset 0 0 0 0 transparent; }
+}
+@keyframes tpHrDeptSpin {
+    to { transform: rotate(360deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+    .o_tp_hr_employee_list .o_tp_hr_dept_tbody,
+    .o_tp_hr_employee_list .o_tp_hr_dept_drag_handle,
+    .o_tp_hr_employee_list .is-dept-drop-before > .o_group_header > th,
+    .o_tp_hr_employee_list .is-dept-drop-after > .o_group_header > th,
+    .o_tp_hr_employee_list .o_tp_hr_dept_just_moved > .o_group_header > th {
+        transition: none !important;
+        animation: none !important;
+    }
+}
 
 .o_tp_hr_export_dialog {
     .o_tp_hr_export_scope {

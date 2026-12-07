@@ -1,6 +1,6 @@
 {
     "name": "TANPHAT ONE — TP HR",
-    "version": "20.0.1.25.0",
+    "version": "20.0.1.26.0",
     "license": "LGPL-3",
     "author": "Tan Phat JSC",
     "depends": ["tp_organization", "hr_skills", "hr_timesheet", "tp_web_home", "tp_web_login", "tp_kd_workspace", "calendar"],
@@ -29,6 +29,8 @@
             "tp_hr_workspace/static/src/table/live_name_filter.js",
             "tp_hr_workspace/static/src/table/live_name_filter.xml",
             "tp_hr_workspace/static/src/table/employee_reorder_rules.js",
+            "tp_hr_workspace/static/src/table/department_reorder_rules.js",
+            "tp_hr_workspace/static/src/table/department_reorder_drag.js",
             "tp_hr_workspace/static/src/table/table.js",
             "tp_hr_workspace/static/src/table/table.xml",
             "tp_hr_workspace/static/src/table/table.scss",

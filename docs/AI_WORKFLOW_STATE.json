@@ -1,18 +1,18 @@
 {
   "schema_version": 1,
   "scope_version": 1,
-  "updated_at": "2026-12-07T05:16:06.824773+00:00",
-  "last_change_id": "CHG-20261207-002",
-  "code_digest": "7f6419616067d677e1a53e79379069f23dbe50a9a370ad0235a06f614123d1d6",
-  "code_file_count": 946,
+  "updated_at": "2026-12-07T06:32:59.235242+00:00",
+  "last_change_id": "CHG-20261207-003",
+  "code_digest": "85c70ab65428a64ad6685236f5eaa65b0125283d15f28af224ecb4b0b60dde26",
+  "code_file_count": 954,
   "documentation": {
-    "docs/PROJECT_STATUS.md": "ea876d73fb2266f4a0ab73457d63861daa3d5a4d11405b06dbbb57c9d3a4ca09",
-    "docs/CHANGELOG.md": "de97062f0a214f76fb0444f27046b6f8c2932253ddcbc36a6e5d16c06d75ca06",
+    "docs/PROJECT_STATUS.md": "b1377ace61f02c4d1542e7a0ef7424ad12f5d9d66b10117268aeebe7e2aef04a",
+    "docs/CHANGELOG.md": "851b0bc929b9a1c48b142ae042b93c3e9f8c3cdd5d62fb382db9bf81507d6740",
     "AGENTS.md": "d18b361622deb43c95a4813b571c8802da7c6e49771695b57a352b5a241ea8ab",
     "README_TANPHAT.md": "405fa341eb32b5cfa3d590f5ba8c68dc181026c7cfc2a851dbfd37fb27bc9bf2",
     "docs/AI_CHANGE_WORKFLOW.md": "66b9552e89cd4b5bf1ce0d3a5a2abe487f0aad60db6d2490ed9790f9e56d4528",
     "docs/ROADMAP.md": "eb762826b3aa52ff6c476bcf4a61100e2b1a1ff2c685680a9f0b5771b4b8aeca",
-    "docs/DECISIONS.md": "f0337e8980ba903113938687e1eb39ba3847177ad2ff932f9daddc93500df4ae",
+    "docs/DECISIONS.md": "edf0718ddd39c5c253dce1559b24e30cd22fcb898a7e18264b2ba98626390933",
     "docs/HANDOFF_TEMPLATE.md": "c7f2182efec0f0f66ac133dc7926f619b5935db5ba65d477b88830a3b2346471",
     "docs/architecture/TP_BUSINESS_WORKFLOW.md": "1f5952d1cf3d06b20293838cb4cc7d18cd54ea0fc2529635274e3f3ed2ab86e3",
     "docs/architecture/TP_DATABASE_DESIGN.md": "a5f098aa502f1cac3e0e9465c692c6cfed643dce869753eecea3b4d0ed99526a",
@@ -20,6 +20,8 @@
     "docs/architecture/TP_PRODUCT_NAMING.md": "008b98f50c87a5a441f7da5c6c2c30072a99ac4d103cfeecadcd3a310d43d105"
   },
   "reported_checks": [
-    "Production release-prod rel-20261207-001 (d7b5817a) OK; backup C:\\TANPHAT-backups\\prod-env\\20261207T120423 (10540390 B, SHA256 152D8A0E...F86); 6 modules upgraded RC=0 (UPGRADE_ERR_COUNT=0, PROD_ERR_COUNT=0); PRE_SNAP==POST_SNAP==14|39|12|20|1442|1; https://tpdholding.vn health=200 env=production release=d7b5817a; tp-dev-odoo/tp-9router/laptop-9router/retail_ai intact"
+    "py_compile + ruff (All checks passed!) + node --check (OK) + XML_OK",
+    "test_department_order_pure.py (6/6 OK) + test_employee_order_pure.py (12/12 OK) + test_hr_department_order.cjs (PASS)",
+    "odoo-bin -d tp_tanphat_test -u tp_hr_workspace --test-tags /tp_hr_workspace:TestDepartmentOrder,/tp_hr_workspace:TestDepartmentOrderHttp,/tp_hr_workspace:TestVirtualDepartment,/tp_hr_workspace:TestEmployeeExport,/tp_hr_workspace:TestHrWorkspace (0 failed, 0 error(s) of 22 tests; 32 tp_hr_workspace tests; ZERO_SCSS_AND_TEST_ERRORS; Playwright E2E ok=true, errors=[])"
   ]
 }

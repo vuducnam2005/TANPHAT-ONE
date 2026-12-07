@@ -1,5 +1,6 @@
 from . import (
     audit_cleanup,
+    department_order,
     department_transfer,
     employee_delete,
     employee_order,
