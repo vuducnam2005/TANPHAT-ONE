@@ -1,0 +1,342 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+
+<t t-name="tp_request.AttendanceLeaveDialog">
+    <Dialog title="'Xin nghỉ phép'" size="'lg'" contentClass="'tp_att_req_modal'">
+        <div class="tp_att_req_dialog_body">
+            <InlineErrors errors="this.state.fieldErrors" server="this.state.serverError" attempt="this.state.attempt"/>
+            <div t-if="this.state.loading" class="tp_att_req_loading" role="status">
+                <i class="fa fa-circle-o-notch fa-spin me-2"/>Đang tải thông tin nhân sự và lịch làm việc…
+            </div>
+            <t t-elif="this.state.ctx">
+                <t t-set="ctx" t-value="this.state.ctx"/>
+                <!-- Identity + Direct Manager + Recipients Strip -->
+                <section class="tp_att_req_meta_box" aria-label="Thông tin nhân viên và tuyến duyệt">
+                    <div class="tp_att_req_meta_grid">
+                        <div>
+                            <span class="tp_att_req_meta_label">Nhân viên</span>
+                            <strong t-out="ctx.employee.name"/>
+                            <small t-if="ctx.employee.code" class="ms-1 text-muted">(<t t-out="ctx.employee.code"/>)</small>
+                        </div>
+                        <div>
+                            <span class="tp_att_req_meta_label">Phòng ban</span>
+                            <strong t-out="ctx.employee.department_name"/>
+                            <span t-if="ctx.employee.is_virtual_dept" class="tp_att_req_virtual_pill ms-1">Phòng ảo</span>
+                        </div>
+                        <div>
+                            <span class="tp_att_req_meta_label">Quản lý trực tiếp</span>
+                            <strong t-if="ctx.direct_manager" t-out="ctx.direct_manager.name"/>
+                            <strong t-else="" class="text-warning">Chưa cấu hình</strong>
+                            <small class="d-block text-muted" t-out="ctx.direct_manager_source_label"/>
+                        </div>
+                        <div>
+                            <span class="tp_att_req_meta_label">Cơ chế duyệt</span>
+                            <span class="tp_att_req_policy_pill">Chỉ cần 1 người duyệt là đủ</span>
+                        </div>
+                    </div>
+                    <div t-if="ctx.direct_manager_warning" class="alert alert-warning py-2 px-3 mt-2 mb-0 small" role="status">
+                        <i class="oi me-1" data-icon="warning" aria-hidden="true"/>
+                        <t t-out="ctx.direct_manager_warning"/>
+                    </div>
+                    <div class="tp_att_req_recipients mt-2">
+                        <span class="tp_att_req_meta_label">Người nhận xử lý:</span>
+                        <div class="tp_att_req_recipient_pills">
+                            <span t-foreach="ctx.recipients" t-as="rcp" t-key="rcp.id" class="tp_att_req_rcp_chip">
+                                <strong t-out="rcp.name"/>
+                                <small t-out="rcp.role_label"/>
+                            </span>
+                            <span t-if="!ctx.recipients.length" class="text-danger small">Chưa có người xử lý hợp lệ</span>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- 2-Column Desktop / 1-Column Mobile Form -->
+                <div class="tp_att_req_form_grid">
+                    <div class="tp_att_req_field">
+                        <label for="req_leave_kind">Loại nghỉ phép <span class="tp_req_star">*</span></label>
+                        <select id="req_leave_kind" class="form-select" t-att-value="this.state.leave_kind" t-on-change="(ev) => this.onFieldInput('leave_kind', ev)">
+                            <option t-foreach="ctx.leave_kinds" t-as="lk" t-key="lk.key" t-att-value="lk.key" t-att-selected="this.state.leave_kind === lk.key" t-out="lk.label"/>
+                        </select>
+                    </div>
+                    <div class="tp_att_req_field">
+                        <label for="req_leave_unit">Hình thức nghỉ <span class="tp_req_star">*</span></label>
+                        <select id="req_leave_unit" class="form-select" t-att-value="this.state.leave_unit" t-on-change="(ev) => this.onUnitChange(ev)">
+                            <option t-foreach="ctx.leave_units" t-as="lu" t-key="lu.key" t-att-value="lu.key" t-att-selected="this.state.leave_unit === lu.key" t-out="lu.label"/>
+                        </select>
+                        <small class="text-muted" t-if="ctx.schedule.half_day_configured">
+                            Sáng: <t t-out="ctx.schedule.morning_window"/> · Chiều: <t t-out="ctx.schedule.afternoon_window"/>
+                        </small>
+                        <small class="text-warning" t-elif="this.state.leave_unit !== 'full_day'">
+                            Chưa cấu hình khung giờ nghỉ trưa / ca sáng–chiều.
+                        </small>
+                    </div>
+
+                    <div class="tp_att_req_field">
+                        <label for="req_leave_from">Từ ngày <span class="tp_req_star">*</span></label>
+                        <input id="req_leave_from" type="date" class="form-control" t-att-value="this.state.date_from" t-on-change="(ev) => this.onDateFromChange(ev)"/>
+                    </div>
+                    <div class="tp_att_req_field">
+                        <label for="req_leave_to">Đến ngày <span class="tp_req_star">*</span></label>
+                        <input id="req_leave_to" type="date" class="form-control"
+                               t-att-value="this.state.leave_unit === 'full_day' ? this.state.date_to : this.state.date_from"
+                               t-att-disabled="this.state.leave_unit !== 'full_day'"
+                               t-on-change="(ev) => this.onDateToChange(ev)"/>
+                    </div>
+
+                    <!-- Live Schedule & Working Days Summary -->
+                    <div class="tp_att_req_field is-full">
+                        <div t-if="ctx.calculation.ok" class="tp_att_req_calc_box is-ok">
+                            <div class="tp_att_req_calc_main">
+                                <span>Thời lượng tính theo lịch làm việc:</span>
+                                <strong><t t-out="ctx.calculation.days_count"/> ngày</strong>
+                                <span t-if="ctx.calculation.duration_hours" class="text-muted">
+                                    (<t t-out="ctx.calculation.duration_hours"/> giờ<t t-if="ctx.calculation.session_window"> · <t t-out="ctx.calculation.session_window"/></t>)
+                                </span>
+                                <span t-if="this.state.recalculating" class="fa fa-circle-o-notch fa-spin ms-2"/>
+                            </div>
+                            <small class="d-block text-muted">
+                                Nguồn lịch: <t t-out="ctx.schedule.source_label"/>
+                                <t t-if="ctx.calculation.excluded_dates.length">
+                                    · Đã loại trừ <t t-out="ctx.calculation.excluded_dates.length"/> ngày nghỉ/ngày lễ
+                                </t>
+                            </small>
+                            <small t-if="ctx.leave_balance_note" class="d-block text-muted mt-1" t-out="ctx.leave_balance_note"/>
+                        </div>
+                        <div t-else="" class="alert alert-warning py-2 px-3 mb-0 small" role="alert">
+                            <i class="oi me-1" data-icon="info" aria-hidden="true"/>
+                            <t t-out="ctx.calculation.error"/>
+                        </div>
+                        <div t-if="ctx.overlap_error" class="alert alert-danger py-2 px-3 mt-2 mb-0 small" role="alert">
+                            <t t-out="ctx.overlap_error"/>
+                        </div>
+                        <div t-if="ctx.period_lock_error" class="alert alert-danger py-2 px-3 mt-2 mb-0 small" role="alert">
+                            <t t-out="ctx.period_lock_error"/>
+                        </div>
+                    </div>
+
+                    <div class="tp_att_req_field is-full">
+                        <label for="req_description">Lý do xin nghỉ <span class="tp_req_star">*</span></label>
+                        <textarea id="req_description" rows="3" class="form-control"
+                                  placeholder="Nêu rõ lý do xin nghỉ phép…"
+                                  t-att-value="this.state.reason"
+                                  t-on-input="(ev) => this.onFieldInput('reason', ev)"/>
+                    </div>
+
+                    <div class="tp_att_req_field">
+                        <label for="req_leave_handover_emp">Bàn giao công việc cho (tùy chọn)</label>
+                        <select id="req_leave_handover_emp" class="form-select"
+                                t-att-value="this.state.handover_employee_id"
+                                t-on-change="(ev) => this.onFieldInput('handover_employee_id', ev)">
+                            <option value="">— Không chọn —</option>
+                            <option t-foreach="ctx.handover_employees" t-as="emp" t-key="emp.id" t-att-value="emp.id">
+                                <t t-out="emp.name"/><t t-if="emp.code"> (<t t-out="emp.code"/>)</t><t t-if="emp.department"> · <t t-out="emp.department"/></t>
+                            </option>
+                        </select>
+                    </div>
+                    <div class="tp_att_req_field">
+                        <label for="req_leave_handover_note">Ghi chú bàn giao (tùy chọn)</label>
+                        <input id="req_leave_handover_note" type="text" class="form-control"
+                               placeholder="Đầu việc cần hỗ trợ trong thời gian nghỉ…"
+                               t-att-value="this.state.handover_note"
+                               t-on-input="(ev) => this.onFieldInput('handover_note', ev)"/>
+                    </div>
+
+                    <div class="tp_att_req_field is-full">
+                        <label for="req_leave_file">Tệp đính kèm (tùy chọn)</label>
+                        <div class="d-flex flex-wrap align-items-center gap-2">
+                            <input id="req_leave_file" type="file" class="form-control form-control-sm tp_att_req_file_input" multiple="multiple"
+                                   t-att-disabled="this.state.uploading" t-on-change="(ev) => this.onFileChange(ev)"/>
+                            <span t-if="this.state.uploading" class="small text-muted"><i class="fa fa-circle-o-notch fa-spin me-1"/>Đang tải lên…</span>
+                        </div>
+                        <ul t-if="this.state.attachments.length" class="tp_att_req_att_list mt-2">
+                            <li t-foreach="this.state.attachments" t-as="att" t-key="att.id">
+                                <span t-out="att.name"/>
+                                <button type="button" class="btn btn-link btn-sm text-danger p-0 ms-2" t-on-click="() => this.removeAttachment(att.id)">Gỡ</button>
+                            </li>
+                        </ul>
+                    </div>
+                </div>
+            </t>
+        </div>
+        <t t-set-slot="footer">
+            <button type="button" class="btn btn-outline-secondary" t-att-disabled="this.state.submitting" t-on-click="() => this.props.close()">Hủy</button>
+            <button type="button" class="btn btn-outline-primary" t-att-disabled="this.state.loading or this.state.submitting or this.state.uploading" t-on-click="() => this.save(false)">
+                Lưu nháp
+            </button>
+            <button type="button" class="btn btn-primary" t-att-disabled="this.state.loading or this.state.submitting or this.state.uploading" t-on-click="() => this.save(true)">
+                <span t-if="this.state.submitting"><i class="fa fa-circle-o-notch fa-spin me-1"/>Đang gửi…</span>
+                <span t-else="">Gửi đơn</span>
+            </button>
+        </t>
+    </Dialog>
+</t>
+
+<t t-name="tp_request.AttendanceLateDialog">
+    <Dialog title="'Xin đi muộn'" size="'lg'" contentClass="'tp_att_req_modal'">
+        <div class="tp_att_req_dialog_body">
+            <InlineErrors errors="this.state.fieldErrors" server="this.state.serverError" attempt="this.state.attempt"/>
+            <div t-if="this.state.loading" class="tp_att_req_loading" role="status">
+                <i class="fa fa-circle-o-notch fa-spin me-2"/>Đang tải lịch làm việc và tuyến phê duyệt…
+            </div>
+            <t t-elif="this.state.ctx">
+                <t t-set="ctx" t-value="this.state.ctx"/>
+                <section class="tp_att_req_meta_box" aria-label="Thông tin nhân viên và tuyến duyệt">
+                    <div class="tp_att_req_meta_grid">
+                        <div>
+                            <span class="tp_att_req_meta_label">Nhân viên</span>
+                            <strong t-out="ctx.employee.name"/>
+                            <small t-if="ctx.employee.code" class="ms-1 text-muted">(<t t-out="ctx.employee.code"/>)</small>
+                        </div>
+                        <div>
+                            <span class="tp_att_req_meta_label">Phòng ban</span>
+                            <strong t-out="ctx.employee.department_name"/>
+                            <span t-if="ctx.employee.is_virtual_dept" class="tp_att_req_virtual_pill ms-1">Phòng ảo</span>
+                        </div>
+                        <div>
+                            <span class="tp_att_req_meta_label">Quản lý trực tiếp</span>
+                            <strong t-if="ctx.direct_manager" t-out="ctx.direct_manager.name"/>
+                            <strong t-else="" class="text-warning">Chưa cấu hình</strong>
+                            <small class="d-block text-muted" t-out="ctx.direct_manager_source_label"/>
+                        </div>
+                        <div>
+                            <span class="tp_att_req_meta_label">Cơ chế duyệt</span>
+                            <span class="tp_att_req_policy_pill">Chỉ cần 1 người duyệt là đủ</span>
+                        </div>
+                    </div>
+                    <div t-if="ctx.direct_manager_warning" class="alert alert-warning py-2 px-3 mt-2 mb-0 small" role="status">
+                        <i class="oi me-1" data-icon="warning" aria-hidden="true"/>
+                        <t t-out="ctx.direct_manager_warning"/>
+                    </div>
+                    <div class="tp_att_req_recipients mt-2">
+                        <span class="tp_att_req_meta_label">Người nhận xử lý:</span>
+                        <div class="tp_att_req_recipient_pills">
+                            <span t-foreach="ctx.recipients" t-as="rcp" t-key="rcp.id" class="tp_att_req_rcp_chip">
+                                <strong t-out="rcp.name"/>
+                                <small t-out="rcp.role_label"/>
+                            </span>
+                            <span t-if="!ctx.recipients.length" class="text-danger small">Chưa có người xử lý hợp lệ</span>
+                        </div>
+                    </div>
+                </section>
+
+                <div class="tp_att_req_form_grid">
+                    <div class="tp_att_req_field">
+                        <label for="req_late_date">Ngày xin đi muộn <span class="tp_req_star">*</span></label>
+                        <input id="req_late_date" type="date" class="form-control" t-att-value="this.state.late_date" t-on-change="(ev) => this.onDateChange(ev)"/>
+                    </div>
+                    <div class="tp_att_req_field">
+                        <label>Giờ bắt đầu ca theo lịch</label>
+                        <div class="tp_att_req_readonly_val">
+                            <strong t-out="ctx.calculation.schedule_start or ctx.schedule.start_str or '—'"/>
+                            <small class="text-muted ms-2" t-out="ctx.schedule.source_label"/>
+                        </div>
+                    </div>
+
+                    <div class="tp_att_req_field">
+                        <label for="req_late_expected">Giờ dự kiến có mặt <span class="tp_req_star">*</span></label>
+                        <TpTime24Field id="'req_late_expected'" value="this.state.expected_time" onChange="(val) => this.onExpectedTimeChange(val)"/>
+                    </div>
+                    <div class="tp_att_req_field">
+                        <label>Số phút xin đi muộn (tự động tính)</label>
+                        <div class="tp_att_req_readonly_val">
+                            <strong t-if="ctx.calculation.ok" class="text-primary">+<t t-out="ctx.calculation.late_minutes"/> phút</strong>
+                            <span t-else="" class="text-muted">—</span>
+                            <span t-if="ctx.calculation.ok and ctx.calculation.is_retroactive" class="badge bg-warning-subtle text-warning-emphasis ms-2">Đơn hồi tố</span>
+                            <span t-if="this.state.recalculating" class="fa fa-circle-o-notch fa-spin ms-2"/>
+                        </div>
+                    </div>
+
+                    <div class="tp_att_req_field is-full" t-if="ctx.calculation.schedule_note">
+                        <div class="alert alert-info py-2 px-3 mb-0 small" role="status">
+                            <i class="oi me-1" data-icon="info" aria-hidden="true"/>
+                            <t t-out="ctx.calculation.schedule_note"/>
+                        </div>
+                    </div>
+                    <div class="tp_att_req_field is-full" t-if="!ctx.calculation.ok and ctx.calculation.error">
+                        <div class="alert alert-warning py-2 px-3 mb-0 small" role="alert">
+                            <t t-out="ctx.calculation.error"/>
+                        </div>
+                    </div>
+                    <div class="tp_att_req_field is-full" t-if="ctx.overlap_error">
+                        <div class="alert alert-danger py-2 px-3 mb-0 small" role="alert">
+                            <t t-out="ctx.overlap_error"/>
+                        </div>
+                    </div>
+                    <div class="tp_att_req_field is-full" t-if="ctx.period_lock_error">
+                        <div class="alert alert-danger py-2 px-3 mb-0 small" role="alert">
+                            <t t-out="ctx.period_lock_error"/>
+                        </div>
+                    </div>
+
+                    <div class="tp_att_req_field is-full">
+                        <label for="req_description">Lý do xin đi muộn <span class="tp_req_star">*</span></label>
+                        <textarea id="req_description" rows="3" class="form-control"
+                                  placeholder="Nêu rõ lý do đến muộn (đơn xin đi muộn không thay thế việc chấm công thực tế)…"
+                                  t-att-value="this.state.reason"
+                                  t-on-input="(ev) => this.onReasonInput(ev)"/>
+                    </div>
+
+                    <div class="tp_att_req_field is-full">
+                        <label for="req_late_file">Tệp đính kèm (tùy chọn)</label>
+                        <div class="d-flex flex-wrap align-items-center gap-2">
+                            <input id="req_late_file" type="file" class="form-control form-control-sm tp_att_req_file_input" multiple="multiple"
+                                   t-att-disabled="this.state.uploading" t-on-change="(ev) => this.onFileChange(ev)"/>
+                            <span t-if="this.state.uploading" class="small text-muted"><i class="fa fa-circle-o-notch fa-spin me-1"/>Đang tải lên…</span>
+                        </div>
+                        <ul t-if="this.state.attachments.length" class="tp_att_req_att_list mt-2">
+                            <li t-foreach="this.state.attachments" t-as="att" t-key="att.id">
+                                <span t-out="att.name"/>
+                                <button type="button" class="btn btn-link btn-sm text-danger p-0 ms-2" t-on-click="() => this.removeAttachment(att.id)">Gỡ</button>
+                            </li>
+                        </ul>
+                    </div>
+                </div>
+            </t>
+        </div>
+        <t t-set-slot="footer">
+            <button type="button" class="btn btn-outline-secondary" t-att-disabled="this.state.submitting" t-on-click="() => this.props.close()">Hủy</button>
+            <button type="button" class="btn btn-outline-primary" t-att-disabled="this.state.loading or this.state.submitting or this.state.uploading" t-on-click="() => this.save(false)">
+                Lưu nháp
+            </button>
+            <button type="button" class="btn btn-primary" t-att-disabled="this.state.loading or this.state.submitting or this.state.uploading" t-on-click="() => this.save(true)">
+                <span t-if="this.state.submitting"><i class="fa fa-circle-o-notch fa-spin me-1"/>Đang gửi…</span>
+                <span t-else="">Gửi đơn</span>
+            </button>
+        </t>
+    </Dialog>
+</t>
+
+<t t-name="tp_request.AttendanceDecisionDialog">
+    <Dialog title="this.meta.title" size="'md'" contentClass="'tp_att_req_modal'">
+        <div class="tp_att_req_dialog_body">
+            <InlineErrors errors="this.state.fieldErrors" server="this.state.serverError" attempt="this.state.attempt"/>
+            <div class="tp_att_req_dec_summary mb-3">
+                <div><strong t-out="this.props.row.code"/> · <span t-out="this.props.row.type_name"/></div>
+                <div class="small text-muted mt-1">
+                    <t t-out="this.props.row.requester_name"/>
+                    <t t-if="this.props.row.department_name"> · <t t-out="this.props.row.department_name"/></t>
+                    <t t-if="this.props.row.time_summary"> · <t t-out="this.props.row.time_summary"/></t>
+                </div>
+            </div>
+            <div class="tp_att_req_field">
+                <label for="tp_att_dec_note">
+                    <t t-out="this.meta.label"/>
+                    <span t-if="this.meta.requireNote" class="tp_req_star">*</span>
+                </label>
+                <textarea id="tp_att_dec_note" rows="3" class="form-control"
+                          t-att-placeholder="this.meta.placeholder"
+                          t-att-value="this.state.note"
+                          t-on-input="(ev) => this.state.note = ev.target.value"/>
+            </div>
+        </div>
+        <t t-set-slot="footer">
+            <button type="button" class="btn btn-outline-secondary" t-att-disabled="this.state.busy" t-on-click="() => this.props.close()">Đóng</button>
+            <button type="button" class="btn" t-att-class="this.meta.btnClass" t-att-disabled="this.state.busy" t-on-click="() => this.confirm()">
+                <span t-if="this.state.busy"><i class="fa fa-circle-o-notch fa-spin me-1"/>Đang xử lý…</span>
+                <span t-else="" t-out="this.meta.btn"/>
+            </button>
+        </t>
+    </Dialog>
+</t>
+
+</templates>

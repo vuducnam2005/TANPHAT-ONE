@@ -72,6 +72,23 @@ def late_total(cells):
     count = sum(1 for value in known if value > 0)
     minutes = sum(known)
     real = any(cell.get('late') is not None for cell in counted)
+    has_excused = any(bool(cell.get('late_request')) for cell in counted)
+    excused_minutes = 0
+    unexcused_minutes = 0
+    unexcused_count = 0
+    for cell, val in zip(counted, values, strict=True):
+        if val is None:
+            continue
+        if cell.get('late_request') and cell.get('late_excused') is not None and cell.get('late_unexcused') is not None:
+            exc_min = max(0, int(cell['late_excused']))
+            unexc_min = max(0, int(cell['late_unexcused']))
+        else:
+            exc_min = 0
+            unexc_min = max(0, int(val))
+        excused_minutes += exc_min
+        unexcused_minutes += unexc_min
+        if unexc_min > 0:
+            unexcused_count += 1
     if not counted or not known:
         state = 'none'
     elif not unknown:
@@ -80,7 +97,11 @@ def late_total(cells):
         # Only "no punch → 0" days known and the rest unknown: nothing was really measured.
         state = 'partial' if real else 'none'
     return {'state': state, 'count': count if known else None, 'minutes': minutes if known else None,
-            'known': len(known), 'unknown': unknown, 'real': real}
+            'known': len(known), 'unknown': unknown, 'real': real,
+            'has_excused': has_excused,
+            'excused_minutes': excused_minutes if known else None,
+            'unexcused_minutes': unexcused_minutes if known else None,
+            'unexcused_count': unexcused_count if known else None}
 
 
 def absence_total(cells, half_day_known=False):

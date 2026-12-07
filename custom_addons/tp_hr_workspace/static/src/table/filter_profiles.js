@@ -9,6 +9,7 @@ registerTableFilterProfile("hr.employee", {
     criteria: [
         { key: "name", field: "name", label: "Họ tên", type: "char", placeholder: "Tìm họ tên…" },
         { key: "department_id", field: "department_id", label: "Phòng ban", type: "many2one", allowEmpty: true },
+        { key: "tp_department_kind", field: "tp_department_kind", label: "Loại phòng ban", type: "selection", multi: true },
         { key: "job_id", field: "job_id", label: "Chức vụ", type: "many2one", allowEmpty: true },
         { key: "tp_employment_kind", field: "tp_employment_kind", label: "Loại hình", type: "selection", multi: true, allowEmpty: true },
         { key: "tp_account_status", field: "tp_account_status", label: "Tài khoản", type: "selection", multi: true },
@@ -31,6 +32,7 @@ registerTableFilterProfile("hr.employee::missing", {
             ],
         },
         { key: "department_id", field: "department_id", label: "Phòng ban", type: "many2one", allowEmpty: true },
+        { key: "tp_department_kind", field: "tp_department_kind", label: "Loại phòng ban", type: "selection", multi: true },
         { key: "tp_employment_kind", field: "tp_employment_kind", label: "Loại hình", type: "selection", multi: true, allowEmpty: true },
     ],
 });
@@ -39,6 +41,7 @@ registerTableFilterProfile("hr.employee::archived", {
     criteria: [
         { key: "name", field: "name", label: "Họ tên", type: "char", placeholder: "Tìm họ tên…" },
         { key: "department_id", field: "department_id", label: "Phòng ban", type: "many2one", allowEmpty: true },
+        { key: "tp_department_kind", field: "tp_department_kind", label: "Loại phòng ban", type: "selection", multi: true },
         { key: "job_id", field: "job_id", label: "Chức vụ", type: "many2one", allowEmpty: true },
         { key: "tp_employment_kind", field: "tp_employment_kind", label: "Loại hình", type: "selection", multi: true, allowEmpty: true },
         { key: "tp_account_status", field: "tp_account_status", label: "Tài khoản", type: "selection", multi: true },
@@ -49,6 +52,7 @@ registerTableFilterProfile("hr.employee::pending", {
     criteria: [
         { key: "name", field: "name", label: "Họ tên", type: "char", placeholder: "Tìm họ tên…" },
         { key: "department_id", field: "department_id", label: "Phòng ban", type: "many2one", allowEmpty: true },
+        { key: "tp_department_kind", field: "tp_department_kind", label: "Loại phòng ban", type: "selection", multi: true },
         { key: "job_id", field: "job_id", label: "Chức vụ", type: "many2one", allowEmpty: true },
         { key: "tp_employment_kind", field: "tp_employment_kind", label: "Loại hình", type: "selection", multi: true, allowEmpty: true },
         { key: "active", field: "active", label: "Hồ sơ", type: "boolean", positiveLabel: "Đang làm việc", negativeLabel: "Đã lưu trữ" },
@@ -59,6 +63,7 @@ registerTableFilterProfile("hr.employee.public::directory", {
     criteria: [
         { key: "tp_search_identity", field: "tp_search_identity", label: "Họ tên / Mã NV", type: "char", placeholder: "Tìm họ tên hoặc mã NV…" },
         { key: "department_id", field: "department_id", label: "Phòng ban", type: "many2one", allowEmpty: true },
+        { key: "tp_department_kind", field: "tp_department_kind", label: "Loại phòng ban", type: "selection", multi: true },
         { key: "job_id", field: "job_id", label: "Chức vụ", type: "many2one", allowEmpty: true },
         { key: "work_location_id", field: "work_location_id", label: "Nơi làm việc", type: "many2one", allowEmpty: true },
     ],
@@ -67,6 +72,7 @@ registerTableFilterProfile("hr.employee.public::directory", {
 registerTableFilterProfile("hr.department", {
     criteria: [
         { key: "name", field: "name", label: "Phòng ban", type: "char", placeholder: "Tên phòng ban…" },
+        { key: "tp_department_kind", field: "tp_department_kind", label: "Loại phòng ban", type: "selection", multi: true },
         { key: "parent_id", field: "parent_id", label: "Đơn vị cấp trên", type: "many2one", allowEmpty: true },
         { key: "manager_id", field: "manager_id", label: "Quản lý", type: "many2one", allowEmpty: true },
         { key: "active", field: "active", label: "Trạng thái", type: "boolean", positiveLabel: "Đang hoạt động", negativeLabel: "Đã lưu trữ" },

@@ -12,5 +12,6 @@ from . import (
     request_analytics,
     request_pdf,
     attendance_bridge,
+    attendance_leave_late,
     equipment_bridge,
 )

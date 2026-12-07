@@ -10,9 +10,11 @@
                 <field name="name" string="Họ tên"/>
                 <field name="tp_employee_code" string="Mã nhân viên"/>
                 <field name="department_id" string="Phòng ban"/>
+                <field name="tp_department_kind" string="Loại phòng ban"/>
                 <field name="job_id" string="Chức vụ"/>
                 <field name="tp_source_title" string="Chức vụ nguồn"/>
                 <field name="tp_employment_kind" string="Loại hình lao động"/>
+                <filter name="dept_virtual" string="Phòng ảo" domain="[('tp_department_kind', '=', 'virtual')]"/>
                 <filter name="miss_code" string="Thiếu mã nhân viên" domain="[('tp_employee_code', '=', False)]"/>
                 <filter name="miss_department" string="Chưa có phòng ban" domain="[('department_id', '=', False)]"/>
                 <filter name="miss_job" string="Chưa có chức vụ" domain="[('job_id', '=', False), ('tp_source_title', '=', False)]"/>
@@ -33,9 +35,11 @@
                 <field name="name" string="Họ tên"/>
                 <field name="tp_employee_code" string="Mã nhân viên"/>
                 <field name="department_id" string="Phòng ban"/>
+                <field name="tp_department_kind" string="Loại phòng ban"/>
                 <field name="job_id" string="Chức vụ"/>
                 <field name="tp_employment_kind" string="Loại hình lao động"/>
                 <field name="tp_account_status" string="Trạng thái tài khoản"/>
+                <filter name="dept_virtual" string="Phòng ảo" domain="[('tp_department_kind', '=', 'virtual')]"/>
                 <filter name="has_account" string="Có tài khoản" domain="[('user_id', '!=', False)]"/>
                 <filter name="no_account" string="Chưa có tài khoản" domain="[('user_id', '=', False)]"/>
                 <filter name="acc_disabled" string="Tài khoản đang khóa" domain="[('tp_account_status', '=', 'disabled')]"/>
@@ -56,8 +60,10 @@
                 <field name="name" string="Họ tên"/>
                 <field name="tp_employee_code" string="Mã nhân viên"/>
                 <field name="department_id" string="Phòng ban"/>
+                <field name="tp_department_kind" string="Loại phòng ban"/>
                 <field name="job_id" string="Chức vụ"/>
                 <field name="tp_employment_kind" string="Loại hình lao động"/>
+                <filter name="dept_virtual" string="Phòng ảo" domain="[('tp_department_kind', '=', 'virtual')]"/>
                 <filter name="missing_basic" string="Thiếu thông tin cơ bản" domain="[('tp_missing_basic', '!=', False)]"/>
                 <filter name="active_records" string="Đang làm việc" domain="[('active', '=', True)]"/>
                 <filter name="archived_records" string="Đã lưu trữ" domain="[('active', '=', False)]"/>

@@ -29,6 +29,7 @@ from .request_common import (
     original_admin_users,
     require_request_manager,
     resolve_department_head,
+    resolve_direct_manager,
     user_identity_rows,
 )
 
@@ -43,6 +44,7 @@ NO_SYSTEM_ADMIN = (
 )
 ROUTE_STATUS_LABELS = {
     'department_manager': 'Chờ trưởng phòng duyệt',
+    'direct_manager_and_system_admins': 'Chờ quản lý trực tiếp hoặc Admin hệ thống duyệt',
     'selected_admin': 'Chờ admin được chọn duyệt',
     'system_admin': 'Chờ admin hệ thống xử lý',
     'admin_group': 'Chờ admin duyệt',
@@ -353,6 +355,10 @@ class TpRequestType(models.Model):
             employee = employee.sudo()
         if self.handler_kind == 'attendance_correction':
             return self._tp_resolve_configured_preview(requester, company, employee, project)
+        if self.handler_kind in ('leave_request', 'late_arrival') or any(
+            s.approver_rule == 'direct_manager_and_system_admins' for s in self.step_ids
+        ):
+            return self._tp_resolve_direct_manager_and_admins_preview(requester, company, employee)
 
         Users = self.env['res.users']
         ctx = self._tp_route_context(requester, employee, company)
@@ -557,6 +563,147 @@ class TpRequestType(models.Model):
                 'status_label': route_status_label(first['instance_rule'], first['name']) if first else '',
                 'policy_label': ALL_REQUIRED_LABEL if (first and first['approval_policy'] == 'all_required') else ONE_OF_SELECTED_LABEL,
                 'notice': SYSTEM_ADMIN_NOTICE,
+            },
+        }
+
+    def _tp_resolve_direct_manager_and_admins_preview(self, requester, company, employee):
+        """Single-level ANY/OR route for Leave & Late-Arrival requests (DEC-080).
+
+        Eligible approvers:
+          A. Requester's resolved direct manager (official ``employee.parent_id``; verified dept head fallback only if empty).
+          B. All active co-equal System Admins in ``company``.
+          C. Supreme Admin in ``company``.
+
+        Business/Delegated Admins (``admin_level='admin'``) are NOT included unless they ARE the requester's
+        direct manager (role A). Deduplicated by user ID; requester is never allowed to self-approve.
+        Only ONE eligible approver needs to decide (``approval_policy='any_one'``).
+        """
+        self.ensure_one()
+        mgr_info = resolve_direct_manager(self.env, employee, company=company)
+        mgr_user = mgr_info['user'] if mgr_info['state'] == 'ok' else self.env['res.users']
+        sys_admins = original_admin_users(self.env, company=company)
+        # Preserve deterministic ordering: direct manager first, then System Admins by id
+        ordered_ids = []
+        if mgr_user and mgr_user.id != requester.id:
+            ordered_ids.append(mgr_user.id)
+        for u in sys_admins.sorted('id'):
+            if u.id != requester.id and u.id not in ordered_ids:
+                ordered_ids.append(u.id)
+        pool = self.env['res.users'].browse(ordered_ids)
+
+        recipients = []
+        for u in pool.sudo():
+            roles = []
+            if mgr_user and u.id == mgr_user.id:
+                roles.append(
+                    'Quản lý trực tiếp'
+                    if mgr_info['source'] == 'direct_manager'
+                    else 'Trưởng phòng (dự phòng quản lý trực tiếp)',
+                )
+            if u._tp_is_supreme_admin() if hasattr(u, '_tp_is_supreme_admin') else False:
+                roles.append('Admin hệ thống tối cao')
+            elif is_original_admin_user(u, company=company):
+                roles.append('Admin hệ thống')
+            recipients.append({
+                'id': u.id,
+                'name': u.name,
+                'roles': roles,
+                'role_label': ' · '.join(roles) if roles else 'Người duyệt',
+            })
+
+        first_cfg = self.step_ids.sorted(lambda s: (s.sequence, s.id))[:1]
+        step_name = (
+            first_cfg.name if first_cfg and first_cfg.approver_rule == 'direct_manager_and_system_admins'
+            else (
+                _('Quản lý trực tiếp / Admin hệ thống duyệt nghỉ phép')
+                if self.handler_kind == 'leave_request'
+                else _('Quản lý trực tiếp / Admin hệ thống duyệt xin đi muộn')
+            )
+        )
+        sla_hours = (first_cfg.sla_hours if first_cfg else 0.0) or self.sla_hours or (8.0 if self.handler_kind == 'late_arrival' else 16.0)
+
+        missing_reasons = []
+        mgr_warning = mgr_info['message'] if mgr_info['state'] != 'ok' else ''
+        if not pool:
+            msg = _(
+                'Không tìm thấy bất kỳ người xử lý hợp lệ nào (Quản lý trực tiếp, Admin hệ thống hoặc Admin tối cao '
+                'khác người gửi trong công ty). Vui lòng bổ sung cấu hình trước khi gửi đơn.',
+            )
+            if mgr_warning:
+                msg = f'{mgr_warning} {msg}'
+            missing_reasons.append(msg)
+
+        steps_data = [{
+            'step_template_id': first_cfg.id if first_cfg else False,
+            'sequence': first_cfg.sequence if first_cfg else 10,
+            'order': 1,
+            'name': step_name,
+            'kind': 'direct_manager_and_system_admins',
+            'selection': '',
+            'approver_rule': 'direct_manager_and_system_admins',
+            'approver_rule_label': instance_rule_label('direct_manager_and_system_admins'),
+            'approval_policy': 'any_one',
+            'approval_policy_label': _('Một người duyệt là đủ (chỉ cần 1 người trong nhóm phê duyệt là đơn có hiệu lực)'),
+            'sla_hours': sla_hours,
+            'can_return': bool((first_cfg.can_return if first_cfg else True) and self.allow_return),
+            'can_reject': bool((first_cfg.can_reject if first_cfg else True) and self.allow_reject),
+            'approver_ids': pool.ids,
+            'approvers': recipients,
+            'missing_reason': missing_reasons[0] if missing_reasons else '',
+            'ready': bool(pool),
+        }]
+
+        return {
+            'type_id': self.id,
+            'category': self.category or DEFAULT_CATEGORY_BY_HANDLER.get(self.handler_kind, 'hr_attendance'),
+            'category_label': CATEGORY_LABELS.get(self.category, ''),
+            'config_version': self.config_version,
+            'published_version': self.published_version or self.config_version or 1,
+            'schema': self._tp_effective_schema(),
+            'steps': steps_data,
+            'requires_execution': False,
+            'executor_mode': 'none',
+            'executor_mode_label': dict(EXECUTOR_MODES).get('none', ''),
+            'executor_ids': [],
+            'executors': [],
+            'executor_missing': '',
+            'can_submit': bool(pool),
+            'can_submit_now': bool(pool),
+            'missing_reasons': missing_reasons,
+            'route': {
+                'mode': 'direct_manager_and_system_admins',
+                'special_label': _(
+                    'Đơn gửi đồng thời tới Quản lý trực tiếp, Admin hệ thống và Admin tối cao. '
+                    'Chỉ cần MỘT người có quyền phê duyệt là đơn có hiệu lực ngay.',
+                ),
+                'department_name': employee.department_id.sudo().name if employee and employee.department_id else '',
+                'direct_manager': (
+                    {
+                        'employee_id': mgr_info['employee'].id if mgr_info['employee'] else False,
+                        'user_id': mgr_user.id,
+                        'name': mgr_info['employee'].name if mgr_info['employee'] else mgr_user.sudo().name,
+                    }
+                    if mgr_info['state'] == 'ok' and mgr_user else None
+                ),
+                'direct_manager_state': mgr_info['state'],
+                'direct_manager_source': mgr_info['source'],
+                'direct_manager_source_label': mgr_info['source_label'],
+                'direct_manager_warning': mgr_warning,
+                'needs_manager_config': bool(mgr_warning and pool),
+                'recipients': recipients,
+                'needs_admin_choice': False,
+                'admin_candidates': [],
+                'system_admins': [{'id': u.id, 'name': u.name} for u in (sys_admins - requester).sudo()],
+                'system_receivers': [{'id': u.id, 'name': u.name} for u in (sys_admins - requester).sudo()],
+                'system_admin_option': False,
+                'exception_available': False,
+                'exception_used': False,
+                'no_candidates': False,
+                'choice': {'admin_user_ids': [], 'system_admin': False},
+                'first_rule': 'direct_manager_and_system_admins',
+                'status_label': route_status_label('direct_manager_and_system_admins', step_name),
+                'policy_label': _('Chỉ cần 1 người duyệt là đơn có hiệu lực'),
+                'notice': '',
             },
         }
 
@@ -888,18 +1035,19 @@ class TpRequestTypeStep(models.Model):
             return admins, ''
 
         if rule == 'direct_manager':
-            if not employee:
-                return Users, _('Tài khoản người gửi chưa liên kết hồ sơ nhân viên nên chưa xác định được quản lý trực tiếp.')
-            manager_emp = employee.parent_id
-            if not manager_emp:
-                return Users, _('Hồ sơ nhân sự chưa khai báo Quản lý trực tiếp (parent_id).')
-            mgr_user = active_internal_users(manager_emp.user_id, company=company)
-            if not mgr_user:
-                return Users, _(
-                    'Quản lý trực tiếp (%(name)s) chưa có tài khoản đăng nhập đang hoạt động.',
-                    name=manager_emp.name,
-                )
-            return mgr_user, ''
+            mgr = resolve_direct_manager(self.env, employee, company=company)
+            if mgr['state'] != 'ok':
+                return Users, mgr['message']
+            return mgr['user'], ''
+
+        if rule == 'direct_manager_and_system_admins':
+            mgr = resolve_direct_manager(self.env, employee, company=company)
+            mgr_user = mgr['user'] if mgr['state'] == 'ok' else Users
+            sys_admins = original_admin_users(self.env, company=company)
+            pool = (mgr_user | sys_admins) - requester
+            if not pool:
+                return Users, mgr['message'] or _('Chưa có Quản lý trực tiếp hoặc Admin hệ thống hợp lệ trong công ty.')
+            return pool, ''
 
         if rule == 'department_manager':
             head = resolve_department_head(

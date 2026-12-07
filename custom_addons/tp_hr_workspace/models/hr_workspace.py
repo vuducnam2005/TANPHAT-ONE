@@ -18,6 +18,7 @@ EMPLOYEE_EXPORT_COLUMNS = [
     ('work_email', 'Email công việc', 32), ('tp_user_login', 'Tên đăng nhập', 23),
     ('tp_account_status', 'Tình trạng tài khoản', 21), ('active', 'Tình trạng hồ sơ', 20),
     ('work_phone', 'Điện thoại công việc', 20), ('company_id', 'Công ty', 30),
+    ('tp_department_kind', 'Loại phòng ban', 18),
     ('job_title', 'Chức danh mô tả', 25), ('tp_source_title', 'Chức vụ nguồn', 25),
     ('parent_id', 'Quản lý trực tiếp', 28), ('coach_id', 'Người hướng dẫn', 28),
     ('work_location_id', 'Nơi làm việc', 28), ('address_id', 'Địa chỉ làm việc', 30),
@@ -77,7 +78,7 @@ class HrWorkspace(models.AbstractModel):
     def _population(self, filters=None):
         employees, scope = self._tp_population_source()
         filters = filters or {}
-        if not isinstance(filters, dict) or set(filters) - {'department_id', 'job_id', 'status', 'employment_kind', 'missing_basic'}:
+        if not isinstance(filters, dict) or set(filters) - {'department_id', 'department_kind', 'job_id', 'status', 'employment_kind', 'missing_basic'}:
             raise ValidationError(self.env._('Bộ lọc HR không hợp lệ.'))
         status = filters.get('status') or 'active'
         if status not in ('active', 'archived', 'all'):
@@ -100,6 +101,11 @@ class HrWorkspace(models.AbstractModel):
             if not record or record.company_id not in (self.env.company, self.env['res.company']):
                 raise AccessError(self.env._('%s nằm ngoài công ty đang xem.', label))
             domain.append((field, '=', value))
+        dept_kind = filters.get('department_kind')
+        if dept_kind:
+            if dept_kind not in ('standard', 'virtual'):
+                raise ValidationError(self.env._('Loại phòng ban không hợp lệ.'))
+            domain.append(('tp_department_kind', '=', dept_kind))
         kind = filters.get('employment_kind')
         if kind:
             if kind not in ('short_term', 'long_term', 'outsourced', 'unknown'):
@@ -118,6 +124,8 @@ class HrWorkspace(models.AbstractModel):
         groups = employees._read_group(domain, ['department_id'], ['__count'])
         departments = [
             {'id': department.id or 0, 'name': department.name if department else 'Chưa khai báo đơn vị',
+             'department_kind': department.tp_department_kind if department else 'standard',
+             'is_virtual': bool(department and department.tp_department_kind == 'virtual'),
              'tp_sequence': department.tp_sequence if department else 999999,
              'count': count, 'percent': count / total * 100 if total else 0}
             for department, count in groups
@@ -142,8 +150,15 @@ class HrWorkspace(models.AbstractModel):
 
         def catalog(model):
             order = 'tp_sequence, id' if model == 'hr.department' else 'name, id'
-            return [{'id': record.id, 'name': record.name} for record in
-                    self.env[model].with_context(active_test=False).search(catalog_scope, order=order)]
+            records = self.env[model].with_context(active_test=False).search(catalog_scope, order=order)
+            if model == 'hr.department':
+                return [{
+                    'id': record.id,
+                    'name': record.name,
+                    'department_kind': record.tp_department_kind or 'standard',
+                    'is_virtual': record.tp_department_kind == 'virtual',
+                } for record in records]
+            return [{'id': record.id, 'name': record.name} for record in records]
         return {
             'total': total, 'units': sum(bool(row['id']) for row in departments),
             'departments': departments, 'missing_basic': missing, 'complete_basic': total - missing,
@@ -348,8 +363,11 @@ class HrWorkspace(models.AbstractModel):
         number = 0
         for department, members in groupby(rows, key=lambda item: item[0].department_id):
             members = list(members)
+            dept_label = department.name if department else 'Chưa khai báo phòng ban'
+            if department and department.tp_department_kind == 'virtual':
+                dept_label = f'{dept_label} (Phòng ảo)'
             main.merge_range(row, 0, row, len(main_columns),
-                             f"{department.name if department else 'Chưa khai báo phòng ban'} — {len(members)} nhân viên", department_format)
+                             f"{dept_label} — {len(members)} nhân viên", department_format)
             main.set_row(row, 26)
             row += 1
             for _employee, values in members:

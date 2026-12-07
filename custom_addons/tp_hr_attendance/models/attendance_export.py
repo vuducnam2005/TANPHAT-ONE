@@ -124,7 +124,9 @@ def export_late_totals(cells, view=None, start_hour=8.5, today=None):
         t_in = as_time(cell.get('in'))
         if t_in is None:
             continue
-        if cell.get('late') is not None:
+        if cell.get('late_effective_actual') is not None:
+            late_min = max(0, round(cell['late_effective_actual']))
+        elif cell.get('late') is not None:
             late_min = max(0, round(cell['late']))
         else:
             late_min = max(0, (t_in.hour * 60 + t_in.minute) - ref_minutes)
@@ -154,6 +156,21 @@ def person_note(
                if cell.get('state') == 'review'
                and as_time(cell.get('in')) is not None and as_time(cell.get('out')) is not None]
     leave_days = [day for day, cell in ordered if cell.get('state') == 'leave']
+    half_morning_days = [day for day, cell in ordered if cell.get('leave_unit') == 'half_morning' and cell.get('state') != 'leave']
+    half_afternoon_days = [day for day, cell in ordered if cell.get('leave_unit') == 'half_afternoon' and cell.get('state') != 'leave']
+    late_req_notes = []
+    for day, cell in ordered:
+        lreq = cell.get('late_request')
+        if not lreq:
+            continue
+        if cell.get('late_actual') is not None and cell.get('late_excused') is not None:
+            late_req_notes.append(
+                f"{day:%d/%m} (thực tế {cell['late_actual']}p, cho phép {cell['late_excused']}p, vượt {cell.get('late_unexcused') or 0}p)",
+            )
+        elif not cell.get('in'):
+            late_req_notes.append(f"{day:%d/%m} (duyệt {lreq.get('approved_minutes') or 0}p, chưa chấm vào)")
+        else:
+            late_req_notes.append(f"{day:%d/%m} (duyệt {lreq.get('approved_minutes') or 0}p)")
     dup_days = sorted(duplicate_days or ())
 
     parts = []
@@ -167,6 +184,15 @@ def person_note(
         parts.append(f'Có bản ghi trùng cần đối chiếu: {_dates(dup_days)}')
     if leave_days:
         parts.append(f'Nghỉ: {_dates(leave_days)}')
+    if half_morning_days:
+        parts.append(f'Nghỉ sáng: {_dates(half_morning_days)}')
+    if half_afternoon_days:
+        parts.append(f'Nghỉ chiều: {_dates(half_afternoon_days)}')
+    if late_req_notes:
+        shown_l = ', '.join(late_req_notes[:NOTE_DATES])
+        if len(late_req_notes) > NOTE_DATES:
+            shown_l += f' … (+{len(late_req_notes) - NOTE_DATES})'
+        parts.append(f'Xin đi muộn đã duyệt: {shown_l}')
     if include_adjustments:
         cleared_days = [day for day, cell in ordered if cell.get('cleared')]
         corrected_days = [

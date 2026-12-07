@@ -51,7 +51,7 @@ export class HrHierarchyController extends HierarchyController {
             const rows = await this.orm.searchRead(
                 "hr.department",
                 [["active", "=", true]],
-                ["id", "name"],
+                ["id", "name", "tp_department_kind"],
                 { context: this.props.context }
             );
             this.state.departments = rows.sort((a, b) => {

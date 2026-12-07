@@ -35,6 +35,11 @@ class HrEmployee(models.Model):
     _inherit = 'hr.employee'
 
     tp_employee_code = fields.Char(string='Mã nhân viên', copy=False, index=True, tracking=True)
+    tp_department_kind = fields.Selection(
+        related='department_id.tp_department_kind',
+        string='Loại phòng ban',
+        readonly=True,
+    )
     tp_source_code = fields.Char(string='Mã nguồn', copy=False, index=True, groups='hr.group_hr_user')
     tp_source_department = fields.Char(string='Phòng ban nguồn', groups='hr.group_hr_user')
     tp_source_title = fields.Char(string='Chức vụ nguồn', groups='hr.group_hr_user')
@@ -364,6 +369,11 @@ class HrEmployeePublic(models.Model):
     _inherit = 'hr.employee.public'
 
     tp_employee_code = fields.Char(string='TP Employee Code', readonly=True)
+    tp_department_kind = fields.Selection(
+        related='department_id.tp_department_kind',
+        string='Loại phòng ban',
+        readonly=True,
+    )
 
 
 class HrVersion(models.Model):

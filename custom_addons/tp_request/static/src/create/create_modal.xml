@@ -355,12 +355,15 @@
                                                     t-att-value="lk.key" t-out="lk.label"/>
                                         </select>
                                     </div>
-                                    <div class="tp_req_field" t-att-class="{'has-error': this.hasError('req_leave_days')}">
-                                        <label for="req_leave_days">Số ngày nghỉ <span class="req_star">*</span></label>
-                                        <input id="req_leave_days" type="number" min="0.5" step="0.5" class="tp_req_input"
-                                               t-att-value="this.state.form.leave_days_count"
-                                               t-on-input="(ev) => this.onFieldInput('leave_days_count', ev)"/>
-                                        <p t-if="this.hasError('req_leave_days')" class="tp_req_field_err" t-out="this.errorMessage('req_leave_days')"/>
+                                    <div class="tp_req_field" t-att-class="{'has-error': this.hasError('req_leave_unit')}">
+                                        <label for="req_leave_unit">Hình thức nghỉ <span class="req_star">*</span></label>
+                                        <select id="req_leave_unit" class="tp_req_input"
+                                                t-att-value="this.state.form.leave_unit"
+                                                t-on-change="(ev) => this.onFieldInput('leave_unit', ev)">
+                                            <option t-foreach="this.state.bootstrap?.leave_units || [{key:'full_day',label:'Cả ngày'},{key:'half_morning',label:'Nửa ngày sáng'},{key:'half_afternoon',label:'Nửa ngày chiều'}]" t-as="lu" t-key="lu.key"
+                                                    t-att-value="lu.key" t-out="lu.label"/>
+                                        </select>
+                                        <p t-if="this.hasError('req_leave_unit')" class="tp_req_field_err" t-out="this.errorMessage('req_leave_unit')"/>
                                     </div>
                                 </div>
                                 <div class="tp_req_row_2" t-else="">
@@ -391,6 +394,7 @@
                                     <div class="tp_req_field" t-att-class="{'has-error': this.hasError('req_leave_to')}">
                                         <label for="req_leave_to">Đến ngày <span class="req_star">*</span></label>
                                         <input id="req_leave_to" type="date" class="tp_req_input"
+                                               t-att-disabled="this.state.selectedType?.handler_kind === 'leave_request' and this.state.form.leave_unit !== 'full_day'"
                                                t-att-value="this.state.form.leave_date_to"
                                                t-on-input="(ev) => this.onFieldInput('leave_date_to', ev)"/>
                                         <p t-if="this.hasError('req_leave_to')" class="tp_req_field_err" t-out="this.errorMessage('req_leave_to')"/>
@@ -404,13 +408,50 @@
                                         <p t-if="this.hasError('req_leave_days')" class="tp_req_field_err" t-out="this.errorMessage('req_leave_days')"/>
                                     </div>
                                 </div>
+                                <div class="tp_req_field" t-if="this.state.selectedType?.handler_kind === 'leave_request'">
+                                    <label for="req_leave_handover_emp">Người nhận bàn giao (nếu có)</label>
+                                    <select id="req_leave_handover_emp" class="tp_req_input"
+                                            t-att-value="this.state.form.leave_handover_employee_id"
+                                            t-on-change="(ev) => this.onFieldInput('leave_handover_employee_id', ev)">
+                                        <option value="">-- Không chỉ định --</option>
+                                        <option t-foreach="this.state.bootstrap?.handover_employees || []" t-as="he" t-key="he.id"
+                                                t-att-value="he.id"
+                                                t-out="he.name + (he.department ? ' · ' + he.department : '')"/>
+                                    </select>
+                                </div>
                                 <div class="tp_req_field">
-                                    <label for="req_leave_handover">Người nhận bàn giao / phương án trực thay</label>
+                                    <label for="req_leave_handover">Ghi chú bàn giao / phương án trực thay</label>
                                     <input id="req_leave_handover" type="text" class="tp_req_input"
                                            placeholder="Ghi rõ người tiếp nhận công việc trong thời gian vắng mặt..."
                                            t-att-value="this.state.form.leave_handover_note"
                                            t-on-input="(ev) => this.onFieldInput('leave_handover_note', ev)"/>
                                 </div>
+                            </div>
+
+                            <!-- LATE ARRIVAL SPECIFIC FIELDS -->
+                            <div t-if="this.state.selectedType?.handler_kind === 'late_arrival'" class="tp_req_section_box">
+                                <h4 class="tp_req_section_title">Thông tin xin đi muộn (liên thông trực tiếp bảng chấm công)</h4>
+                                <div class="tp_req_row_2">
+                                    <div class="tp_req_field" t-att-class="{'has-error': this.hasError('req_late_date')}">
+                                        <label for="req_late_date">Ngày xin đi muộn <span class="req_star">*</span></label>
+                                        <input id="req_late_date" type="date" class="tp_req_input"
+                                               t-att-value="this.state.form.late_date"
+                                               t-on-input="(ev) => this.onFieldInput('late_date', ev)"/>
+                                        <p t-if="this.hasError('req_late_date')" class="tp_req_field_err" t-out="this.errorMessage('req_late_date')"/>
+                                    </div>
+                                    <div class="tp_req_field" t-att-class="{'has-error': this.hasError('req_late_expected')}">
+                                        <label for="req_late_expected">Giờ dự kiến đến (HH:MM) <span class="req_star">*</span></label>
+                                        <TpTime24Field id="'req_late_expected'"
+                                                       value="this.state.form.late_expected_time"
+                                                       invalid="this.hasError('req_late_expected')"
+                                                       disabled="this.state.submitting"
+                                                       onChange="(val) => this.onTimeFieldChange('late_expected_time', val)"/>
+                                        <p t-if="this.hasError('req_late_expected')" class="tp_req_field_err" t-out="this.errorMessage('req_late_expected')"/>
+                                    </div>
+                                </div>
+                                <p class="tp_req_hint">
+                                    Hệ thống tự tính số phút đi muộn theo giờ bắt đầu ca thực tế và giữ nguyên giờ chấm công gốc khi đối chiếu.
+                                </p>
                             </div>
 
                             <!-- EXPENSE ADVANCE / SETTLEMENT SPECIFIC FIELDS -->
@@ -545,6 +586,17 @@
                                 <div class="tp_req_route_summary" t-if="this.route">
                                     <t t-if="this.route.mode === 'special'">
                                         <p class="tp_req_route_line" t-out="this.route.special_label"/>
+                                    </t>
+                                    <t t-elif="this.route.mode === 'direct_manager_and_system_admins'">
+                                        <p class="tp_req_route_line is-info" t-out="this.route.special_label"/>
+                                        <div class="tp_req_route_line" t-if="this.route.direct_manager">
+                                            <span class="tp_req_route_key">Quản lý trực tiếp:</span>
+                                            <strong t-out="this.route.direct_manager.name"/>
+                                            <span class="tp_req_route_sub" t-if="this.route.direct_manager_source_label"> (<t t-out="this.route.direct_manager_source_label"/>)</span>
+                                        </div>
+                                        <div class="tp_req_route_line is-warn" t-if="this.route.direct_manager_warning">
+                                            <t t-out="this.route.direct_manager_warning"/>
+                                        </div>
                                     </t>
                                     <t t-else="">
                                         <div class="tp_req_route_line" t-if="this.route.head and !this.route.skip_manager">

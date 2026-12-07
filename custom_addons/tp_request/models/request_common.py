@@ -29,6 +29,7 @@ REQUEST_CATEGORIES = [
 DEFAULT_CATEGORY_BY_HANDLER = {
     'attendance_correction': 'hr_attendance',
     'leave_request': 'hr_attendance',
+    'late_arrival': 'hr_attendance',
     'business_trip': 'hr_attendance',
     'expense_advance': 'finance',
     'equipment_assign': 'equipment_it',
@@ -62,6 +63,7 @@ SAFE_RELATION_MODELS = [
 HANDLER_KINDS = [
     ('attendance_correction', 'Điều chỉnh công'),
     ('leave_request', 'Nghỉ phép / Nghỉ việc riêng'),
+    ('late_arrival', 'Xin đi muộn'),
     ('business_trip', 'Công tác / Hiện trường'),
     ('expense_advance', 'Tạm ứng / Thanh toán chi phí'),
     ('equipment_assign', 'Cấp thiết bị'),
@@ -78,6 +80,19 @@ LEAVE_KINDS = [
     ('sick', 'Nghỉ ốm / Chế độ BHXH'),
     ('personal_paid', 'Nghỉ việc riêng theo chế độ'),
     ('compensatory', 'Nghỉ bù công'),
+]
+
+LEAVE_UNITS = [
+    ('full_day', 'Cả ngày'),
+    ('half_morning', 'Nửa ngày (Buổi sáng)'),
+    ('half_afternoon', 'Nửa ngày (Buổi chiều)'),
+]
+
+DIRECT_MANAGER_SOURCES = [
+    ('direct_manager', 'Quản lý trực tiếp trên hồ sơ'),
+    ('department_manager', 'Trưởng phòng (dự phòng)'),
+    ('missing', 'Chưa cấu hình quản lý'),
+    ('invalid', 'Cấu hình quản lý không hợp lệ'),
 ]
 
 EXPENSE_KINDS = [
@@ -125,6 +140,7 @@ SUBMITTER_SCOPES = [
 APPROVER_RULES = [
     ('specific_users', 'Người dùng cụ thể'),
     ('direct_manager', 'Quản lý trực tiếp (hồ sơ nhân sự)'),
+    ('direct_manager_and_system_admins', 'Quản lý trực tiếp + Admin hệ thống & Admin tối cao (1 người duyệt là đủ)'),
     ('department_manager', 'Trưởng phòng — tuyến quản lý (trưởng phòng tự gửi → Admin được chọn)'),
     ('project_lead', 'Chủ trì dự án (phân công dự án)'),
     ('admin_group', 'Cấp Admin — Admin ủy quyền được chọn (mặc định Admin hệ thống)'),
@@ -134,7 +150,10 @@ APPROVER_RULES = [
     ('forwarded_user', 'Người được chuyển tiếp xử lý'),
 ]
 # Rules an Admin may configure on a request type; instance-only keys are created by the route engine.
-TYPE_APPROVER_RULE_KEYS = ('specific_users', 'direct_manager', 'department_manager', 'project_lead', 'admin_group')
+TYPE_APPROVER_RULE_KEYS = (
+    'specific_users', 'direct_manager', 'direct_manager_and_system_admins',
+    'department_manager', 'project_lead', 'admin_group',
+)
 # Instance steps that belong to the admin level of the management route.
 ADMIN_LEVEL_RULES = ('selected_admin', 'system_admin', 'admin_group')
 # Legacy instance steps created before REQ-ROUTE-001 used 'admin_group' = every live admin.
@@ -338,10 +357,12 @@ def original_admin_users(env, company=None):
     if not group:
         return env['res.users']
     domain = [('active', '=', True), ('share', '=', False), ('all_group_ids', 'in', group.id)]
+    if 'tp_hr_locked' in env['res.users']._fields:
+        domain.append(('tp_hr_locked', '=', False))
     if company:
         domain.append(('company_ids', 'in', company.id))
     candidates = env['res.users'].sudo().with_context(active_test=False).search(domain, order='id')
-    return env['res.users'].browse([u.id for u in candidates if u._tp_is_original_admin(company=company)])
+    return env['res.users'].browse([u.id for u in candidates if u.id != 1 and u._tp_is_original_admin(company=company)])
 
 
 def is_original_admin_user(user, company=None, lock=False):
@@ -349,7 +370,9 @@ def is_original_admin_user(user, company=None, lock=False):
     if not user:
         return False
     user = user.sudo().with_context(active_test=False)
-    if not user.active or user.share:
+    if not user.active or user.share or user.id == 1:
+        return False
+    if 'tp_hr_locked' in user._fields and user.tp_hr_locked:
         return False
     if company and company not in user.company_ids:
         return False
@@ -357,8 +380,8 @@ def is_original_admin_user(user, company=None, lock=False):
         return False
     if lock and not user.env.cr.readonly:
         user._tp_admin_lock()
-        user.invalidate_recordset(['active', 'share', 'company_ids', 'group_ids', 'all_group_ids'])
-        if not user.active or user.share:
+        user.invalidate_recordset(['active', 'share', 'company_ids', 'group_ids', 'all_group_ids'] + (['tp_hr_locked'] if 'tp_hr_locked' in user._fields else []))
+        if not user.active or user.share or ('tp_hr_locked' in user._fields and user.tp_hr_locked):
             return False
     return bool(user._tp_is_original_admin(company=company, lock=lock))
 
@@ -503,18 +526,554 @@ def require_request_manager(env, company=None):
 
 
 def active_internal_users(users, company=None):
-    """Filter a res.users recordset to active, non-share users with access to company."""
+    """Filter a res.users recordset to active, non-share, non-locked users with access to company."""
     if not users:
         return users
     checked = users.sudo().with_context(active_test=False)
+    has_lock_field = 'tp_hr_locked' in users._fields
     valid_ids = []
     for u in checked:
-        if not u.active or u.share or not u.has_group('base.group_user'):
+        if not u.active or u.share or u.id == 1 or not u.has_group('base.group_user'):
+            continue
+        if has_lock_field and u.tp_hr_locked:
             continue
         if company and company not in u.company_ids:
             continue
         valid_ids.append(u.id)
     return users.env['res.users'].browse(valid_ids)
+
+
+def resolve_direct_manager(env, employee, company=None):
+    """Resolve the direct manager of an employee strictly from HR relations (never guessing from job title).
+
+    Priority:
+      1. Official ``employee.parent_id`` on the HR employee profile (even if different from department head).
+      2. Verified department head fallback (``resolve_department_head``) ONLY when ``parent_id`` is empty.
+
+    Detects invalid relationships (self-managed, archived manager, locked/missing account) explicitly.
+    Returns dict(user, employee, state in ok|missing|invalid, source in DIRECT_MANAGER_SOURCES, source_label, message).
+    """
+    Users = env['res.users']
+    Emps = env['hr.employee']
+    source_labels = dict(DIRECT_MANAGER_SOURCES)
+    base = {
+        'user': Users,
+        'employee': Emps,
+        'state': 'missing',
+        'source': 'missing',
+        'source_label': source_labels['missing'],
+        'message': '',
+    }
+    if not employee:
+        base['message'] = 'Tài khoản chưa liên kết hồ sơ nhân sự nên chưa xác định được quản lý trực tiếp.'
+        return base
+    emp = employee.sudo().with_context(active_test=False)
+    company = company or emp.company_id or env.company
+    requester_uid = emp.user_id.id if emp.user_id else False
+
+    # 1) Official direct manager on employee profile (parent_id)
+    if emp.parent_id:
+        mgr_emp = emp.parent_id.sudo().with_context(active_test=False)
+        if mgr_emp.id == emp.id or (requester_uid and mgr_emp.user_id and mgr_emp.user_id.id == requester_uid):
+            return {
+                'user': Users,
+                'employee': mgr_emp,
+                'state': 'invalid',
+                'source': 'invalid',
+                'source_label': source_labels['invalid'],
+                'message': f'Hồ sơ nhân sự đang cấu hình tự quản lý trực tiếp ({mgr_emp.name}); cần nhân sự/quản trị điều chỉnh.',
+            }
+        if not mgr_emp.active:
+            return {
+                'user': Users,
+                'employee': mgr_emp,
+                'state': 'invalid',
+                'source': 'invalid',
+                'source_label': source_labels['invalid'],
+                'message': f'Quản lý trực tiếp ({mgr_emp.name}) đã ngừng hoạt động hoặc lưu trữ.',
+            }
+        mgr_user = active_internal_users(mgr_emp.user_id, company=company)
+        if not mgr_user:
+            return {
+                'user': Users,
+                'employee': mgr_emp,
+                'state': 'invalid',
+                'source': 'invalid',
+                'source_label': source_labels['invalid'],
+                'message': f'Tài khoản của quản lý trực tiếp ({mgr_emp.name}) chưa kích hoạt, bị khóa hoặc ngoài phạm vi công ty.',
+            }
+        return {
+            'user': mgr_user[:1],
+            'employee': mgr_emp,
+            'state': 'ok',
+            'source': 'direct_manager',
+            'source_label': source_labels['direct_manager'],
+            'message': '',
+        }
+
+    # 2) Fallback: verified department manager (only when parent_id is empty)
+    dept = emp.department_id
+    if dept:
+        head = resolve_department_head(env, dept, company=company)
+        if head['state'] == 'ok':
+            head_user = active_internal_users(head['user'], company=company)
+            if head_user and requester_uid and head_user.id == requester_uid:
+                return {
+                    'user': Users,
+                    'employee': Emps,
+                    'state': 'missing',
+                    'source': 'missing',
+                    'source_label': source_labels['missing'],
+                    'message': 'Người gửi là Trưởng phòng và chưa khai báo Quản lý trực tiếp cấp trên; đơn sẽ chuyển tới Admin hệ thống và Admin tối cao.',
+                }
+            if head_user:
+                head_emp = dept.sudo().manager_id
+                if not head_emp or head_emp.user_id != head_user[:1]:
+                    head_emp = env['hr.employee'].sudo().search([
+                        ('user_id', '=', head_user[:1].id),
+                        ('company_id', '=', company.id),
+                    ], limit=1)
+                return {
+                    'user': head_user[:1],
+                    'employee': head_emp,
+                    'state': 'ok',
+                    'source': 'department_manager',
+                    'source_label': source_labels['department_manager'],
+                    'message': '',
+                }
+        elif head['state'] in ('conflict', 'no_account'):
+            return {
+                'user': Users,
+                'employee': Emps,
+                'state': 'invalid',
+                'source': 'invalid',
+                'source_label': source_labels['invalid'],
+                'message': head['message'],
+            }
+
+    return {
+        'user': Users,
+        'employee': Emps,
+        'state': 'missing',
+        'source': 'missing',
+        'source_label': source_labels['missing'],
+        'message': 'Hồ sơ nhân sự chưa cấu hình Quản lý trực tiếp (và phòng ban chưa có Trưởng phòng hợp lệ).',
+    }
+
+
+def parse_hhmm_strict(raw_str):
+    """Parse strict 24h 'HH:MM' -> (hour_float, 'HH:MM'), or (None, '') if invalid."""
+    text = str(raw_str or '').strip()
+    m = re.match(r'^(\d{1,2}):(\d{2})$', text)
+    if not m:
+        return None, ''
+    hh, mm = int(m.group(1)), int(m.group(2))
+    if not (0 <= hh <= 23 and 0 <= mm <= 59):
+        return None, ''
+    return hh + mm / 60.0, f'{hh:02d}:{mm:02d}'
+
+
+def float_hour_to_hhmm(hour_val):
+    if hour_val is None or hour_val is False:
+        return ''
+    total_min = round(float(hour_val) * 60)
+    hh, mm = divmod(total_min, 60)
+    return f'{hh:02d}:{mm:02d}' if 0 <= hh < 24 else ''
+
+
+def resolve_attendance_day_schedule(env, company, department=None, target_date=None):
+    """Resolve strict working schedule for a single date without guessing unconfigured lunch/half-day breaks.
+
+    Priority:
+      1. Confirmed ``tp.hr.attendance.rule`` covering (company, target_date, department).
+         Half-day is configured ONLY when ``start_hour < break_start < break_end < end_hour``.
+      2. Non-zero ``resource.calendar.attendance`` lines on ``company.resource_calendar_id`` for that weekday.
+         Half-day is configured ONLY when explicit morning & afternoon (or 2 distinct non-overlapping) windows exist.
+      3. ``tp_hr_attendance.reference_hours`` (e.g. ``08:30-17:00``), Mon-Sat working / Sunday off (matching ``_Plan``),
+         with ``half_day_configured = False`` (never invents lunch break hours!).
+
+    Also checks global company holidays in ``resource.calendar.leaves`` (``resource_id = False``).
+    """
+    company = company or env.company
+    day = target_date or fields.Date.context_today(env.user)
+    partner = company.sudo().partner_id if company else None
+    tz_name = (partner.tz if partner and partner.tz else None) or env.user.tz or DEFAULT_TZ
+    try:
+        tz = ZoneInfo(tz_name)
+    except (ZoneInfoNotFoundError, ValueError):
+        tz_name = DEFAULT_TZ
+        tz = ZoneInfo(DEFAULT_TZ)
+
+    cal = company.sudo().resource_calendar_id if company else None
+    holiday_name = ''
+    if 'resource.calendar.leaves' in env:
+        day_start_utc = datetime.combine(day, time(0, 0), tzinfo=tz).astimezone(UTC).replace(tzinfo=None)
+        day_end_utc = datetime.combine(day + timedelta(days=1), time(0, 0), tzinfo=tz).astimezone(UTC).replace(tzinfo=None)
+        h_dom = [
+            ('resource_id', '=', False),
+            ('date_from', '<', day_end_utc),
+            ('date_to', '>', day_start_utc),
+        ]
+        if company:
+            h_dom += ['|', ('company_id', '=', False), ('company_id', '=', company.id)]
+        if cal:
+            h_dom += ['|', ('calendar_id', '=', False), ('calendar_id', '=', cal.id)]
+        hol = env['resource.calendar.leaves'].sudo().search(h_dom, order='date_from asc', limit=1)
+        if hol:
+            holiday_name = hol.name or 'Ngày lễ theo lịch công ty'
+
+    missing_half_msg = (
+        'Chưa cấu hình khung giờ nghỉ trưa / ca sáng–chiều trong Quy tắc công (tp.hr.attendance.rule) '
+        'hoặc Lịch làm việc công ty. Hệ thống không tự đoán mốc giờ nửa ngày; vui lòng nhờ Admin hệ thống '
+        'xác nhận Quy tắc công có giờ bắt đầu, giờ nghỉ trưa và giờ kết thúc.'
+    )
+
+    # 1) Confirmed tp.hr.attendance.rule
+    if 'tp.hr.attendance.rule' in env and company:
+        rules = env['tp.hr.attendance.rule'].sudo().search([
+            ('company_id', '=', company.id),
+            ('state', '=', 'confirmed'),
+            ('date_from', '<=', day),
+            '|', ('date_to', '=', False), ('date_to', '>=', day),
+        ], order='date_from desc, id desc')
+        dept_rule = rules.filtered(lambda r: department and r.department_ids and department in r.department_ids)[:1]
+        comp_rule = rules.filtered(lambda r: not r.department_ids)[:1]
+        chosen = dept_rule or comp_rule
+        if chosen:
+            day_flags = ('mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun')
+            is_workday = bool(chosen[day_flags[day.weekday()]]) and not bool(holiday_name)
+            sh = float(chosen.start_hour or 0.0)
+            eh = float(chosen.end_hour or 0.0)
+            bs = float(chosen.break_start or 0.0)
+            be = float(chosen.break_end or 0.0)
+            half_ok = bool(sh < bs < be < eh)
+            morning_win = (sh, bs) if half_ok else None
+            afternoon_win = (be, eh) if half_ok else None
+            full_hours = round((bs - sh) + (eh - be), 2) if half_ok else round(max(0.0, eh - sh), 2)
+            return {
+                'source': 'tp.hr.attendance.rule',
+                'source_label': f'Quy tắc công: {chosen.name}',
+                'tz_name': tz_name,
+                'is_workday': is_workday,
+                'is_holiday': bool(holiday_name),
+                'holiday_name': holiday_name,
+                'is_rest_day': not bool(chosen[day_flags[day.weekday()]]),
+                'start_hour': sh,
+                'end_hour': eh,
+                'start_str': float_hour_to_hhmm(sh),
+                'end_str': float_hour_to_hhmm(eh),
+                'half_day_configured': half_ok,
+                'morning_window': morning_win,
+                'afternoon_window': afternoon_win,
+                'full_day_hours': full_hours,
+                'missing_half_day_reason': '' if half_ok else missing_half_msg,
+            }
+
+    # 2) Company resource.calendar explicit non-zero attendance windows
+    if cal and cal.attendance_ids:
+        valid_lines = cal.attendance_ids.filtered(lambda a: (a.hour_to or 0.0) > (a.hour_from or 0.0))
+        if valid_lines:
+            wd_lines = valid_lines.filtered(lambda a: int(a.dayofweek) == day.weekday()).sorted(lambda a: a.hour_from)
+            is_rest = not bool(wd_lines)
+            is_workday = (not is_rest) and (not bool(holiday_name))
+            sh = float(wd_lines[0].hour_from) if wd_lines else 0.0
+            eh = float(wd_lines[-1].hour_to) if wd_lines else 0.0
+            m_lines = wd_lines.filtered(lambda a: a.day_period == 'morning')
+            a_lines = wd_lines.filtered(lambda a: a.day_period == 'afternoon')
+            morning_win = None
+            afternoon_win = None
+            if m_lines and a_lines:
+                morning_win = (float(m_lines[0].hour_from), float(m_lines[-1].hour_to))
+                afternoon_win = (float(a_lines[0].hour_from), float(a_lines[-1].hour_to))
+            elif len(wd_lines) >= 2 and wd_lines[0].hour_to < wd_lines[-1].hour_from:
+                morning_win = (float(wd_lines[0].hour_from), float(wd_lines[0].hour_to))
+                afternoon_win = (float(wd_lines[-1].hour_from), float(wd_lines[-1].hour_to))
+            half_ok = bool(morning_win and afternoon_win)
+            full_hours = round(sum(max(0.0, float(line.hour_to) - float(line.hour_from)) for line in wd_lines), 2)
+            return {
+                'source': 'resource.calendar',
+                'source_label': f'Lịch làm việc: {cal.name}',
+                'tz_name': tz_name,
+                'is_workday': is_workday,
+                'is_holiday': bool(holiday_name),
+                'holiday_name': holiday_name,
+                'is_rest_day': is_rest,
+                'start_hour': sh,
+                'end_hour': eh,
+                'start_str': float_hour_to_hhmm(sh) if wd_lines else '',
+                'end_str': float_hour_to_hhmm(eh) if wd_lines else '',
+                'half_day_configured': half_ok,
+                'morning_window': morning_win,
+                'afternoon_window': afternoon_win,
+                'full_day_hours': full_hours,
+                'missing_half_day_reason': '' if half_ok else missing_half_msg,
+            }
+
+    # 3) Verified reference_hours parameter (Mon-Sat working, Sunday rest matching _Plan; NO guessed lunch break!)
+    Param = env['ir.config_parameter'].sudo()
+    get_param = getattr(Param, 'get_str', None) or getattr(Param, 'get_param', None)
+    ref_raw = (get_param('tp_hr_attendance.reference_hours') if get_param else None) or '08:30-17:00'
+    sh, eh = _parse_reference_hours(ref_raw)
+    is_rest = day.weekday() == 6  # Sunday rest, Mon-Sat working (matches tp_hr_attendance._Plan)
+    is_workday = (not is_rest) and (not bool(holiday_name))
+    return {
+        'source': 'tp_hr_attendance.reference_hours',
+        'source_label': f'Giờ tham chiếu hệ thống ({float_hour_to_hhmm(sh)}–{float_hour_to_hhmm(eh)}, Thứ 2–Thứ 7)',
+        'tz_name': tz_name,
+        'is_workday': is_workday,
+        'is_holiday': bool(holiday_name),
+        'holiday_name': holiday_name,
+        'is_rest_day': is_rest,
+        'start_hour': sh,
+        'end_hour': eh,
+        'start_str': float_hour_to_hhmm(sh),
+        'end_str': float_hour_to_hhmm(eh),
+        'half_day_configured': False,
+        'morning_window': None,
+        'afternoon_window': None,
+        'full_day_hours': round(max(0.0, eh - sh), 2),
+        'missing_half_day_reason': missing_half_msg,
+    }
+
+
+def compute_leave_workdays(env, company, department, date_from, date_to, leave_unit='full_day'):
+    """Calculate working leave days/hours strictly from configured schedule, excluding Sundays/off-days/holidays."""
+    if not date_from or not date_to:
+        return {'ok': False, 'error': 'Vui lòng chọn đầy đủ ngày bắt đầu và ngày kết thúc.', 'days_count': 0.0}
+    if date_to < date_from:
+        return {'ok': False, 'error': 'Ngày kết thúc không được trước ngày bắt đầu.', 'days_count': 0.0}
+    if (date_to - date_from).days > 180:
+        return {'ok': False, 'error': 'Khoảng thời gian nghỉ vượt quá 180 ngày trong một đơn.', 'days_count': 0.0}
+    unit = leave_unit or 'full_day'
+    if unit not in ('full_day', 'half_morning', 'half_afternoon'):
+        return {'ok': False, 'error': 'Hình thức nghỉ không hợp lệ.', 'days_count': 0.0}
+    if unit != 'full_day' and date_from != date_to:
+        return {
+            'ok': False,
+            'error': 'Nghỉ nửa ngày (sáng/chiều) chỉ áp dụng trong cùng một ngày làm việc (Từ ngày phải bằng Đến ngày).',
+            'days_count': 0.0,
+        }
+
+    working_dates = []
+    excluded_dates = []
+    total_hours = 0.0
+    first_sched = None
+    cur = date_from
+    while cur <= date_to:
+        sched = resolve_attendance_day_schedule(env, company, department=department, target_date=cur)
+        if first_sched is None:
+            first_sched = sched
+        if sched['is_holiday']:
+            excluded_dates.append({'date': cur.isoformat(), 'reason': f"Ngày lễ ({sched['holiday_name']})"})
+        elif sched['is_rest_day']:
+            excluded_dates.append({'date': cur.isoformat(), 'reason': 'Ngày nghỉ theo lịch làm việc'})
+        else:
+            working_dates.append(cur.isoformat())
+            if unit == 'full_day':
+                total_hours += float(sched.get('full_day_hours') or 0.0)
+        cur += timedelta(days=1)
+
+    if unit != 'full_day':
+        if not first_sched or not first_sched['is_workday']:
+            reason_txt = (
+                f"Ngày {format_date_vn(date_from)} là ngày lễ ({first_sched['holiday_name']})."
+                if first_sched and first_sched['is_holiday']
+                else f"Ngày {format_date_vn(date_from)} là ngày nghỉ theo lịch làm việc."
+            )
+            return {
+                'ok': False,
+                'error': f'{reason_txt} Không thể đăng ký nghỉ nửa ngày vào ngày không làm việc.',
+                'days_count': 0.0,
+                'schedule': first_sched,
+                'working_dates': [],
+                'excluded_dates': excluded_dates,
+            }
+        if not first_sched['half_day_configured']:
+            return {
+                'ok': False,
+                'error': first_sched['missing_half_day_reason'],
+                'missing_half_day_config': True,
+                'days_count': 0.0,
+                'schedule': first_sched,
+                'working_dates': working_dates,
+                'excluded_dates': excluded_dates,
+            }
+        win = first_sched['morning_window'] if unit == 'half_morning' else first_sched['afternoon_window']
+        win_hours = round(max(0.0, win[1] - win[0]), 2) if win else 0.0
+        return {
+            'ok': True,
+            'error': '',
+            'days_count': 0.5,
+            'duration_hours': win_hours,
+            'session_window': f'{float_hour_to_hhmm(win[0])}–{float_hour_to_hhmm(win[1])}' if win else '',
+            'working_dates': working_dates,
+            'excluded_dates': excluded_dates,
+            'schedule_source': first_sched['source'],
+            'schedule_label': first_sched['source_label'],
+            'schedule': first_sched,
+        }
+
+    if not working_dates:
+        return {
+            'ok': False,
+            'error': 'Khoảng thời gian đã chọn chỉ gồm ngày nghỉ theo lịch hoặc ngày lễ, không có ngày làm việc để tính phép.',
+            'days_count': 0.0,
+            'working_dates': [],
+            'excluded_dates': excluded_dates,
+            'schedule': first_sched,
+        }
+    return {
+        'ok': True,
+        'error': '',
+        'days_count': float(len(working_dates)),
+        'duration_hours': round(total_hours, 2),
+        'session_window': '',
+        'working_dates': working_dates,
+        'excluded_dates': excluded_dates,
+        'schedule_source': first_sched['source'] if first_sched else '',
+        'schedule_label': first_sched['source_label'] if first_sched else '',
+        'schedule': first_sched,
+    }
+
+
+def compute_late_arrival_details(env, employee, company, late_date, expected_time_str, exclude_request_id=None):
+    """Validate and compute backend late-arrival minutes strictly against configured schedule & approved leave."""
+    if not late_date:
+        return {'ok': False, 'error': 'Vui lòng chọn ngày xin đi muộn.', 'field_id': 'req_late_date'}
+    dept = employee.sudo().department_id if employee else False
+    sched = resolve_attendance_day_schedule(env, company, department=dept, target_date=late_date)
+    if sched['is_holiday']:
+        return {
+            'ok': False,
+            'error': f"Ngày {format_date_vn(late_date)} là ngày lễ ({sched['holiday_name']}), không thuộc ngày làm việc.",
+            'field_id': 'req_late_date',
+            'schedule': sched,
+        }
+    if sched['is_rest_day']:
+        return {
+            'ok': False,
+            'error': f"Ngày {format_date_vn(late_date)} là ngày nghỉ theo lịch làm việc ({sched['source_label']}), không cần gửi đơn xin đi muộn.",
+            'field_id': 'req_late_date',
+            'schedule': sched,
+        }
+
+    baseline_start = sched['start_hour']
+    baseline_end = sched['end_hour']
+    schedule_note = ''
+
+    # Inspect approved leaves on late_date so morning leave shifts baseline to afternoon start
+    if employee and 'tp.request' in env:
+        dom = [
+            ('company_id', '=', company.id),
+            ('requester_employee_id', '=', employee.id),
+            ('handler_kind', '=', 'leave_request'),
+            ('approval_state', '=', 'approved'),
+            ('leave_date_from', '<=', late_date),
+            ('leave_date_to', '>=', late_date),
+        ]
+        if exclude_request_id:
+            dom.append(('id', '!=', int(exclude_request_id)))
+        leaves = env['tp.request'].sudo().search(dom)
+        units = set(leaves.mapped('leave_unit'))
+        if 'full_day' in units or ({'half_morning', 'half_afternoon'} <= units):
+            return {
+                'ok': False,
+                'error': f"Ngày {format_date_vn(late_date)} đã có đơn nghỉ phép cả ngày được phê duyệt, không thể gửi thêm đơn xin đi muộn.",
+                'field_id': 'req_late_date',
+                'schedule': sched,
+            }
+        if 'half_morning' in units:
+            if sched['afternoon_window']:
+                baseline_start = sched['afternoon_window'][0]
+                baseline_end = sched['afternoon_window'][1]
+                schedule_note = (
+                    f"Đã có đơn nghỉ phép buổi sáng được duyệt; giờ bắt đầu ca tính đi muộn chuyển sang đầu ca chiều "
+                    f"({float_hour_to_hhmm(baseline_start)})."
+                )
+            else:
+                return {
+                    'ok': False,
+                    'error': (
+                        f"Ngày {format_date_vn(late_date)} đã có đơn nghỉ phép buổi sáng nhưng chưa có cấu hình "
+                        f"giờ bắt đầu ca chiều nên chưa xác định được mốc tính đi muộn."
+                    ),
+                    'field_id': 'req_late_date',
+                    'schedule': sched,
+                }
+        elif 'half_afternoon' in units and sched['morning_window']:
+            baseline_end = sched['morning_window'][1]
+            schedule_note = (
+                f"Đã có đơn nghỉ phép buổi chiều được duyệt; khung giờ làm việc còn lại là ca sáng "
+                f"({float_hour_to_hhmm(baseline_start)}–{float_hour_to_hhmm(baseline_end)})."
+            )
+
+    baseline_start_str = float_hour_to_hhmm(baseline_start)
+    baseline_end_str = float_hour_to_hhmm(baseline_end)
+    if not expected_time_str:
+        return {
+            'ok': False,
+            'error': 'Vui lòng nhập Giờ dự kiến có mặt theo định dạng HH:MM.',
+            'field_id': 'req_late_expected',
+            'schedule': sched,
+            'schedule_start': baseline_start_str,
+            'schedule_end': baseline_end_str,
+            'schedule_note': schedule_note,
+        }
+    exp_hour, exp_str = parse_hhmm_strict(expected_time_str)
+    if exp_hour is None:
+        return {
+            'ok': False,
+            'error': 'Giờ dự kiến có mặt chưa đúng định dạng 24 giờ (HH:MM, ví dụ 09:00).',
+            'field_id': 'req_late_expected',
+            'schedule': sched,
+            'schedule_start': baseline_start_str,
+            'schedule_end': baseline_end_str,
+            'schedule_note': schedule_note,
+        }
+    late_minutes = round((exp_hour - baseline_start) * 60)
+    if late_minutes <= 0:
+        return {
+            'ok': False,
+            'error': f'Giờ dự kiến có mặt ({exp_str}) phải sau giờ bắt đầu ca ({baseline_start_str}); không chấp nhận số phút đi muộn bằng 0 hoặc âm.',
+            'field_id': 'req_late_expected',
+            'schedule': sched,
+            'schedule_start': baseline_start_str,
+            'schedule_end': baseline_end_str,
+            'schedule_note': schedule_note,
+        }
+    if exp_hour > baseline_end:
+        return {
+            'ok': False,
+            'error': (
+                f'Giờ dự kiến có mặt ({exp_str}) vượt quá giờ kết thúc ca ({baseline_end_str}). '
+                'Nếu nghỉ buổi hoặc cả ngày, vui lòng gửi Đơn xin nghỉ phép.'
+            ),
+            'field_id': 'req_late_expected',
+            'schedule': sched,
+            'schedule_start': baseline_start_str,
+            'schedule_end': baseline_end_str,
+            'schedule_note': schedule_note,
+        }
+
+    tz = ZoneInfo(sched['tz_name'] or DEFAULT_TZ)
+    now_local = fields.Datetime.now().replace(tzinfo=UTC).astimezone(tz)
+    now_hour = now_local.hour + now_local.minute / 60.0
+    is_retro = late_date < now_local.date() or (late_date == now_local.date() and now_hour > exp_hour)
+
+    return {
+        'ok': True,
+        'error': '',
+        'late_date': late_date,
+        'schedule_start': baseline_start_str,
+        'schedule_end': baseline_end_str,
+        'expected_time': exp_str,
+        'late_minutes': int(late_minutes),
+        'is_retroactive': bool(is_retro),
+        'schedule_note': schedule_note,
+        'schedule_source': sched['source'],
+        'schedule_label': sched['source_label'],
+        'schedule': sched,
+    }
 
 
 def _float_to_time(hour_val):

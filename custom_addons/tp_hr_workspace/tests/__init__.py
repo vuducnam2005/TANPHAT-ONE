@@ -12,4 +12,5 @@ from . import (
     test_my_profile,
     test_table_filter_hr,
     test_unsaved_guard_cleanup,
+    test_virtual_department,
 )

@@ -31,9 +31,13 @@
             <search>
                 <field name="name" string="Mã hoặc tên" filter_domain="['|', ('name', 'ilike', self), ('tp_employee_code', 'ilike', self)]"/>
                 <field name="department_id" string="Đơn vị đối chiếu"/>
+                <field name="tp_department_kind" string="Loại phòng ban"/>
                 <field name="job_id" string="Chức vụ"/>
                 <field name="tp_user_login" string="Tên đăng nhập"/>
                 <field name="tp_employment_kind"/>
+                <filter name="dept_standard" string="Phòng thông thường" domain="[('tp_department_kind', '=', 'standard')]"/>
+                <filter name="dept_virtual" string="Phòng ảo" domain="[('tp_department_kind', '=', 'virtual')]"/>
+                <separator/>
                 <filter name="employment_short" string="Ngắn hạn" domain="[('tp_employment_kind', '=', 'short_term')]"/>
                 <filter name="employment_long" string="Dài hạn" domain="[('tp_employment_kind', '=', 'long_term')]"/>
                 <filter name="employment_outsourced" string="Thuê khoán" domain="[('tp_employment_kind', '=', 'outsourced')]"/>
@@ -364,6 +368,8 @@
             <list string="Phòng ban và đơn vị" js_class="tp_hr_table" limit="20" default_order="tp_sequence, id">
  <field name="tp_sequence" widget="handle"/>
  <field name="color" column_invisible="True"/><field name="name" string="Phòng ban / Đơn vị" widget="tp_hr_identity"/>
+ <field name="tp_code" string="Mã phòng ban" optional="hide"/>
+ <field name="tp_department_kind" string="Loại phòng ban" widget="badge" decoration-info="tp_department_kind == 'virtual'" decoration-muted="tp_department_kind == 'standard'"/>
  <field name="tp_manager_label" string="Người quản lý"/><field name="tp_visible_employee_count" string="Số nhân viên" widget="tp_hr_count"/>
  <field name="parent_id" string="Phòng ban cấp trên" optional="show"/>
  <button name="action_tp_employees" type="object" string="Nhân viên" title="Xem nhân viên đang sử dụng hồ sơ của phòng ban" icon="group" class="btn btn-outline-primary btn-sm"/>

@@ -20,6 +20,7 @@ from .request_common import (
     CUSTOM_FIELD_TYPES,
     DEFAULT_CATEGORY_BY_HANDLER,
     DEFAULT_TZ,
+    DIRECT_MANAGER_SOURCES,
     EXECUTION_STATES,
     EXECUTOR_MODES,
     EXPENSE_KINDS,
@@ -31,6 +32,7 @@ from .request_common import (
     IT_CATEGORIES,
     IT_IMPACTS,
     LEAVE_KINDS,
+    LEAVE_UNITS,
     OLD_EQUIP_CONDITIONS,
     ONE_OF_SELECTED_LABEL,
     PRIORITIES,
@@ -42,6 +44,8 @@ from .request_common import (
     TYPE_APPROVER_RULE_KEYS,
     active_internal_users,
     add_company_working_hours,
+    compute_late_arrival_details,
+    compute_leave_workdays,
     delegated_admin_users,
     elapsed_company_working_hours,
     evaluate_visible_condition,
@@ -58,9 +62,11 @@ from .request_common import (
     local_date_range_to_utc_bounds,
     lock_rows,
     original_admin_users,
+    parse_hhmm_strict,
     require_request_manager,
     resolve_company_working_schedule,
     resolve_department_head,
+    resolve_direct_manager,
     user_identity_rows,
 )
 from .request_type import (
@@ -89,10 +95,14 @@ OWNER_EDITABLE_FIELDS = frozenset({
     'att_requested_in',
     'att_requested_out',
     'leave_kind',
+    'leave_unit',
     'leave_date_from',
     'leave_date_to',
     'leave_days_count',
+    'leave_handover_employee_id',
     'leave_handover_note',
+    'late_date',
+    'late_expected_time',
     'trip_destination',
     'trip_transport',
     'expense_kind',
@@ -169,6 +179,16 @@ SYSTEM_GUARDED_FIELDS = frozenset({
     'approved_amount_at',
     'approved_amount_note',
     'last_nudged_at',
+    'leave_workdays_detail_json',
+    'leave_duration_hours',
+    'late_schedule_start',
+    'late_minutes',
+    'late_is_retroactive',
+    'late_schedule_note',
+    'direct_manager_employee_id',
+    'direct_manager_user_id',
+    'direct_manager_source',
+    'direct_manager_warning',
 })
 
 APPROVAL_DISPLAY = {
@@ -357,12 +377,37 @@ class TpRequest(models.Model):
     it_device_id = fields.Many2one('maintenance.equipment', string='Thiết bị gặp sự cố IT', ondelete='set null')
     it_urgency_impact = fields.Selection(IT_IMPACTS, string='Mức độ ảnh hưởng', default='self')
 
-    # ------------------------------------------------------------------ Leave, Business Trip & Expense/Advance fields
+    # ------------------------------------------------------------------ Leave, Late Arrival, Business Trip & Expense/Advance fields
     leave_kind = fields.Selection(LEAVE_KINDS, string='Loại nghỉ phép', default='annual')
+    leave_unit = fields.Selection(LEAVE_UNITS, string='Hình thức nghỉ', default='full_day')
     leave_date_from = fields.Date(string='Từ ngày', index=True)
     leave_date_to = fields.Date(string='Đến ngày', index=True)
     leave_days_count = fields.Float(string='Số ngày đăng ký', default=1.0, digits=(8, 1))
+    leave_duration_hours = fields.Float(string='Thời lượng theo lịch (giờ)', default=0.0, digits=(8, 2), readonly=True)
+    leave_workdays_detail_json = fields.Text(string='Chi tiết ngày làm việc tính nghỉ', readonly=True, copy=False)
+    leave_handover_employee_id = fields.Many2one(
+        'hr.employee',
+        string='Người nhận bàn giao công việc',
+        check_company=True,
+        ondelete='set null',
+    )
     leave_handover_note = fields.Char(string='Bàn giao công việc cho')
+    late_date = fields.Date(string='Ngày xin đi muộn', index=True)
+    late_schedule_start = fields.Char(string='Giờ bắt đầu ca theo lịch', readonly=True)
+    late_expected_time = fields.Char(string='Giờ dự kiến có mặt')
+    late_minutes = fields.Integer(string='Số phút xin đi muộn', default=0, readonly=True)
+    late_is_retroactive = fields.Boolean(string='Đơn đi muộn hồi tố', default=False, readonly=True)
+    late_schedule_note = fields.Char(string='Ghi chú lịch làm việc', readonly=True)
+    direct_manager_employee_id = fields.Many2one(
+        'hr.employee', string='Quản lý trực tiếp (lúc gửi)', readonly=True, copy=False, ondelete='set null',
+    )
+    direct_manager_user_id = fields.Many2one(
+        'res.users', string='Tài khoản quản lý trực tiếp', readonly=True, copy=False, ondelete='set null',
+    )
+    direct_manager_source = fields.Selection(
+        DIRECT_MANAGER_SOURCES, string='Nguồn xác định quản lý', readonly=True, copy=False,
+    )
+    direct_manager_warning = fields.Char(string='Cảnh báo cấu hình quản lý', readonly=True, copy=False)
     trip_destination = fields.Char(string='Địa điểm / Tuyến công tác')
     trip_transport = fields.Char(string='Phương tiện di chuyển')
 
@@ -410,6 +455,15 @@ class TpRequest(models.Model):
     def _notify_thread_by_email(self, message, recipients_data, msg_vals=False, **kwargs):
         """Never send unsolicited external email/Zalo; internal Odoo inbox + bus only (Section XIV)."""
         return True
+
+    # ------------------------------------------------------------------ Constraints
+    @api.constrains('leave_handover_employee_id', 'company_id')
+    def _check_leave_handover_company(self):
+        for rec in self:
+            if rec.leave_handover_employee_id and rec.company_id:
+                emp_comp = rec.leave_handover_employee_id.sudo().company_id
+                if emp_comp and emp_comp != rec.company_id:
+                    raise ValidationError(_('Người nhận bàn giao phải thuộc cùng công ty với hồ sơ đề nghị.'))
 
     # ------------------------------------------------------------------ Computes
     @api.depends('approval_state', 'due_at', 'execution_state', 'execution_due_at')
@@ -942,12 +996,59 @@ class TpRequest(models.Model):
             elif self.leave_date_from and self.leave_date_to < self.leave_date_from:
                 errors.append({'id': 'req_leave_to', 'label': 'Đến ngày', 'location': loc_lbl,
                                'message': 'Đến ngày không được trước Từ ngày.'})
-            if not self.leave_days_count or self.leave_days_count <= 0:
+            if kind == 'leave_request' and self.leave_date_from and self.leave_date_to and self.leave_date_to >= self.leave_date_from:
+                emp = self._tp_own_employee(self.requester_user_id, self.company_id) or self.requester_employee_id
+                calc = compute_leave_workdays(
+                    self.env, self.company_id, emp.sudo().department_id if emp else False,
+                    self.leave_date_from, self.leave_date_to, self.leave_unit or 'full_day',
+                )
+                if not calc['ok']:
+                    err_id = 'req_leave_unit' if calc.get('missing_half_day_config') else 'req_leave_from'
+                    errors.append({'id': err_id, 'label': 'Thời gian nghỉ phép', 'location': loc_lbl,
+                                   'message': calc['error']})
+                else:
+                    overlap_err = self._tp_check_leave_overlap(
+                        emp, self.leave_date_from, self.leave_date_to, self.leave_unit or 'full_day',
+                        working_dates=calc.get('working_dates'),
+                    )
+                    if overlap_err:
+                        errors.append({'id': 'req_leave_from', 'label': 'Trùng khoảng nghỉ', 'location': loc_lbl,
+                                       'message': overlap_err})
+                    lock_err = self._tp_check_attendance_period_lock_submit(
+                        self.leave_date_from, self.leave_date_to,
+                    )
+                    if lock_err:
+                        errors.append({'id': 'req_leave_from', 'label': 'Kỳ công đã chốt', 'location': loc_lbl,
+                                       'message': lock_err})
+            elif not self.leave_days_count or self.leave_days_count <= 0:
                 errors.append({'id': 'req_leave_days', 'label': 'Số ngày', 'location': loc_lbl,
                                'message': 'Số ngày đăng ký phải lớn hơn 0.'})
             if kind == 'business_trip' and not (self.trip_destination or '').strip():
                 errors.append({'id': 'req_trip_dest', 'label': 'Địa điểm công tác', 'location': loc_lbl,
                                'message': 'Vui lòng nhập Địa điểm / Tuyến công tác.'})
+        elif kind == 'late_arrival':
+            loc_lbl = 'Chi tiết xin đi muộn'
+            emp = self._tp_own_employee(self.requester_user_id, self.company_id) or self.requester_employee_id
+            late_calc = compute_late_arrival_details(
+                self.env, emp, self.company_id, self.late_date, self.late_expected_time,
+                exclude_request_id=self.id,
+            )
+            if not late_calc['ok']:
+                errors.append({
+                    'id': late_calc.get('field_id') or 'req_late_expected',
+                    'label': 'Thông tin đi muộn',
+                    'location': loc_lbl,
+                    'message': late_calc['error'],
+                })
+            else:
+                dup_err = self._tp_check_late_overlap(emp, self.late_date)
+                if dup_err:
+                    errors.append({'id': 'req_late_date', 'label': 'Trùng đơn đi muộn', 'location': loc_lbl,
+                                   'message': dup_err})
+                lock_err = self._tp_check_attendance_period_lock_submit(self.late_date, self.late_date)
+                if lock_err:
+                    errors.append({'id': 'req_late_date', 'label': 'Kỳ công đã chốt', 'location': loc_lbl,
+                                   'message': lock_err})
         elif kind == 'expense_advance':
             if not self.requested_amount or self.requested_amount <= 0:
                 errors.append({'id': 'req_expense_amount', 'label': 'Số tiền đề nghị', 'location': 'Chi tiết chi phí',
@@ -1158,6 +1259,46 @@ class TpRequest(models.Model):
         emp = self.requester_employee_id.sudo()
         selected = first_step.eligible_user_ids if first_step.approver_rule == 'selected_admin' else self.env['res.users']
         route = preview.get('route') or {}
+        extra_submit_vals = {}
+        if self.handler_kind == 'leave_request' and self.leave_date_from and self.leave_date_to:
+            calc = compute_leave_workdays(
+                self.env, self.company_id, emp.department_id if emp else False,
+                self.leave_date_from, self.leave_date_to, self.leave_unit or 'full_day',
+            )
+            if calc.get('ok'):
+                extra_submit_vals.update({
+                    'leave_days_count': calc['days_count'],
+                    'leave_duration_hours': calc.get('duration_hours') or 0.0,
+                    'leave_workdays_detail_json': json.dumps({
+                        'working_dates': calc.get('working_dates') or [],
+                        'excluded_dates': calc.get('excluded_dates') or [],
+                        'session_window': calc.get('session_window') or '',
+                        'schedule_source': calc.get('schedule_source') or '',
+                        'schedule_label': calc.get('schedule_label') or '',
+                    }, ensure_ascii=False),
+                })
+        elif self.handler_kind == 'late_arrival' and self.late_date:
+            lcalc = compute_late_arrival_details(
+                self.env, emp, self.company_id, self.late_date, self.late_expected_time,
+                exclude_request_id=self.id,
+            )
+            if lcalc.get('ok'):
+                extra_submit_vals.update({
+                    'late_schedule_start': lcalc['schedule_start'],
+                    'late_expected_time': lcalc['expected_time'],
+                    'late_minutes': lcalc['late_minutes'],
+                    'late_is_retroactive': bool(lcalc['is_retroactive']),
+                    'late_schedule_note': lcalc.get('schedule_note') or False,
+                })
+        if route.get('mode') == 'direct_manager_and_system_admins':
+            dm = route.get('direct_manager') or {}
+            extra_submit_vals.update({
+                'direct_manager_employee_id': dm.get('employee_id') or False,
+                'direct_manager_user_id': dm.get('user_id') or False,
+                'direct_manager_source': route.get('direct_manager_source') or 'missing',
+                'direct_manager_warning': route.get('direct_manager_warning') or False,
+            })
+
         schema_snap = json.dumps(preview.get('schema') or self.type_id._tp_effective_schema(), ensure_ascii=False)
         route_snap = json.dumps({
             'mode': route.get('mode') or 'management',
@@ -1165,16 +1306,19 @@ class TpRequest(models.Model):
             'requester_is_head': bool(route.get('requester_is_head')),
             'skip_manager': bool(route.get('skip_manager')),
             'head_state': route.get('head_state') or '',
+            'direct_manager_source': route.get('direct_manager_source') or '',
+            'direct_manager_warning': route.get('direct_manager_warning') or '',
+            'recipients': route.get('recipients') or [],
             'published_version': preview.get('published_version') or preview['config_version'],
             'steps': [
                 {'order': s['order'], 'name': s['name'], 'approver_rule': s['approver_rule'], 'sla_hours': s['sla_hours']}
                 for s in preview.get('steps') or []
             ],
         }, ensure_ascii=False)
-        internal(self).write({
+        submit_write_vals = {
             'selected_admin_ids': [Command.set(selected.ids)],
             'escalated_by_id': False,
-            'route_needs_review': False,
+            'route_needs_review': bool(route.get('needs_manager_config')),
             'routing_alert_at': False,
             'forward_depth': 0,
             'follower_user_ids': [Command.set(merged_followers.ids)],
@@ -1198,12 +1342,18 @@ class TpRequest(models.Model):
             'department_name_snap': emp.department_id.name if emp and emp.department_id else '',
             'equipment_name_snap': self.equipment_id.sudo().display_name if self.equipment_id else self.equipment_name_snap,
             'return_reason': False,
-        })
+        }
+        submit_write_vals.update(extra_submit_vals)
+        internal(self).write(submit_write_vals)
 
         assignees = first_step.eligible_user_ids
         assignee_names = ', '.join(assignees.sudo().mapped('name')) or '—'
         route_note = _('Hệ thống giao: %(names)s (%(label)s).', names=assignee_names,
                        label=route.get('status_label') or first_step.name)
+        if route.get('direct_manager_source_label'):
+            route_note += ' ' + _('Nguồn quản lý: %s.', route['direct_manager_source_label'])
+        if route.get('direct_manager_warning'):
+            route_note += ' ' + _('Cảnh báo cấu hình: %s', route['direct_manager_warning'])
         if route.get('exception_used'):
             route_note += ' ' + _('Ngoại lệ do người gửi chủ động chọn: %s', route.get('head_message') or '')
         self._tp_record_history(
@@ -1214,26 +1364,41 @@ class TpRequest(models.Model):
             note=(_('Gửi lại đề nghị phiên bản %s.', new_version) if is_resubmit else _('Gửi đề nghị chờ duyệt.')) + ' ' + route_note,
         )
         requester_name = self.requester_name_snap or self.requester_user_id.sudo().name
-        extra_policy = ''
-        if first_step.approval_policy == 'all_required' and len(assignees) > 1:
-            extra_policy = ' ' + ALL_REQUIRED_LABEL + '.'
-        elif len(assignees) > 1:
-            extra_policy = ' ' + ONE_OF_SELECTED_LABEL + '.'
-        self._tp_notify_internal(
-            assignees,
-            _('Đề nghị cần bạn duyệt'),
-            _('%(user)s vừa gửi đề nghị "%(title)s" — bước hiện tại: %(step)s.%(extra)s',
-              user=requester_name, title=self.title, step=first_step.name, extra=extra_policy),
-            event_type='pending_approval',
-        )
-        self._tp_notify_monitors(
-            _('Có đề nghị mới cần theo dõi'),
-            _('%(user)s (%(dept)s) đã gửi đề nghị "%(title)s" — %(status)s: %(names)s.',
-              user=requester_name, dept=self.department_name_snap or '—', title=self.title,
-              status=route.get('status_label') or first_step.name, names=assignee_names),
-            event_type='monitor_submitted',
-            exclude=assignees | self.requester_user_id,
-        )
+        if self.handler_kind in ('leave_request', 'late_arrival'):
+            concise_body = self._tp_concise_notification_summary('Chờ duyệt')
+            self._tp_notify_internal(
+                assignees,
+                _('Đơn chấm công cần bạn duyệt'),
+                concise_body + ' ' + _('Chỉ cần 1 người duyệt là đơn có hiệu lực.'),
+                event_type='pending_approval',
+            )
+            self._tp_notify_monitors(
+                _('Đơn chấm công mới'),
+                concise_body,
+                event_type='monitor_submitted',
+                exclude=assignees | self.requester_user_id,
+            )
+        else:
+            extra_policy = ''
+            if first_step.approval_policy == 'all_required' and len(assignees) > 1:
+                extra_policy = ' ' + ALL_REQUIRED_LABEL + '.'
+            elif len(assignees) > 1:
+                extra_policy = ' ' + ONE_OF_SELECTED_LABEL + '.'
+            self._tp_notify_internal(
+                assignees,
+                _('Đề nghị cần bạn duyệt'),
+                _('%(user)s vừa gửi đề nghị "%(title)s" — bước hiện tại: %(step)s.%(extra)s',
+                  user=requester_name, title=self.title, step=first_step.name, extra=extra_policy),
+                event_type='pending_approval',
+            )
+            self._tp_notify_monitors(
+                _('Có đề nghị mới cần theo dõi'),
+                _('%(user)s (%(dept)s) đã gửi đề nghị "%(title)s" — %(status)s: %(names)s.',
+                  user=requester_name, dept=self.department_name_snap or '—', title=self.title,
+                  status=route.get('status_label') or first_step.name, names=assignee_names),
+                event_type='monitor_submitted',
+                exclude=assignees | self.requester_user_id,
+            )
         return True
 
     # ------------------------------------------------------------------ Live assignee checks (REQ-ROUTE-001)
@@ -1245,15 +1410,27 @@ class TpRequest(models.Model):
         """
         self.ensure_one()
         user = user.sudo().with_context(active_test=False)
-        if not user.active or user.share or self.company_id not in user.company_ids:
+        if not user.active or user.share or user.id == 1 or self.company_id not in user.company_ids:
             return False
-        if user not in step.eligible_user_ids or user == self.requester_user_id:
+        if 'tp_hr_locked' in user._fields and user.tp_hr_locked:
+            return False
+        if user == self.requester_user_id:
+            return False
+        rule = step.approver_rule
+        if rule == 'direct_manager_and_system_admins':
+            if step.transferred:
+                return user in step.eligible_user_ids
+            if is_original_admin_user(user, company=self.company_id, lock=lock):
+                return True
+            live_emp = self._tp_own_employee(self.requester_user_id, self.company_id) or self.requester_employee_id
+            mgr = resolve_direct_manager(self.env, live_emp, company=self.company_id)
+            return mgr['state'] == 'ok' and mgr['user'] == user
+        if user not in step.eligible_user_ids:
             return False
         if step.approval_policy == 'all_required' and step.decision_ids:
             row = step.decision_ids.filtered(lambda d: d.user_id == user)[:1]
             if row and row.decision != 'pending':
                 return False
-        rule = step.approver_rule
         if rule == 'department_manager' and not step.transferred:
             head = resolve_department_head(self.env, self.department_id, self.company_id)
             return head['state'] == 'ok' and head['user'] == user
@@ -1344,13 +1521,20 @@ class TpRequest(models.Model):
         """
         self.ensure_one()
         if self.approval_state != 'pending' or not self.current_step_id or self.current_step_id.state != 'pending':
-            raise UserError(_('Hồ sơ không còn ở bước chờ duyệt hoặc đã được xử lý trước đó.'))
+            decided_msg = self._tp_already_decided_message()
+            raise UserError(decided_msg or _('Hồ sơ không còn ở bước chờ duyệt hoặc đã được xử lý trước đó.'))
         if self.requester_user_id == self.env.user:
             raise AccessError(_('Không được tự phê duyệt đề nghị của chính mình.'))
         step = self.current_step_id
         user = self.env.user
-        if not user.active or user.share or self.company_id not in user.company_ids:
+        if not user.active or user.share or self.company_id not in user.company_ids or ('tp_hr_locked' in user._fields and user.tp_hr_locked):
             raise AccessError(_('Tài khoản của bạn không còn đủ điều kiện phê duyệt trong công ty này.'))
+        if step.approver_rule == 'direct_manager_and_system_admins' and not step.transferred:
+            if self._tp_user_valid_for_step(step, user, lock=True):
+                return step, False
+            raise AccessError(_(
+                'Bạn không còn quyền xử lý đơn này (quyền Admin hệ thống đã bị thu hồi hoặc bạn không còn là Quản lý trực tiếp của người gửi).',
+            ))
         if user in step.eligible_user_ids:
             if step.approval_policy == 'all_required':
                 done = step.decision_ids.filtered(lambda d: d.user_id == user and d.decision in ('approved', 'returned', 'rejected'))
@@ -1388,7 +1572,8 @@ class TpRequest(models.Model):
         self.check_access('read')
         self._tp_lock_with_corrections()
         if expected_version is not None and self.version != int(expected_version):
-            raise UserError(_('Hồ sơ đã thay đổi trước thao tác này. Vui lòng tải lại để xem trạng thái mới nhất.'))
+            decided_msg = self._tp_already_decided_message()
+            raise UserError(decided_msg or _('Hồ sơ đã thay đổi trước thao tác này. Vui lòng tải lại để xem trạng thái mới nhất.'))
 
         if self.handler_kind == 'attendance_correction' and self.attendance_correction_id:
             self.attendance_correction_id.action_approve(note=note)
@@ -1399,6 +1584,8 @@ class TpRequest(models.Model):
         clean_note = self._tp_require_intervention_reason(note, intervention)
         if not intervention and self.type_id.require_note_on_approve and not clean_note:
             raise UserError(_('Loại đề nghị này bắt buộc nhập ý kiến phê duyệt khi chấp thuận.'))
+        if self.handler_kind in ('leave_request', 'late_arrival'):
+            self._tp_assert_attendance_period_amendment(action_label='phê duyệt đơn', reason=clean_note)
         now = fields.Datetime.now()
         new_version = self.version + 1
         actor = self.env.user
@@ -1566,22 +1753,39 @@ class TpRequest(models.Model):
                   else clean_note or _('Hoàn tất phê duyệt đề nghị')),
         )
         requester_side = self.requester_user_id | self.follower_user_ids
-        self._tp_notify_internal(
-            requester_side,
-            _('Đề nghị đã được phê duyệt'),
-            _('Đề nghị "%(title)s" đã được %(actor)s chấp thuận%(extra)s.',
-              title=self.title, actor=self.env.user.name,
-              extra=' và chuyển sang bộ phận thực hiện' if exec_required else ''),
-            event_type='approved',
-        )
-        self._tp_notify_monitors(
-            _('Kết quả đề nghị: Đã duyệt'),
-            _('%(actor)s đã phê duyệt%(how)s đề nghị "%(title)s" của %(req)s.',
-              actor=self.env.user.name, how=' (can thiệp)' if intervention else '', title=self.title,
-              req=self.requester_name_snap or self.requester_user_id.sudo().name),
-            event_type='monitor_result',
-            exclude=requester_side,
-        )
+        if self.handler_kind in ('leave_request', 'late_arrival'):
+            concise_ok = self._tp_concise_notification_summary('Đã duyệt', actor_name=self.env.user.name)
+            self._tp_notify_internal(
+                requester_side,
+                _('Đơn chấm công đã được phê duyệt'),
+                concise_ok,
+                event_type='approved',
+            )
+            self._tp_push_decision_bus_to_peers(step.eligible_user_ids - self.env.user - requester_side, 'approved')
+            self._tp_notify_monitors(
+                _('Kết quả đơn chấm công: Đã duyệt'),
+                concise_ok,
+                event_type='monitor_result',
+                exclude=requester_side | step.eligible_user_ids | self.env.user,
+            )
+            self._tp_notify_attendance_bus()
+        else:
+            self._tp_notify_internal(
+                requester_side,
+                _('Đề nghị đã được phê duyệt'),
+                _('Đề nghị "%(title)s" đã được %(actor)s chấp thuận%(extra)s.',
+                  title=self.title, actor=self.env.user.name,
+                  extra=' và chuyển sang bộ phận thực hiện' if exec_required else ''),
+                event_type='approved',
+            )
+            self._tp_notify_monitors(
+                _('Kết quả đề nghị: Đã duyệt'),
+                _('%(actor)s đã phê duyệt%(how)s đề nghị "%(title)s" của %(req)s.',
+                  actor=self.env.user.name, how=' (can thiệp)' if intervention else '', title=self.title,
+                  req=self.requester_name_snap or self.requester_user_id.sudo().name),
+                event_type='monitor_result',
+                exclude=requester_side,
+            )
         if exec_required and executors:
             self._tp_notify_internal(
                 executors,
@@ -1649,20 +1853,36 @@ class TpRequest(models.Model):
             step_name=step.name,
             note=_('Trả lại bổ sung (can thiệp). Lý do: %s', clean_reason) if intervention else clean_reason,
         )
-        self._tp_notify_internal(
-            self.requester_user_id,
-            _('Đề nghị bị trả lại cần bổ sung'),
-            _('%(actor)s đã trả lại đề nghị "%(title)s". Lý do: %(reason)s',
-              actor=self.env.user.name, title=self.title, reason=clean_reason),
-            event_type='returned',
-        )
-        self._tp_notify_monitors(
-            _('Kết quả đề nghị: Trả lại bổ sung'),
-            _('%(actor)s đã trả lại%(how)s đề nghị "%(title)s". Lý do: %(reason)s',
-              actor=self.env.user.name, how=' (can thiệp)' if intervention else '', title=self.title, reason=clean_reason),
-            event_type='monitor_result',
-            exclude=self.requester_user_id,
-        )
+        if self.handler_kind in ('leave_request', 'late_arrival'):
+            concise_ret = self._tp_concise_notification_summary('Cần bổ sung', actor_name=self.env.user.name)
+            self._tp_notify_internal(
+                self.requester_user_id,
+                _('Đơn chấm công cần bổ sung thông tin'),
+                concise_ret,
+                event_type='returned',
+            )
+            self._tp_push_decision_bus_to_peers(step.eligible_user_ids - self.env.user - self.requester_user_id, 'returned')
+            self._tp_notify_monitors(
+                _('Kết quả đơn chấm công: Cần bổ sung'),
+                concise_ret,
+                event_type='monitor_result',
+                exclude=self.requester_user_id | step.eligible_user_ids | self.env.user,
+            )
+        else:
+            self._tp_notify_internal(
+                self.requester_user_id,
+                _('Đề nghị bị trả lại cần bổ sung'),
+                _('%(actor)s đã trả lại đề nghị "%(title)s". Lý do: %(reason)s',
+                  actor=self.env.user.name, title=self.title, reason=clean_reason),
+                event_type='returned',
+            )
+            self._tp_notify_monitors(
+                _('Kết quả đề nghị: Trả lại bổ sung'),
+                _('%(actor)s đã trả lại%(how)s đề nghị "%(title)s". Lý do: %(reason)s',
+                  actor=self.env.user.name, how=' (can thiệp)' if intervention else '', title=self.title, reason=clean_reason),
+                event_type='monitor_result',
+                exclude=self.requester_user_id,
+            )
         return True
 
     def action_reject(self, reason, expected_version=None, intervene=False):
@@ -1714,20 +1934,36 @@ class TpRequest(models.Model):
             note=_('Từ chối (can thiệp). Lý do: %s', clean_reason) if intervention else clean_reason,
         )
         requester_side = self.requester_user_id | self.follower_user_ids
-        self._tp_notify_internal(
-            requester_side,
-            _('Đề nghị đã bị từ chối'),
-            _('%(actor)s đã từ chối đề nghị "%(title)s". Lý do: %(reason)s',
-              actor=self.env.user.name, title=self.title, reason=clean_reason),
-            event_type='rejected',
-        )
-        self._tp_notify_monitors(
-            _('Kết quả đề nghị: Từ chối'),
-            _('%(actor)s đã từ chối%(how)s đề nghị "%(title)s". Lý do: %(reason)s',
-              actor=self.env.user.name, how=' (can thiệp)' if intervention else '', title=self.title, reason=clean_reason),
-            event_type='monitor_result',
-            exclude=requester_side,
-        )
+        if self.handler_kind in ('leave_request', 'late_arrival'):
+            concise_rej = self._tp_concise_notification_summary('Từ chối', actor_name=self.env.user.name)
+            self._tp_notify_internal(
+                requester_side,
+                _('Đơn chấm công bị từ chối'),
+                concise_rej,
+                event_type='rejected',
+            )
+            self._tp_push_decision_bus_to_peers(step.eligible_user_ids - self.env.user - requester_side, 'rejected')
+            self._tp_notify_monitors(
+                _('Kết quả đơn chấm công: Từ chối'),
+                concise_rej,
+                event_type='monitor_result',
+                exclude=requester_side | step.eligible_user_ids | self.env.user,
+            )
+        else:
+            self._tp_notify_internal(
+                requester_side,
+                _('Đề nghị đã bị từ chối'),
+                _('%(actor)s đã từ chối đề nghị "%(title)s". Lý do: %(reason)s',
+                  actor=self.env.user.name, title=self.title, reason=clean_reason),
+                event_type='rejected',
+            )
+            self._tp_notify_monitors(
+                _('Kết quả đề nghị: Từ chối'),
+                _('%(actor)s đã từ chối%(how)s đề nghị "%(title)s". Lý do: %(reason)s',
+                  actor=self.env.user.name, how=' (can thiệp)' if intervention else '', title=self.title, reason=clean_reason),
+                event_type='monitor_result',
+                exclude=requester_side,
+            )
         return True
 
     def action_escalate_to_admin(self, admin_user_ids=None, system_admin=False, note='', expected_version=None):
@@ -1741,7 +1977,8 @@ class TpRequest(models.Model):
         self.check_access('read')
         self._tp_lock_with_corrections()
         if expected_version is not None and self.version != int(expected_version):
-            raise UserError(_('Hồ sơ đã thay đổi trước thao tác này. Vui lòng tải lại để xem trạng thái mới nhất.'))
+            decided_msg = self._tp_already_decided_message()
+            raise UserError(decided_msg or _('Hồ sơ đã thay đổi trước thao tác này. Vui lòng tải lại để xem trạng thái mới nhất.'))
         if self.handler_kind == 'attendance_correction':
             raise UserError(_('Điều chỉnh công tuân theo quy định chuyên biệt (DEC-061), không chuyển tuyến thủ công.'))
         step, _intervention = self._tp_check_current_approver()
@@ -2143,13 +2380,21 @@ class TpRequest(models.Model):
         )
         if prev_approvers:
             self._tp_close_stale_notifications(prev_approvers)
-            self._tp_notify_internal(
-                prev_approvers,
-                _('Đề nghị đã được người gửi rút lại'),
-                _('%(req)s đã rút đề nghị "%(title)s".',
-                  req=self.requester_name_snap or self.requester_user_id.sudo().name, title=self.title),
-                event_type='withdrawn',
-            )
+            if self.handler_kind in ('leave_request', 'late_arrival'):
+                self._tp_notify_internal(
+                    prev_approvers,
+                    _('Đơn chấm công đã được người gửi thu hồi'),
+                    self._tp_concise_notification_summary('Đã thu hồi'),
+                    event_type='withdrawn',
+                )
+            else:
+                self._tp_notify_internal(
+                    prev_approvers,
+                    _('Đề nghị đã được người gửi rút lại'),
+                    _('%(req)s đã rút đề nghị "%(title)s".',
+                      req=self.requester_name_snap or self.requester_user_id.sudo().name, title=self.title),
+                    event_type='withdrawn',
+                )
         return True
 
     def _tp_transfer_candidate_users(self):
@@ -3397,6 +3642,13 @@ class TpRequest(models.Model):
             'is_bookmarked': self.id in (bookmarked_ids or set()),
             'version': self.version,
             'url': f'/app/de-nghi/ho-so/{self.id}',
+            'time_summary': self._tp_attendance_time_summary(),
+            'decided_summary': self._tp_decided_summary(),
+            'decided_by_name': self._tp_decided_by_name(),
+            'leave_unit': self.leave_unit or 'full_day',
+            'leave_days_count': self.leave_days_count or 0.0,
+            'late_minutes': self.late_minutes or 0,
+            'late_expected_time': self.late_expected_time or '',
         }
 
     # ------------------------------------------------------------------ Public RPCs for OWL UI
@@ -3967,6 +4219,17 @@ class TpRequest(models.Model):
                 if ce.user_id.id != user.id:
                     follower_opts.append(row)
 
+        handover_emps = [
+            {
+                'id': ce.id,
+                'name': ce.name,
+                'code': ce.tp_employee_code or '',
+                'department': ce.department_id.name if ce.department_id else '',
+            }
+            for ce in company_emps
+            if not emp or ce.id != emp.id
+        ]
+
         depts = self.env['hr.department'].sudo().search([('company_id', '=', company.id), ('active', '=', True)], order='name')
         dept_opts = [{'id': d.id, 'name': d.name} for d in depts]
         sched = resolve_company_working_schedule(self.env, company=company, department=emp.department_id if emp else None)
@@ -3992,6 +4255,7 @@ class TpRequest(models.Model):
             'projects': project_opts,
             'departments': dept_opts,
             'colleagues': colleague_opts,
+            'handover_employees': handover_emps,
             'followers': follower_opts,
             'schedule_source': sched.get('source', ''),
             'tz_name': sched.get('tz_name', DEFAULT_TZ),
@@ -3999,6 +4263,7 @@ class TpRequest(models.Model):
             'it_categories': [{'key': k, 'label': v} for k, v in IT_CATEGORIES],
             'it_impacts': [{'key': k, 'label': v} for k, v in IT_IMPACTS],
             'leave_kinds': [{'key': k, 'label': v} for k, v in LEAVE_KINDS],
+            'leave_units': [{'key': k, 'label': v} for k, v in LEAVE_UNITS],
             'expense_kinds': [{'key': k, 'label': v} for k, v in EXPENSE_KINDS],
         }
 
@@ -4067,6 +4332,20 @@ class TpRequest(models.Model):
         field_errors = []
         title = (payload.get('title') or '').strip()
         description = (payload.get('description') or '').strip()
+        if not title and rtype and rtype.handler_kind == 'leave_request':
+            lf_s = (payload.get('leave_date_from') or '').strip()
+            lt_s = (payload.get('leave_date_to') or '').strip() or lf_s
+            lk_lbl = dict(LEAVE_KINDS).get(payload.get('leave_kind') or 'annual', 'Nghỉ phép')
+            if lf_s:
+                d1 = format_date_vn(fields.Date.from_string(lf_s))
+                d2 = format_date_vn(fields.Date.from_string(lt_s))
+                title = f'{lk_lbl} ({d1})' if d1 == d2 else f'{lk_lbl} ({d1}–{d2})'
+        elif not title and rtype and rtype.handler_kind == 'late_arrival':
+            ld_s = (payload.get('late_date') or '').strip()
+            exp_s = (payload.get('late_expected_time') or '').strip()
+            if ld_s:
+                d_lbl = format_date_vn(fields.Date.from_string(ld_s))
+                title = f'Xin đi muộn ngày {d_lbl}' + (f' (dự kiến {exp_s})' if exp_s else '')
         if not title:
             field_errors.append({'id': 'req_title', 'label': 'Tiêu đề đề nghị', 'location': 'Thông tin chung',
                                  'message': 'Vui lòng nhập Tiêu đề đề nghị.'})
@@ -4124,6 +4403,7 @@ class TpRequest(models.Model):
                 loc_lbl = 'Chi tiết nghỉ phép' if rtype.handler_kind == 'leave_request' else 'Chi tiết công tác'
                 lf = (payload.get('leave_date_from') or '').strip()
                 lt = (payload.get('leave_date_to') or '').strip()
+                lunit = (payload.get('leave_unit') or 'full_day').strip()
                 if not lf:
                     field_errors.append({'id': 'req_leave_from', 'label': 'Từ ngày', 'location': loc_lbl,
                                          'message': 'Vui lòng chọn Từ ngày.'})
@@ -4133,16 +4413,75 @@ class TpRequest(models.Model):
                 elif lf and lt < lf:
                     field_errors.append({'id': 'req_leave_to', 'label': 'Đến ngày', 'location': loc_lbl,
                                          'message': 'Đến ngày không được trước Từ ngày.'})
-                try:
-                    ldays = float(payload.get('leave_days_count') or 0)
-                except (TypeError, ValueError):
-                    ldays = 0
-                if ldays <= 0:
-                    field_errors.append({'id': 'req_leave_days', 'label': 'Số ngày', 'location': loc_lbl,
-                                         'message': 'Số ngày đăng ký phải lớn hơn 0.'})
-                if rtype.handler_kind == 'business_trip' and not (payload.get('trip_destination') or '').strip():
-                    field_errors.append({'id': 'req_trip_dest', 'label': 'Địa điểm công tác', 'location': loc_lbl,
-                                         'message': 'Vui lòng nhập Địa điểm / Tuyến công tác.'})
+                if rtype.handler_kind == 'leave_request' and lf and lt and lt >= lf:
+                    d_from = fields.Date.from_string(lf)
+                    d_to = fields.Date.from_string(lt)
+                    emp_now = self._tp_own_employee(self.env.user, rec.company_id if rec else self.env.company)
+                    calc = compute_leave_workdays(
+                        self.env, rec.company_id if rec else self.env.company,
+                        emp_now.sudo().department_id if emp_now else False,
+                        d_from, d_to, lunit,
+                    )
+                    if not calc['ok']:
+                        err_id = 'req_leave_unit' if calc.get('missing_half_day_config') else 'req_leave_from'
+                        field_errors.append({'id': err_id, 'label': 'Thời gian nghỉ phép', 'location': loc_lbl,
+                                             'message': calc['error']})
+                    else:
+                        checker = rec if rec else self.new({'company_id': self.env.company.id, 'requester_user_id': self.env.uid})
+                        ov_err = checker._tp_check_leave_overlap(
+                            emp_now, d_from, d_to, lunit, working_dates=calc.get('working_dates'),
+                            exclude_id=rec.id if rec else 0,
+                        )
+                        if ov_err:
+                            field_errors.append({'id': 'req_leave_from', 'label': 'Trùng khoảng nghỉ', 'location': loc_lbl,
+                                                 'message': ov_err})
+                        lk_err = checker._tp_check_attendance_period_lock_submit(d_from, d_to)
+                        if lk_err:
+                            field_errors.append({'id': 'req_leave_from', 'label': 'Kỳ công đã chốt', 'location': loc_lbl,
+                                                 'message': lk_err})
+                elif rtype.handler_kind == 'business_trip':
+                    try:
+                        ldays = float(payload.get('leave_days_count') or 0)
+                    except (TypeError, ValueError):
+                        ldays = 0
+                    if ldays <= 0:
+                        field_errors.append({'id': 'req_leave_days', 'label': 'Số ngày', 'location': loc_lbl,
+                                             'message': 'Số ngày đăng ký phải lớn hơn 0.'})
+                    if not (payload.get('trip_destination') or '').strip():
+                        field_errors.append({'id': 'req_trip_dest', 'label': 'Địa điểm công tác', 'location': loc_lbl,
+                                             'message': 'Vui lòng nhập Địa điểm / Tuyến công tác.'})
+            elif rtype.handler_kind == 'late_arrival':
+                loc_lbl = 'Chi tiết xin đi muộn'
+                ld_raw = (payload.get('late_date') or '').strip()
+                exp_raw = (payload.get('late_expected_time') or '').strip()
+                if not ld_raw:
+                    field_errors.append({'id': 'req_late_date', 'label': 'Ngày xin đi muộn', 'location': loc_lbl,
+                                         'message': 'Vui lòng chọn Ngày xin đi muộn.'})
+                else:
+                    d_late = fields.Date.from_string(ld_raw)
+                    comp = rec.company_id if rec else self.env.company
+                    emp_now = self._tp_own_employee(self.env.user, comp)
+                    lcalc = compute_late_arrival_details(
+                        self.env, emp_now, comp, d_late, exp_raw,
+                        exclude_request_id=rec.id if rec else None,
+                    )
+                    if not lcalc['ok']:
+                        field_errors.append({
+                            'id': lcalc.get('field_id') or 'req_late_expected',
+                            'label': 'Thông tin đi muộn',
+                            'location': loc_lbl,
+                            'message': lcalc['error'],
+                        })
+                    else:
+                        checker = rec if rec else self.new({'company_id': comp.id, 'requester_user_id': self.env.uid})
+                        dup_err = checker._tp_check_late_overlap(emp_now, d_late, exclude_id=rec.id if rec else 0)
+                        if dup_err:
+                            field_errors.append({'id': 'req_late_date', 'label': 'Trùng đơn đi muộn', 'location': loc_lbl,
+                                                 'message': dup_err})
+                        lk_err = checker._tp_check_attendance_period_lock_submit(d_late, d_late)
+                        if lk_err:
+                            field_errors.append({'id': 'req_late_date', 'label': 'Kỳ công đã chốt', 'location': loc_lbl,
+                                                 'message': lk_err})
             elif rtype.handler_kind == 'expense_advance':
                 try:
                     amt = float(payload.get('requested_amount') or 0)
@@ -4193,6 +4532,18 @@ class TpRequest(models.Model):
                 internal(rec).write({'client_submit_key': submit_key})
             return {'ok': True, 'id': rec.id, 'code': rec.code, 'approval_state': rec.approval_state}
 
+        handover_emp_id = False
+        if payload.get('leave_handover_employee_id'):
+            try:
+                he_id = int(payload['leave_handover_employee_id'])
+            except (TypeError, ValueError):
+                he_id = 0
+            target_comp = rec.company_id if rec else self.env.company
+            he = self.env['hr.employee'].sudo().browse(he_id).exists()
+            if not he or not he.active or he.company_id != target_comp:
+                raise AccessError(_('Người nhận bàn giao không thuộc cùng công ty hoặc không còn hoạt động.'))
+            handover_emp_id = he.id
+
         vals = {
             'title': title,
             'description': description or False,
@@ -4208,10 +4559,14 @@ class TpRequest(models.Model):
             'it_device_id': int(payload['it_device_id']) if payload.get('it_device_id') else False,
             'it_urgency_impact': payload.get('it_urgency_impact') or 'self',
             'leave_kind': payload.get('leave_kind') or 'annual',
+            'leave_unit': payload.get('leave_unit') or 'full_day',
             'leave_date_from': payload.get('leave_date_from') or False,
             'leave_date_to': payload.get('leave_date_to') or False,
             'leave_days_count': float(payload.get('leave_days_count') or 1.0),
+            'leave_handover_employee_id': handover_emp_id,
             'leave_handover_note': (payload.get('leave_handover_note') or '').strip() or False,
+            'late_date': payload.get('late_date') or False,
+            'late_expected_time': parse_hhmm_strict(payload.get('late_expected_time'))[1] or (payload.get('late_expected_time') or '').strip() or False,
             'trip_destination': (payload.get('trip_destination') or '').strip() or False,
             'trip_transport': (payload.get('trip_transport') or '').strip() or False,
             'expense_kind': payload.get('expense_kind') or 'advance',
@@ -4233,6 +4588,9 @@ class TpRequest(models.Model):
             rec = self.create(vals)
             if submit_key:
                 internal(rec).write({'client_submit_key': submit_key})
+
+        # Keep backend-derived leave/late fields synchronized even on draft saves
+        rec._tp_sync_attendance_derived_fields()
 
         # Attach any uploaded draft attachment IDs owned by caller
         att_ids = [int(x) for x in (payload.get('attachment_ids') or []) if str(x).isdigit()]
@@ -4860,14 +5218,37 @@ class TpRequest(models.Model):
             'leave_trip': {
                 'leave_kind': rec.leave_kind or 'annual',
                 'leave_kind_label': dict(LEAVE_KINDS).get(rec.leave_kind, ''),
+                'leave_unit': rec.leave_unit or 'full_day',
+                'leave_unit_label': dict(LEAVE_UNITS).get(rec.leave_unit or 'full_day', 'Cả ngày'),
                 'date_from': rec.leave_date_from.isoformat() if rec.leave_date_from else '',
                 'date_from_display': format_date_vn(rec.leave_date_from),
                 'date_to': rec.leave_date_to.isoformat() if rec.leave_date_to else '',
                 'date_to_display': format_date_vn(rec.leave_date_to),
                 'days_count': rec.leave_days_count or 0.0,
+                'duration_hours': rec.leave_duration_hours or 0.0,
+                'workdays_detail': rec._tp_load_json_dict(rec.leave_workdays_detail_json),
+                'handover_employee_id': rec.leave_handover_employee_id.id or False,
+                'handover_employee_name': rec.leave_handover_employee_id.sudo().name if rec.leave_handover_employee_id else '',
                 'handover_note': rec.leave_handover_note or '',
                 'trip_destination': rec.trip_destination or '',
                 'trip_transport': rec.trip_transport or '',
+            },
+            'late_arrival': {
+                'date': rec.late_date.isoformat() if rec.late_date else '',
+                'date_display': format_date_vn(rec.late_date),
+                'schedule_start': rec.late_schedule_start or '',
+                'expected_time': rec.late_expected_time or '',
+                'minutes': rec.late_minutes or 0,
+                'is_retroactive': bool(rec.late_is_retroactive),
+                'schedule_note': rec.late_schedule_note or '',
+            },
+            'attendance_routing': {
+                'direct_manager_name': rec.direct_manager_employee_id.sudo().name if rec.direct_manager_employee_id else '',
+                'direct_manager_source': rec.direct_manager_source or '',
+                'direct_manager_source_label': dict(DIRECT_MANAGER_SOURCES).get(rec.direct_manager_source, ''),
+                'direct_manager_warning': rec.direct_manager_warning or '',
+                'decided_summary': rec._tp_decided_summary(),
+                'is_any_one_attendance': rec.handler_kind in ('leave_request', 'late_arrival'),
             },
             'expense': {
                 'expense_kind': rec.expense_kind or 'advance',

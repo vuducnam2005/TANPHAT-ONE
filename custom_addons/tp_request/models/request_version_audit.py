@@ -58,10 +58,16 @@ AUDIT_TRACKED_LABELS = {
     'att_requested_in': ('Giờ vào đề xuất', 'clock'),
     'att_requested_out': ('Giờ ra đề xuất', 'clock'),
     'leave_kind': ('Loại nghỉ phép', 'selection'),
+    'leave_unit': ('Hình thức nghỉ', 'selection'),
     'leave_date_from': ('Nghỉ từ ngày', 'date'),
     'leave_date_to': ('Nghỉ đến ngày', 'date'),
     'leave_days_count': ('Số ngày nghỉ', 'float'),
+    'leave_handover_employee_id': ('Người nhận bàn giao', 'm2o'),
     'leave_handover_note': ('Bàn giao công việc', 'text'),
+    'late_date': ('Ngày xin đi muộn', 'date'),
+    'late_schedule_start': ('Giờ bắt đầu ca theo lịch', 'char'),
+    'late_expected_time': ('Giờ dự kiến có mặt', 'char'),
+    'late_minutes': ('Số phút xin đi muộn', 'integer'),
     'trip_destination': ('Địa điểm công tác', 'char'),
     'trip_transport': ('Phương tiện di chuyển', 'char'),
     'expense_kind': ('Loại chi phí', 'selection'),
@@ -76,7 +82,9 @@ SNAPSHOT_FIELDS_ORDER = [
     'equipment_id', 'equipment_category_id', 'equipment_quantity',
     'equipment_desired_spec', 'equipment_issue_detail',
     'it_category', 'it_device_id', 'it_urgency_impact',
-    'leave_kind', 'leave_date_from', 'leave_date_to', 'leave_days_count', 'leave_handover_note',
+    'leave_kind', 'leave_unit', 'leave_date_from', 'leave_date_to', 'leave_days_count',
+    'leave_handover_employee_id', 'leave_handover_note',
+    'late_date', 'late_schedule_start', 'late_expected_time', 'late_minutes',
     'trip_destination', 'trip_transport',
     'expense_kind', 'requested_amount', 'beneficiary_note',
     'follower_user_ids',
@@ -469,7 +477,9 @@ class TpRequestVersionAudit(models.Model):
                 continue
             if fname.startswith('it_') and self.handler_kind != 'it_support':
                 continue
-            if fname.startswith('leave_') and self.handler_kind != 'leave':
+            if fname.startswith('leave_') and self.handler_kind not in ('leave_request', 'business_trip'):
+                continue
+            if fname.startswith('late_') and self.handler_kind != 'late_arrival':
                 continue
             if fname.startswith('trip_') and self.handler_kind != 'business_trip':
                 continue

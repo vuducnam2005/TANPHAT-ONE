@@ -1,0 +1,231 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+
+<t t-name="tp_request.AttendanceRequests">
+<section class="tp_att_req_page" t-att-aria-label="this.meta.title">
+    <InlineErrors errors="[]" server="this.state.serverError" attempt="this.state.attempt"/>
+
+    <header class="tp_att_req_header">
+        <div>
+            <h1 t-out="this.meta.title"/>
+            <p class="tp_att_req_subtitle" t-out="this.meta.subtitle"/>
+        </div>
+        <div class="tp_att_req_header_actions">
+            <button type="button" class="btn btn-primary" t-on-click="() => this.openLeaveDialog()">
+                <i class="oi me-1" data-icon="event_busy" aria-hidden="true"/>
+                <span>Xin nghỉ phép</span>
+            </button>
+            <button type="button" class="btn btn-outline-primary" t-on-click="() => this.openLateDialog()">
+                <i class="oi me-1" data-icon="schedule_send" aria-hidden="true"/>
+                <span>Xin đi muộn</span>
+            </button>
+            <button type="button" class="btn btn-outline-secondary" t-on-click="() => this.load()" t-att-disabled="this.state.loading">
+                <i class="oi" data-icon="refresh" aria-hidden="true"/>
+                <span class="ms-1">Làm mới</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- Scope Toggle for System Admin inside Đã xử lý -->
+    <div t-if="this.state.mode === 'processed' and this.state.data?.can_company_monitor" class="tp_att_req_scope_bar">
+        <button type="button" class="tp_att_req_scope_btn" t-att-class="{'is-active': !this.state.companyMonitor}"
+                t-on-click="() => this.toggleCompanyMonitor(false)">
+            Đơn tôi liên quan
+        </button>
+        <button type="button" class="tp_att_req_scope_btn" t-att-class="{'is-active': this.state.companyMonitor}"
+                t-on-click="() => this.toggleCompanyMonitor(true)">
+            Giám sát toàn công ty (Admin hệ thống)
+        </button>
+    </div>
+
+    <!-- Status Tabs for Đơn của tôi (single page, no sidebar clutter) -->
+    <nav t-if="this.effectiveMode === 'mine'" class="tp_att_req_tabs" aria-label="Lọc trạng thái đơn của tôi">
+        <button t-foreach="this.mineTabs" t-as="tab" t-key="tab[0]" type="button"
+                class="tp_att_req_tab"
+                t-att-class="{'is-active': this.state.applied.status === tab[0]}"
+                t-on-click="() => this.setMineTab(tab[0])">
+            <span t-out="tab[1]"/>
+            <span class="tp_att_req_tab_badge" t-out="this.statusCounts[tab[0]] || 0"/>
+        </button>
+    </nav>
+
+    <!-- DEC-044 Server-side Filter Card -->
+    <section class="tp_att_req_card">
+        <div class="tp_att_req_filter_bar">
+            <div class="tp_att_req_mobile_filter_row">
+                <button type="button" class="btn btn-sm btn-outline-secondary"
+                        t-on-click="() => this.state.mobileFiltersOpen = !this.state.mobileFiltersOpen">
+                    <i class="oi me-1" data-icon="filter_alt" aria-hidden="true"/>
+                    Bộ lọc
+                    <span t-if="this.activeChips.length" class="badge bg-primary ms-1" t-out="this.activeChips.length"/>
+                </button>
+                <span class="tp_att_req_count_pill" t-if="this.state.data">
+                    <strong t-out="this.state.data.total"/> kết quả
+                </span>
+            </div>
+
+            <form class="tp_att_req_filter_form" t-att-class="{'is-open': this.state.mobileFiltersOpen}"
+                  t-on-submit.prevent="() => this.applyFilters()" aria-label="Bộ lọc đơn chấm công">
+                <label class="tp_att_req_filter_item">
+                    <span>Tìm kiếm</span>
+                    <input type="search" class="form-control form-control-sm" placeholder="Mã đơn, nhân viên, nội dung…"
+                           t-att-value="this.state.draftSearch"
+                           t-on-input="(ev) => this.state.draftSearch = ev.target.value"/>
+                </label>
+                <label class="tp_att_req_filter_item">
+                    <span>Loại đơn</span>
+                    <select class="form-select form-select-sm" t-att-value="this.state.draftHandler"
+                            t-on-change="(ev) => this.state.draftHandler = ev.target.value">
+                        <option t-foreach="this.handlerOptions" t-as="opt" t-key="opt[0]" t-att-value="opt[0]" t-att-selected="this.state.draftHandler === opt[0]" t-out="opt[1]"/>
+                    </select>
+                </label>
+                <label t-if="this.effectiveMode !== 'mine' and this.effectiveMode !== 'to_approve'" class="tp_att_req_filter_item">
+                    <span>Trạng thái</span>
+                    <select class="form-select form-select-sm" t-att-value="this.state.draftStatus"
+                            t-on-change="(ev) => this.state.draftStatus = ev.target.value">
+                        <option t-foreach="this.statusOptions" t-as="opt" t-key="opt[0]" t-att-value="opt[0]" t-att-selected="this.state.draftStatus === opt[0]" t-out="opt[1]"/>
+                    </select>
+                </label>
+                <label class="tp_att_req_filter_item">
+                    <span>Từ ngày</span>
+                    <input type="date" class="form-control form-control-sm" t-att-value="this.state.draftDateFrom"
+                           t-on-change="(ev) => this.state.draftDateFrom = ev.target.value"/>
+                </label>
+                <label class="tp_att_req_filter_item">
+                    <span>Đến ngày</span>
+                    <input type="date" class="form-control form-control-sm" t-att-value="this.state.draftDateTo"
+                           t-on-change="(ev) => this.state.draftDateTo = ev.target.value"/>
+                </label>
+                <label t-if="this.effectiveMode !== 'mine' and this.filterOptions.departments.length" class="tp_att_req_filter_item">
+                    <span>Phòng ban</span>
+                    <select class="form-select form-select-sm" t-att-value="this.state.draftDepartment"
+                            t-on-change="(ev) => this.state.draftDepartment = ev.target.value">
+                        <option value="">Tất cả phòng ban</option>
+                        <option t-foreach="this.filterOptions.departments" t-as="d" t-key="d.id" t-att-value="d.id" t-att-selected="this.sameId(d.id, this.state.draftDepartment)" t-out="d.name"/>
+                    </select>
+                </label>
+                <label t-if="this.effectiveMode !== 'mine' and this.filterOptions.employees.length" class="tp_att_req_filter_item">
+                    <span>Nhân viên</span>
+                    <select class="form-select form-select-sm" t-att-value="this.state.draftRequester"
+                            t-on-change="(ev) => this.state.draftRequester = ev.target.value">
+                        <option value="">Tất cả nhân viên</option>
+                        <option t-foreach="this.filterOptions.employees" t-as="e" t-key="e.id" t-att-value="e.id" t-att-selected="this.sameId(e.id, this.state.draftRequester)" t-out="e.name"/>
+                    </select>
+                </label>
+                <label t-if="this.effectiveMode !== 'mine' and this.effectiveMode !== 'to_approve' and this.filterOptions.approvers.length" class="tp_att_req_filter_item">
+                    <span>Người xử lý</span>
+                    <select class="form-select form-select-sm" t-att-value="this.state.draftApprover"
+                            t-on-change="(ev) => this.state.draftApprover = ev.target.value">
+                        <option value="">Tất cả người xử lý</option>
+                        <option t-foreach="this.filterOptions.approvers" t-as="u" t-key="u.id" t-att-value="u.id" t-att-selected="this.sameId(u.id, this.state.draftApprover)" t-out="u.name"/>
+                    </select>
+                </label>
+                <div class="tp_att_req_filter_btns">
+                    <button type="submit" class="btn btn-sm btn-primary">Áp dụng</button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" t-att-disabled="!this.hasAnyFilter" t-on-click="() => this.clearFilters()">Xóa bộ lọc</button>
+                </div>
+                <div class="tp_att_req_count_desktop" t-if="this.state.data">
+                    <span class="tp_att_req_count_pill"><strong t-out="this.state.data.total"/> kết quả</span>
+                </div>
+            </form>
+
+            <div t-if="this.activeChips.length" class="tp_att_req_chips" aria-label="Điều kiện đang lọc">
+                <span class="small text-muted">Đang lọc:</span>
+                <button t-foreach="this.activeChips" t-as="chip" t-key="chip.key" type="button"
+                        class="tp_att_req_chip" t-on-click="() => this.removeChip(chip.key)">
+                    <span><t t-out="chip.title"/>: <strong t-out="chip.label"/></span>
+                    <i class="oi ms-1" data-icon="close" aria-hidden="true"/>
+                </button>
+            </div>
+        </div>
+
+        <!-- Table / Empty / Loading -->
+        <div t-if="this.state.loading and !this.state.data" class="tp_att_req_loading p-4" role="status">
+            <i class="fa fa-circle-o-notch fa-spin me-2"/>Đang tải danh sách đơn chấm công…
+        </div>
+        <div t-elif="this.state.data" class="tp_att_req_table_wrap">
+            <table class="tp_att_req_table">
+                <thead>
+                    <tr>
+                        <th scope="col">Mã đơn</th>
+                        <th scope="col">Loại đơn</th>
+                        <th t-if="this.effectiveMode !== 'mine'" scope="col">Nhân viên / Phòng ban</th>
+                        <th scope="col">Thời gian / Nội dung</th>
+                        <th scope="col">Trạng thái</th>
+                        <th scope="col">Người xử lý</th>
+                        <th scope="col">Ngày gửi</th>
+                        <th scope="col" class="text-end">Thao tác</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr t-if="!this.state.data.rows.length">
+                        <td t-att-colspan="this.effectiveMode !== 'mine' ? 8 : 7" class="tp_att_req_empty">
+                            <i class="oi d-block mb-2" data-icon="inbox" aria-hidden="true"/>
+                            <p class="mb-2" t-if="this.activeChips.length">Không có đơn chấm công phù hợp với bộ lọc hiện tại.</p>
+                            <p class="mb-2" t-elif="this.effectiveMode === 'to_approve'">Hiện không có đơn chấm công nào cần bạn phê duyệt.</p>
+                            <p class="mb-2" t-else="">Chưa có đơn chấm công nào trong mục này.</p>
+                            <button t-if="this.activeChips.length" type="button" class="btn btn-sm btn-outline-primary" t-on-click="() => this.clearFilters()">Xóa bộ lọc</button>
+                        </td>
+                    </tr>
+                    <tr t-foreach="this.state.data.rows" t-as="row" t-key="row.id" class="tp_att_req_row">
+                        <td data-label="Mã đơn">
+                            <button type="button" class="btn btn-link p-0 fw-semibold tp_att_req_code_btn" t-on-click="() => this.openDetail(row)" t-out="row.code"/>
+                        </td>
+                        <td data-label="Loại đơn">
+                            <span class="tp_att_req_kind_tag" t-att-class="'is-' + row.handler_kind" t-out="this.handlerLabel(row.handler_kind)"/>
+                        </td>
+                        <td t-if="this.effectiveMode !== 'mine'" data-label="Nhân viên / Phòng ban">
+                            <div class="fw-semibold" t-out="row.requester_name"/>
+                            <small class="text-muted">
+                                <t t-if="row.requester_code"><t t-out="row.requester_code"/> · </t>
+                                <t t-out="row.department_name or '—'"/>
+                            </small>
+                        </td>
+                        <td data-label="Thời gian / Nội dung">
+                            <div class="fw-medium" t-out="row.time_summary or row.title"/>
+                            <small t-if="row.summary_preview" class="d-block text-muted tp_att_req_preview" t-out="row.summary_preview"/>
+                        </td>
+                        <td data-label="Trạng thái">
+                            <span class="tp_att_req_status_pill" t-att-class="this.statusBadgeClass(row.approval_state)" t-out="row.approval_state_label"/>
+                        </td>
+                        <td data-label="Người xử lý">
+                            <div t-if="row.decided_summary" class="small fw-medium" t-out="row.decided_summary"/>
+                            <div t-elif="row.current_approvers.length" class="small text-muted" t-out="row.current_approvers.join(', ')"/>
+                            <span t-else="" class="text-muted small">—</span>
+                        </td>
+                        <td data-label="Ngày gửi">
+                            <span class="small text-muted" t-out="row.submitted_at or row.created_at or '—'"/>
+                        </td>
+                        <td data-label="Thao tác" class="text-end">
+                            <div class="tp_att_req_row_actions">
+                                <button type="button" class="btn btn-sm btn-outline-secondary" t-on-click="() => this.openDetail(row)">Chi tiết</button>
+                                <button t-if="row.can_approve" type="button" class="btn btn-sm btn-success" t-on-click="() => this.openDecision(row, 'approve')">Duyệt</button>
+                                <button t-if="row.can_approve" type="button" class="btn btn-sm btn-outline-warning" t-on-click="() => this.openDecision(row, 'return')">Bổ sung</button>
+                                <button t-if="row.can_approve and row.handler_kind !== 'attendance_correction'" type="button" class="btn btn-sm btn-outline-danger" t-on-click="() => this.openDecision(row, 'reject')">Từ chối</button>
+                                <button t-if="row.can_withdraw and this.effectiveMode === 'mine'" type="button" class="btn btn-sm btn-outline-danger" t-on-click="() => this.openDecision(row, 'withdraw')">Thu hồi</button>
+                                <button t-if="row.can_invalidate and this.effectiveMode !== 'mine'" type="button" class="btn btn-sm btn-outline-danger" t-on-click="() => this.openDecision(row, 'invalidate')">Vô hiệu lực</button>
+                            </div>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <!-- Pagination Footer -->
+        <footer t-if="this.state.data" class="tp_att_req_footer">
+            <div class="small text-muted">
+                Tổng <strong t-out="this.state.data.total"/> đơn · Trang <strong t-out="this.state.data.page"/> / <strong t-out="this.state.data.page_count"/>
+            </div>
+            <div class="tp_att_req_pager_controls">
+                <select class="form-select form-select-sm" aria-label="Số dòng mỗi trang" t-on-change="(ev) => this.onPageSizeChange(ev)">
+                    <option t-foreach="[10, 20, 50, 100]" t-as="sz" t-key="sz" t-att-value="sz" t-att-selected="this.state.pageSize === sz"><t t-out="sz"/> / trang</option>
+                </select>
+                <button type="button" class="btn btn-sm btn-outline-secondary" t-att-disabled="this.state.data.page &lt;= 1" t-on-click="() => this.setPage(this.state.data.page - 1)">‹</button>
+                <button type="button" class="btn btn-sm btn-outline-secondary" t-att-disabled="this.state.data.page &gt;= this.state.data.page_count" t-on-click="() => this.setPage(this.state.data.page + 1)">›</button>
+            </div>
+        </footer>
+    </section>
+</section>
+</t>
+
+</templates>

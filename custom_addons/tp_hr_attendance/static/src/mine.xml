@@ -52,9 +52,21 @@
                     </svg>
                     <span>Trợ lý AI</span>
                 </button>
+                <button t-if="this.hasAttReqDialogs" type="button" class="btn o_tp_mine_btn_secondary" t-on-click="() => this.openLeaveRequest()">
+                    <i class="oi" data-icon="event_available" aria-hidden="true"/>
+                    <span>Xin nghỉ phép</span>
+                </button>
+                <button t-if="this.hasAttReqDialogs" type="button" class="btn o_tp_mine_btn_secondary" t-on-click="() => this.openLateRequest()">
+                    <i class="oi" data-icon="schedule" aria-hidden="true"/>
+                    <span>Xin đi muộn</span>
+                </button>
+                <button t-if="this.hasAttReqDialogs" type="button" class="btn o_tp_mine_btn_tertiary" t-on-click="() => this.openAttRequestsList()">
+                    <i class="oi" data-icon="assignment" aria-hidden="true"/>
+                    <span>Đơn của tôi</span>
+                </button>
                 <button type="button" class="btn o_tp_mine_btn_tertiary" t-on-click="() => this.openRequests()">
                     <i class="oi" data-icon="receipt_long" aria-hidden="true"/>
-                    <span>Yêu cầu của tôi</span>
+                    <span>Điều chỉnh công</span>
                 </button>
                 <button type="button" class="btn o_tp_mine_btn_secondary" t-att-disabled="this.state.exporting" t-on-click="() => this.exportOwn()">
                     <i class="oi" data-icon="download" aria-hidden="true"/>
@@ -78,9 +90,17 @@
                     <i class="oi" data-icon="open_in_new" aria-hidden="true"/>
                     <span>Mở toàn màn hình</span>
                 </button>
+                <button t-if="this.hasAttReqDialogs" type="button" class="btn btn-sm o_tp_mine_btn_secondary" t-on-click="() => this.openLeaveRequest()">
+                    <i class="oi" data-icon="event_available" aria-hidden="true"/>
+                    <span>Xin nghỉ phép</span>
+                </button>
+                <button t-if="this.hasAttReqDialogs" type="button" class="btn btn-sm o_tp_mine_btn_secondary" t-on-click="() => this.openLateRequest()">
+                    <i class="oi" data-icon="schedule" aria-hidden="true"/>
+                    <span>Xin đi muộn</span>
+                </button>
                 <button type="button" class="btn btn-sm o_tp_mine_btn_tertiary" t-on-click="() => this.openRequests()">
                     <i class="oi" data-icon="receipt_long" aria-hidden="true"/>
-                    <span>Yêu cầu của tôi</span>
+                    <span>Điều chỉnh công</span>
                 </button>
                 <button type="button" class="btn btn-sm o_tp_mine_btn_secondary" t-att-disabled="this.state.exporting" t-on-click="() => this.exportOwn()">
                     <i class="oi" data-icon="download" aria-hidden="true"/>
@@ -203,7 +223,10 @@
                         Tổng kỳ <t t-out="this.late.source"/> · không tính lại theo bộ lọc ngày
                     </p>
                     <p t-elif="this.lateOrigin === 'enti'" class="o_tp_mine_stat_note o_note_exact">
-                        Cộng đúng các ngày trong kỳ đang xem
+                        <t t-if="this.late.has_excused">
+                            Cho phép: <strong t-out="this.late.excused_minutes"/>p · Vượt: <strong t-out="this.late.unexcused_minutes"/>p
+                        </t>
+                        <t t-else="">Cộng đúng các ngày trong kỳ đang xem</t>
                     </p>
                     <p t-else="" class="o_tp_mine_stat_note">
                         Chưa đủ số liệu đi muộn cho kỳ này; không tự quy đổi thành 0
@@ -336,9 +359,15 @@
                                         <span t-out="status.label"/>
                                     </span>
                                     <span t-if="row.cleared" class="o_tp_att_badge o_danger_soft ms-1">Đã xóa công</span>
-                                    <span t-if="row.requests.length" class="o_tp_mine_req_indicator" t-att-title="row.requests.length + ' phiếu điều chỉnh'">
+                                    <span t-if="row.leave_half_label" class="o_tp_att_badge o_purple_soft ms-1" t-att-title="row.leave_note" t-out="row.leave_half_label"/>
+                                    <span t-if="row.late_request" class="o_tp_att_badge o_teal_soft ms-1" t-att-title="row.late_request_note">
+                                        <t t-if="row.late_unexcused &gt; 0">Đi muộn: cho phép <t t-out="row.late_excused"/>p · vượt <t t-out="row.late_unexcused"/>p</t>
+                                        <t t-else="">Đi muộn có phép (<t t-out="row.late_request.minutes"/>p)</t>
+                                    </span>
+                                    <span t-if="row.requests.length + (row.attendance_requests?.length || 0)" class="o_tp_mine_req_indicator"
+                                        t-att-title="(row.requests.length + (row.attendance_requests?.length || 0)) + ' đơn / phiếu trong ngày'">
                                         <i class="oi" data-icon="assignment" aria-hidden="true"/>
-                                        <t t-out="row.requests.length"/>
+                                        <t t-out="row.requests.length + (row.attendance_requests?.length || 0)"/>
                                     </span>
                                 </td>
                                 <td t-if="this.anyRowHasDetail" class="o_cell_expand">
@@ -360,6 +389,10 @@
                                         <div t-elif="row.leave_note" class="alert alert-info py-2 px-3 mb-0 small" role="status">
                                             <i class="oi me-1" data-icon="event_available" aria-hidden="true"/>
                                             <t t-out="row.leave_note"/>
+                                        </div>
+                                        <div t-if="row.late_request_note" class="alert alert-info py-2 px-3 mb-0 small" role="status">
+                                            <i class="oi me-1" data-icon="schedule" aria-hidden="true"/>
+                                            <t t-out="row.late_request_note"/>
                                         </div>
                                         <div class="o_tp_mine_detail_meta">
                                             <span t-if="row.source" class="o_tp_mine_detail_tag">
@@ -388,6 +421,16 @@
                                                     <i class="oi" data-icon="delete" aria-hidden="true"/>
                                                     <span>Xóa công ngày này</span>
                                                 </button>
+                                                <button t-if="this.hasAttReqDialogs and row.lock_state !== 'locked'" type="button" class="btn btn-sm btn-outline-primary"
+                                                    t-on-click="() => this.openLeaveRequest(row.date)">
+                                                    <i class="oi" data-icon="event_available" aria-hidden="true"/>
+                                                    <span>Xin nghỉ phép ngày này</span>
+                                                </button>
+                                                <button t-if="this.hasAttReqDialogs and row.lock_state !== 'locked'" type="button" class="btn btn-sm btn-outline-primary"
+                                                    t-on-click="() => this.openLateRequest(row.date)">
+                                                    <i class="oi" data-icon="schedule" aria-hidden="true"/>
+                                                    <span>Xin đi muộn ngày này</span>
+                                                </button>
                                                 <button t-if="row.lock_state !== 'locked' and !row.future" type="button" class="btn btn-sm o_tp_mine_btn_secondary"
                                                     t-on-click="() => this.openRequest(row.date)">
                                                     <i class="oi" data-icon="edit_note" aria-hidden="true"/>
@@ -403,6 +446,29 @@
                                                     <span class="o_tp_mine_sess_clock"><t t-out="sess.in"/> – <t t-out="sess.out"/></span>
                                                     <span class="o_tp_mine_sess_hours"><t t-out="this.formatHours(sess.hours)"/> giờ</span>
                                                     <span class="o_tp_mine_sess_src" t-out="sess.source_label"/>
+                                                </li>
+                                            </ul>
+                                        </div>
+
+                                        <div t-if="(row.attendance_requests || []).length" class="o_tp_mine_detail_block">
+                                            <h4>Đơn nghỉ phép / đi muộn của bạn trong ngày</h4>
+                                            <ul class="o_tp_mine_req_list">
+                                                <li t-foreach="row.attendance_requests" t-as="areq" t-key="'att-' + areq.id">
+                                                    <strong t-out="areq.code"/>
+                                                    <span class="o_tp_att_badge o_info" t-out="areq.type_label"/>
+                                                    <span class="o_tp_mine_req_state" t-att-class="'o_state_' + areq.approval_state" t-out="areq.status_label"/>
+                                                    <span t-if="areq.time_summary" t-out="areq.time_summary"/>
+                                                    <span t-if="areq.decided_summary" class="o_tp_mine_req_note" t-out="areq.decided_summary"/>
+                                                    <div class="o_tp_mine_req_actions ms-auto d-flex gap-2">
+                                                        <button t-if="this.hasAttReqDialogs" type="button" class="btn btn-sm btn-outline-primary"
+                                                            t-on-click="() => this.openAttRequestDetail(areq.id)">
+                                                            Xem đơn
+                                                        </button>
+                                                        <button t-if="this.hasAttReqDialogs and areq.can_withdraw" type="button" class="btn btn-sm btn-outline-danger"
+                                                            t-on-click="() => this.openWithdrawAttReq(areq)">
+                                                            Thu hồi
+                                                        </button>
+                                                    </div>
                                                 </li>
                                             </ul>
                                         </div>

@@ -28,46 +28,22 @@ class TpAttendanceDayLeaveBridge(models.Model):
             d_first = max(req.leave_date_from, start)
             d_last = min(req.leave_date_to, end)
             for d in dates_between(d_first, d_last):
-                mapping[(emp_id, d)] = req.handler_kind
+                mapping[emp_id, d] = req.handler_kind
         return mapping
 
     @api.model
     def _tp_leave_days(self, company, employee_ids, start, end):
-        base_set = super()._tp_leave_days(company, employee_ids, start, end)
-        req_map = self._tp_approved_request_days(company, employee_ids, start, end)
-        combined = set(base_set or set()) | set(req_map.keys())
-        return combined
+        """Delegate to tp_hr_attendance's single authoritative leave loader (supports full + half-day)."""
+        return super()._tp_leave_days(company, employee_ids, start, end)
 
     @api.model
     def _tp_presence(self, company, employee_ids, start, end, today):
-        """Integrate approved leave/business-trip requests WITHOUT mutating raw punches.
+        """Delegate to tp_hr_attendance's single authoritative presence calculator (full/half-day leave + late arrival).
 
-        Mandatory Case #12:
-        - If a day has NO machine punch and has an approved leave/trip -> state='leave' (never fabricates check-in/out!).
-        - If a day has BOTH raw machine punch AND an approved leave/trip -> flags state='review', tp_leave_conflict=True
-          ('Cần kiểm tra') while keeping raw in/out clock times 100% intact!
+        Preserves Mandatory Case #12 invariants without double-overwriting half-day leaves or mutating raw punches.
         """
         result, has_leave = super()._tp_presence(company, employee_ids, start, end, today)
-        if not employee_ids:
-            return result, True
-        req_map = self._tp_approved_request_days(company, employee_ids, start, end)
-        for key, kind in req_map.items():
-            cell = result.get(key)
-            if not cell or key[1] > today:
-                continue
-            has_real_punch = bool(cell.get('in') or cell.get('out') or cell.get('punches'))
-            if has_real_punch:
-                # Conflict: employee has both machine punch AND approved leave/trip -> flag 'review' without touching punches!
-                cell['state'] = 'review'
-                cell['tp_leave_conflict'] = True
-                cell['tp_request_basis'] = kind
-                cell['label'] = 'Cần kiểm tra (trùng giờ máy & đơn nghỉ/công tác)'
-            else:
-                cell['state'] = 'leave'
-                cell['tp_leave_conflict'] = False
-                cell['tp_request_basis'] = kind
-                cell['label'] = 'Công tác đã duyệt' if kind == 'business_trip' else 'Nghỉ đã xác nhận'
-        return result, True
+        return result, bool(has_leave or ('tp.request' in self.env))
 
 
 class TpFieldCheckin(models.Model):
@@ -95,6 +71,6 @@ class TpFieldCheckin(models.Model):
         enabled = self.env['ir.config_parameter'].sudo().get_str('tp_attendance.field_gps_enabled') == '1'
         if not enabled:
             raise UserError(_(
-                'Chức năng thu thập GPS/Selfie hiện trường đang tắt mặc định cho đến khi công ty ban hành quy chế bảo mật dữ liệu vị trí & thời hạn lưu trữ.'
+                'Chức năng thu thập GPS/Selfie hiện trường đang tắt mặc định cho đến khi công ty ban hành quy chế bảo mật dữ liệu vị trí & thời hạn lưu trữ.',
             ))
         return super().create(vals_list)

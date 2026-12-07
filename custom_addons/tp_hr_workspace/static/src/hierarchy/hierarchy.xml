@@ -13,7 +13,7 @@
                             <span>Phòng ban</span>
                             <select aria-label="Lọc phòng ban" class="o_tp_hr_dept_select" t-att-value="this.state.departmentId" t-on-change="this.changeDepartment">
                                 <option value="" t-att-selected="!this.state.departmentId">Tất cả phòng ban</option>
-                                <option t-foreach="this.state.departments" t-as="dept" t-key="dept.id" t-att-value="dept.id" t-att-selected="('' + dept.id) === this.state.departmentId" t-out="dept.name"/>
+                                <option t-foreach="this.state.departments" t-as="dept" t-key="dept.id" t-att-value="dept.id" t-att-selected="('' + dept.id) === this.state.departmentId" t-out="dept.tp_department_kind === 'virtual' ? dept.name + ' (Phòng ảo)' : dept.name"/>
                             </select>
                         </label>
                         <button t-if="this.state.departmentId" type="button" class="btn btn-link btn-sm o_tp_hr_hierarchy_clear" t-on-click="this.clearDepartment">Xóa bộ lọc</button>

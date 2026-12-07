@@ -10,8 +10,8 @@ from odoo import api, fields, models
 from odoo.exceptions import AccessError, RedirectWarning, ValidationError
 
 HR_GROUP = 'hr.group_hr_user'
-_PUBLIC_FILTER_KEYS = frozenset({'department_id', 'job_id'})
-_PUBLIC_EXTRA_FIELDS = frozenset({'department_id', 'job_id'})
+_PUBLIC_FILTER_KEYS = frozenset({'department_id', 'department_kind', 'job_id'})
+_PUBLIC_EXTRA_FIELDS = frozenset({'department_id', 'tp_department_kind', 'job_id'})
 
 
 def is_hr_officer(env):
@@ -65,6 +65,11 @@ class HrWorkspaceDirectory(models.AbstractModel):
             if not record or record.company_id not in (self.env.company, self.env['res.company']):
                 raise AccessError(self.env._('%s nằm ngoài công ty đang xem.', label))
             domain.append((field_name, '=', rec_id))
+        dept_kind = filters.get('department_kind')
+        if dept_kind:
+            if dept_kind not in ('standard', 'virtual'):
+                raise ValidationError(self.env._('Loại phòng ban không hợp lệ.'))
+            domain.append(('tp_department_kind', '=', dept_kind))
         return public_employees, domain
 
     @api.model
@@ -82,6 +87,8 @@ class HrWorkspaceDirectory(models.AbstractModel):
             {
                 'id': department.id or 0,
                 'name': department.name if department else 'Chưa khai báo đơn vị',
+                'department_kind': department.tp_department_kind if department else 'standard',
+                'is_virtual': bool(department and department.tp_department_kind == 'virtual'),
                 'count': count,
                 'percent': count / total * 100 if total else 0,
             }
@@ -116,7 +123,12 @@ class HrWorkspaceDirectory(models.AbstractModel):
             'units': sum(bool(row['id']) for row in departments),
             'departments': departments,
             'jobs': jobs,
-            'catalog_departments': [{'id': d.id, 'name': d.name} for d in dept_records],
+            'catalog_departments': [{
+                'id': d.id,
+                'name': d.name,
+                'department_kind': d.tp_department_kind or 'standard',
+                'is_virtual': d.tp_department_kind == 'virtual',
+            } for d in dept_records],
             'catalog_jobs': [{'id': j.id, 'name': j.name} for j in job_records],
             'can_create': False,
             'can_export': False,

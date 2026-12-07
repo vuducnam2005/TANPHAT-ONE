@@ -386,7 +386,8 @@ class TpRequestStepFieldsAndExec(models.Model):
         self.ensure_one()
         self.check_access('read')
         if expected_version is not None and self.version != int(expected_version):
-            raise UserError(_('Hồ sơ đã thay đổi trước thao tác này. Vui lòng tải lại để xem trạng thái mới nhất.'))
+            decided_msg = self._tp_already_decided_message() if hasattr(self, '_tp_already_decided_message') else ''
+            raise UserError(decided_msg or _('Hồ sơ đã thay đổi trước thao tác này. Vui lòng tải lại để xem trạng thái mới nhất.'))
 
         # Verify authorization cleanly BEFORE validating/mutating anything
         cur_step, _is_interv = self._tp_check_current_approver(allow_intervention=intervene)

@@ -70,6 +70,11 @@ body.o_tp_hr_shell .o_hierarchy_view:has(.o_tp_hr_hierarchy_note) {
     .o_tp_hr_manager_known { color: #607087; }
 }
 .o_tp_hr_color_dot { width: 9px; height: 9px; border-radius: 50%; flex: 0 0 9px; padding: 0; }
+.o_tp_hr_virtual_badge {
+    display: inline-flex; align-items: center; padding: 1px 7px; border-radius: 999px;
+    font-size: 11px; font-weight: 600; line-height: 1.45; letter-spacing: 0.01em;
+    color: #0369a1; background: #e0f2fe; border: 1px solid #bae6fd; white-space: nowrap;
+}
 @media(max-width: 767px) {
     .o_tp_hr_catalog_view { .o_form_sheet_bg { padding: 12px 8px; } .o_form_sheet { padding: 16px; } .oe_title h1 { font-size: 23px; } .o_group { min-width: 0; } .o_notebook .nav-tabs { flex-wrap: nowrap; overflow-x: auto; } .o_list_renderer { overflow-x: auto; } }
     body.o_tp_hr_shell .o_hierarchy_view:has(.o_tp_hr_hierarchy_note) {

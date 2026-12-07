@@ -28,10 +28,45 @@
         <record id="step_leave_request_1" model="tp.request.type.step">
             <field name="type_id" ref="type_leave_request"/>
             <field name="sequence">10</field>
-            <field name="name">Trưởng phòng phê duyệt nghỉ phép</field>
-            <field name="approver_rule">department_manager</field>
+            <field name="name">Quản lý trực tiếp / Admin hệ thống duyệt nghỉ phép</field>
+            <field name="approver_rule">direct_manager_and_system_admins</field>
             <field name="approval_policy">any_one</field>
             <field name="sla_hours">16.0</field>
+            <field name="can_return" eval="True"/>
+            <field name="can_reject" eval="True"/>
+        </record>
+
+        <!-- 8b. Xin đi muộn (tách biệt với quên chấm công, sửa giờ công và nghỉ nửa ngày) -->
+        <record id="type_late_arrival" model="tp.request.type">
+            <field name="code">HR_LATE_ARRIVAL</field>
+            <field name="name">Xin đi muộn</field>
+            <field name="description">Đơn xin đến muộn so với giờ bắt đầu ca theo lịch làm việc; khi được duyệt hệ thống tách rõ phần đi muộn được cho phép và phần vượt phạm vi mà không sửa giờ chấm máy gốc.</field>
+            <field name="guidance">Chọn ngày xin đi muộn, giờ dự kiến có mặt và nêu rõ lý do. Đơn gửi đồng thời đến Quản lý trực tiếp, Admin hệ thống và Admin tối cao (chỉ cần 1 người duyệt).</field>
+            <field name="icon">schedule_send</field>
+            <field name="color">#D97706</field>
+            <field name="sequence">13</field>
+            <field name="handler_kind">late_arrival</field>
+            <field name="submitter_scope">all_internal</field>
+            <field name="require_reason" eval="True"/>
+            <field name="require_attachment" eval="False"/>
+            <field name="allow_attachment" eval="True"/>
+            <field name="require_needed_date" eval="False"/>
+            <field name="show_project_field" eval="False"/>
+            <field name="allow_reject" eval="True"/>
+            <field name="allow_return" eval="True"/>
+            <field name="allow_withdraw" eval="True"/>
+            <field name="sla_hours">8.0</field>
+            <field name="default_priority">normal</field>
+            <field name="requires_execution" eval="False"/>
+            <field name="executor_mode">none</field>
+        </record>
+        <record id="step_late_arrival_1" model="tp.request.type.step">
+            <field name="type_id" ref="type_late_arrival"/>
+            <field name="sequence">10</field>
+            <field name="name">Quản lý trực tiếp / Admin hệ thống duyệt xin đi muộn</field>
+            <field name="approver_rule">direct_manager_and_system_admins</field>
+            <field name="approval_policy">any_one</field>
+            <field name="sla_hours">8.0</field>
             <field name="can_return" eval="True"/>
             <field name="can_reject" eval="True"/>
         </record>

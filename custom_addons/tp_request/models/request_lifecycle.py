@@ -147,6 +147,12 @@ class TpRequestLifecycle(models.Model):
             delegator = del_rec.delegator_id
             if delegator == self.requester_user_id:
                 continue
+            if (
+                step.approver_rule == 'direct_manager_and_system_admins'
+                and is_original_admin_user(delegator, company=self.company_id)
+                and delegator != self.direct_manager_user_id
+            ):
+                continue
             if not self._tp_user_valid_for_step(step, delegator, lock=lock):
                 continue
             # Single-seat guarantee on all_required: delegator seat must still be pending!
@@ -664,6 +670,8 @@ class TpRequestLifecycle(models.Model):
         block = self._tp_invalidation_block_reason()
         if block:
             raise UserError(block)
+        if self.handler_kind in ('leave_request', 'late_arrival'):
+            self._tp_assert_attendance_period_amendment(action_label='vô hiệu lực đơn', reason=clean_reason)
 
         now = fields.Datetime.now()
         old_exec = self.execution_state
@@ -687,13 +695,19 @@ class TpRequestLifecycle(models.Model):
         recipients = (self.requester_user_id | self.executor_user_ids | self.assigned_executor_id | self.follower_user_ids) - self.env.user
         if recipients:
             self._tp_close_stale_notifications(recipients)
+            if self.handler_kind in ('leave_request', 'late_arrival'):
+                summary_txt = self._tp_concise_notification_summary('Đã vô hiệu lực', actor_name=self.env.user.name)
+            else:
+                summary_txt = _('Admin hệ thống %(adm)s đã vô hiệu lực đề nghị "%(title)s". Lý do: %(reason)s',
+                                adm=self.env.user.name, title=self.title, reason=clean_reason)
             self._tp_notify_internal(
                 recipients,
                 _('Đề nghị đã bị vô hiệu lực'),
-                _('Admin hệ thống %(adm)s đã vô hiệu lực đề nghị "%(title)s". Lý do: %(reason)s',
-                  adm=self.env.user.name, title=self.title, reason=clean_reason),
+                summary_txt,
                 event_type='rejected',
             )
+        if self.handler_kind in ('leave_request', 'late_arrival'):
+            self._tp_notify_attendance_bus()
         return True
 
     def _tp_is_archivable(self):

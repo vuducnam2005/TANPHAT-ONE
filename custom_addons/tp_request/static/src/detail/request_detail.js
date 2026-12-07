@@ -491,10 +491,14 @@ export class TpRequestDetail extends Component {
             att_requested_in: d.attendance?.requested_in || "08:30",
             att_requested_out: d.attendance?.requested_out || "17:00",
             leave_kind: d.leave_trip?.leave_kind || "annual",
+            leave_unit: d.leave_trip?.leave_unit || "full_day",
             leave_date_from: d.leave_trip?.date_from || "",
             leave_date_to: d.leave_trip?.date_to || "",
             leave_days_count: d.leave_trip?.days_count || 1,
+            leave_handover_employee_id: d.leave_trip?.handover_employee_id ? String(d.leave_trip.handover_employee_id) : "",
             leave_handover_note: d.leave_trip?.handover_note || "",
+            late_date: d.late_arrival?.date || "",
+            late_expected_time: d.late_arrival?.expected_time || "",
             trip_destination: d.leave_trip?.trip_destination || "",
             trip_transport: d.leave_trip?.trip_transport || "",
             expense_kind: d.expense?.expense_kind || "advance",
@@ -534,13 +538,25 @@ export class TpRequestDetail extends Component {
     onEditField(field, ev) {
         if (!this.state.editForm) return;
         this.state.editForm[field] = ev.target.value;
+        if (field === "leave_unit" && ev.target.value !== "full_day" && this.state.editForm.leave_date_from) {
+            this.state.editForm.leave_date_to = this.state.editForm.leave_date_from;
+        }
+        if (field === "leave_date_from" && this.state.editForm.leave_unit !== "full_day") {
+            this.state.editForm.leave_date_to = ev.target.value;
+        }
     }
 
     onEditTimeField(field, val) {
         if (!this.state.editForm) return;
         this.state.editForm[field] = val;
         if (this.state.editFieldErrors?.length) {
-            const targetId = field === "att_requested_in" ? "req_att_in" : field === "att_requested_out" ? "req_att_out" : "";
+            const targetId = field === "att_requested_in"
+                ? "req_att_in"
+                : field === "att_requested_out"
+                    ? "req_att_out"
+                    : field === "late_expected_time"
+                        ? "req_late_expected"
+                        : "";
             if (targetId) {
                 this.state.editFieldErrors = this.state.editFieldErrors.filter((e) => e.id !== targetId);
             }
@@ -594,6 +610,9 @@ export class TpRequestDetail extends Component {
                         : false,
                     equipment_quantity: Number(this.state.editForm.equipment_quantity) || 1,
                     it_device_id: this.state.editForm.it_device_id ? Number(this.state.editForm.it_device_id) : false,
+                    leave_handover_employee_id: this.state.editForm.leave_handover_employee_id
+                        ? Number(this.state.editForm.leave_handover_employee_id)
+                        : false,
                     leave_days_count: Number(this.state.editForm.leave_days_count) || 0,
                     requested_amount: Number(this.state.editForm.requested_amount) || 0,
                     ...(submitAfter ? { route_choice: this.state.draftChoice } : {}),

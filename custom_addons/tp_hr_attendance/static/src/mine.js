@@ -65,6 +65,7 @@ const WEEKDAY_OPTIONS = [
 ];
 
 const CORRECTION_BUS_TYPE = "tp_hr_attendance/correction_updated";
+const REQUEST_BUS_TYPE = "tp_request/updated";
 
 function readFileAsBase64(file) {
     return new Promise((resolve, reject) => {
@@ -321,18 +322,22 @@ export class MyAttendance extends Component {
             }
         };
         let unsubCorrection = null;
+        let unsubRequest = null;
         onMounted(() => {
             document.addEventListener("keydown", onKeyDown);
             if (bus) {
                 try {
-                    unsubCorrection = bus.subscribe(CORRECTION_BUS_TYPE, () => {
+                    const silentReload = () => {
                         if (!this.state.loading && !this.state.exporting) {
                             this.load({ silent: true });
                         }
-                    });
+                    };
+                    unsubCorrection = bus.subscribe(CORRECTION_BUS_TYPE, silentReload);
+                    unsubRequest = bus.subscribe(REQUEST_BUS_TYPE, silentReload);
                     bus.start();
                 } catch {
                     unsubCorrection = null;
+                    unsubRequest = null;
                 }
             }
         });
@@ -340,6 +345,9 @@ export class MyAttendance extends Component {
             document.removeEventListener("keydown", onKeyDown);
             if (typeof unsubCorrection === "function") {
                 unsubCorrection();
+            }
+            if (typeof unsubRequest === "function") {
+                unsubRequest();
             }
             this.request++;
         });
@@ -789,6 +797,52 @@ export class MyAttendance extends Component {
 
     openRequests() {
         return this.action.doAction("tp_hr_attendance.action_my_requests");
+    }
+
+    get hasAttReqDialogs() {
+        return Boolean(this.env.services?.tp_att_request_dialogs);
+    }
+
+    openLeaveRequest(workDate = "") {
+        const defaultDate = workDate || this.data?.today || "";
+        this.env.services?.tp_att_request_dialogs?.openLeaveDialog({
+            defaultDate,
+            onSaved: () => {
+                if (workDate) {
+                    this.state.expandedDate = workDate;
+                }
+                this.load();
+            },
+        });
+    }
+
+    openLateRequest(workDate = "") {
+        const defaultDate = workDate || this.data?.today || "";
+        this.env.services?.tp_att_request_dialogs?.openLateDialog({
+            defaultDate,
+            onSaved: () => {
+                if (workDate) {
+                    this.state.expandedDate = workDate;
+                }
+                this.load();
+            },
+        });
+    }
+
+    openAttRequestDetail(reqId) {
+        this.env.services?.tp_att_request_dialogs?.openRequestDetail(reqId);
+    }
+
+    openWithdrawAttReq(req) {
+        this.env.services?.tp_att_request_dialogs?.openDecisionDialog({
+            row: req,
+            kind: "withdraw",
+            onDone: () => this.load(),
+        });
+    }
+
+    openAttRequestsList() {
+        return this.action.doAction("tp_request.action_att_req_mine");
     }
 
     openStandalone() {

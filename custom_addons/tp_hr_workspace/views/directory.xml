@@ -10,10 +10,13 @@
                 <field name="name" string="Mã hoặc tên" filter_domain="['|', ('name', 'ilike', self), ('tp_employee_code', 'ilike', self)]"/>
                 <field name="tp_employee_code" string="Mã nhân viên"/>
                 <field name="department_id" string="Phòng ban" operator="child_of"/>
+                <field name="tp_department_kind" string="Loại phòng ban"/>
                 <field name="job_id" string="Chức vụ"/>
                 <field name="work_location_id" string="Nơi làm việc"/>
                 <field name="parent_id" string="Quản lý trực tiếp"/>
                 <filter name="my_department" string="Phòng của tôi" domain="[('member_of_department', '=', True)]"/>
+                <filter name="dept_standard" string="Phòng thông thường" domain="[('tp_department_kind', '=', 'standard')]"/>
+                <filter name="dept_virtual" string="Phòng ảo" domain="[('tp_department_kind', '=', 'virtual')]"/>
                 <group>
                     <filter name="group_department" string="Phòng ban" context="{'group_by': 'department_id'}"/>
                     <filter name="group_job" string="Chức vụ" context="{'group_by': 'job_id'}"/>

@@ -43,10 +43,14 @@ function emptyFormState() {
         att_requested_in: "08:30",
         att_requested_out: "17:00",
         leave_kind: "annual",
+        leave_unit: "full_day",
         leave_date_from: "",
         leave_date_to: "",
         leave_days_count: 1,
+        leave_handover_employee_id: "",
         leave_handover_note: "",
+        late_date: "",
+        late_expected_time: "09:00",
         trip_destination: "",
         trip_transport: "",
         expense_kind: "advance",
@@ -247,6 +251,12 @@ export class TpRequestCreateModal extends Component {
             this.state.form.leave_date_from = today;
             this.state.form.leave_date_to = today;
             this.state.form.leave_days_count = 1;
+            this.state.form.leave_unit = "full_day";
+        } else if (typeCard.handler_kind === "late_arrival") {
+            const today = todayLocalIso();
+            this.state.form.late_date = today;
+            this.state.form.late_expected_time = "09:00";
+            this.state.form.title = `Xin đi muộn ngày ${today.split("-").reverse().join("/")}`;
         }
         this.state.initialSnapshot = this._currentSnapshot();
         this._reportDirty();
@@ -332,13 +342,23 @@ export class TpRequestCreateModal extends Component {
         this.clearFieldError(field);
         if (field === "project_id") {
             this.loadPreview();
+        } else if (field === "leave_unit") {
+            if (this.state.form.leave_unit !== "full_day" && this.state.form.leave_date_from) {
+                this.state.form.leave_date_to = this.state.form.leave_date_from;
+                this.state.form.leave_days_count = 0.5;
+            }
         } else if (field === "leave_date_from" || field === "leave_date_to") {
-            const lf = this.state.form.leave_date_from;
-            const lt = this.state.form.leave_date_to;
-            if (lf && lt && lt >= lf) {
-                const diffDays = Math.round((new Date(lt) - new Date(lf)) / 86400000) + 1;
-                if (diffDays > 0) {
-                    this.state.form.leave_days_count = diffDays;
+            if (field === "leave_date_from" && this.state.form.leave_unit !== "full_day") {
+                this.state.form.leave_date_to = this.state.form.leave_date_from;
+                this.state.form.leave_days_count = 0.5;
+            } else {
+                const lf = this.state.form.leave_date_from;
+                const lt = this.state.form.leave_date_to;
+                if (lf && lt && lt >= lf) {
+                    const diffDays = Math.round((new Date(lt) - new Date(lf)) / 86400000) + 1;
+                    if (diffDays > 0) {
+                        this.state.form.leave_days_count = diffDays;
+                    }
                 }
             }
         }
@@ -371,9 +391,12 @@ export class TpRequestCreateModal extends Component {
             equipment_issue_detail: "req_equip_issue",
             equipment_quantity: "req_equip_qty",
             it_category: "req_it_category",
+            leave_unit: "req_leave_unit",
             leave_date_from: "req_leave_from",
             leave_date_to: "req_leave_to",
             leave_days_count: "req_leave_days",
+            late_date: "req_late_date",
+            late_expected_time: "req_late_expected",
             trip_destination: "req_trip_dest",
             requested_amount: "req_expense_amount",
         };

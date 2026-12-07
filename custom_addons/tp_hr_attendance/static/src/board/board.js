@@ -125,8 +125,14 @@ export class AttendanceBoard extends Component {
         if (cell.cleared) {
             extras.push("Admin hệ thống đã xóa công");
         }
+        if (cell.leave_half_label && !cell.conflict_note && !cell.leave_note) {
+            extras.push(cell.leave_half_label);
+        }
         if (cell.conflict_note || cell.leave_note) {
             extras.push(cell.conflict_note || cell.leave_note);
+        }
+        if (cell.late_request_note) {
+            extras.push(cell.late_request_note);
         }
         const text = extras.length ? `${base} · ${extras.join(" · ")}` : base;
         return row && this.canEditCell(row, cell) ? `${text} · Bấm để sửa / xóa` : text;

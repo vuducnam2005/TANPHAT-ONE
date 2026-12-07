@@ -179,22 +179,36 @@ def _late_view(cover):
 def late_view(total, cover=None):
     """One late answer for one person and exact range: ENTI day sums when every day is known, else an exact
     Excel period total, else the honest partial ENTI value (known days only, plus how many days are unknown)."""
+    extra_excused = {
+        'has_excused': bool(total.get('has_excused')),
+        'excused_minutes': total.get('excused_minutes'),
+        'unexcused_minutes': total.get('unexcused_minutes'),
+        'unexcused_count': total.get('unexcused_count'),
+    }
     if total['state'] == 'exact' and total.get('real', True):
         return {'state': 'exact', 'count': total['count'], 'minutes': total['minutes'], 'text': '',
-                'source': 'ENTI', 'note': ENTI_LATE_NOTE, 'unknown': 0}
+                'source': 'ENTI', 'note': ENTI_LATE_NOTE, 'unknown': 0, **extra_excused}
     if cover and cover['state'] == 'exact':
-        return dict(_late_view(cover), unknown=0)
+        excel_view = dict(_late_view(cover), unknown=0, has_excused=bool(total.get('has_excused')),
+                          excused_minutes=None, unexcused_minutes=None, unexcused_count=None)
+        if total.get('has_excused'):
+            excel_view['note'] = (
+                (excel_view.get('note') + ' · ' if excel_view.get('note') else '')
+                + 'Chưa đủ chi tiết theo ngày để trừ phần đi muộn được duyệt khỏi tổng kỳ Excel'
+            )
+        return excel_view
     if total['state'] == 'exact':
         # Only days without any punch in the range: nobody can be late on them.
         return {'state': 'exact', 'count': 0, 'minutes': 0, 'text': '', 'source': '', 'unknown': 0,
-                'note': NO_PUNCH_LATE_NOTE}
+                'note': NO_PUNCH_LATE_NOTE, **extra_excused}
     if total['state'] == 'partial':
         return {'state': 'partial', 'count': None, 'minutes': None, 'source': 'ENTI', 'note': '',
                 'unknown': total['unknown'], 'known_count': total['count'], 'known_minutes': total['minutes'],
-                'text': f"{late_text(total)} · đã biết {total['count']} lần, {total['minutes']} phút"}
+                'text': f"{late_text(total)} · đã biết {total['count']} lần, {total['minutes']} phút", **extra_excused}
     view = _late_view(cover) if cover else {'state': 'none', 'count': None, 'minutes': None, 'text': NO_LATE,
                                             'source': '', 'note': ''}
-    return dict(view, unknown=total['unknown'])
+    return dict(view, unknown=total['unknown'], has_excused=bool(total.get('has_excused')),
+                excused_minutes=None, unexcused_minutes=None, unexcused_count=None)
 
 
 def _employee_value(employee, name):
@@ -301,7 +315,7 @@ class AttendanceDayOverview(models.Model):
 
     @api.model
     def _tp_leave_days(self, company, employee_ids, start, end):
-        """``{(employee_id, date): label}`` of approved leave / business trip, or ``None`` when no source exists."""
+        """``{(employee_id, date): info_dict}`` of approved leave / business trip (full & half-day), or ``None``."""
         has_hr_leave = 'hr.leave' in self.env
         has_tp_request = 'tp.request' in self.env
         if not has_hr_leave and not has_tp_request:
@@ -310,6 +324,34 @@ class AttendanceDayOverview(models.Model):
         result = {}
         if not ids:
             return result
+
+        def _merge_entry(key, unit, label, kind, req_info=None):
+            cur = result.get(key)
+            if not cur:
+                result[key] = {
+                    'unit': unit,
+                    'label': label,
+                    'handler_kind': kind,
+                    'requests': [req_info] if req_info else [],
+                }
+                return
+            if req_info and not any(r.get('id') == req_info.get('id') for r in cur['requests']):
+                cur['requests'].append(req_info)
+            if cur['unit'] == 'full_day' or unit == 'full_day' or (
+                {cur['unit'], unit} == {'half_morning', 'half_afternoon'}
+            ):
+                prev_unit = cur['unit']
+                cur['unit'] = 'full_day'
+                cur['label'] = (
+                    'Nghỉ phép đã duyệt (sáng + chiều)'
+                    if {prev_unit, unit} == {'half_morning', 'half_afternoon'}
+                    else label
+                )
+            else:
+                cur['unit'] = unit
+                cur['label'] = label
+            cur['handler_kind'] = kind
+
         if has_hr_leave:
             Leave = self.env['hr.leave'].sudo()
             start_dt = fields.Datetime.to_datetime(start) - timedelta(days=1)
@@ -321,9 +363,12 @@ class AttendanceDayOverview(models.Model):
                 first = utc_to_local(leave.date_from).date()
                 last = utc_to_local(leave.date_to).date()
                 for day in dates_between(max(first, start), min(last, end)):
-                    result[leave.employee_id.id, day] = 'Nghỉ đã xác nhận'
+                    _merge_entry((leave.employee_id.id, day), 'full_day', 'Nghỉ đã xác nhận', 'hr_leave')
+
         if has_tp_request:
             Request = self.env['tp.request'].sudo()
+            has_unit = 'leave_unit' in Request._fields
+            has_detail = 'leave_workdays_detail_json' in Request._fields
             for req in Request.search([
                 ('company_id', '=', company.id),
                 ('requester_employee_id', 'in', ids),
@@ -333,13 +378,72 @@ class AttendanceDayOverview(models.Model):
                 ('leave_date_to', '!=', False),
                 ('leave_date_from', '<=', end),
                 ('leave_date_to', '>=', start),
-            ]):
-                label = 'Công tác đã duyệt' if req.handler_kind == 'business_trip' else 'Nghỉ phép đã duyệt'
-                first = max(req.leave_date_from, start)
-                last = min(req.leave_date_to, end)
-                if first <= last:
-                    for day in dates_between(first, last):
-                        result[req.requester_employee_id.id, day] = label
+            ], order='approved_at asc, id asc'):
+                unit = (req.leave_unit or 'full_day') if (has_unit and req.handler_kind == 'leave_request') else 'full_day'
+                if req.handler_kind == 'business_trip':
+                    label = 'Công tác đã duyệt'
+                elif unit == 'half_morning':
+                    label = 'Nghỉ phép sáng đã duyệt'
+                elif unit == 'half_afternoon':
+                    label = 'Nghỉ phép chiều đã duyệt'
+                else:
+                    label = 'Nghỉ phép đã duyệt'
+
+                target_days = []
+                if has_detail and req.leave_workdays_detail_json:
+                    try:
+                        detail = json.loads(req.leave_workdays_detail_json)
+                        for raw_d in detail.get('working_dates') or []:
+                            parsed = fields.Date.from_string(raw_d)
+                            if start <= parsed <= end:
+                                target_days.append(parsed)
+                    except (json.JSONDecodeError, TypeError, ValueError):
+                        target_days = []
+                if not target_days:
+                    first = max(req.leave_date_from, start)
+                    last = min(req.leave_date_to, end)
+                    if first <= last:
+                        target_days = list(dates_between(first, last))
+                req_info = {
+                    'id': req.id,
+                    'code': req.code,
+                    'title': req.title,
+                    'handler_kind': req.handler_kind,
+                    'leave_unit': unit,
+                    'days_count': req.leave_days_count or 0.0,
+                    'url': f'/app/de-nghi/ho-so/{req.id}',
+                }
+                for day in target_days:
+                    _merge_entry((req.requester_employee_id.id, day), unit, label, req.handler_kind, req_info=req_info)
+        return result
+
+    @api.model
+    def _tp_late_arrival_requests(self, company, employee_ids, start, end):
+        """``{(employee_id, date): info_dict}`` of approved late-arrival requests in tp.request."""
+        if not employee_ids or 'tp.request' not in self.env:
+            return {}
+        Request = self.env['tp.request'].sudo()
+        if 'late_date' not in Request._fields:
+            return {}
+        result = {}
+        for req in Request.search([
+            ('company_id', '=', company.id),
+            ('requester_employee_id', 'in', list(employee_ids)),
+            ('approval_state', '=', 'approved'),
+            ('handler_kind', '=', 'late_arrival'),
+            ('late_date', '>=', start),
+            ('late_date', '<=', end),
+        ], order='approved_at asc, id asc'):
+            result[req.requester_employee_id.id, req.late_date] = {
+                'id': req.id,
+                'code': req.code,
+                'title': req.title,
+                'schedule_start': req.late_schedule_start or '',
+                'expected_time': req.late_expected_time or '',
+                'approved_minutes': int(req.late_minutes or 0),
+                'schedule_note': req.late_schedule_note or '',
+                'url': f'/app/de-nghi/ho-so/{req.id}',
+            }
         return result
 
     @api.model
@@ -376,6 +480,7 @@ class AttendanceDayOverview(models.Model):
         ids = list(employee_ids)
         result = {}
         leave = self._tp_leave_days(company, ids, start, end) if ids else None
+        late_reqs = self._tp_late_arrival_requests(company, ids, start, end) if ids else {}
         if not ids:
             return result, leave is not None
         days = self.search([('company_id', '=', company.id), ('employee_id', 'in', ids), ('work_date', '>=', start),
@@ -407,34 +512,68 @@ class AttendanceDayOverview(models.Model):
         plan = self._tp_plan(company, ids, start, end)
         now = utc_to_local(fields.Datetime.now())
         now_hour = now.hour + now.minute / 60
+
+        def _hhmm_to_float(clock_str):
+            if not clock_str or ':' not in str(clock_str):
+                return None
+            try:
+                hh, mm = (int(p) for p in str(clock_str).split(':', 1))
+                return hh + mm / 60.0
+            except (ValueError, TypeError):
+                return None
+
         for employee_id in ids:
             for work_date in dates_between(start, end):
                 key = (employee_id, work_date)
                 scheduled = plan.scheduled(employee_id, work_date)
-                leave_label = (
-                    leave.get(key, '') if isinstance(leave, dict)
-                    else ('Nghỉ đã xác nhận' if (leave and key in leave) else '')
+                raw_leave = leave.get(key) if isinstance(leave, dict) else (
+                    {'unit': 'full_day', 'label': 'Nghỉ đã xác nhận', 'handler_kind': 'hr_leave', 'requests': []}
+                    if (leave and key in leave) else None
                 )
-                cell = {'in': '', 'out': '', 'source': '', 'day_id': False, 'late': None, 'early': None,
-                        'in_at': None, 'out_at': None, 'location': '', 'location_override': False,
-                        'scheduled': scheduled, 'covered': False, 'cleared': False, 'leave_note': '', 'conflict_note': ''}
+                if isinstance(raw_leave, str):
+                    raw_leave = {'unit': 'full_day', 'label': raw_leave, 'handler_kind': 'leave_request', 'requests': []}
+                if raw_leave and raw_leave.get('handler_kind') == 'leave_request' and not scheduled:
+                    raw_leave = None
+                leave_unit = raw_leave['unit'] if raw_leave else ''
+                leave_label = raw_leave['label'] if raw_leave else ''
+                is_full_leave = bool(raw_leave and leave_unit == 'full_day')
+                is_half_leave = bool(raw_leave and leave_unit in ('half_morning', 'half_afternoon'))
+                half_label = 'Nghỉ sáng' if leave_unit == 'half_morning' else ('Nghỉ chiều' if leave_unit == 'half_afternoon' else '')
+                late_req = late_reqs.get(key)
+                cell = {
+                    'in': '', 'out': '', 'source': '', 'day_id': False, 'late': None, 'early': None,
+                    'in_at': None, 'out_at': None, 'location': '', 'location_override': False,
+                    'scheduled': scheduled, 'covered': False, 'cleared': False,
+                    'leave_note': '', 'conflict_note': '',
+                    'leave_unit': leave_unit, 'leave_half_label': half_label,
+                    'leave_requests': list(raw_leave.get('requests') or []) if raw_leave else [],
+                    'tp_leave_conflict': False,
+                    'tp_request_basis': raw_leave.get('handler_kind', '') if raw_leave else '',
+                    'late_request': late_req,
+                    'late_actual': None, 'late_excused': None, 'late_unexcused': None,
+                    'late_effective_actual': None, 'late_request_note': '',
+                }
                 day = day_map.get(key)
                 rec = enti.get(key)
                 cleared_corr = cleared_map.get(key)
                 punched = bool(day and (day.in_time or day.out_time or day.source_kind != 'enti'))
                 if work_date > today:
                     cell['state'] = 'future'
+                    if raw_leave:
+                        cell['leave_note'] = leave_label
                 elif cleared_corr:
                     # Explicit System Admin day deletion tombstone (DEC-078): suppress punches/events/ENTI
-                    # without deleting raw evidence; status follows schedule rules (no_punch_state).
+                    # without deleting raw evidence; approved leave/late NEVER restores a deleted punch.
                     cell.update(source='correction', covered=True, cleared=True)
                     finished = work_date < today or now_hour >= plan.end_hour(employee_id, work_date)
                     cell['state'] = no_punch_state(
-                        on_leave=bool(leave_label), scheduled=scheduled,
+                        on_leave=is_full_leave, scheduled=scheduled,
                         employed=plan.employed(employee_id, work_date), finished=finished,
                     )
-                    if cell['state'] == LEAVE and leave_label:
+                    if is_full_leave and cell['state'] == LEAVE:
                         cell['leave_note'] = leave_label
+                    elif is_half_leave:
+                        cell['leave_note'] = f'{leave_label} · Không ghi nhận giờ chấm công buổi còn lại'
                 elif events.get(key) and not (day and day.source_kind == 'correction'):
                     # Raw device punches, unless an approved correction / admin edit set the day's times.
                     punches = events[key]
@@ -453,12 +592,15 @@ class AttendanceDayOverview(models.Model):
                         location=((day.location_name or '').strip() if day_overridden else event_loc),
                         location_override=day_overridden,
                     )
-                    if leave_label and (cell['in'] or cell['out']):
+                    if is_full_leave and (cell['in'] or cell['out']):
                         cell['state'] = 'review'
+                        cell['tp_leave_conflict'] = True
                         cell['conflict_note'] = (
                             f"Xung đột: có {leave_label.lower()} nhưng vẫn ghi nhận giờ chấm máy "
                             f"({cell['in'] or '—'}–{cell['out'] or '—'})."
                         )
+                    elif is_half_leave:
+                        cell['leave_note'] = leave_label
                 elif punched:
                     src_kind = day.source_kind or 'excel'
                     if day.location_override:
@@ -475,26 +617,31 @@ class AttendanceDayOverview(models.Model):
                     # ENTI late belongs to ENTI's own first-in; a corrected first-in makes it unknown.
                     if rec and (rec.vao_dau or '') == (day.in_time or ''):
                         cell['late'], cell['early'] = rec.di_muon or 0, rec.ve_som or 0
-                    if leave_label and src_kind != 'correction' and (cell['in'] or cell['out']):
+                    if is_full_leave and src_kind != 'correction' and (cell['in'] or cell['out']):
                         cell['state'] = 'review'
+                        cell['tp_leave_conflict'] = True
                         cell['conflict_note'] = (
                             f"Xung đột: có {leave_label.lower()} nhưng vẫn ghi nhận giờ chấm máy "
                             f"({cell['in'] or '—'}–{cell['out'] or '—'})."
                         )
+                    elif is_half_leave:
+                        cell['leave_note'] = leave_label
                 elif day or rec or any(employee_id in people and first <= work_date <= last
                                        for first, last, people in coverage):
                     # A source covers the day and returned no punch at all.
                     cell['covered'] = True
                     finished = work_date < today or now_hour >= plan.end_hour(employee_id, work_date)
-                    cell['state'] = no_punch_state(on_leave=bool(leave_label), scheduled=scheduled,
+                    cell['state'] = no_punch_state(on_leave=is_full_leave, scheduled=scheduled,
                                                    employed=plan.employed(employee_id, work_date), finished=finished)
-                    if cell['state'] == LEAVE and leave_label:
+                    if is_full_leave and cell['state'] == LEAVE:
                         cell['leave_note'] = leave_label
+                    elif is_half_leave:
+                        cell['leave_note'] = f'{leave_label} · Chưa có giờ chấm công buổi còn lại'
                     if day:
                         cell.update(source=day.source_kind or 'excel', day_id=day.id)
                     elif rec:
                         cell['source'] = 'enti'
-                elif leave_label:
+                elif is_full_leave:
                     cell['state'] = LEAVE
                     cell['leave_note'] = leave_label
                 elif not plan.employed(employee_id, work_date):
@@ -503,6 +650,74 @@ class AttendanceDayOverview(models.Model):
                     cell['state'] = 'rest'
                 else:
                     cell['state'] = 'no_source'
+                    if is_half_leave:
+                        cell['leave_note'] = f'{leave_label} · Chưa có dữ liệu chấm công buổi còn lại'
+
+                # Half-day punch reconciliation & afternoon baseline adjustment (requires confirmed rule break window)
+                if is_half_leave and work_date <= today and (cell['in'] or cell['out']):
+                    rule_obj = plan.rule(employee_id, work_date)
+                    has_break = bool(rule_obj and rule_obj.start_hour < rule_obj.break_start < rule_obj.break_end < rule_obj.end_hour)
+                    in_f = _hhmm_to_float(cell['in'])
+                    out_f = _hhmm_to_float(cell['out'])
+                    if has_break:
+                        if leave_unit == 'half_morning':
+                            if in_f is not None and in_f < (rule_obj.break_start - 0.25):
+                                cell['tp_leave_conflict'] = True
+                                cell['conflict_note'] = (
+                                    f"Đối chiếu: có {leave_label.lower()} nhưng ghi nhận chấm công buổi sáng "
+                                    f"({cell['in'] or '—'}–{cell['out'] or '—'})."
+                                )
+                                if cell.get('source') != 'correction':
+                                    cell['state'] = 'review'
+                            elif in_f is not None:
+                                eff_late = max(0, round((in_f - rule_obj.break_end) * 60))
+                                cell['late_effective_actual'] = eff_late
+                                if cell['late'] is not None:
+                                    cell['late'] = eff_late
+                        elif leave_unit == 'half_afternoon':
+                            if out_f is not None and out_f > (rule_obj.break_end + 0.25):
+                                cell['tp_leave_conflict'] = True
+                                cell['conflict_note'] = (
+                                    f"Đối chiếu: có {leave_label.lower()} nhưng ghi nhận chấm công buổi chiều "
+                                    f"({cell['in'] or '—'}–{cell['out'] or '—'})."
+                                )
+                                if cell.get('source') != 'correction':
+                                    cell['state'] = 'review'
+
+                # Approved Late Arrival overlay: NEVER fabricates punches or alters raw ENTI timestamps!
+                if late_req:
+                    approved_min = max(0, int(late_req.get('approved_minutes') or 0))
+                    exp_time = late_req.get('expected_time') or '—'
+                    if work_date > today or not cell['in']:
+                        cell['late_actual'] = None
+                        cell['late_excused'] = 0
+                        cell['late_unexcused'] = None
+                        cell['late_request_note'] = (
+                            f"Đơn đi muộn {late_req['code']} đã duyệt đến {exp_time} ({approved_min} phút)"
+                            + ('' if work_date > today else ' · Chưa ghi nhận giờ vào thực tế.')
+                        )
+                    else:
+                        actual_late = cell['late_effective_actual'] if cell['late_effective_actual'] is not None else cell['late']
+                        if actual_late is not None:
+                            actual_int = max(0, int(actual_late))
+                            excused = min(actual_int, approved_min)
+                            unexcused = max(0, actual_int - excused)
+                            cell['late_actual'] = actual_int
+                            cell['late_excused'] = excused
+                            cell['late_unexcused'] = unexcused
+                            cell['late_request_note'] = (
+                                f"Đơn đi muộn {late_req['code']} (duyệt {approved_min}p): "
+                                f"Muộn thực tế {actual_int}p · Cho phép {excused}p · Vượt {unexcused}p."
+                            )
+                        else:
+                            cell['late_actual'] = None
+                            cell['late_excused'] = None
+                            cell['late_unexcused'] = None
+                            cell['late_request_note'] = (
+                                f"Đơn đi muộn {late_req['code']} đã duyệt đến {exp_time} ({approved_min} phút) · "
+                                f"Chưa xác định số phút muộn thực tế từ nguồn."
+                            )
+
                 cell['label'] = LABELS.get(cell['state'], '')
                 result[key] = cell
         return result, leave is not None
@@ -617,7 +832,16 @@ class AttendanceDayOverview(models.Model):
     @api.model
     def _tp_departments(self, company):
         departments = self.env['hr.department'].search([('company_id', 'in', [company.id, False])], order='tp_sequence, id')
-        return [{'id': dept.id, 'name': dept.complete_name or dept.name} for dept in departments]
+        has_kind = 'tp_department_kind' in self.env['hr.department']._fields
+        return [{
+            'id': dept.id,
+            'name': (
+                f'{dept.complete_name or dept.name} (Phòng ảo)'
+                if (has_kind and dept.tp_department_kind == 'virtual')
+                else (dept.complete_name or dept.name)
+            ),
+            'is_virtual': bool(has_kind and dept.tp_department_kind == 'virtual'),
+        } for dept in departments]
 
     @api.model
     def _tp_file_periods(self, company, limit=12):
@@ -1008,7 +1232,11 @@ class AttendanceDayOverview(models.Model):
                        cells=[{'date': day.isoformat(),
                                'can_delete': _cell_can_delete(cells[row['id'], day]),
                                **{key: cells[row['id'], day][key]
-                                  for key in ('in', 'out', 'state', 'label', 'late', 'cleared', 'leave_note', 'conflict_note')}}
+                                  for key in (
+                                      'in', 'out', 'state', 'label', 'late', 'cleared',
+                                      'leave_note', 'conflict_note', 'leave_unit', 'leave_half_label',
+                                      'late_request', 'late_actual', 'late_excused', 'late_unexcused', 'late_request_note',
+                                  )}}
                               for day in days])
         result.update(day_columns=[{'date': day.isoformat(), 'label': str(day.day),
                                     'weekday': WEEKDAY_LABELS[day.weekday()], 'weekend': day.weekday() >= 5}
@@ -1035,6 +1263,15 @@ class AttendanceDayOverview(models.Model):
                          'future': work_date > today, 'is_today': work_date == today,
                          'corrected': cell.get('source') == 'correction' and not cell.get('cleared'),
                          'cleared': bool(cell.get('cleared')),
+                         'leave_unit': cell.get('leave_unit') or '',
+                         'leave_half_label': cell.get('leave_half_label') or '',
+                         'leave_note': cell.get('leave_note') or '',
+                         'conflict_note': cell.get('conflict_note') or '',
+                         'late_request': cell.get('late_request'),
+                         'late_actual': cell.get('late_actual'),
+                         'late_excused': cell.get('late_excused'),
+                         'late_unexcused': cell.get('late_unexcused'),
+                         'late_request_note': cell.get('late_request_note') or '',
                          'can_delete': _cell_can_delete(cell)})
         return {'employee': {key: person[key] for key in ('id', 'name', 'code', 'department')},
                 'start': start.isoformat(), 'end': end.isoformat(), 'period_label': range_label(start, end),
@@ -1108,6 +1345,39 @@ class AttendanceDayOverview(models.Model):
                 ).strftime('%d/%m/%Y %H:%M') if req.withdrawn_at else '',
                 'can_withdraw': req.tp_can_withdraw,
             })
+        # Load caller's own leave_request & late_arrival requests in [start, end] for direct day linking
+        by_date_att_reqs = defaultdict(list)
+        if 'tp.request' in self.env:
+            Req = self.env['tp.request']
+            has_late = 'late_date' in Req._fields
+            req_dom = [
+                ('company_id', '=', company.id),
+                ('requester_user_id', '=', self.env.uid),
+                ('handler_kind', 'in', ('leave_request', 'late_arrival') if has_late else ('leave_request',)),
+            ]
+            for areq in Req.search(req_dom, order='submitted_at desc, id desc'):
+                info = {
+                    'id': areq.id,
+                    'version': areq.version,
+                    'code': areq.code,
+                    'title': areq.title,
+                    'handler_kind': areq.handler_kind,
+                    'type_label': 'Nghỉ phép' if areq.handler_kind == 'leave_request' else 'Xin đi muộn',
+                    'approval_state': areq.approval_state,
+                    'status_label': areq._tp_status_label() if hasattr(areq, '_tp_status_label') else areq.approval_state,
+                    'time_summary': areq._tp_attendance_time_summary() if hasattr(areq, '_tp_attendance_time_summary') else '',
+                    'decided_summary': areq._tp_decided_summary() if hasattr(areq, '_tp_decided_summary') else '',
+                    'can_withdraw': bool(areq.approval_state in ('draft', 'pending', 'returned') and areq.type_id.allow_withdraw),
+                    'url': f'/app/de-nghi/ho-so/{areq.id}',
+                }
+                if areq.handler_kind == 'leave_request' and areq.leave_date_from and areq.leave_date_to:
+                    if areq.leave_date_from <= end and areq.leave_date_to >= start:
+                        for d in dates_between(max(areq.leave_date_from, start), min(areq.leave_date_to, end)):
+                            by_date_att_reqs[d].append(info)
+                elif has_late and areq.handler_kind == 'late_arrival' and areq.late_date:
+                    if start <= areq.late_date <= end:
+                        by_date_att_reqs[areq.late_date].append(info)
+
         Period = self.env['tp.hr.attendance.period']
         locked_ranges = Period._tp_locked_ranges([company.id])
         tz_ctx = self.with_context(tz=DEFAULT_TZ)
@@ -1131,6 +1401,7 @@ class AttendanceDayOverview(models.Model):
                         'source_label': session_sources.get(session.source, ''),
                     })
             day_requests = by_date_requests.get(work_date, [])
+            day_att_reqs = by_date_att_reqs.get(work_date, [])
             updated_at = ''
             if record and record.source_updated_at:
                 stamp = fields.Datetime.context_timestamp(tz_ctx, record.source_updated_at)
@@ -1138,9 +1409,11 @@ class AttendanceDayOverview(models.Model):
             weekday_index = work_date.weekday()
             conflict_note = cell.get('conflict_note') or ''
             leave_note = cell.get('leave_note') or ''
+            late_request_note = cell.get('late_request_note') or ''
             has_detail = bool(
-                sessions or day_requests or locked or cell.get('source') or record or conflict_note or leave_note
-                or cell.get('cleared') or (can_admin_edit and work_date <= today),
+                sessions or day_requests or day_att_reqs or locked or cell.get('source') or record
+                or conflict_note or leave_note or late_request_note
+                or cell.get('cleared') or (can_admin_edit and work_date <= today) or ('tp.request' in self.env),
             )
             all_rows.append({
                 'date': work_date.isoformat(),
@@ -1158,6 +1431,13 @@ class AttendanceDayOverview(models.Model):
                 'cleared': bool(cell.get('cleared')),
                 'can_delete': _cell_can_delete(cell),
                 'late': late_of(cell) if cell['state'] not in UNDRAWN else None,
+                'late_actual': cell.get('late_actual'),
+                'late_excused': cell.get('late_excused'),
+                'late_unexcused': cell.get('late_unexcused'),
+                'late_request': cell.get('late_request'),
+                'late_request_note': late_request_note,
+                'leave_unit': cell.get('leave_unit') or '',
+                'leave_half_label': cell.get('leave_half_label') or '',
                 'weekend': weekday_index >= 5,
                 'sunday': weekday_index == 6,
                 'future': work_date > today,
@@ -1165,6 +1445,7 @@ class AttendanceDayOverview(models.Model):
                 'lock_state': 'locked' if locked else 'open',
                 'sessions': sessions,
                 'requests': day_requests,
+                'attendance_requests': day_att_reqs,
                 'updated_at': updated_at,
                 'conflict_note': conflict_note,
                 'leave_note': leave_note,
@@ -1197,6 +1478,7 @@ class AttendanceDayOverview(models.Model):
         page_rows, pager = _page(dataset['filtered_rows'], params, default_size=100)
         return dict({
             'has_employee': True,
+            'has_request_app': 'tp.request' in self.env,
             'can_admin_edit': can_admin_edit,
             'employee': {
                 'id': employee.id,

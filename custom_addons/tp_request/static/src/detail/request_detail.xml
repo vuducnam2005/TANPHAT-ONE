@@ -432,6 +432,16 @@
                                                 </t>
                                             </select>
                                         </div>
+                                        <div class="tp_req_field" t-if="d.handler_kind === 'leave_request'">
+                                            <label class="tp_req_label">Hình thức nghỉ <span class="tp_req_star">*</span></label>
+                                            <select id="req_leave_unit" class="tp_req_select"
+                                                    t-att-value="this.state.editForm.leave_unit"
+                                                    t-on-change="(ev) => this.onEditField('leave_unit', ev)">
+                                                <t t-foreach="this.state.bootstrap?.leave_units || [{key:'full_day',label:'Cả ngày'},{key:'half_morning',label:'Nửa ngày sáng'},{key:'half_afternoon',label:'Nửa ngày chiều'}]" t-as="lu" t-key="lu.key">
+                                                    <option t-att-value="lu.key"><t t-out="lu.label"/></option>
+                                                </t>
+                                            </select>
+                                        </div>
                                         <div class="tp_req_field" t-if="d.handler_kind === 'business_trip'">
                                             <label class="tp_req_label">Địa điểm / tuyến công tác <span class="tp_req_star">*</span></label>
                                             <input id="req_trip_dest" type="text" class="tp_req_input"
@@ -453,20 +463,49 @@
                                         <div class="tp_req_field">
                                             <label class="tp_req_label">Đến ngày <span class="tp_req_star">*</span></label>
                                             <input id="req_leave_to" type="date" class="tp_req_input"
+                                                   t-att-disabled="d.handler_kind === 'leave_request' and this.state.editForm.leave_unit !== 'full_day'"
                                                    t-att-value="this.state.editForm.leave_date_to"
                                                    t-on-input="(ev) => this.onEditField('leave_date_to', ev)"/>
                                         </div>
-                                        <div class="tp_req_field">
+                                        <div class="tp_req_field" t-if="d.handler_kind === 'business_trip'">
                                             <label class="tp_req_label">Số ngày <span class="tp_req_star">*</span></label>
                                             <input id="req_leave_days" type="number" min="0.5" step="0.5" class="tp_req_input"
                                                    t-att-value="this.state.editForm.leave_days_count"
                                                    t-on-input="(ev) => this.onEditField('leave_days_count', ev)"/>
                                         </div>
+                                        <div class="tp_req_field" t-if="d.handler_kind === 'leave_request'">
+                                            <label class="tp_req_label">Người nhận bàn giao</label>
+                                            <select id="req_leave_handover_emp" class="tp_req_select"
+                                                    t-att-value="this.state.editForm.leave_handover_employee_id"
+                                                    t-on-change="(ev) => this.onEditField('leave_handover_employee_id', ev)">
+                                                <option value="">-- Không chỉ định --</option>
+                                                <t t-foreach="this.state.bootstrap?.handover_employees || []" t-as="he" t-key="he.id">
+                                                    <option t-att-value="he.id"><t t-out="he.name"/><t t-if="he.department"> · <t t-out="he.department"/></t></option>
+                                                </t>
+                                            </select>
+                                        </div>
                                         <div class="tp_req_field is-full">
-                                            <label class="tp_req_label">Người nhận bàn giao công việc</label>
+                                            <label class="tp_req_label">Ghi chú bàn giao công việc</label>
                                             <input type="text" class="tp_req_input"
                                                    t-att-value="this.state.editForm.leave_handover_note"
                                                    t-on-input="(ev) => this.onEditField('leave_handover_note', ev)"/>
+                                        </div>
+                                    </t>
+
+                                    <t t-if="d.handler_kind === 'late_arrival'">
+                                        <div class="tp_req_field">
+                                            <label class="tp_req_label">Ngày xin đi muộn <span class="tp_req_star">*</span></label>
+                                            <input id="req_late_date" type="date" class="tp_req_input"
+                                                   t-att-value="this.state.editForm.late_date"
+                                                   t-on-input="(ev) => this.onEditField('late_date', ev)"/>
+                                        </div>
+                                        <div class="tp_req_field">
+                                            <label class="tp_req_label">Giờ dự kiến đến (HH:MM) <span class="tp_req_star">*</span></label>
+                                            <TpTime24Field id="'req_late_expected'"
+                                                           value="this.state.editForm.late_expected_time"
+                                                           invalid="this.hasEditError('req_late_expected')"
+                                                           disabled="this.state.busy"
+                                                           onChange="(val) => this.onEditTimeField('late_expected_time', val)"/>
                                         </div>
                                     </t>
 
@@ -615,6 +654,10 @@
                                         <span class="tp_req_meta_k">Loại nghỉ đăng ký</span>
                                         <strong class="tp_req_meta_v"><t t-out="d.leave_trip.leave_kind_label || '—'"/></strong>
                                     </div>
+                                    <div class="tp_req_meta_item" t-if="d.handler_kind === 'leave_request'">
+                                        <span class="tp_req_meta_k">Hình thức nghỉ</span>
+                                        <strong class="tp_req_meta_v"><t t-out="d.leave_trip.leave_unit_label || 'Cả ngày'"/></strong>
+                                    </div>
                                     <div class="tp_req_meta_item" t-if="d.handler_kind === 'business_trip'">
                                         <span class="tp_req_meta_k">Địa điểm / tuyến công tác</span>
                                         <strong class="tp_req_meta_v is-highlight"><t t-out="d.leave_trip.trip_destination || '—'"/></strong>
@@ -628,12 +671,46 @@
                                         <strong class="tp_req_meta_v"><t t-out="d.leave_trip.date_from_display || '—'"/> → <t t-out="d.leave_trip.date_to_display || '—'"/></strong>
                                     </div>
                                     <div class="tp_req_meta_item">
-                                        <span class="tp_req_meta_k">Số ngày đăng ký</span>
-                                        <strong class="tp_req_meta_v is-highlight"><t t-out="d.leave_trip.days_count"/> ngày</strong>
+                                        <span class="tp_req_meta_k">Số ngày công nghỉ</span>
+                                        <strong class="tp_req_meta_v is-highlight">
+                                            <t t-out="d.leave_trip.days_count"/> ngày
+                                            <t t-if="d.leave_trip.duration_hours"> (<t t-out="d.leave_trip.duration_hours"/> giờ)</t>
+                                        </strong>
+                                    </div>
+                                    <div class="tp_req_meta_item" t-if="d.leave_trip.handover_employee_name">
+                                        <span class="tp_req_meta_k">Người nhận bàn giao</span>
+                                        <strong class="tp_req_meta_v"><t t-out="d.leave_trip.handover_employee_name"/></strong>
                                     </div>
                                     <div class="tp_req_meta_item" t-if="d.leave_trip.handover_note">
-                                        <span class="tp_req_meta_k">Người nhận bàn giao</span>
+                                        <span class="tp_req_meta_k">Ghi chú bàn giao</span>
                                         <span class="tp_req_meta_v"><t t-out="d.leave_trip.handover_note"/></span>
+                                    </div>
+                                </div>
+
+                                <!-- Late Arrival details -->
+                                <div class="tp_req_meta_grid" t-if="d.handler_kind === 'late_arrival' and d.late_arrival">
+                                    <div class="tp_req_meta_item">
+                                        <span class="tp_req_meta_k">Ngày xin đi muộn</span>
+                                        <strong class="tp_req_meta_v">
+                                            <t t-out="d.late_arrival.date_display || '—'"/>
+                                            <span t-if="d.late_arrival.is_retroactive" class="tp_req_badge is-returned ms-1">Đơn hồi tố</span>
+                                        </strong>
+                                    </div>
+                                    <div class="tp_req_meta_item">
+                                        <span class="tp_req_meta_k">Giờ bắt đầu ca theo lịch</span>
+                                        <strong class="tp_req_meta_v"><t t-out="d.late_arrival.schedule_start || '—'"/></strong>
+                                    </div>
+                                    <div class="tp_req_meta_item">
+                                        <span class="tp_req_meta_k">Giờ dự kiến đến</span>
+                                        <strong class="tp_req_meta_v is-highlight"><t t-out="d.late_arrival.expected_time || '—'"/></strong>
+                                    </div>
+                                    <div class="tp_req_meta_item">
+                                        <span class="tp_req_meta_k">Thời lượng xin đi muộn</span>
+                                        <strong class="tp_req_meta_v is-highlight"><t t-out="d.late_arrival.minutes"/> phút</strong>
+                                    </div>
+                                    <div class="tp_req_meta_item is-full-span" t-if="d.late_arrival.schedule_note">
+                                        <span class="tp_req_meta_k">Căn cứ lịch làm việc</span>
+                                        <span class="tp_req_meta_v"><t t-out="d.late_arrival.schedule_note"/></span>
                                     </div>
                                 </div>
 
@@ -1111,6 +1188,23 @@
                                 <span t-attf-class="tp_req_badge #{ap.cls}" t-out="d.route.status_label"/>
                             </div>
                             <dl class="tp_req_route_dl">
+                                <t t-if="d.attendance_routing?.is_any_one_attendance">
+                                    <dt>Cơ chế duyệt</dt>
+                                    <dd>
+                                        <span>Quản lý trực tiếp, Admin hệ thống và Admin tối cao cùng nhận đơn — <strong>chỉ cần 1 người duyệt là đơn có hiệu lực</strong>.</span>
+                                    </dd>
+                                    <t t-if="d.attendance_routing.direct_manager_name">
+                                        <dt>Quản lý trực tiếp</dt>
+                                        <dd>
+                                            <strong t-out="d.attendance_routing.direct_manager_name"/>
+                                            <small t-if="d.attendance_routing.direct_manager_source_label" class="tp_req_muted"> (<t t-out="d.attendance_routing.direct_manager_source_label"/>)</small>
+                                        </dd>
+                                    </t>
+                                    <t t-if="d.attendance_routing.decided_summary">
+                                        <dt>Kết quả xử lý</dt>
+                                        <dd><strong t-out="d.attendance_routing.decided_summary"/> — những người còn lại không cần duyệt tiếp.</dd>
+                                    </t>
+                                </t>
                                 <t t-if="d.approval_state === 'pending'">
                                     <dt>Người đang xử lý</dt>
                                     <dd>
@@ -1131,7 +1225,11 @@
                                     <dd><t t-out="d.route.escalated_by"/></dd>
                                 </t>
                             </dl>
-                            <div class="tp_req_system_chip_row" t-if="!d.route.is_special">
+                            <div class="tp_req_alert is-warning" t-if="d.attendance_routing?.direct_manager_warning">
+                                <i class="oi" data-icon="info" aria-hidden="true"/>
+                                <span t-out="d.attendance_routing.direct_manager_warning"/>
+                            </div>
+                            <div class="tp_req_system_chip_row" t-if="!d.route.is_special and !d.attendance_routing?.is_any_one_attendance">
                                 <span class="tp_req_system_chip" t-att-title="this.names(d.route.system_admins) or null">
                                     <i class="oi" data-icon="verified_user" aria-hidden="true"/>
                                     <span>Admin hệ thống — Tự động nhận</span>

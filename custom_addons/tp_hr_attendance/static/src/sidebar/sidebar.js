@@ -11,6 +11,7 @@ import {
 
 const ATT_GROUP_ICONS = {
     "tp_hr_attendance.menu_group_attendance": "schedule",
+    "tp_request.menu_att_requests_group": "fact_check",
     "tp_hr_attendance.menu_group_attendance_admin": "tune",
     "tp_hr_attendance.menu_group_attendance_config": "settings",
 };
@@ -19,6 +20,9 @@ const ATT_LEAF_ICONS = {
     "tp_hr_attendance.menu_dashboard": "dashboard",
     "tp_hr_attendance.menu_board": "table_view",
     "tp_hr_attendance.menu_mine": "event_available",
+    "tp_request.menu_att_req_mine": "assignment",
+    "tp_request.menu_att_req_to_approve": "pending_actions",
+    "tp_request.menu_att_req_processed": "task_alt",
 };
 
 const ACTION_TO_LEAF_XMLIDS = {
@@ -28,6 +32,9 @@ const ACTION_TO_LEAF_XMLIDS = {
     "tp_hr_attendance.action_board": ["tp_hr_attendance.menu_board"],
     "tp_hr_attendance.action_mine": ["tp_hr_attendance.menu_mine"],
     "tp_hr_attendance.action_my_requests": ["tp_hr_attendance.menu_mine"],
+    "tp_request.action_att_req_mine": ["tp_request.menu_att_req_mine"],
+    "tp_request.action_att_req_to_approve": ["tp_request.menu_att_req_to_approve"],
+    "tp_request.action_att_req_processed": ["tp_request.menu_att_req_processed"],
     "tp_hr_attendance.action_sources": ["tp_hr_attendance.menu_sources"],
     "tp_hr_attendance.action_enti_employee_images": ["tp_hr_attendance.menu_admin_enti_images", "tp_hr_attendance.menu_sources"],
     "tp_hr_attendance.action_events": ["tp_hr_attendance.menu_admin_events", "tp_hr_attendance.menu_sources"],
@@ -76,7 +83,9 @@ function isAttendanceAction(action) {
     return (
         str(action.xml_id).startsWith("tp_hr_attendance.") ||
         str(action.tag).startsWith("tp_hr_attendance.") ||
-        str(action.res_model).startsWith("tp.hr.attendance.")
+        str(action.res_model).startsWith("tp.hr.attendance.") ||
+        str(action.tag) === "tp_request.att_requests" ||
+        str(action.xml_id).startsWith("tp_request.action_att_req_")
     );
 }
 
