@@ -1,25 +1,25 @@
 {
   "schema_version": 1,
   "scope_version": 1,
-  "updated_at": "2026-12-06T15:55:35.254317+00:00",
-  "last_change_id": "CHG-20261206-001",
-  "code_digest": "438af7a16dc80c13a02faca66235950ac22b2e1c51a57a047c96b754c30d47f5",
-  "code_file_count": 938,
+  "updated_at": "2026-12-07T04:56:19.953190+00:00",
+  "last_change_id": "CHG-20261207-001",
+  "code_digest": "7f6419616067d677e1a53e79379069f23dbe50a9a370ad0235a06f614123d1d6",
+  "code_file_count": 946,
   "documentation": {
-    "docs/PROJECT_STATUS.md": "0344cba4d35d78cbe6a4640c1e3dac00cb1063ba7dc668cd1186a6f64ec6679a",
-    "docs/CHANGELOG.md": "072aa05323312a2543a6b3469ba40420c577db32bfc7f557b558e93805991c45",
+    "docs/PROJECT_STATUS.md": "1e2f1f124e4377ebed34e3b2c17c6df0885138f6dad7033cf91aa04332d42cac",
+    "docs/CHANGELOG.md": "53bc0740b4351c8ec8cdf782a100b4925e427ddd106654049e2b548e37f5a9df",
     "AGENTS.md": "d18b361622deb43c95a4813b571c8802da7c6e49771695b57a352b5a241ea8ab",
     "README_TANPHAT.md": "405fa341eb32b5cfa3d590f5ba8c68dc181026c7cfc2a851dbfd37fb27bc9bf2",
     "docs/AI_CHANGE_WORKFLOW.md": "66b9552e89cd4b5bf1ce0d3a5a2abe487f0aad60db6d2490ed9790f9e56d4528",
     "docs/ROADMAP.md": "eb762826b3aa52ff6c476bcf4a61100e2b1a1ff2c685680a9f0b5771b4b8aeca",
-    "docs/DECISIONS.md": "aa6e56f60b0d3295a2ff0963557fb133159bb5631c2be0c374c540568a9a3caf",
+    "docs/DECISIONS.md": "f0337e8980ba903113938687e1eb39ba3847177ad2ff932f9daddc93500df4ae",
     "docs/HANDOFF_TEMPLATE.md": "c7f2182efec0f0f66ac133dc7926f619b5935db5ba65d477b88830a3b2346471",
-    "docs/architecture/TP_BUSINESS_WORKFLOW.md": "60ca5fbb7fb46bc57b85686953b7b48efea821e3493948d218c3bb1e7fc12097",
+    "docs/architecture/TP_BUSINESS_WORKFLOW.md": "1f5952d1cf3d06b20293838cb4cc7d18cd54ea0fc2529635274e3f3ed2ab86e3",
     "docs/architecture/TP_DATABASE_DESIGN.md": "a5f098aa502f1cac3e0e9465c692c6cfed643dce869753eecea3b4d0ed99526a",
     "docs/architecture/TP_PLATFORM_SOURCE_STRUCTURE.md": "ab116137fac640d5bb583a8a3eb931dde703b0343c6a70ddfa927715e515792b",
     "docs/architecture/TP_PRODUCT_NAMING.md": "008b98f50c87a5a441f7da5c6c2c30072a99ac4d103cfeecadcd3a310d43d105"
   },
   "reported_checks": [
-    "ruff/py_compile/node/xml 0 errors; JS launcher 5/5 PASS; odoo tp_tanphat_test TestAiAssistantHrAttendance 7/7 + TestAiPolicy001 6/6 PASS; deploy-dev 20a7117b PASS (disabled_dev + RO ValidationError + RBAC); release-prod rel-20261206-002 PASS (backup 20261206T224537, tp-9router independent on PAC-PC, live test/chat/tool-calling HTTP 200, RBAC & recreate persistence PASS)"
+    "py_compile/ruff/node--check/XML 0 err; tp_tanphat_test upgrade 6 modules RC=0; TestVirtualDepartment 3/3 PASS; TestAttendanceLeaveLate 6/6 PASS; TestHrWorkspace 12/12 + TestEnterpriseRequestTypes 4/4 + TestRequestManagementRoute 22/22 PASS; TestAttendanceLeaveLateHttp Playwright Chromium Desktop 1440x900 & Mobile 390x844 PASS (0 console/page errors); DEV deploy-dev 45542785 on tp-dev-odoo (8079/tp_tanphat_review) PASS (health 200, neutralized=True, 0 log errors); PROD untouched"
   ]
 }
