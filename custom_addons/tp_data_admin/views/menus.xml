@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- DATA-ADMIN-001: inside the existing administration area, only for Admin hệ thống tối cao / Admin hệ thống. -->
+    <menuitem id="menu_data_admin_root" name="Quản trị dữ liệu" parent="base.menu_administration" sequence="4"
+              groups="tp_admin_delegation.group_original_admin"/>
+    <menuitem id="menu_data_trash" name="Thùng rác" parent="menu_data_admin_root" action="action_tp_data_trash"
+              sequence="10" groups="tp_admin_delegation.group_original_admin"/>
+    <menuitem id="menu_data_admin_log" name="Nhật ký quản trị dữ liệu" parent="menu_data_admin_root"
+              action="action_tp_data_admin_log" sequence="20" groups="tp_admin_delegation.group_original_admin"/>
+</odoo>

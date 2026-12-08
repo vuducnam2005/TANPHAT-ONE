@@ -1,5 +1,16 @@
 # TPD Holding — Sổ quyết định
 
+## DEC-090 — Quyền quản trị dữ liệu cho Admin hệ thống tối cao & Admin hệ thống: Thùng rác, Khôi phục, Xóa vĩnh viễn có bảo toàn hiệu lực (`tp_data_admin 20.0.1.0.0`, DATA-ADMIN-001, 08/12/2026)
+
+- **Bối cảnh:** Nhiều bảng lịch sử (lịch sử sửa công/đối chiếu, nhật ký nguồn, kết quả chọn nguồn, lịch sử nhập file, lịch sử duyệt đơn) bị guard chặn xóa tuyệt đối, kể cả với Admin tối cao; xóa dữ liệu nghiệp vụ không có thùng rác, không lý do, không nhật ký và có rủi ro làm công quay về số cũ khi xóa nguồn hiệu lực.
+- **Quyết định:**
+  1. Chỉ cấp `supreme_admin` và `system_admin` (năng lực chính thức `tp_admin_delegation`, kiểm lại trên server mỗi lần gọi, khóa dòng ủy quyền, theo công ty) được dùng luồng mới. Cấp `admin`, Trưởng phòng, HR, nhân viên giữ nguyên quyền cũ; không dựa login/ID/`base.group_system`/context.
+  2. Addon riêng `tp_data_admin`: một dịch vụ `tp.data.admin` (preview → execute có digest, lý do bắt buộc, khóa `NOWAIT`, khóa đồng bộ ENTI, `operation_key` chống bấm đúp, tối đa 200/lô) + adapter đăng ký tường minh cho từng model; không monkey-patch `BaseModel`, không `sudo().unlink()` model tùy ý. Danh sách model cấm (tài khoản, nhóm, ủy quyền, ACL/rule, metadata `ir.*`, secret/API key/passkey, nhật ký quản trị).
+  3. Xóa mặc định = **Thùng rác** (`tp.data.trash`, lưu trữ/ẩn có người/lúc/lý do/ảnh hưởng); **Xóa vĩnh viễn** là hành động riêng, phân tích phụ thuộc, gõ `XÓA VĨNH VIỄN` + lý do, không DROP/CASCADE ngoài kiểm soát, không xóa blob còn dùng. Không dọn tự động theo lịch, không xóa dữ liệu khi cài/nâng cấp.
+  4. Chấm công: tách **ghi chú hiển thị** khỏi **nguồn hiệu lực**. Ẩn lịch sử chỉ bật cờ hiển thị; xóa vĩnh viễn bản đã duyệt phải tạo bản mang hiệu lực (carrier) và so dấu vân tay kết quả ngày trước/sau (lệch → rollback). "Xóa công ngày" dùng luồng tombstone `clear_day` có sẵn; "Hoàn tác công" là thao tác riêng có xem trước và kiểm kỳ khóa. ENTI không tạo lại ngày đã xóa.
+  5. Bảng tổng hợp/SQL/computed không sửa trực tiếp; Nhân viên (HR-DELETE-010), Thông báo (Thu hồi), Thiết bị giữ luồng sẵn có.
+- **Hệ quả:** Nhật ký `tp.data.admin.log` bất biến cho mọi thực thi của admin; lần gọi trái phép chỉ ghi cảnh báo log máy chủ. Rollback phải gỡ addon trước khi lùi image (runbook `DATA_ADMIN_001_DEPLOY_AND_ROLLBACK.md`).
+
 ## DEC-089 — Tổng quan chấm công tự chuyển ngày theo giờ Việt Nam và hiển thị liên tục nhiều ngày (`tp_hr_attendance 20.0.4.2.0`, ATT-OVERVIEW-ROLLOVER-001, 08/12/2026)
 
 - **Bối cảnh:** Khi mở `Tổng quan chấm công` qua nửa đêm (`00:00` `Asia/Ho_Chi_Minh`), dashboard vẫn giữ ngày hôm trước cho tới khi F5 do `dashboard.load()` ghi đè `state.date = data.date` còn `dashboard.params()` gửi cố định `date: state.date`, đồng thời `goToday()` đọc `this.data?.today` đã cũ và `useAttendanceLive` chưa có cơ chế bắt mốc chuyển ngày, wake sau sleep/offline, tách trạng thái nguồn ENTI với thời điểm làm mới màn hình hay cảnh báo hết phiên/mất mạng cho màn hình treo liên tục.

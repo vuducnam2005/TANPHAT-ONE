@@ -1,0 +1,4 @@
+id,name,model_id,group_id/id,operation,domain
+access_data_trash_sysadmin,Thùng rác (Admin hệ thống),tp.data.trash,tp_admin_delegation.group_original_admin,r,"[('company_id', 'in', company_ids)]"
+access_data_log_sysadmin,Nhật ký quản trị dữ liệu (Admin hệ thống),tp.data.admin.log,tp_admin_delegation.group_original_admin,r,"[('company_id', 'in', company_ids)]"
+access_data_wizard_sysadmin,Hộp thoại quản trị dữ liệu (Admin hệ thống),tp.data.admin.wizard,tp_admin_delegation.group_original_admin,crud,"[('create_uid', '=', user.id)]"

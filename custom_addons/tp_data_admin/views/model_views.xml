@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Admin note on an attendance correction: shown read-only; set only through "Ghi chú quản trị" (no hour change). -->
+    <record id="correction_form_admin_note" model="ir.ui.view">
+        <field name="name">tp.hr.attendance.correction.form.data.admin</field>
+        <field name="model">tp.hr.attendance.correction</field>
+        <field name="inherit_id" ref="tp_hr_attendance.correction_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='review_note']" position="after">
+                <field name="tp_admin_note" readonly="1" invisible="not tp_admin_note"/>
+                <field name="tp_admin_note_by_id" readonly="1" invisible="not tp_admin_note" options="{'no_open': True}"/>
+                <field name="tp_admin_note_at" readonly="1" invisible="not tp_admin_note"/>
+                <field name="tp_history_hidden" readonly="1" invisible="not tp_history_hidden"/>
+            </xpath>
+        </field>
+    </record>
+</odoo>

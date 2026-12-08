@@ -1,0 +1,207 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_tp_data_trash_list" model="ir.ui.view">
+        <field name="name">tp.data.trash.list</field>
+        <field name="model">tp.data.trash</field>
+        <field name="arch" type="xml">
+            <list string="Thùng rác" create="0" edit="0" delete="0" default_order="deleted_at desc"
+                  decoration-muted="state != 'trashed'" decoration-danger="state == 'purged'">
+                <header>
+                    <button name="action_open_restore" type="object" string="Khôi phục" class="btn-secondary"/>
+                    <button name="action_open_purge" type="object" string="Xóa vĩnh viễn" class="btn-danger"/>
+                </header>
+                <field name="module_label" string="Phân hệ" optional="show"/>
+                <field name="model_label" string="Loại dữ liệu"/>
+                <field name="res_code" string="Mã"/>
+                <field name="res_name" string="Tên / mô tả"/>
+                <field name="company_id" optional="show" groups="base.group_multi_company"/>
+                <field name="deleted_by_id" string="Người xóa" widget="many2one_avatar_user"/>
+                <field name="deleted_at" string="Thời gian xóa"/>
+                <field name="reason" string="Lý do" optional="show"/>
+                <field name="state" widget="badge" decoration-info="state == 'trashed'"
+                       decoration-success="state == 'restored'" decoration-danger="state == 'purged'"/>
+                <field name="can_restore" column_invisible="1"/>
+                <field name="can_purge" column_invisible="1"/>
+                <button name="action_open_restore" type="object" icon="fa-undo" title="Khôi phục"
+                        invisible="not can_restore"/>
+                <button name="action_open_purge" type="object" icon="fa-trash" title="Xóa vĩnh viễn"
+                        class="text-danger" invisible="not can_purge"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_tp_data_trash_form" model="ir.ui.view">
+        <field name="name">tp.data.trash.form</field>
+        <field name="model">tp.data.trash</field>
+        <field name="arch" type="xml">
+            <form string="Bản ghi trong thùng rác" create="0" edit="0" delete="0">
+                <header>
+                    <button name="action_open_restore" type="object" string="Khôi phục" class="btn-primary"
+                            invisible="not can_restore"/>
+                    <button name="action_open_purge" type="object" string="Xóa vĩnh viễn" class="btn-danger"
+                            invisible="not can_purge"/>
+                    <button name="action_open_record" type="object" string="Xem bản ghi gốc"
+                            invisible="state == 'purged'"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <div class="oe_title"><h2><field name="display_label"/></h2></div>
+                    <group>
+                        <group string="Bản ghi">
+                            <field name="module_label"/>
+                            <field name="model_label"/>
+                            <field name="res_code"/>
+                            <field name="res_name"/>
+                            <field name="company_id"/>
+                            <field name="mechanism"/>
+                            <field name="res_model" groups="base.group_no_one"/>
+                            <field name="res_id" groups="base.group_no_one"/>
+                        </group>
+                        <group string="Xóa">
+                            <field name="deleted_by_id"/>
+                            <field name="deleted_at"/>
+                            <field name="reason"/>
+                        </group>
+                        <group string="Khôi phục" invisible="not restored_at">
+                            <field name="restored_by_id"/>
+                            <field name="restored_at"/>
+                            <field name="restore_reason"/>
+                        </group>
+                        <group string="Xóa vĩnh viễn" invisible="not purged_at">
+                            <field name="purged_by_id"/>
+                            <field name="purged_at"/>
+                            <field name="purge_reason"/>
+                            <field name="preserved_ref"/>
+                        </group>
+                    </group>
+                    <group string="Ảnh hưởng đã xem trước"><field name="impact" nolabel="1" colspan="2"/></group>
+                    <group string="Định danh kỹ thuật" groups="base.group_no_one">
+                        <field name="detail_text" nolabel="1" colspan="2"/>
+                    </group>
+                    <field name="can_restore" invisible="1"/>
+                    <field name="can_purge" invisible="1"/>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_tp_data_trash_search" model="ir.ui.view">
+        <field name="name">tp.data.trash.search</field>
+        <field name="model">tp.data.trash</field>
+        <field name="arch" type="xml">
+            <search string="Tìm trong thùng rác">
+                <field name="res_name" string="Từ khóa"
+                       filter_domain="['|', '|', '|', ('res_name', 'ilike', self), ('res_code', 'ilike', self), ('reason', 'ilike', self), ('model_label', 'ilike', self)]"/>
+                <field name="module_label" string="Phân hệ"/>
+                <field name="model_label" string="Loại dữ liệu"/>
+                <field name="deleted_by_id" string="Người xóa"/>
+                <field name="company_id"/>
+                <filter name="trashed" string="Đang trong thùng rác" domain="[('state', '=', 'trashed')]"/>
+                <filter name="restored" string="Đã khôi phục" domain="[('state', '=', 'restored')]"/>
+                <filter name="purged" string="Đã xóa vĩnh viễn" domain="[('state', '=', 'purged')]"/>
+                <separator/>
+                <filter name="mine" string="Tôi xóa" domain="[('deleted_by_id', '=', uid)]"/>
+                <filter name="deleted_at" string="Thời gian xóa" date="deleted_at"/>
+                <group>
+                    <filter name="group_module" string="Phân hệ" context="{'group_by': 'module_label'}"/>
+                    <filter name="group_model" string="Loại dữ liệu" context="{'group_by': 'model_label'}"/>
+                    <filter name="group_user" string="Người xóa" context="{'group_by': 'deleted_by_id'}"/>
+                    <filter name="group_company" string="Công ty" context="{'group_by': 'company_id'}"/>
+                    <filter name="group_state" string="Trạng thái" context="{'group_by': 'state'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_tp_data_trash" model="ir.actions.act_window">
+        <field name="name">Thùng rác</field>
+        <field name="res_model">tp.data.trash</field>
+        <field name="path">thung-rac</field>
+        <field name="view_mode">list,form</field>
+        <field name="search_view_id" ref="view_tp_data_trash_search"/>
+        <field name="context">{'search_default_trashed': 1}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Thùng rác đang trống</p>
+            <p>Dữ liệu nghiệp vụ được Admin hệ thống "Xóa (đưa vào thùng rác)" sẽ hiện ở đây để khôi phục hoặc xóa vĩnh viễn.</p>
+        </field>
+    </record>
+
+    <record id="view_tp_data_admin_log_list" model="ir.ui.view">
+        <field name="name">tp.data.admin.log.list</field>
+        <field name="model">tp.data.admin.log</field>
+        <field name="arch" type="xml">
+            <list string="Nhật ký quản trị dữ liệu" create="0" edit="0" delete="0"
+                  decoration-danger="result in ('denied', 'error')">
+                <field name="acted_at"/>
+                <field name="actor_id" widget="many2one_avatar_user"/>
+                <field name="actor_tier" optional="show"/>
+                <field name="operation"/>
+                <field name="model_label"/>
+                <field name="res_ids" optional="show"/>
+                <field name="record_count"/>
+                <field name="company_id" optional="hide"/>
+                <field name="reason"/>
+                <field name="result" widget="badge" decoration-success="result == 'ok'" decoration-danger="result in ('denied', 'error')"/>
+                <field name="message" optional="hide"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_tp_data_admin_log_form" model="ir.ui.view">
+        <field name="name">tp.data.admin.log.form</field>
+        <field name="model">tp.data.admin.log</field>
+        <field name="arch" type="xml">
+            <form string="Nhật ký quản trị dữ liệu" create="0" edit="0" delete="0">
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="acted_at"/>
+                            <field name="actor_id"/>
+                            <field name="actor_tier"/>
+                            <field name="operation"/>
+                            <field name="result"/>
+                        </group>
+                        <group>
+                            <field name="model_label"/>
+                            <field name="res_model"/>
+                            <field name="res_ids"/>
+                            <field name="record_count"/>
+                            <field name="company_id"/>
+                            <field name="operation_key"/>
+                        </group>
+                    </group>
+                    <group><field name="reason"/><field name="message"/></group>
+                    <group string="Chi tiết"><field name="detail_text" nolabel="1" colspan="2"/></group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_tp_data_admin_log_search" model="ir.ui.view">
+        <field name="name">tp.data.admin.log.search</field>
+        <field name="model">tp.data.admin.log</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="reason" string="Từ khóa"
+                       filter_domain="['|', '|', ('reason', 'ilike', self), ('model_label', 'ilike', self), ('res_ids', 'ilike', self)]"/>
+                <field name="actor_id"/>
+                <field name="model_label"/>
+                <filter name="ok" string="Thành công" domain="[('result', '=', 'ok')]"/>
+                <filter name="failed" string="Bị từ chối / lỗi" domain="[('result', 'in', ('denied', 'error'))]"/>
+                <filter name="acted_at" string="Thời điểm" date="acted_at"/>
+                <group>
+                    <filter name="group_operation" string="Thao tác" context="{'group_by': 'operation'}"/>
+                    <filter name="group_actor" string="Người thao tác" context="{'group_by': 'actor_id'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_tp_data_admin_log" model="ir.actions.act_window">
+        <field name="name">Nhật ký quản trị dữ liệu</field>
+        <field name="res_model">tp.data.admin.log</field>
+        <field name="path">nhat-ky-quan-tri-du-lieu</field>
+        <field name="view_mode">list,form</field>
+        <field name="search_view_id" ref="view_tp_data_admin_log_search"/>
+    </record>
+</odoo>

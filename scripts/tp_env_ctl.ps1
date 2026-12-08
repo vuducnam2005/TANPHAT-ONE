@@ -22,6 +22,7 @@ param(
     [string]$CommitSha = '',
     [string]$ApprovedBy = '',
     [string]$Modules = '',
+    [string]$InstallModules = '',
     [string]$DumpPath = '',
     [switch]$AnonymizePii,
 
@@ -179,9 +180,12 @@ switch ($Command) {
         [System.IO.File]::WriteAllText($envFile, (($lines -join "`n") + "`n"), [System.Text.UTF8Encoding]::new($false))
 
         Set-Location $DEV_ROOT
-        if ($Modules) {
+        if ($Modules -or $InstallModules) {
             docker stop -t 15 tp-dev-odoo | Out-Null
-            docker compose run --rm --no-deps -T odoo python3 odoo-bin -c /etc/odoo/odoo.conf -d tp_tanphat_review -u $Modules --without-demo=True --no-http --stop-after-init --max-cron-threads=0
+            $moduleArgs = @()
+            if ($InstallModules) { $moduleArgs += @('-i', $InstallModules) }
+            if ($Modules) { $moduleArgs += @('-u', $Modules) }
+            docker compose run --rm --no-deps -T odoo python3 odoo-bin -c /etc/odoo/odoo.conf -d tp_tanphat_review @moduleArgs --without-demo=True --no-http --stop-after-init --max-cron-threads=0
             if ($LASTEXITCODE -ne 0) { throw "DEV module upgrade failed ($LASTEXITCODE)" }
         }
         docker compose up -d odoo
@@ -260,9 +264,12 @@ switch ($Command) {
         [System.IO.File]::WriteAllText($prodEnv, (($newLines -join "`n") + "`n"), [System.Text.UTF8Encoding]::new($false))
 
         Set-Location $PROD_ROOT
-        if ($Modules) {
+        if ($Modules -or $InstallModules) {
             docker stop -t 15 tp-prod-odoo | Out-Null
-            docker compose run --rm --no-deps -T odoo python3 odoo-bin -c /etc/odoo/odoo.conf -d tp_tanphat_dev -u $Modules --without-demo=True --no-http --stop-after-init --max-cron-threads=0
+            $moduleArgs = @()
+            if ($InstallModules) { $moduleArgs += @('-i', $InstallModules) }
+            if ($Modules) { $moduleArgs += @('-u', $Modules) }
+            docker compose run --rm --no-deps -T odoo python3 odoo-bin -c /etc/odoo/odoo.conf -d tp_tanphat_dev @moduleArgs --without-demo=True --no-http --stop-after-init --max-cron-threads=0
             if ($LASTEXITCODE -ne 0) { throw "PROD module upgrade failed ($LASTEXITCODE). Run rollback immediately!" }
         }
         docker compose up -d odoo
