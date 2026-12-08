@@ -106,14 +106,13 @@
                         </li>
                         <t t-foreach="this.visibleSections()" t-as="section" t-key="section.key">
                             <li t-if="section.direct">
-                                <t t-call="tp_hr_workspace.GroupSidebar.Leaf">
-                                    <t t-set="leaf" t-value="section.target"/>
-                                    <t t-set="label" t-value="section.label"/>
-                                    <t t-set="icon" t-value="section.icon"/>
-                                    <t t-set="root" t-value="true"/>
-                                    <t t-set="status" t-value="section.status"/>
-                                    <t t-set="statusLabel" t-value="section.statusLabel"/>
-                                </t>
+                                <t t-call="tp_hr_workspace.GroupSidebar.Leaf"
+                                   leaf="section.target"
+                                   label="section.label"
+                                   icon="section.icon"
+                                   root="true"
+                                   status="section.status"
+                                   statusLabel="section.statusLabel"/>
                             </li>
                             <li t-else="" class="o_tp_hr_sb_group o_tp_nav_sb_section"
                                 t-att-class="{'is-open': this.isSectionOpen(section) and !this.rail(), 'has-active': this.isSectionActive(section)}">
@@ -134,13 +133,13 @@
                                     <ul>
                                         <t t-foreach="section.entries" t-as="entry" t-key="entry.type === 'leaf' ? entry.leaf.navKey : entry.key">
                                             <li t-if="entry.type === 'leaf'">
-                                                <t t-call="tp_hr_workspace.GroupSidebar.Leaf">
-                                                    <t t-set="leaf" t-value="entry.leaf"/>
-                                                    <t t-set="label" t-value="entry.leaf.name"/>
-                                                    <t t-set="icon" t-value="''"/>
-                                                    <t t-set="root" t-value="false"/>
-                                                    <t t-set="status" t-value="''"/>
-                                                </t>
+                                                <t t-call="tp_hr_workspace.GroupSidebar.Leaf"
+                                                   leaf="entry.leaf"
+                                                   label="entry.leaf.name"
+                                                   icon="''"
+                                                   root="false"
+                                                   status="''"
+                                                   statusLabel="''"/>
                                             </li>
                                             <li t-else="" class="o_tp_nav_sb_subgroup"
                                                 t-att-class="{'is-open': this.isSubOpen(section, entry), 'has-active': this.isSubActive(entry)}">
@@ -154,12 +153,13 @@
                                                 <div class="o_tp_nav_sb_subgroup_body" t-att-id="'tp_nav_g_' + section.key + '_' + entry.id">
                                                     <ul>
                                                         <li t-foreach="entry.leaves" t-as="leaf" t-key="leaf.navKey">
-                                                            <t t-call="tp_hr_workspace.GroupSidebar.Leaf">
-                                                                <t t-set="label" t-value="leaf.name"/>
-                                                                <t t-set="icon" t-value="''"/>
-                                                                <t t-set="root" t-value="false"/>
-                                                                <t t-set="status" t-value="''"/>
-                                                            </t>
+                                                            <t t-call="tp_hr_workspace.GroupSidebar.Leaf"
+                                                               leaf="leaf"
+                                                               label="leaf.name"
+                                                               icon="''"
+                                                               root="false"
+                                                               status="''"
+                                                               statusLabel="''"/>
                                                         </li>
                                                     </ul>
                                                 </div>
