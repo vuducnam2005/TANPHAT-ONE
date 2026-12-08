@@ -50,7 +50,7 @@ class TestHrUi(TransactionCase):
             self.category.with_user(self.staff).read(['tp_visible_employee_count'])
 
     def test_preserved_actions_menus_and_readonly_profile_action(self):
-        for name in ('menu_records', 'menu_group_records'):
+        for name in ('menu_records', 'menu_group_records', 'menu_import', 'menu_group_config', 'menu_categories'):
             self.assertFalse(self.env.ref('tp_hr_workspace.' + name).active)
         self.assertEqual(self.env.ref('tp_hr_workspace.action_employees').name, 'Danh sách nhân viên')
         self.assertEqual(self.env.ref('tp_hr_workspace.action_categories').name, 'Nhãn nhân viên')
