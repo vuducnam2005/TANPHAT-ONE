@@ -1,18 +1,18 @@
 {
   "schema_version": 1,
   "scope_version": 1,
-  "updated_at": "2026-12-08T06:08:12.145493+00:00",
-  "last_change_id": "CHG-20261208-005",
+  "updated_at": "2026-12-08T06:51:08.180686+00:00",
+  "last_change_id": "CHG-20261208-006",
   "code_digest": "cf347f64a7091466ccd7ef9d88c48d497b1df5166fd25d5a47531cdb550bab57",
   "code_file_count": 967,
   "documentation": {
-    "docs/PROJECT_STATUS.md": "562b2056a2e03849322460a72b0c0b8a7068e67ee95b1443fc0d13b46bab7a63",
-    "docs/CHANGELOG.md": "3900104f76b43a84ac42d49576e190bafd7d6c6f07b9381964155c200e35bef5",
+    "docs/PROJECT_STATUS.md": "4737104877f74c6506d64e480b84b8a3912f1e4f63a50bc4db0b7c45c77cd94b",
+    "docs/CHANGELOG.md": "e74704a9fbb2989b072a195d495268c51bc71156ea93319850089ab66c6fd6a9",
     "AGENTS.md": "d18b361622deb43c95a4813b571c8802da7c6e49771695b57a352b5a241ea8ab",
     "README_TANPHAT.md": "405fa341eb32b5cfa3d590f5ba8c68dc181026c7cfc2a851dbfd37fb27bc9bf2",
     "docs/AI_CHANGE_WORKFLOW.md": "66b9552e89cd4b5bf1ce0d3a5a2abe487f0aad60db6d2490ed9790f9e56d4528",
     "docs/ROADMAP.md": "94d80e67a9a67acf82a35cf7bce4d78cbeb2a3e00cd1bac71204ecb6a29c853e",
-    "docs/DECISIONS.md": "7b5e69f2754ba9aef1ff9cdf1f69f78079a4913473d6cf99a0dbfe7abe4f5f9e",
+    "docs/DECISIONS.md": "4c38c8014b0bef3e51f5c88428646f29542a57297887779fd5dcfb979250b8fe",
     "docs/HANDOFF_TEMPLATE.md": "c7f2182efec0f0f66ac133dc7926f619b5935db5ba65d477b88830a3b2346471",
     "docs/architecture/TP_BUSINESS_WORKFLOW.md": "19ebb25e053b977c4b31763f55c960941c2ac00df58b782aba39fc5302bef326",
     "docs/architecture/TP_DATABASE_DESIGN.md": "a5f098aa502f1cac3e0e9465c692c6cfed643dce869753eecea3b4d0ed99526a",
@@ -20,6 +20,6 @@
     "docs/architecture/TP_PRODUCT_NAMING.md": "008b98f50c87a5a441f7da5c6c2c30072a99ac4d103cfeecadcd3a310d43d105"
   },
   "reported_checks": [
-    "User steering: preserve sidebar and navbar from 0ab29d17, sidebar XML changes only the AI SVG path; hero/cards retained, unused sidebar-wave removed. Normalized source equality/JS/XML/libsass/manifest/scoped diff-check PASS. Restored native-CSS mock harness desktop/mobile search/rail/drawer/Escape/focus/hub-status/limited menu and 7-width overflow/console checks PASS. Earlier authenticated DEV ac5b7741 live IAB tests at 1672 and390: search, Escape/focus, static status, attendance action, F5/back-forward and drawer-close PASS with0 console errors; not yet live for restored correction. HOOT/Odoo DB and employee/manager role checks not run. Production still985d5ee4; final DEV deploy and isolated rel003 release pending. Canonical state checked on clean Git snapshot, foreign diffs excluded. Source sidebar/native navbar equality and AI-path-only diff proven; 39 foreign files unchanged; added docs links valid."
+    "Final DEV e64248d9 deploy health200, Registry109.831s and live Administrator desktop sidebar/search/Escape/status/F5 console0; XML/JS/Sass/OWL and responsive mocked harness passed; release registry unit5/5; Production rel-20261208-003 e5d1fbf4 release successful, pre/post counts equal, backup hashes/TOC/tar/config verified, HTTP200/200/303 and exact env/SHA/image, CSS compile/JS syntax/5 artwork hashes, startup/upgrade errors0, VM uptime and other8 containers continuous, laptop9router307; live Production existing Administrator session1047x713 hub/rail/drawer/search/Escape/payroll status/Back/Forward/reload console0; docs links and diff-check passed. Final live mobile<=767px, employee/manager matrix and HOOT/Odoo DB tests not run. Canonical clean Git snapshot; 39 foreign files unchanged."
   ]
 }
