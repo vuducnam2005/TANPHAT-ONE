@@ -1,5 +1,11 @@
 # TANPHAT ONE — Nhật ký thay đổi
 
+## 2026-12-08 — POLICY-TPD-AUTO-20261208: Phát hành TPD cho mỗi hạng mục hoàn tất
+
+- Ghi chỉ thị trực tiếp "bây giờ mọi thứ đều phải deploy lên tpd": hạng mục được giao đã hoàn tất và kiểm tra đạt phải phát hành Production, không chờ lệnh riêng; căn cứ `USER-STANDING-20261208-TPD-AUTO`.
+- Đồng bộ AGENTS, workflow, delivery policy và runbook; giữ backup, bảo toàn dữ liệu và giới hạn bảo vệ VM `admin`/host dùng chung.
+- Chỉ đổi tài liệu; không sửa application code, không đóng checkpoint của batch đang làm dở, không build/upgrade/restart runtime.
+
 ## CHG-20261208-006 — 2026-12-08 — NAV-GROUPS-002: Phát hành Production rel-20261208-003, giữ sidebar cũ chỉ đổi icon AI
 
 - **Nguồn và phạm vi cuối:** Theo yêu cầu trực tiếp thiết kế Trang nhóm và làm xong đẩy `tpdholding.vn`, cùng chỉ thị giữ sidebar cũ chỉ đổi icon AI (`DEC-087`). Production tag `rel-20261208-003`, SHA `e5d1fbf47943fef03e01922ae53d83c93baa34ca`, image `tanphat-one-prod:rel-20261208-003`, `ApprovedBy=USER-DIRECT-20261208-NAV-GROUPS-002`. Parent đúng `985d5ee4`; 10 file cuối khớp DEV `e64248d9`: 2 manifest, 2 QWeb, 1 SCSS, 5 WebP tổng 25.626 B. Sidebar/header khớp `0ab29d17`, ngoại trừ SVG path AI. Diff source không thêm migration, model, quyền, action, URL hoặc workflow nghiệp vụ; không kèm `69cf6772` / DEC-083 hay foreign Reporting. `origin/main` và annotated tag đã đối chiếu trên laptop/server, push đồng thời không force. Archive SHA256 `7DA8C95B62C91199AD7A57A1E3C9B7124DA69027FFA5FCC8B3A6322F845AAFA4`.

@@ -1,5 +1,27 @@
 # TANPHAT ONE — Quy tắc làm việc cho AI
 tuyệt đối ko được tắt tiến trình chạy của 9 router http://localhost:20128/
+## Chỉ thị phát hành mới nhất — 08/12/2026
+
+Người dùng chỉ thị trực tiếp: **"bây giờ mọi thứ đều phải deploy lên tpd"**.
+Từ nay, mỗi hạng mục đã được giao và hoàn tất phải được kiểm tra phù hợp,
+commit/push đúng phạm vi rồi phát hành lên **https://tpdholding.vn** theo
+runbook hiện có; **không chờ người dùng nhắc lại "deploy tpd"**. DEV/REVIEW
+vẫn là nơi kiểm tra trước phát hành, không phải điểm kết thúc bàn giao.
+Chỉ thị này thay điều kiện xin lệnh Production riêng trong DEC-077 và các
+prompt/tài liệu cũ; không cho phép phát hành code dở, foreign diff hoặc bỏ
+backup, migration an toàn, kiểm public và rollback. Ghi căn cứ ủy quyền
+`USER-STANDING-20261208-TPD-AUTO` trong biên nhận; không bịa người duyệt.
+Tài liệu thuần túy đồng bộ source, không build/restart/upgrade ứng dụng nếu
+không có thay đổi runtime. Không lấy chỉ thị này để tự triển khai các ý
+tưởng chưa được giao hoặc đưa toàn bộ working tree hiện có lên Production.
+
+Giữ nguyên bảo vệ VPS Hyper-V **admin**: không truy cập/sửa VPS hoặc
+`C:\VMs\admin`; không reboot host, restart Docker Desktop/WSL toàn bộ, can
+thiệp Hyper-V/mạng chung hoặc thu hồi tài nguyên VPS. Nếu thật sự cần hành
+động có thể ảnh hưởng VPS, dừng trước bước đó và chờ chỉ thị cụ thể. Khi
+thao tác server, ghi nhận trạng thái VPS trước/sau bằng kiểm tra chỉ đọc và
+chỉ báo các kiểm tra đã thực hiện.
+
 ## Quản lý tài khoản admin — 19/11/2026 (DEC-062)
 
 Admin gốc được khóa/mở và quản lý admin ủy quyền mà không cần thu quyền admin trước. Khóa/mở độc lập sổ cấp quyền, giữ bảo vệ tài khoản hệ thống/chính mình/admin gốc cuối cùng. Admin ủy quyền không sửa bất kỳ thông tin tài khoản hoặc hồ sơ của admin ủy quyền khác, kể cả đang khóa; chặn cả user/employee/partner/resource/hr.version, RPC/import/batch và đổi liên kết. Chỉ admin gốc cấp/thu admin; quyền nghiệp vụ với nhân viên thường và mọi phòng giữ nguyên. [Nghiệm thu](docs/demo/ADMIN_ACCOUNT_POLICY_001_ACCEPTANCE.md).
@@ -21,7 +43,7 @@ Xem [DECISIONS.md](docs/DECISIONS.md), [prompt ADMIN-FULL-001](docs/prompts/CLAU
 Theo chỉ thị trực tiếp ngày 04–05/12/2026 (`ENV-SPLIT-001` / `DEC-077`), hệ thống trên `PAC-PC` (`server-pc`) tách thành **hai môi trường độc lập hoàn toàn với 2 cơ sở dữ liệu riêng biệt**:
 
 - **DEV/REVIEW (`https://tpone.tadic.vn` → `127.0.0.1:8079`, nhánh `dev`, `C:\TANPHAT-dev` + `C:\Projects\TANPHAT-ONE`, DB riêng `tp_tanphat_review` trên `tp-dev-postgres:5434`):** là **bản phát triển**, áp dụng nguyên tắc **“Làm đến đâu deploy đến đó”** (`scripts/tp_env_ctl.ps1 deploy-dev`). Database & filestore được **sao chép nguyên bản** từ `tp_tanphat_dev` (`scripts/tp_env_ctl.ps1 refresh-dev`, giữ nguyên tài khoản, mật khẩu, nhân sự, hồ sơ để đăng nhập/kiểm thử giống hệt thực tế nhưng nằm trên PostgreSQL + filestore + session riêng biệt hoàn toàn; đã chạy `odoo-bin neutralize` khóa cứng gửi mail/ENTI live/AI ngoài/webhook/cron và hiển thị băng rôn `MÔI TRƯỜNG PHÁT TRIỂN / REVIEW` + tiền tố xuất file `DEV-REVIEW_`). Mọi thao tác thêm/sửa/xóa trên `tpone.tadic.vn` không bao giờ chạm tới `tpdholding.vn`.
-- **PRODUCTION (`https://tpdholding.vn` → `127.0.0.1:8069`, nhánh `main` + tag `rel-YYYYMMDD-NNN`, `C:\TANPHAT-prod`, DB thật `tp_tanphat_dev` trên `tp-postgres:5433`, image bất biến `tanphat-one-prod:<tag>`):** là **bản dùng ổn định** cho lãnh đạo và nhân viên, chạy đồng bộ ENTI thật và dữ liệu thật. **Chỉ khi người dùng ra lệnh rõ ràng `"deploy tpd"`** thì mã nguồn/tính năng đã kiểm duyệt trên `tpone.tadic.vn` mới được đóng gói phát hành sang `tpdholding.vn` (`scripts/tp_env_ctl.ps1 release-prod -ReleaseTag ... -CommitSha ... -ApprovedBy ...`, tự động backup Production trước khi nâng cấp code/schema, **tuyệt đối không chép ngược dữ liệu nháp từ DEV đè lên dữ liệu thật của Production**).
+- **PRODUCTION (`https://tpdholding.vn` → `127.0.0.1:8069`, nhánh `main` + tag `rel-YYYYMMDD-NNN`, `C:\TANPHAT-prod`, DB thật `tp_tanphat_dev` trên `tp-postgres:5433`, image bất biến `tanphat-one-prod:<tag>`):** là **bản dùng ổn định** cho lãnh đạo và nhân viên, chạy đồng bộ ENTI thật và dữ liệu thật. Theo chỉ thị mới nhất **08/12/2026**, mỗi hạng mục được giao đã hoàn tất và kiểm tra đạt phải được đóng gói phát hành sang `tpdholding.vn`, **không chờ lệnh "deploy tpd" riêng** (`scripts/tp_env_ctl.ps1 release-prod -ReleaseTag ... -CommitSha ... -ApprovedBy USER-STANDING-20261208-TPD-AUTO`, tự động backup Production trước khi nâng cấp code/schema, **tuyệt đối không chép ngược dữ liệu nháp từ DEV đè lên dữ liệu thật của Production**).
 
 Chi tiết kiến trúc, cổng, backup, refresh dữ liệu DEV và rollback xem tại [TP_ENVIRONMENT_SPLIT_AND_RELEASE_RUNBOOK.md](docs/operations/TP_ENVIRONMENT_SPLIT_AND_RELEASE_RUNBOOK.md) và [TP_CONTINUOUS_DELIVERY_POLICY.md](docs/operations/TP_CONTINUOUS_DELIVERY_POLICY.md). Không seed actor giả/phá dữ liệu trên Production, không push code dở hoặc diff của phiên khác, không đưa secret/dump/filestore vào Git. DB `tp_tanphat_test` (`18079`) và local `18069` giữ nguyên trên máy phát triển. Phiên chính vẫn điều phối; trao đổi ý tưởng chưa phải lệnh tự triển khai ứng dụng.
 
