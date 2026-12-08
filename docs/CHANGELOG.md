@@ -1,5 +1,10 @@
 # TPD Holding — Nhật ký thay đổi
 
+## CHG-20261208-012 — 2026-12-08 — Biên nhận phát hành Production `rel-20261208-005` (`https://tpdholding.vn`)
+
+- **Phạm vi & đóng gói:** Cherry-pick `66aeb9a7` + `1dd925d7` lên `main` (`53fbb1fe5a7213f21206c27f90f4315fc94b961d`) + tag `rel-20261208-005` (archive SHA256 `06AD28BF96D376556FCFBC3FDE2EBDAF2220470E8DEF299F14AA7E4B6B825F1A`); backup trước nâng cấp `C:\TANPHAT-backups\prod-env\20261208T165941` (dump SHA256 `1171DD3247EB6948BF9E5365B5EFCF5034AAEB6A139783AD8347B8FE108C3D86`, filestore SHA256 `492CDDBDF0215FE1331EBC8732DB0330F1873339F359B65CF85FB9B61C3AD373`). Sau khi `-u tp_web_home,tp_hr_workspace` hoàn tất và phiên SSH ngắt giữa chừng, đã chạy `docker compose up -d odoo` và ghi `release-history.jsonl` hoàn tất cutover.
+- **Đối soát & bảo vệ hạ tầng:** `tp_web_home 20.0.3.2.1` & `tp_hr_workspace 20.0.1.27.7` `installed`, `menu_import`/`menu_group_config`/`menu_categories` = `f` & `ANY_IN_VISIBLE=False`, DB lõi nguyên trạng (`departments=14`, `employees=39`, `users=33`, `requests=21`, `att_days=1481`), origin/public `https://tpdholding.vn/tp_web_home/static/img/home_banner_art.webp?v=20261208b` trả `200` (`Content-Length: 21638`), `https://tpdholding.vn/web/health` `200` (`x-tp-release=53fbb1fe`), `tp-prod-odoo` logs `ERR_LINES=0`, Hyper-V `admin` `Running` liên tục, `http://localhost:20128/` `307`. Chỉ cập nhật tài liệu biên nhận trên `dev`, không restart ứng dụng.
+
 ## CHG-20261208-011 — 2026-12-08 — HR-MENU-CLEANUP-002: Ẩn `Nhập và đối chiếu` và `Cấu hình HR` (`tp_hr_workspace 20.0.1.27.7`)
 
 - **Thay đổi:** Đặt `active="False"` cho `menu_import`, `menu_group_config` và `menu_categories` trong `tp_hr_workspace/views/workspace.xml` (giữ nguyên model/action/lịch sử), cập nhật assertion trong `test_hr_ui.py` và `test_directory_readonly.py`, nâng `tp_hr_workspace` lên `20.0.1.27.7`.
