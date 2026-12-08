@@ -1,18 +1,18 @@
 {
   "schema_version": 1,
   "scope_version": 1,
-  "updated_at": "2026-12-08T07:50:03.004606+00:00",
-  "last_change_id": "CHG-20261208-007",
-  "code_digest": "e02ab4bfbb2e22fb0c1d8122c33b1eda15b27b1cfe4c78ecd106955a264d4c6a",
-  "code_file_count": 973,
+  "updated_at": "2026-12-08T08:38:35.868523+00:00",
+  "last_change_id": "CHG-20261208-008",
+  "code_digest": "bbb24c7b18f450ff8eb5e45659a7f02e3ca625b5237d0f540e014d0c5bce4081",
+  "code_file_count": 974,
   "documentation": {
-    "docs/PROJECT_STATUS.md": "49309b74af58a9648d6f430fe92324cb5086972186e6e4d289c30fcbf1fd14f4",
-    "docs/CHANGELOG.md": "3da7cd40832086ec99b8ec8f922d04266304d7671223ab72c81a9afee0d6979b",
+    "docs/PROJECT_STATUS.md": "7f818a6f66e46995af553b74d34540107927c63b9740b2b2df2e99514c6cc487",
+    "docs/CHANGELOG.md": "4f2e3444e5793c4f2cc0f20370cf595aceef049e6cffe617a80b2bcf9cafed67",
     "AGENTS.md": "a2663b4bb80336bd94814fff6af458594046b409d08ccdff70d51798c4c51c28",
     "README_TANPHAT.md": "405fa341eb32b5cfa3d590f5ba8c68dc181026c7cfc2a851dbfd37fb27bc9bf2",
     "docs/AI_CHANGE_WORKFLOW.md": "4ddfe38288530a0998e9e298d567046a8365281eb59d3c5f0cb7573d3949992d",
     "docs/ROADMAP.md": "eb762826b3aa52ff6c476bcf4a61100e2b1a1ff2c685680a9f0b5771b4b8aeca",
-    "docs/DECISIONS.md": "226a036c005c28b7193720e8ae6e28ea5d9c4dcd6c497751988fa99fba71824d",
+    "docs/DECISIONS.md": "485f093d80d17c139ce711ff601c7c34fe032f832ce7ffb82048a836eb0fb623",
     "docs/HANDOFF_TEMPLATE.md": "c7f2182efec0f0f66ac133dc7926f619b5935db5ba65d477b88830a3b2346471",
     "docs/architecture/TP_BUSINESS_WORKFLOW.md": "19ebb25e053b977c4b31763f55c960941c2ac00df58b782aba39fc5302bef326",
     "docs/architecture/TP_DATABASE_DESIGN.md": "a5f098aa502f1cac3e0e9465c692c6cfed643dce869753eecea3b4d0ed99526a",
@@ -20,6 +20,6 @@
     "docs/architecture/TP_PRODUCT_NAMING.md": "fee6aa742efdf781e2aa78ae3110630aac25b36e179b650dbe330e0577636e5c"
   },
   "reported_checks": [
-    "Odoo 81/81 tests passed; Playwright E2E passed (desktop 1440, tablet 1024, mobile 390/360, production gate); static lint/compile/brand scan passed"
+    "static PASS; odoo tp_att_rollover+regressions 26/26 PASS; playwright 15 scenarios+continuous+leak PASS (simulated clock)"
   ]
 }

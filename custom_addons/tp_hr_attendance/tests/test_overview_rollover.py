@@ -1,0 +1,201 @@
+"""ATT-OVERVIEW-ROLLOVER-001 (DEC-089): Server-clock & midnight rollover tests (simulated clock only, zero OS clock mutation)."""
+from datetime import date, datetime, timedelta
+import threading
+from unittest.mock import patch
+
+from odoo.exceptions import AccessError
+from odoo.tests import tagged
+
+from .common import AttendanceCase
+from odoo.addons.tp_hr_attendance.models import enti_sync as enti_sync_module
+from odoo.addons.tp_hr_attendance.models.attendance_common import DEFAULT_TZ, internal
+
+
+class _FakeEnti:
+    def __init__(self, rows):
+        self.rows = rows
+
+    def get_employees(self):
+        return [{k: r[k] for k in ('keyNV', 'maNV', 'tenNV', 'tenBP')} for r in self.rows]
+
+    def get_attendance(self, start_date, end_date):
+        return {'data': list(self.rows), 'total': len(self.rows), 'pages': 1}
+
+
+def _enti_row(key, name, days, code=''):
+    row = {'keyNV': key, 'maNV': code, 'tenNV': name, 'tenBP': 'Synthetic Dept'}
+    for slot, (work_date, clock_in, clock_out, late) in enumerate(days, 1):
+        row[f'day{slot}'] = {
+            'ngay': f'{work_date.isoformat()}T00:00:00',
+            'vaoDau': clock_in,
+            'raCuoi': clock_out,
+            'diMuon': late,
+            'congLam': 1 if clock_in and clock_out else 0,
+        }
+    return row
+
+
+@tagged('post_install', '-at_install', 'tp_att_rollover')
+class TestOverviewRollover(AttendanceCase):
+    def setUp(self):
+        super().setUp()
+        self.source = internal(self.env['tp.hr.attendance.source']).create({
+            'name': 'Synthetic ENTI Rollover',
+            'namespace': 'synthetic-enti-rollover',
+            'kind': 'enti_api',
+            'company_id': self.company.id,
+            'timezone': DEFAULT_TZ,
+            'state': 'ready',
+            'live_enabled': True,
+            'last_success_at': datetime(2026, 12, 8, 16, 55, 0),
+        })
+        self.addCleanup(enti_sync_module._PACE.pop, (self.env.cr.dbname, self.source.id), None)
+        self.fake = _FakeEnti([])
+        entry = {'client': self.fake, 'lock': threading.Lock(), 'app_key': 'synthetic-rollover'}
+        Source = type(self.source)
+        self.patch(Source, '_tp_enti_entry', lambda rec: (entry, 'synthetic', 'synthetic', 'synthetic-rollover'))
+        self.patch(Source, '_tp_enti_ready', lambda rec, *args: self.fake)
+        self.patch(Source, '_tp_enti_notify', lambda rec, dates=(), health=None: None)
+        self.DayModel = type(self.env['tp.hr.attendance.day'])
+
+    def _seed_dec8_punches(self):
+        d8 = date(2026, 12, 8)
+        self.fake.rows = [
+            _enti_row('roll-a', 'Synthetic Người Một', [(d8, '08:10', None, 0)]),
+            _enti_row('roll-b', 'Synthetic Người Hai', [(d8, '08:05', '17:30', 5)]),
+        ]
+        res = self.source._tp_run_enti(d8, d8, scope='range', origin='manual', wait=True)
+        self.assertTrue(res['success'], res)
+
+    def test_01_midnight_rollover_follow_current_vs_pinned_and_zero_state(self):
+        """Scenarios 1, 2, 6, 13, 15: 23:59 -> 00:00 rollover with 0 punches, pinned dates stay, Dec 8 untouched."""
+        self._seed_dec8_punches()
+        Day = self.env_for(self.manager)['tp.hr.attendance.day']
+        t_before = datetime(2026, 12, 8, 16, 59, 30)  # 23:59:30+07:00
+        t_after = datetime(2026, 12, 8, 17, 0, 5)    # 00:00:05+07:00 on 2026-12-09
+        d8, d9 = date(2026, 12, 8), date(2026, 12, 9)
+
+        # Fake approved leave note on Dec 9 for emp_b so we also verify approved notes follow rollover day.
+        leaves = {
+            (self.emp_b.id, d9): {
+                'unit': 'full_day',
+                'label': 'Nghỉ phép đã duyệt — cả ngày',
+                'handler_kind': 'leave_request',
+                'requests': [],
+            },
+        }
+        with patch.object(self.DayModel, '_tp_leave_days', lambda _s, _c, _ids, _st, _en: dict(leaves)):
+            with patch.object(self.DayModel, '_tp_now_utc', return_value=t_before):
+                before = Day.tp_overview({'mode': 'day', 'date': '', 'follow_current': True, 'status': 'all'})
+                self.assertEqual(before['today'], '2026-12-08')
+                self.assertEqual(before['date'], '2026-12-08')
+                self.assertEqual(before['server_time']['tz'], 'Asia/Ho_Chi_Minh')
+                self.assertEqual(before['server_time']['now_label'], '23:59:30 08/12/2026')
+                self.assertEqual(before['server_time']['next_day'], '2026-12-09')
+                self.assertEqual(before['server_time']['ms_until_next_day'], 30000)
+                self.assertEqual(before['groups']['date'], '2026-12-08')
+                self.assertEqual(before['groups']['counts']['working'], 1)
+                self.assertEqual(before['groups']['counts']['done'], 1)
+                self.assertEqual(len(before['recent']), 3)
+
+            # Advance past midnight VN time WITHOUT any new punch / bus event; ENTI stays healthy at 00:00:05.
+            internal(self.source).write({'last_success_at': t_after - timedelta(seconds=20)})
+            with patch.object(self.DayModel, '_tp_now_utc', return_value=t_after):
+                after = Day.tp_overview({'mode': 'day', 'date': '', 'follow_current': True, 'status': 'all'})
+                self.assertEqual(after['today'], '2026-12-09')
+                self.assertEqual(after['date'], '2026-12-09')
+                self.assertEqual(after['start'], '2026-12-09')
+                self.assertEqual(after['end'], '2026-12-09')
+                self.assertEqual(after['server_time']['now_label'], '00:00:05 09/12/2026')
+                self.assertEqual(after['groups']['date'], '2026-12-09')
+                self.assertTrue(after['groups']['is_today'])
+                self.assertEqual(after['groups']['counts']['working'], 0)
+                self.assertEqual(after['groups']['counts']['done'], 0)
+                self.assertEqual(after['recent'], [])
+                self.assertEqual(after['recent_info']['date'], '2026-12-09')
+                # Source health stays ok at 00:00 even with 0 punches in recent list
+                self.assertEqual(after['source']['health'], 'ok')
+
+                # Never mark employees absent at 00:00; Dec 9 approved leave note renders cleanly.
+                by_emp = {r['employee_id']: r for r in after['rows']}
+                self.assertNotIn('absent', {r['state'] for r in after['rows']})
+                self.assertEqual(by_emp[self.emp_a.id]['state'], 'no_source')
+                self.assertEqual(by_emp[self.emp_b.id]['state'], 'leave')
+                self.assertIn('Nghỉ phép đã duyệt — cả ngày', by_emp[self.emp_b.id]['day_note'])
+
+                # Explicit follow_current=True overrides stale client date if ever sent
+                forced_follow = Day.tp_overview({'mode': 'day', 'date': '2026-12-08', 'follow_current': True})
+                self.assertEqual(forced_follow['date'], '2026-12-09')
+
+                # Group dialog parity on rolled-over day
+                for grp in ('working', 'done', 'not_started', 'unknown'):
+                    gd = Day.tp_overview_group({
+                        'mode': 'day',
+                        'date': '',
+                        'follow_current': True,
+                        'group': grp,
+                        'class_date': after['groups']['date'],
+                    })
+                    self.assertEqual(gd['class_date'], '2026-12-09')
+                    self.assertEqual(gd['group_total'], after['groups']['counts'][grp], grp)
+                    self.assertEqual(gd['server_time']['today'], '2026-12-09')
+
+                # Historical / pinned date stays pinned even past midnight
+                pinned = Day.tp_overview({'mode': 'day', 'date': '2026-12-08', 'follow_current': False})
+                self.assertEqual(pinned['today'], '2026-12-09')
+                self.assertEqual(pinned['date'], '2026-12-08')
+                self.assertEqual(pinned['groups']['date'], '2026-12-08')
+                self.assertFalse(pinned['groups']['is_today'])
+                self.assertEqual(pinned['groups']['counts']['working'], 1)
+                self.assertEqual(len(pinned['recent']), 3)
+
+                # Range mode stays pinned too
+                rng = Day.tp_overview({'mode': 'range', 'from': '2026-12-07', 'to': '2026-12-08'})
+                self.assertEqual((rng['start'], rng['end'], rng['today']), ('2026-12-07', '2026-12-08', '2026-12-09'))
+
+        # Verify historical Dec 8 data was NEVER deleted, zeroed, or fabricated with fake out_time
+        day8_a = self.day(self.emp_a, d8)
+        day8_b = self.day(self.emp_b, d8)
+        self.assertEqual((day8_a.in_time, day8_a.out_time), ('08:10', ''))
+        self.assertEqual((day8_b.in_time, day8_b.out_time), ('08:05', '17:30'))
+        self.assertFalse(self.day(self.emp_a, d9))
+
+    def test_02_week_month_year_boundary_rollover(self):
+        """Scenario 8: current week / month / year modes roll forward when follow_current=True, stay pinned when False."""
+        Day = self.env_for(self.manager)['tp.hr.attendance.day']
+
+        # Sunday 2026-12-13 23:59+07 -> Monday 2026-12-14 00:01+07
+        with patch.object(self.DayModel, '_tp_now_utc', return_value=datetime(2026, 12, 13, 16, 59, 0)):
+            w1 = Day.tp_overview({'mode': 'week', 'date': '', 'follow_current': True})
+            self.assertEqual((w1['start'], w1['end']), ('2026-12-07', '2026-12-13'))
+        with patch.object(self.DayModel, '_tp_now_utc', return_value=datetime(2026, 12, 13, 17, 1, 0)):
+            w2 = Day.tp_overview({'mode': 'week', 'date': '', 'follow_current': True})
+            self.assertEqual((w2['today'], w2['start'], w2['end']), ('2026-12-14', '2026-12-14', '2026-12-20'))
+            w_pinned = Day.tp_overview({'mode': 'week', 'date': '2026-12-07', 'follow_current': False})
+            self.assertEqual((w_pinned['today'], w_pinned['start'], w_pinned['end']), ('2026-12-14', '2026-12-07', '2026-12-13'))
+
+        # Thursday 2026-12-31 23:59+07 -> Friday 2027-01-01 00:01+07 (month + year rollover)
+        with patch.object(self.DayModel, '_tp_now_utc', return_value=datetime(2026, 12, 31, 16, 59, 0)):
+            m1 = Day.tp_overview({'mode': 'month', 'date': '', 'follow_current': True})
+            self.assertEqual((m1['start'], m1['end']), ('2026-12-01', '2026-12-31'))
+        with patch.object(self.DayModel, '_tp_now_utc', return_value=datetime(2026, 12, 31, 17, 1, 0)):
+            m2 = Day.tp_overview({'mode': 'month', 'date': '', 'follow_current': True})
+            self.assertEqual((m2['today'], m2['start'], m2['end']), ('2027-01-01', '2027-01-01', '2027-01-31'))
+            m_pinned = Day.tp_overview({'mode': 'month', 'date': '2026-12-01', 'follow_current': False})
+            self.assertEqual((m_pinned['today'], m_pinned['start'], m_pinned['end']), ('2027-01-01', '2026-12-01', '2026-12-31'))
+
+    def test_03_viewer_read_only_rollover_and_public_denied(self):
+        """Continuous display #8/#9: read-only viewer gets current day safely without edit/export; public user denied."""
+        self._seed_dec8_punches()
+        ViewerDay = self.env_for(self.viewer)['tp.hr.attendance.day']
+        t_after = datetime(2026, 12, 8, 17, 0, 5)
+        with patch.object(self.DayModel, '_tp_now_utc', return_value=t_after):
+            ov = ViewerDay.tp_overview({'mode': 'day', 'date': '', 'follow_current': True})
+            self.assertEqual(ov['today'], '2026-12-09')
+            self.assertFalse(ov['can_admin_edit'])
+            self.assertFalse(ov['can_export'])
+            self.assertEqual(ov['server_time']['tz'], 'Asia/Ho_Chi_Minh')
+        with self.assertRaises(AccessError):
+            self.env(user=self.env.ref('base.public_user'))['tp.hr.attendance.day'].tp_overview(
+                {'mode': 'day', 'date': '', 'follow_current': True},
+            )

@@ -50,8 +50,16 @@ def utc_to_local(value, tz=DEFAULT_TZ):
     return value.replace(tzinfo=UTC).astimezone(ZoneInfo(tz or DEFAULT_TZ)).replace(tzinfo=None)
 
 
-def local_today(tz=DEFAULT_TZ):
-    return datetime.now(ZoneInfo(tz or DEFAULT_TZ)).date()
+def local_now(tz=DEFAULT_TZ, now_utc=None):
+    zone = ZoneInfo(tz or DEFAULT_TZ)
+    if now_utc is not None:
+        aware = now_utc.replace(tzinfo=UTC) if now_utc.tzinfo is None else now_utc.astimezone(UTC)
+        return aware.astimezone(zone)
+    return datetime.now(zone)
+
+
+def local_today(tz=DEFAULT_TZ, now_utc=None):
+    return local_now(tz=tz, now_utc=now_utc).date()
 
 
 def assignments(env, company=None, capability=None, user=None):
