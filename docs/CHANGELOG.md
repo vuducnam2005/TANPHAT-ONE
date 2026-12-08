@@ -1,5 +1,10 @@
 # TPD Holding — Nhật ký thay đổi
 
+## CHG-20261208-010 — 2026-12-08 — BANNER-TPD-002: Sinh mới ảnh trụ sở TPD Holding & gắn `?v=20261208b` vượt cache Cloudflare (`tp_web_home 20.0.3.2.1`)
+
+- **Thay đổi:** Tạo mới hoàn toàn ảnh banner tòa nhà `TPD Holding` (`custom_addons/tp_web_home/static/img/home_banner_art.webp`, `1600×260` RGBA WebP, `21.638` B) với chữ nổi 3D và biểu tượng tam giác đồng bộ trực tiếp vào mặt tiền công trình thay cho ảnh ghép khung đè cũ; thêm `?v=20261208b` trong `home_launcher.xml` để bỏ qua cache Cloudflare 7 ngày đang giữ bản `TANPHAT ONE` `34.188` B; nâng `tp_web_home` lên `20.0.3.2.1`.
+- **Kiểm tra:** Kiểm trực quan ảnh gốc & bản dựng composite trên nền banner + sóng xanh SVG, `ET.parse` `home_launcher.xml`, `py_compile` `__manifest__.py`, `git diff --check` PASS. Sẵn sàng deploy DEV và phát hành `rel-20261208-005` lên Production `https://tpdholding.vn`.
+
 ## CHG-20261208-009 — 2026-12-08 — Biên nhận phát hành Production `rel-20261208-004` (`https://tpdholding.vn`)
 
 - **Phạm vi phát hành:** Đóng gói sạch lên `main` (`b79a2b0bfa97ea1bd0ce112be09c437c365f0eac`) & tag `rel-20261208-004` gồm `DEC-083`, `POLICY-TPD-AUTO-20261208`, `DEC-088` (`TPD Holding` + 5 ứng dụng / 2 mục Lập KH-Báo cáo) và `DEC-089` (`tp_hr_attendance 20.0.4.2.0` tự chuyển ngày Tổng quan chấm công qua nửa đêm & hiển thị liên tục); không kèm foreign `tp_reporting/*` hay `sidebar.js`.
