@@ -185,3 +185,158 @@ body.o_tp_nav_shell .o_main_navbar.tp-shell-navbar {
         display: none;
     }
 }
+
+// NAV-GROUPS-002 — the group page brings its existing sidebar controls into the native bar.
+.tp-group-hub-navbar { display: none; }
+
+body.o_tp_nav_shell:has(.tp-nav-hero) .o_main_navbar.tp-shell-navbar {
+    --o-navbar-height: 87px;
+    --NavBar-entry-color: #142653;
+    --NavBar-entry-backgroundColor--hover: #edf3ff;
+    min-height: var(--o-navbar-height);
+    padding: 0 20px 0 clamp(12px, 1.55vw, 26px);
+    gap: clamp(4px, 1vw, 16px);
+    border: 0;
+    border-radius: 13px 0 0;
+    background: #f7f8fd;
+    color: #142653;
+    overflow: visible;
+
+    .tp-shell-crumb,
+    .tp-shell-mobile-context,
+    .tp-shell-brand,
+    .o_menu_toggle,
+    .o_navbar_apps_menu { display: none; }
+    .tp-group-hub-navbar {
+        display: block;
+        flex: 1 1 auto;
+        min-width: 0;
+        order: -1;
+    }
+    .tp-group-hub-controls {
+        display: flex;
+        align-items: center;
+        gap: clamp(10px, 1.38vw, 23px);
+    }
+    .tp-group-hub-title {
+        flex: 0 1 auto;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        color: #0c101e;
+        font-size: clamp(16px, 1.44vw, 24px);
+        font-weight: 730;
+        letter-spacing: -.035em;
+    }
+    .tp-group-hub-toggle,
+    .o_menu_systray > button.o-dropdown:not(.o_user_menu):not(.o_switch_company_menu),
+    .o_tp_web_home_button {
+        position: relative;
+        display: inline-grid;
+        place-items: center;
+        flex: 0 0 auto;
+        width: 48px;
+        min-width: 44px;
+        height: 48px;
+        min-height: 44px;
+        padding: 0 !important;
+        border: 1px solid #e4e9f6 !important;
+        border-radius: 50%;
+        background: #fff;
+        color: #142653;
+        font-size: 20px;
+        text-decoration: none;
+        &:hover, &[aria-expanded="true"] { background: #edf3ff; color: #142653; }
+        &:focus-visible { outline: 2px solid #2966b5; outline-offset: -2px; }
+    }
+    .tp-group-hub-search {
+        display: flex;
+        flex: 1 1 260px;
+        align-items: center;
+        gap: 10px;
+        min-width: 128px;
+        max-width: 493px;
+        height: 48px;
+        margin-left: auto;
+        margin-right: clamp(0px, 2vw, 33px);
+        padding: 0 12px;
+        border: 1px solid #dce3f3;
+        border-radius: 18px;
+        background: #fff;
+        color: #6e7b9c;
+        &:focus-within { outline: 2px solid #3979c7; outline-offset: -1px; }
+        .oi { font-size: 19px; }
+        input {
+            flex: 1 1 auto;
+            min-width: 0;
+            height: 100%;
+            padding: 0;
+            border: 0;
+            outline: 0;
+            background: transparent;
+            color: #142653;
+            font-size: 16px;
+            &::placeholder { color: #667598; }
+            &::-webkit-search-cancel-button { appearance: none; }
+        }
+        button {
+            flex: 0 0 44px;
+            min-height: 44px;
+            margin-right: -8px;
+            border: 0;
+            border-radius: 10px;
+            background: transparent;
+            color: #142653;
+            &:hover { background: #edf3ff; }
+            &:focus-visible { outline: 2px solid #2966b5; outline-offset: -2px; }
+        }
+    }
+    .o_menu_systray {
+        gap: clamp(4px, 1vw, 16px);
+        > * { flex-shrink: 0; }
+        > div[data-index]:empty { display: none; }
+        > button.o-dropdown,
+        .o_nav_entry { color: #142653; }
+        .o-mail-MessagingMenuInDropdown-counter {
+            position: absolute;
+            top: -2px;
+            right: -3px;
+            padding: 2px 5px;
+            border: 1px solid #fff;
+            background: #d9204e !important;
+            color: #fff !important;
+            font-size: 11px;
+        }
+        .oi[data-icon="forum"]::before { content: "notifications"; }
+    }
+    .o_menu_systray .o_user_menu {
+        display: inline-flex !important;
+        margin: 0;
+        padding: 0 !important;
+        min-width: 44px;
+        min-height: 44px;
+        &::before, .tp-shell-user-name { display: none; }
+        &:hover, &[aria-expanded="true"] { background: #edf3ff; }
+        &:focus-visible { outline-color: #2966b5; }
+        .o_user_avatar,
+        .o-mail-DiscussAvatar,
+        .o-mail-DiscussAvatar img,
+        .tp-identity-avatar { width: 42px; height: 42px; }
+        .tp-identity-avatar { --tp-avatar-size: 42px !important; background: linear-gradient(140deg, #7968ff, #5145d5); }
+    }
+}
+
+@media (max-width: 767.98px) {
+    body.o_tp_nav_shell:has(.tp-nav-hero) .o_main_navbar.tp-shell-navbar {
+        --o-navbar-height: 60px;
+        gap: 4px;
+        padding: 0 8px;
+        border-radius: 0;
+        .tp-group-hub-controls { gap: 6px; }
+        .o_menu_systray { gap: 4px; }
+        .tp-group-hub-toggle, .o_tp_web_home_button,
+        .o_menu_systray > button.o-dropdown:not(.o_user_menu):not(.o_switch_company_menu) { width: 44px; height: 44px; }
+        .o_user_menu .tp-shell-user-chevron { display: none; }
+    }
+}

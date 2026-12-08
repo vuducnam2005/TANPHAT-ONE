@@ -26,10 +26,40 @@
         </a>
     </t>
 
+    <t t-name="tp_hr_workspace.GroupSidebar.Search">
+        <form class="o_tp_hr_sb_search"
+              t-att-class="{'tp-group-hub-search': top}"
+              role="search" autocomplete="off" t-on-submit.prevent="() => {}" t-on-keydown="(ev) => top and this.onKeydown(ev)">
+            <i class="oi" data-icon="search" aria-hidden="true"/>
+            <input type="search" t-att-id="this.searchInputId" t-att-name="this.searchInputId"
+                   t-att-placeholder="top ? 'Tìm chức năng, tính năng…' : 'Tìm chức năng…'"
+                   t-att-aria-label="'Tìm chức năng ' + group.label"
+                   autocomplete="off" spellcheck="false"
+                   t-att-value="this.state.query" t-ref="this.search" t-on-input="this.onSearchInput"/>
+            <button t-if="this.state.query" type="button" class="o_tp_hr_sb_icon"
+                    title="Xóa tìm kiếm" aria-label="Xóa tìm kiếm" t-on-click="this.clearSearch">
+                <i class="oi" data-icon="close_small" aria-hidden="true"/>
+            </button>
+        </form>
+    </t>
+
     <t t-name="tp_hr_workspace.GroupSidebar">
         <t t-if="this.app()">
             <t t-set="group" t-value="this.group()"/>
-            <div t-if="this.mode() === 'mobile'" class="o_tp_hr_mobilebar o_tp_nav_mobilebar">
+            <t t-if="this.navState.hub" t-custom-portal="'#tp_group_hub_navbar'">
+                <div class="tp-group-hub-controls">
+                    <button type="button" class="o_tp_hr_menu_toggle tp-group-hub-toggle"
+                            t-att-aria-controls="this.sidebarId"
+                            t-att-aria-expanded="(!this.rail() and this.mode() === 'desktop') or this.state.drawer ? 'true' : 'false'"
+                            t-att-aria-label="this.state.drawer ? 'Đóng thanh bên' : (!this.rail() and this.mode() === 'desktop' ? 'Thu gọn thanh bên' : 'Mở thanh bên')"
+                            t-on-click="this.toggleHubSidebar">
+                        <i class="oi" data-icon="menu" aria-hidden="true"/>
+                    </button>
+                    <span class="tp-group-hub-title" t-out="group.label"/>
+                    <t t-if="this.mode() === 'desktop'" t-call="tp_hr_workspace.GroupSidebar.Search" group="group" top="true"/>
+                </div>
+            </t>
+            <div t-if="this.mode() === 'mobile' and !this.navState.hub" class="o_tp_hr_mobilebar o_tp_nav_mobilebar">
                 <button type="button" class="o_tp_hr_menu_toggle"
                         t-att-aria-controls="this.sidebarId"
                         t-att-aria-expanded="(this.state.drawer) ? 'true' : 'false'"
@@ -43,6 +73,7 @@
             <aside t-att-id="this.sidebarId"
                    class="o_tp_hr_sidebar o_tp_nav_sidebar"
                    t-att-class="{
+                       'is-hub': this.navState.hub,
                        'is-rail': this.rail(),
                        'is-drawer': this.state.drawer,
                        'is-hidden': this.mode() === 'mobile' and !this.state.drawer,
@@ -53,6 +84,11 @@
                    t-att-aria-label="'Điều hướng ' + group.label"
                    t-ref="this.panel"
                    t-on-keydown="this.onKeydown">
+                <a t-if="this.navState.hub" href="/app/trang-chu" class="tp-group-sidebar-brand"
+                   aria-label="Về Trang chủ TANPHAT ONE" title="Về Trang chủ TANPHAT ONE">
+                    <img src="/tp_web_home/static/img/brand/tp_logo_mark.png" alt="" width="44" height="44"/>
+                    <span><strong>TANPHAT ONE</strong><small>One Platform - All Solutions</small></span>
+                </a>
                 <div class="o_tp_hr_sb_head">
                     <span class="o_tp_hr_sb_mark o_tp_nav_sb_mark" aria-hidden="true">
                         <i class="oi" t-att-data-icon="group.icon" aria-hidden="true"/>
@@ -65,31 +101,20 @@
                             title="Đóng menu" aria-label="Đóng menu" t-on-click="this.closeDrawer">
                         <i class="oi" data-icon="close" aria-hidden="true"/>
                     </button>
-                    <button t-elif="this.rail()" type="button" class="o_tp_hr_sb_icon o_tp_hr_sb_collapse"
+                    <button t-elif="this.rail() and !this.navState.hub" type="button" class="o_tp_hr_sb_icon o_tp_hr_sb_collapse"
                             title="Mở rộng thanh bên" aria-label="Mở rộng thanh bên"
                             t-att-aria-controls="this.sidebarId" aria-expanded="false" t-on-click="this.expand">
                         <i class="oi" data-icon="left_panel_open" aria-hidden="true"/>
                     </button>
-                    <button t-elif="this.mode() === 'desktop'" type="button" class="o_tp_hr_sb_icon o_tp_hr_sb_collapse"
+                    <button t-elif="this.mode() === 'desktop' and !this.navState.hub" type="button" class="o_tp_hr_sb_icon o_tp_hr_sb_collapse"
                             title="Thu gọn thanh bên" aria-label="Thu gọn thanh bên"
                             t-att-aria-controls="this.sidebarId" aria-expanded="true" t-on-click="this.collapse">
                         <i class="oi" data-icon="left_panel_close" aria-hidden="true"/>
                     </button>
                 </div>
 
-                <form t-if="!this.rail()" class="o_tp_hr_sb_search" role="search"
-                      autocomplete="off" t-on-submit.prevent="() => {}">
-                    <i class="oi" data-icon="search" aria-hidden="true"/>
-                    <input type="search" t-att-id="this.searchInputId" t-att-name="this.searchInputId"
-                           placeholder="Tìm chức năng…" t-att-aria-label="'Tìm chức năng ' + group.label"
-                           autocomplete="off" spellcheck="false"
-                           t-att-value="this.state.query" t-ref="this.search"
-                           t-on-input="this.onSearchInput"/>
-                    <button t-if="this.state.query" type="button" class="o_tp_hr_sb_icon"
-                            title="Xóa tìm kiếm" aria-label="Xóa tìm kiếm" t-on-click="this.clearSearch">
-                        <i class="oi" data-icon="close_small" aria-hidden="true"/>
-                    </button>
-                </form>
+                <t t-if="!this.rail() and (!this.navState.hub or this.mode() !== 'desktop')"
+                   t-call="tp_hr_workspace.GroupSidebar.Search" group="group" top="false"/>
 
                 <nav class="o_tp_hr_sb_nav" t-att-aria-label="'Chức năng ' + group.label">
                     <ul class="o_tp_hr_sb_list">
@@ -176,9 +201,11 @@
                 <div class="o_tp_hr_sb_foot">
                     <button t-if="this.hasAiAssistant" type="button" class="o_tp_hr_sb_leaf o_tp_hr_sb_ai" title="Trợ lý AI TANPHAT ONE" aria-label="Trợ lý AI TANPHAT ONE" t-on-click="() => this.openAiAssistant()">
                         <svg class="o_tp_hr_sb_ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+                            <path t-if="this.navState.hub" d="M10 2 8 8l-6 2 6 2 2 6 2-6 6-2-6-2-2-6Zm9 12v6m-3-3h6M19 2v4m-2-2h4"/>
+                            <path t-else="" d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
                         </svg>
                         <span class="o_tp_hr_sb_label">Trợ lý AI</span>
+                        <i t-if="this.navState.hub" class="oi o_tp_hr_sb_chev" data-icon="chevron_forward" aria-hidden="true"/>
                     </button>
                     <TpUserAccountMenu collapsed="this.rail()" onBeforeOpenProfile="() => this.closeDrawer()" onBeforeLogout="() => this.closeDrawer()"/>
                     <Dropdown position="'top-start'" menuClass="'o_tp_hr_prefs_menu'">

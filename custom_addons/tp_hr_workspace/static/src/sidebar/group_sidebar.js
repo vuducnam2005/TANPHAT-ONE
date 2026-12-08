@@ -410,6 +410,23 @@ export class TpGroupSidebar extends TpHrSidebar {
         });
     }
 
+    toggleHubSidebar() {
+        if (this.state.drawer) {
+            this.closeDrawer();
+        } else if (this.mode() === "desktop" && !this.rail()) {
+            this.collapse();
+        } else {
+            this.expand();
+        }
+    }
+
+    onSearchInput(ev) {
+        super.onSearchInput(ev);
+        if (this.navState.hub && this.mode() === "desktop" && this.rail() && this.state.query.trim()) {
+            this.expand();
+        }
+    }
+
     activeLabel() {
         const group = this.group();
         if (!group) {

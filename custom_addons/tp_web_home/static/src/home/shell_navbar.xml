@@ -17,6 +17,7 @@
             <attribute name="class" add="tp-shell-navbar" separator=" "/>
         </xpath>
         <xpath expr="//t[@t-call='web.NavBar.AppsMenu']" position="after">
+            <div id="tp_group_hub_navbar" class="tp-group-hub-navbar"/>
             <!-- BRAND-HOME-001: logo + wordmark = one link to the main Home (/app/trang-chu). -->
             <a class="tp-shell-brand"
                t-att-href="this.tpBrandHomeHref"

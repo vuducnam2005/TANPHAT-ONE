@@ -1,18 +1,18 @@
 {
   "schema_version": 1,
   "scope_version": 1,
-  "updated_at": "2026-12-08T04:52:11.935977+00:00",
-  "last_change_id": "CHG-20261208-003",
-  "code_digest": "a349b2aa5db18a0f2a8d295a0430385414f675b014e97ac03e1a6225d30cbe54",
+  "updated_at": "2026-12-08T05:33:23.222139+00:00",
+  "last_change_id": "CHG-20261208-004",
+  "code_digest": "84cc2c02b75f6266407d941226326f00bd034c77b88ddf2ceca2fee7f5b6afc6",
   "code_file_count": 967,
   "documentation": {
-    "docs/PROJECT_STATUS.md": "730cf7c6e9ab548ffed0e194c175f114c2e529131b36a456df86a2679a895a0d",
-    "docs/CHANGELOG.md": "8bd2e642b1251830368623d2bf3b9d3a91ec5812109269f58dd1b98eda83062d",
+    "docs/PROJECT_STATUS.md": "f086ad2ee23c8347cc905a45c7a19458ccb1f1565619380d084322ff396e0f64",
+    "docs/CHANGELOG.md": "230f81415d8e118cf23dde46738cd4e880c8052c38d2a1762d9711825a075bf7",
     "AGENTS.md": "d18b361622deb43c95a4813b571c8802da7c6e49771695b57a352b5a241ea8ab",
     "README_TANPHAT.md": "405fa341eb32b5cfa3d590f5ba8c68dc181026c7cfc2a851dbfd37fb27bc9bf2",
     "docs/AI_CHANGE_WORKFLOW.md": "66b9552e89cd4b5bf1ce0d3a5a2abe487f0aad60db6d2490ed9790f9e56d4528",
     "docs/ROADMAP.md": "94d80e67a9a67acf82a35cf7bce4d78cbeb2a3e00cd1bac71204ecb6a29c853e",
-    "docs/DECISIONS.md": "2a17a01688699179d7f71b3443402ee692383fbab4d34d3257175b11cbf7dbdb",
+    "docs/DECISIONS.md": "31d427da973916bc9d828e443fdda9f9e31ffa6388cd050b5db50563033f813f",
     "docs/HANDOFF_TEMPLATE.md": "c7f2182efec0f0f66ac133dc7926f619b5935db5ba65d477b88830a3b2346471",
     "docs/architecture/TP_BUSINESS_WORKFLOW.md": "19ebb25e053b977c4b31763f55c960941c2ac00df58b782aba39fc5302bef326",
     "docs/architecture/TP_DATABASE_DESIGN.md": "a5f098aa502f1cac3e0e9465c692c6cfed643dce869753eecea3b4d0ed99526a",
@@ -20,6 +20,6 @@
     "docs/architecture/TP_PRODUCT_NAMING.md": "008b98f50c87a5a441f7da5c6c2c30072a99ac4d103cfeecadcd3a310d43d105"
   },
   "reported_checks": [
-    "NAV release-prod rel-20261208-002 sha 985d5ee4: health 200; backup dump/filestore hashes verified; SELECT expected +1 menu +21 client +1 window, business/access counts unchanged; HTTP 200/200/303 correct production SHA; upgrade/runtime ERROR CRITICAL Traceback=0; VPS and 8 other containers continuous; laptop 9router=307; docs added links/ID/catalog and git diff --check PASS; authenticated Production UI, HOOT/Odoo and staff/manager checks not run; foreign diff excluded from receipt commit, canonical workflow state checked separately on clean Git snapshot; independent evidence/docs review PASS; canonical snapshot excludes 39 foreign files"
+    "NAV-GROUPS-002: independent source review, JS syntax/XML native XPath/libsass/Owl compile PASS; Edge source-component mock harness search/rail/drawer/Escape/focus/hub-status/actions/limited menu PASS; 320/390/768/1199/1200/1440/1672 no horizontal overflow; 6 WebP=29284 B inspected; registry pure Python 5/5; scoped diff-check PASS. Not run: authenticated live Odoo UI, HOOT/Odoo DB tests (no local 18079/55432). DEV deployment pending; Production authorization is direct user request for this UI only. Canonical state bound separately to clean Git snapshot, foreign Reporting/KH-KD/docs/scripts excluded. Added documentation links checked; 39 foreign files unchanged."
   ]
 }

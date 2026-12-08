@@ -1,5 +1,13 @@
 # TANPHAT ONE — Nhật ký thay đổi
 
+## CHG-20261208-004 — 2026-12-08 — NAV-GROUPS-002 (DEC-087): Trang nhóm theo ảnh người dùng
+
+- **Yêu cầu:** Thiết kế theo ảnh tham chiếu và làm xong phát hành `tpdholding.vn`; chỉ áp dụng cho UI Trang nhóm. [Đặc tả và tiêu chí](ui/NAV_GROUPS_002_REFERENCE_UI.md).
+- **Thay đổi:** OWL/QWeb/SCSS của `tp_web_home 20.0.3.1.1` và `tp_hr_workspace 20.0.1.27.4`, artwork WebP từ ảnh; sidebar navy toàn cao, header sáng với tìm chức năng thật, banner và thẻ nhóm. Giữ menu/action service, tài khoản, badge và quyền thật; không đổi model, dữ liệu, ACL hoặc release gate.
+- **Kiểm thực chạy đến hiện tại:** Node syntax, lxml XML/XPath native, libsass 0.22.0, OWL compile và browser harness từ component nguồn đạt sau sửa selector native dropdown, drawer và glyph `stacks`. Tìm kiếm không dấu/xóa/Escape/focus, rail/drawer, hub↔status, action và actor ít quyền mô phỏng đạt; 7 kích thước 320–1672 px không tràn ngang. Banner 252 px, lưới y=362 ở 1672×941; search còn phụ thuộc systray thật. Sáu WebP 29.284 B đã kiểm ảnh; Python release registry 5/5 OK, `git diff --check` đạt. Đây là harness mô phỏng menu/dịch vụ, chưa xác nhận tích hợp Odoo thật hay deploy UI mới; HOOT/Odoo DB tests chưa chạy vì local 18079/55432 không có runtime.
+- **Bảo toàn:** Foreign diff Reporting/KH-KD và tài liệu/script khác giữ nguyên; không seed tài khoản, không chép dữ liệu DEV, không thay tunnel hoặc tác động VPS/9router.
+- **Next:** Kiểm cuối → commit/push DEV → deploy DEV → kiểm tích hợp UI → phát hành Production cô lập trên nền `985d5ee4`, có backup và đối soát trước/sau.
+
 ## CHG-20261208-003 — 2026-12-08 — NAV-GROUPS-001 (DEC-086): Phát hành Production `rel-20261208-002` / `985d5ee4` và biên nhận kỹ thuật
 
 - **Thời gian:** `2026-12-08T11:28:41+07:00` → `2026-12-08T11:48:19.9873895+07:00`.

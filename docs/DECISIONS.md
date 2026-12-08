@@ -1,5 +1,12 @@
 # TANPHAT ONE — Sổ quyết định
 
+## DEC-087 — Trang nhóm theo ảnh tham chiếu và phát hành khi hoàn tất (NAV-GROUPS-002, 08/12/2026)
+
+- **Nguồn quyết định:** Người dùng trực tiếp yêu cầu “thiết kế giao diện Trang nhóm đúng y hệt như này giúp tôi làm xong thì đẩy lên tpdholding”, kèm ảnh mẫu 1672×941.
+- **Thực hiện:** Giữ native Odoo và catalog của DEC-086, thay hình thức Trang nhóm/sidebar/header theo mẫu, dùng chính artwork trang trí sạch chữ từ ảnh. Nội dung, mục chức năng, trạng thái và badge theo tài khoản thật; không cố định số thông báo hay tên Administrator từ ảnh.
+- **Phạm vi phát hành đã cho phép:** Riêng UI này sau kiểm phù hợp, phát hành cô lập từ Production `rel-20261208-002` / `985d5ee4`. Giữ DEC-085 và các chức năng chưa được duyệt; không kèm DEC-083 hoặc code Reporting đang làm dở. Không đổi quyền/dữ liệu/model/workflow, không chép database DEV sang Production.
+- **Kiểm và bàn giao:** [Đặc tả](ui/NAV_GROUPS_002_REFERENCE_UI.md); phân biệt kiểm harness, tích hợp Odoo và phản hồi hình thức của người dùng. Trạng thái phát hành thực tế ghi trong PROJECT_STATUS/CHANGELOG.
+
 ## DEC-086 — Sáu ứng dụng Trang chủ, một nguồn cấu hình điều hướng và sidebar nhóm dạng accordion (NAV-GROUPS-001, 08/12/2026)
 
 - **Bối cảnh:** Trang chủ có nhiều ô trùng chức năng (Nhân sự, Chấm công, Thông báo, Lịch, Yêu cầu phê duyệt đứng riêng). Mỗi ứng dụng có sidebar riêng, nên khi ghép thành nhóm dễ thành sidebar lồng nhau. Ô Trang chủ, menu 9 chấm, tìm kiếm và breadcrumb mỗi nơi tự dựng danh sách riêng.
