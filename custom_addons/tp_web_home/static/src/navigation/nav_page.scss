@@ -202,3 +202,286 @@
 @media (prefers-reduced-motion: reduce) {
     .tp-nav-page * { transition: none !important; animation: none !important; }
 }
+
+// NAV-GROUPS-002 — the hub, its responsive grid and artwork from the design reference.
+.tp-nav-page:has(.tp-nav-hero) {
+    --tp-nav-line: #e4e9f6;
+    --tp-nav-ink: #0d1531;
+    --tp-nav-muted: #4e5879;
+    container: tp-nav-hub / inline-size;
+    padding: 0 clamp(12px, 1.55vw, 26px) 26px;
+    background: #f7f8fd;
+    font-family: "Segoe UI", system-ui, sans-serif;
+}
+
+.tp-nav-page:has(.tp-nav-hero) .tp-nav-hero {
+    position: relative;
+    isolation: isolate;
+    align-items: center;
+    min-height: 252px;
+    max-width: none;
+    margin: 0 0 23px;
+    padding: 22px 31px;
+    gap: 22px;
+    border-radius: 26px;
+    background: linear-gradient(112deg, #fff 4%, #f4f6fc 48%, var(--tp-nav-accent-soft) 100%);
+}
+.tp-nav-page[data-nav-group="hr_admin"] .tp-nav-hero {
+    background:
+        radial-gradient(ellipse at 71% -24%, #dcdcf9 0%, rgba(224, 224, 248, .4) 26%, transparent 49%),
+        linear-gradient(110deg, #fff 5%, #f5f7fb 46%, #f0eefb 100%);
+
+    &::before {
+        content: "";
+        position: absolute;
+        inset: 0 0 0 auto;
+        width: 52%;
+        background: url("/tp_web_home/static/img/nav_groups/skyline.webp") right bottom / contain no-repeat;
+        border-radius: inherit;
+        z-index: -1;
+        pointer-events: none;
+    }
+}
+
+.tp-nav-hero-art {
+    display: block;
+    flex: 0 0 auto;
+    width: clamp(116px, 12.1vw, 203px);
+    height: auto;
+}
+.tp-nav-page:has(.tp-nav-hero) {
+    .tp-nav-hero-icon {
+        flex-basis: 82px;
+        height: 82px;
+        border-radius: 24px;
+        background: linear-gradient(145deg, var(--tp-nav-accent), #152c80);
+        box-shadow: 0 10px 24px rgba(24, 48, 112, .16);
+        .tp-svg { width: 38px; height: 38px; }
+    }
+    .tp-nav-hero-kicker {
+        color: var(--tp-nav-accent);
+        font-size: 16px;
+        font-weight: 700;
+        letter-spacing: .02em;
+        margin-bottom: 15px;
+    }
+    .tp-nav-hero-title {
+        color: #0c0d12;
+        font-size: clamp(28px, 2.52vw, 44px);
+        font-weight: 730;
+        letter-spacing: -.035em;
+        line-height: 1.15;
+    }
+    .tp-nav-hero-text {
+        max-width: 49ch;
+        margin-top: 16px;
+        font-size: 17px;
+        line-height: 1.65;
+    }
+    .tp-nav-hero-back {
+        align-self: flex-start;
+        margin: 11px 0 0 auto;
+        min-height: 56px;
+        padding: 0 19px;
+        gap: 11px;
+        border-radius: 24px;
+        color: #10215a;
+        background: rgba(255, 255, 255, .93);
+        font-size: 16px;
+        .oi { font-size: 20px; }
+    }
+    .tp-nav-notice { max-width: none; }
+    .tp-nav-grid {
+        grid-template-columns: repeat(auto-fit, minmax(#{"min(100%, 290px)"}, 1fr));
+        gap: 16px;
+        max-width: none;
+    }
+    .tp-nav-card {
+        --tp-card-accent: var(--tp-nav-accent);
+        --tp-card-icon-start: #5c91d2;
+        --tp-card-icon-end: #3166ac;
+        position: relative;
+        isolation: isolate;
+        min-width: 0;
+        min-height: 190px;
+        padding: 22px;
+        gap: 14px;
+        border: 1px solid var(--tp-nav-line);
+        border-radius: 17px;
+        background: linear-gradient(150deg, #fff, #fdfdff);
+        &[data-status="active"] { min-height: 345px; }
+        &[data-status="unreleased"] { --tp-card-accent: #b85505; }
+        &[data-status="undeveloped"] { --tp-card-accent: #5146d8; }
+    }
+    .tp-nav-card-intro {
+        display: grid;
+        grid-template-columns: 70px minmax(0, 1fr);
+        grid-template-rows: minmax(48px, auto) auto;
+        column-gap: 19px;
+        align-items: start;
+    }
+    .tp-nav-card-icon {
+        grid-row: 1 / span 2;
+        width: 70px;
+        height: 70px;
+        border-radius: 50%;
+        color: #fff;
+        font-size: 36px;
+        background: linear-gradient(160deg, var(--tp-card-icon-start), var(--tp-card-icon-end));
+        box-shadow: 0 4px 8px color-mix(in srgb, var(--tp-card-icon-end) 20%, transparent), inset 0 1px 1px #ffffff45;
+    }
+    .tp-nav-card-head {
+        align-self: center;
+        gap: 5px 8px;
+    }
+    .tp-nav-card-title {
+        color: #11131c;
+        font-size: 21px;
+        font-weight: 720;
+        letter-spacing: -.035em;
+    }
+    .tp-nav-card-text { margin-top: 8px; font-size: 13.5px; line-height: 1.65; }
+    .tp-nav-card-links {
+        gap: 0;
+        padding: 3px 5px 0;
+        a {
+            min-height: 34px;
+            color: #172c5a;
+            font-size: 14px;
+        }
+    }
+    .tp-nav-card-more {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        margin-top: 13px;
+        padding-left: 8px;
+        color: #576588;
+        font-size: 13px;
+        .oi { color: var(--tp-card-accent); font-size: 20px; }
+    }
+    .tp-nav-card-status-link {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        min-height: 34px;
+        margin-left: 3px;
+        padding: 0 4px;
+        border-radius: 6px;
+        color: var(--tp-card-accent);
+        font-size: 14px;
+        font-weight: 550;
+        text-decoration: none;
+        &:hover { text-decoration: underline; text-underline-offset: 3px; }
+    }
+    .tp-nav-chip {
+        padding: 4px 12px;
+        font-size: 13px;
+        font-weight: 600;
+        &[data-status="active"] { background: #dff5ef; color: #006848; }
+        &[data-status="unreleased"] { background: #fcf2e8; color: #a64000; }
+        &[data-status="undeveloped"] { background: #f1effd; color: #4e41c4; }
+    }
+}
+
+.tp-nav-page[data-nav-group="hr_admin"] {
+    .tp-nav-hero-kicker { color: #008994; }
+    .tp-nav-card[data-nav-card="hr"] {
+        --tp-card-accent: #008a95;
+        --tp-card-icon-start: #0cc9c7;
+        --tp-card-icon-end: #00949f;
+    }
+    .tp-nav-card[data-nav-card="attendance"] {
+        --tp-card-accent: #126fe3;
+        --tp-card-icon-start: #48b9fc;
+        --tp-card-icon-end: #1475ee;
+    }
+    .tp-nav-card[data-nav-card="payroll"] {
+        --tp-card-accent: #5745e4;
+        --tp-card-icon-start: #b97cf1;
+        --tp-card-icon-end: #6655c8;
+    }
+    .tp-nav-card[data-nav-card="recruitment"] {
+        --tp-card-icon-start: #ffbb52;
+        --tp-card-icon-end: #e87a0e;
+    }
+    .tp-nav-card[data-nav-card="evaluation"] {
+        --tp-card-icon-start: #9585ff;
+        --tp-card-icon-end: #6150e3;
+    }
+    .tp-nav-card:not([data-status="active"]) {
+        background: linear-gradient(132deg, #fff 45%, #f7f5fe 100%);
+        &::before {
+            content: "";
+            position: absolute;
+            inset: 0;
+            border-radius: inherit;
+            background: var(--tp-card-art) right bottom / var(--tp-card-art-width, 257px) auto no-repeat;
+            z-index: -1;
+            pointer-events: none;
+        }
+        &[data-nav-card="payroll"] { --tp-card-art: url("/tp_web_home/static/img/nav_groups/wallet.webp"); }
+        &[data-nav-card="recruitment"] {
+            --tp-card-art: url("/tp_web_home/static/img/nav_groups/recruitment.webp");
+            --tp-card-art-width: 185px;
+            border-color: #faebdf;
+            background: linear-gradient(132deg, #fff 45%, #fef8f2 100%);
+        }
+        &[data-nav-card="evaluation"] {
+            --tp-card-art: url("/tp_web_home/static/img/nav_groups/evaluation.webp");
+            --tp-card-art-width: 267px;
+        }
+    }
+    .tp-nav-card[data-nav-card="payroll"]:not([data-status="active"]) { min-height: 345px; }
+}
+
+// This is the five-card layout from the reference. The auto-fit grid handles other section sets.
+@container tp-nav-hub (min-width: 1140px) {
+    .tp-nav-page[data-nav-group="hr_admin"] .tp-nav-grid:has(.tp-nav-card:nth-child(5):last-child) {
+        grid-template-columns: minmax(0, 410fr) minmax(0, 182fr) minmax(0, 217fr) minmax(0, 460fr);
+        .tp-nav-card:nth-child(2), .tp-nav-card:nth-child(n+4) { grid-column: span 2; }
+        .tp-nav-card:nth-child(n+4):not([data-status="active"]) {
+            .tp-nav-card-intro { max-width: 390px; }
+            .tp-nav-card-icon { width: 65px; height: 65px; font-size: 33px; }
+            .tp-nav-card-intro { grid-template-columns: 65px minmax(0, 1fr); }
+        }
+        .tp-nav-card[data-nav-card="evaluation"] .tp-nav-card-text { max-width: 30ch; }
+    }
+}
+
+@container tp-nav-hub (max-width: 1139px) {
+    .tp-nav-page[data-nav-group="hr_admin"] .tp-nav-card:not([data-status="active"]) {
+        min-height: 245px;
+        &::before { background-size: #{"min(45%, 174px)"} auto; }
+    }
+}
+@container tp-nav-hub (max-width: 940px) {
+    .tp-nav-page:has(.tp-nav-hero) .tp-nav-hero { min-height: 208px; padding: 18px; gap: 14px; }
+    .tp-nav-page[data-nav-group="hr_admin"] .tp-nav-hero::before { opacity: .44; }
+    .tp-nav-page:has(.tp-nav-hero) .tp-nav-hero-back { min-height: 44px; margin-top: 0; }
+}
+@container tp-nav-hub (max-width: 560px) {
+    .tp-nav-page:has(.tp-nav-hero) {
+        .tp-nav-hero {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) auto;
+            padding: 16px;
+            border-radius: 20px;
+        }
+        .tp-nav-hero-art { width: 100px; }
+        .tp-nav-hero-icon { width: 66px; height: 66px; }
+        .tp-nav-hero-copy { grid-column: 1 / -1; grid-row: 2; }
+        .tp-nav-hero-kicker { margin-bottom: 7px; font-size: 13px; }
+        .tp-nav-hero-title { font-size: 28px; }
+        .tp-nav-hero-text { margin-top: 8px; font-size: 14px; }
+        .tp-nav-hero-back { align-self: start; grid-column: 2; grid-row: 1; font-size: 14px; padding: 0 12px; }
+        .tp-nav-card { padding: 16px; }
+        .tp-nav-card-icon { width: 56px; height: 56px; font-size: 30px; }
+        .tp-nav-card-intro { grid-template-columns: 56px minmax(0, 1fr); column-gap: 12px; }
+    }
+    .tp-nav-page[data-nav-group="hr_admin"] .tp-nav-hero::before { opacity: .25; }
+}
+@media (pointer: coarse) {
+    .tp-nav-page:has(.tp-nav-hero) .tp-nav-card-links a,
+    .tp-nav-page:has(.tp-nav-hero) .tp-nav-card-status-link { min-height: 44px; }
+}
