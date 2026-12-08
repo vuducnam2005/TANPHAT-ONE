@@ -67,6 +67,11 @@
             <!-- Main Ordered Form Content (Sections 1 -> 9) -->
             <div t-else="" class="tp-todo-drawer-body">
                 <InlineErrors errors="this.fieldErrors" server="this.state.serverError" attempt="this.state.attempt"/>
+                <div t-if="this.state.hasConflict and this.state.id" class="d-flex justify-content-end mb-2">
+                    <button type="button" class="tp-pt-btn tp-pt-btn-sm tp-pt-btn-primary" t-on-click="() => this.loadDetail(this.state.id)">
+                        Tải lại mới nhất
+                    </button>
+                </div>
 
                 <!-- Source & Project Context Banner -->
                 <div t-if="!this.props.isNew and (this.state.project or this.state.sourceKind !== 'self')" class="p-2 px-3 rounded-3 border bg-light small">
@@ -80,7 +85,7 @@
                         Người giao: <strong class="text-dark" t-out="this.state.assigner.name"/>
                         <span t-if="this.state.verifier"> · Xác nhận bởi: <strong class="text-dark" t-out="this.state.verifier.name"/></span>
                     </div>
-                    <div t-if="this.state.sourceMessageInfo?.channel_url" class="mt-1">
+                    <div t-if="this.isDiscussReleased and this.state.sourceMessageInfo?.channel_url" class="mt-1">
                         <a t-att-href="this.state.sourceMessageInfo.channel_url" class="fw-semibold text-decoration-none">
                             ↗ Mở tin nhắn gốc trong <t t-out="this.state.sourceMessageInfo.channel_name"/>
                         </a>
@@ -174,7 +179,7 @@
                                     style="border-color: #99f6e4; color: var(--tp-pt-cal-accent); background: var(--tp-pt-cal-soft);"
                                     t-on-click="() => this.openScheduleDialog()">
                                 <i class="oi" data-icon="event" aria-hidden="true"/>
-                                <span>Đưa vào lịch</span>
+                                <span>Đặt lịch làm việc</span>
                             </button>
                         </div>
                     </div>
@@ -184,7 +189,8 @@
                            t-as="ev"
                            t-key="ev.id"
                            t-att-href="ev.url"
-                           class="tp-todo-linked-event-chip">
+                           class="tp-todo-linked-event-chip"
+                           t-on-click="(domEv) => this.openLinkedEvent(domEv, ev)">
                             <i class="oi" data-icon="calendar_today" aria-hidden="true"/>
                             <strong t-out="ev.name"/>
                             <span class="text-muted ms-auto" t-out="ev.when_label"/>
@@ -396,7 +402,8 @@
                 <div t-if="!this.props.isNew and this.state.id" class="tp-todo-section-box">
                     <div class="d-flex align-items-center justify-content-between mb-2">
                         <label class="tp-pt-label">Trao đổi &amp; Lịch sử</label>
-                        <button type="button"
+                        <button t-if="this.isDiscussReleased"
+                                type="button"
                                 class="tp-pt-btn tp-pt-btn-sm"
                                 t-on-click="() => this.openShareDialog()">
                             <i class="oi" data-icon="share" aria-hidden="true"/>

@@ -1400,16 +1400,23 @@ class ResUsersHomeDashboard(models.Model):
         today_local = datetime.now(tz).date()
         now_utc = fields.Datetime.now()
 
+        ir_http = self.env["ir.http"]
+        kd_released = (
+            ir_http._tp_is_feature_released("kd.workspace")
+            if hasattr(ir_http, "_tp_is_feature_released")
+            else True
+        )
+
         is_admin_mode = home_mode == "admin"
         requested_scope = str(params.get("task_scope") or "").strip()
-        if is_admin_mode:
+        if is_admin_mode and kd_released:
             scope_key = requested_scope if requested_scope in ("managed", "my_work") else "managed"
             scope_options = [
                 {"key": "managed", "label": "Phạm vi quản lý"},
                 {"key": "my_work", "label": "Công việc của tôi"},
             ]
         else:
-            # Employee mode ALWAYS uses personal task scope on Home (Section 1, 4.1, 7)
+            # Employee mode (and Admin when KH-KD is withdrawn) uses personal task scope on Home
             scope_key = "my_work"
             scope_options = [{"key": "my_work", "label": "Công việc của tôi"}]
 
@@ -1832,7 +1839,13 @@ class ResUsersHomeDashboard(models.Model):
 
         matched_ids = [t.id for t in matched]
         title = " · ".join(title_parts)
-        if home_mode == "admin" and self.env.ref("tp_kd_workspace.action_tasks", raise_if_not_found=False):
+        ir_http = self.env["ir.http"]
+        kd_released = (
+            ir_http._tp_is_feature_released("kd.workspace")
+            if hasattr(ir_http, "_tp_is_feature_released")
+            else True
+        )
+        if home_mode == "admin" and kd_released and self.env.ref("tp_kd_workspace.action_tasks", raise_if_not_found=False):
             action = self.env["ir.actions.actions"]._for_xml_id("tp_kd_workspace.action_tasks")
             base_ctx = action.get("context")
             if not isinstance(base_ctx, dict):
@@ -1847,9 +1860,27 @@ class ResUsersHomeDashboard(models.Model):
                 },
             )
             return action
+        if self.env.ref("tp_personal_tools.action_personal_todo", raise_if_not_found=False):
+            action = self.env["ir.actions.actions"]._for_xml_id("tp_personal_tools.action_personal_todo")
+            base_ctx = action.get("context") if isinstance(action.get("context"), dict) else {}
+            action.update(
+                name=title,
+                res_model="project.task",
+                domain=[("id", "in", matched_ids)],
+                params={
+                    "tp_drilldown_task_ids": matched_ids,
+                    "tp_drilldown_title": title,
+                },
+                context={
+                    **base_ctx,
+                    "tp_drilldown_task_ids": matched_ids,
+                    "tp_drilldown_title": title,
+                    "create": False,
+                },
+            )
+            return action
         for xmlid in (
             "project_todo.project_task_action_todo",
-            "tp_kd_workspace.action_tasks",
             "project.action_view_my_task",
         ):
             if self.env.ref(xmlid, raise_if_not_found=False):
@@ -2283,8 +2314,14 @@ class ResUsersHomeDashboard(models.Model):
                 except AccessError:
                     pass
 
-        # 4. Hợp đồng (`tp.contract`) — code & name only, never financial amounts
-        if "tp.contract" in self.env and len(results) < max_items:
+        # 4. Hợp đồng (`tp.contract`) — only when KH-KD / Contracts is released in current environment
+        ir_http_search = self.env["ir.http"]
+        kd_search_released = (
+            ir_http_search._tp_is_feature_released("kd.workspace")
+            if hasattr(ir_http_search, "_tp_is_feature_released")
+            else True
+        )
+        if kd_search_released and "tp.contract" in self.env and len(results) < max_items:
             Contract = self.env["tp.contract"].sudo(False)
             if Contract.has_access("read"):
                 try:

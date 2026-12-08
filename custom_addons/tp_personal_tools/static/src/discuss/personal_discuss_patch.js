@@ -6,15 +6,23 @@ import { Message } from "@mail/core/common/message";
 import { registerMessageAction } from "@mail/core/common/message_actions";
 import { registerThreadAction } from "@mail/core/common/thread_actions";
 import { Thread } from "@mail/core/common/thread_model";
+import { threadActionsRegistry } from "@mail/core/common/thread_actions";
 import { DiscussContent } from "@mail/core/public_web/discuss_content";
 import { Discuss } from "@mail/core/public_web/discuss_app/discuss_app";
 import { MessagingMenu } from "@mail/core/public_web/messaging_menu/messaging_menu";
-import { MENU_TABS } from "@mail/core/public_web/messaging_menu/messaging_menu_model";
+import {
+    MENU_TABS,
+    MessagingMenu as MessagingMenuModel,
+} from "@mail/core/public_web/messaging_menu/messaging_menu_model";
+import { MessagingMenuTab } from "@mail/core/public_web/messaging_menu/messaging_menu_tab_model";
 import { DiscussChannel } from "@mail/discuss/core/common/discuss_channel_model";
+import { fields } from "@mail/model/export";
 import { browser } from "@web/core/browser/browser";
 import { router } from "@web/core/browser/router";
+import { _t } from "@web/core/l10n/translation";
 import { useService } from "@web/core/utils/hooks";
 import { patch } from "@web/core/utils/patch";
+import { isFeatureReleased } from "@tp_branding/release_guard";
 import { saveError } from "@tp_web_home/validation/validation";
 import { TpCreateChatDialog } from "./create_chat_dialog";
 import { TpMessageToTaskDialog } from "./message_to_task_dialog";
@@ -26,7 +34,8 @@ const TP_DIRECT_FILTER_KEY = "tp_direct_only";
 registerMessageAction("tp-create-task-from-message", {
     condition: ({ message, owner }) =>
         Boolean(
-            owner.env.inDiscussApp &&
+            isFeatureReleased("personal_tools.discuss") &&
+                owner.env.inDiscussApp &&
                 message?.id &&
                 !message.isEmpty &&
                 message.thread?.model === "discuss.channel"
@@ -48,7 +57,8 @@ registerMessageAction("tp-create-task-from-message", {
 registerComposerAction("tp-share-personal-item", {
     condition: ({ composer, owner }) =>
         Boolean(
-            owner.env.inDiscussApp &&
+            isFeatureReleased("personal_tools.discuss") &&
+                owner.env.inDiscussApp &&
                 composer.targetThread?.channel &&
                 !composer.message
         ),
@@ -70,7 +80,8 @@ registerComposerAction("tp-share-personal-item", {
 registerThreadAction("tp-hide-dm-from-list", {
     condition: ({ channel, owner, store }) =>
         Boolean(
-            owner.isDiscussContent &&
+            isFeatureReleased("personal_tools.discuss") &&
+                owner.isDiscussContent &&
                 store.self_user?.share === false &&
                 channel?.channel_type === "chat" &&
                 channel?.canHide &&
@@ -86,7 +97,8 @@ registerThreadAction("tp-hide-dm-from-list", {
 registerThreadAction("tp-sync-scoped-members", {
     condition: ({ channel, owner }) =>
         Boolean(
-            owner.isDiscussContent &&
+            isFeatureReleased("personal_tools.discuss") &&
+                owner.isDiscussContent &&
                 channel?.tp_can_sync_members &&
                 ["department", "project"].includes(channel?.tp_channel_scope)
         ),
@@ -131,7 +143,8 @@ registerThreadAction("tp-sync-scoped-members", {
 registerThreadAction("tp-leave-group-or-channel", {
     condition: ({ channel, owner }) =>
         Boolean(
-            owner.isDiscussContent &&
+            isFeatureReleased("personal_tools.discuss") &&
+                owner.isDiscussContent &&
                 channel?.isAllowedToLeave &&
                 ["group", "channel"].includes(channel?.channel_type)
         ),
@@ -389,5 +402,84 @@ patch(Composer.prototype, {
             return;
         }
         return super.onKeydown(ev);
+    },
+});
+
+// 9. Production release gate for Discuss UI (Bell systray + Open in Discuss action)
+const expandDiscussAction = threadActionsRegistry.get("expand-discuss", null);
+if (expandDiscussAction && !expandDiscussAction._tpReleaseGuarded) {
+    const origCondition = expandDiscussAction.condition;
+    expandDiscussAction.condition = (ctx) =>
+        isFeatureReleased("personal_tools.discuss") && (!origCondition || origCondition(ctx));
+    expandDiscussAction._tpReleaseGuarded = true;
+}
+
+patch(MessagingMenuTab.prototype, {
+    get canBeShown() {
+        if (
+            !isFeatureReleased("personal_tools.discuss") &&
+            ["chat", "channel", "meeting"].includes(this.id)
+        ) {
+            return false;
+        }
+        return super.canBeShown;
+    },
+});
+
+patch(MessagingMenuModel.prototype, {
+    setup() {
+        super.setup(...arguments);
+        if (!isFeatureReleased("personal_tools.discuss")) {
+            this.notificationTab = fields.One("MessagingMenuTab", {
+                compute() {
+                    if (this.store.self_user?.share !== false) {
+                        return;
+                    }
+                    return {
+                        id: MENU_TABS.NOTIFICATION,
+                        recordType: "mail.message",
+                        includesMessage: (msg) =>
+                            (msg.needaction || msg.needaction_done) &&
+                            this.notificationMatchesExtra(msg),
+                        icon: "notifications",
+                        activeIcon: "notifications",
+                        sequence: 60,
+                        label: _t("Notifications"),
+                        emptyState: {
+                            title: _t("You're all caught up!"),
+                            subtitle: _t(
+                                "Notifications of the documents you follow will appear here."
+                            ),
+                        },
+                        filters: [
+                            {
+                                id: "notification_unread",
+                                text: _t("Unread"),
+                                includesMessage: (msg) =>
+                                    msg.needaction && this.notificationMatchesExtra(msg),
+                                isDefault: true,
+                            },
+                        ],
+                        actions: [
+                            {
+                                id: "mark-all-read",
+                                text: _t("Mark all read"),
+                                isDisabled: () => !this.notificationTab?.counter,
+                                onClick: () => this.store.markNeedactionMessagesAsRead(),
+                                preventDropdownClose: true,
+                            },
+                        ],
+                    };
+                },
+                eager: true,
+            });
+        }
+    },
+
+    get odooBotNotificationsTab() {
+        if (!isFeatureReleased("personal_tools.discuss")) {
+            return null;
+        }
+        return super.odooBotNotificationsTab;
     },
 });

@@ -339,7 +339,7 @@
         flex-direction: column;
         gap: 6px;
         font-size: 12.5px;
-        color: var(--tp-pt-text-muted);
+        color: var(--tp-pt-text);
 
         .tp-cal-legend-row {
             display: flex;
@@ -351,21 +351,83 @@
             height: 12px;
             border-radius: 3px;
             display: inline-block;
-            &.is-accepted {
-                background: #d1fae5;
-                border-left: 3px solid var(--tp-pt-cal-accent);
+            flex-shrink: 0;
+            &.is-personal {
+                background: #dbeafe;
+                border-left: 3px solid var(--tp-cal-cat-personal);
             }
-            &.is-pending {
+            &.is-meeting {
+                background: #ede9fe;
+                border-left: 3px solid var(--tp-cal-cat-meeting);
+            }
+            &.is-field_trip {
                 background: #fef3c7;
-                border-left: 3px solid var(--tp-pt-warning);
+                border-left: 3px solid var(--tp-cal-cat-field_trip);
+            }
+            &.is-department {
+                background: #ccfbf1;
+                border-left: 3px solid var(--tp-cal-cat-department);
+            }
+            &.is-task_block {
+                background: #dcfce7;
+                border-left: 3px solid var(--tp-cal-cat-task_block);
             }
             &.is-private {
                 background: #e2e8f0;
                 border-left: 3px solid #64748b;
             }
-            &.is-workhours {
-                background: #ffffff;
-                border: 1px solid var(--tp-pt-border-strong);
+        }
+    }
+
+    // Deadline overlay strip (read-only task deadlines)
+    .tp-cal-deadline-strip {
+        margin: 10px 18px 0;
+        padding: 8px 12px;
+        background: #fffbeb;
+        border: 1px dashed #d97706;
+        border-radius: 10px;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+
+        .tp-cal-deadline-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            font-size: 12.5px;
+            font-weight: 700;
+            color: #92400e;
+        }
+
+        .tp-cal-deadline-list {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+        }
+
+        .tp-cal-deadline-chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 4px 10px;
+            border-radius: 999px;
+            border: 1px dashed #d97706;
+            background: #ffffff;
+            color: #182230;
+            font-size: 12.5px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background-color 150ms ease, border-color 150ms ease;
+
+            &:hover {
+                background: #fef3c7;
+                border-color: #b45309;
+            }
+            &.is-overdue {
+                border-color: var(--tp-pt-danger);
+                color: #991b1b;
+                background: #fef2f2;
             }
         }
     }
@@ -384,7 +446,7 @@
 
         .fc {
             --fc-border-color: #e2e8f0;
-            --fc-today-bg-color: rgba(13, 138, 123, 0.055);
+            --fc-today-bg-color: rgba(23, 102, 192, 0.06);
             --fc-non-business-color: rgba(241, 245, 249, 0.65);
             --fc-now-indicator-color: #c83542;
         }
@@ -398,15 +460,57 @@
         .fc-day-other {
             background: #f8fafc;
             .fc-daygrid-day-number {
-                color: #94a3b8;
+                color: #64748b;
             }
         }
 
         .fc-event {
             border-radius: 6px !important;
-            padding: 2px 5px !important;
+            padding: 2px 6px !important;
             font-size: 12.5px !important;
             box-shadow: 0 1px 2px rgba(22, 52, 91, 0.06);
+        }
+
+        .fc-event.tp-cal-kind-personal {
+            background-color: #eaf2fd !important;
+            border-color: var(--tp-cal-cat-personal) !important;
+            border-left-width: 4px !important;
+            color: #16345b !important;
+        }
+
+        .fc-event.tp-cal-kind-meeting {
+            background-color: #ede9fe !important;
+            border-color: var(--tp-cal-cat-meeting) !important;
+            border-left-width: 4px !important;
+            color: #3b0764 !important;
+        }
+
+        .fc-event.tp-cal-kind-field_trip {
+            background-color: #fef3c7 !important;
+            border-color: var(--tp-cal-cat-field_trip) !important;
+            border-left-width: 4px !important;
+            color: #78350f !important;
+        }
+
+        .fc-event.tp-cal-kind-department {
+            background-color: #ccfbf1 !important;
+            border-color: var(--tp-cal-cat-department) !important;
+            border-left-width: 4px !important;
+            color: #134e4a !important;
+        }
+
+        .fc-event.tp-cal-kind-task_block {
+            background-color: #dcfce7 !important;
+            border-color: var(--tp-cal-cat-task_block) !important;
+            border-left-width: 4px !important;
+            color: #064e3b !important;
+        }
+
+        .fc-event.tp-cal-ev-private {
+            background-color: #e2e8f0 !important;
+            border-color: #64748b !important;
+            border-left-width: 4px !important;
+            color: #334155 !important;
         }
 
         .fc-daygrid-more-link {

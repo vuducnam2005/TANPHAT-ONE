@@ -9,6 +9,7 @@
 
     <record id="project_todo.menu_todo_todos" model="ir.ui.menu">
         <field name="action" ref="tp_personal_tools.action_personal_todo"/>
+        <field name="group_ids" eval="[(6, 0, [ref('base.group_user')])]"/>
     </record>
 
     <!-- Preserve DEC-053 admin bypass + KH-KD project task isolation while allowing
@@ -20,6 +21,7 @@
     <!-- 2. LỊCH LÀM VIỆC: Menu, Action & Custom Calendar View Class -->
     <record id="calendar.mail_menu_calendar" model="ir.ui.menu">
         <field name="action" ref="calendar.action_calendar_event"/>
+        <field name="group_ids" eval="[(6, 0, [ref('base.group_user')])]"/>
     </record>
 
     <record id="calendar.action_calendar_event" model="ir.actions.act_window">
@@ -43,6 +45,11 @@
             <xpath expr="//calendar" position="attributes">
                 <attribute name="js_class">tp_personal_calendar</attribute>
                 <attribute name="string">Lịch làm việc</attribute>
+            </xpath>
+            <xpath expr="//calendar" position="inside">
+                <field name="tp_event_kind" invisible="1"/>
+                <field name="res_model" invisible="1"/>
+                <field name="write_date" invisible="1"/>
             </xpath>
         </field>
     </record>

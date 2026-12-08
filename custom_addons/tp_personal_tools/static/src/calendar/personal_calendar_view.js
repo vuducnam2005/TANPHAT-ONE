@@ -11,6 +11,7 @@ import { AttendeeCalendarCommonRenderer } from "@calendar/views/attendee_calenda
 import { AttendeeCalendarController } from "@calendar/views/attendee_calendar/attendee_calendar_controller";
 import { AttendeeCalendarRenderer } from "@calendar/views/attendee_calendar/attendee_calendar_renderer";
 import { attendeeCalendarView } from "@calendar/views/attendee_calendar/attendee_calendar_view";
+import { useAskRecurrenceUpdatePolicy } from "@calendar/views/ask_recurrence_update_policy_hook";
 import { browser } from "@web/core/browser/browser";
 import { ConfirmationDialog } from "@web/core/confirmation_dialog/confirmation_dialog";
 import { router, routerBus } from "@web/core/browser/router";
@@ -22,6 +23,7 @@ import {
 } from "@web/views/calendar/calendar_common/calendar_common_renderer";
 import { InlineErrors } from "@tp_web_home/validation/inline_errors";
 import { saveError } from "@tp_web_home/validation/validation";
+import { isFeatureReleased } from "@tp_branding/release_guard";
 import { TpColleaguePicker } from "../shared/colleague_picker";
 import { TpShareToDiscussDialog } from "../shared/share_to_discuss_dialog";
 import { TpCalendarEventDialog } from "./calendar_event_dialog";
@@ -51,6 +53,7 @@ function extractDeepLinkEventId(props) {
     const candidates = [
         router.current?.event_id,
         props?.context?.default_calendar_event_id,
+        props?.context?.active_id,
         props?.resId,
     ];
     for (const c of candidates) {
@@ -89,6 +92,8 @@ export class TpPersonalCalendarCommonRenderer extends AttendeeCalendarCommonRend
         return {
             ...super.options,
             allDayText: "Cả ngày",
+            nowIndicator: true,
+            dayMaxEvents: true,
             slotLabelFormat: HOUR_24_FMT,
             eventTimeFormat: HOUR_24_FMT,
             scrollTime: "08:00:00",
@@ -97,8 +102,29 @@ export class TpPersonalCalendarCommonRenderer extends AttendeeCalendarCommonRend
                 startTime: "08:30",
                 endTime: "17:00",
             },
-            moreLinkContent: (args) => `+${args.num} lịch khác`,
+            moreLinkContent: (args) => `+${args.num} lịch`,
         };
+    }
+
+    eventClassNames(arg) {
+        const classes = super.eventClassNames(arg);
+        const rec = this.props.model.records[arg.event.id];
+        if (!rec) {
+            return classes;
+        }
+        const raw = rec.rawRecord || {};
+        if (raw.effective_privacy === "private" && !raw.user_can_edit) {
+            classes.push("tp-cal-ev-private");
+            return classes;
+        }
+        const rawKind = raw.tp_event_kind || "personal";
+        const isLinkedTask = raw.res_model === "project.task" && Number(raw.res_id || 0) > 0;
+        const effKind =
+            rawKind === "task_block" || (rawKind === "personal" && isLinkedTask)
+                ? "task_block"
+                : rawKind;
+        classes.push(`tp-cal-kind-${effKind}`);
+        return classes;
     }
 
     onEventDrop(info) {
@@ -157,11 +183,22 @@ export class TpPersonalCalendarController extends AttendeeCalendarController {
         super.setup();
         this.dialogService = useService("dialog");
         this.notification = useService("notification");
+        this.actionService = useService("action");
+        this.askRecurrenceUpdatePolicy = useAskRecurrenceUpdatePolicy();
         this.MINI_WEEKDAYS = MINI_WEEKDAYS;
         this.AGENDA_PAGE_SIZES = AGENDA_PAGE_SIZES;
         this.CALENDAR_COLOR_PALETTE = CALENDAR_COLOR_PALETTE;
         this.searchTimer = null;
         this.agendaSeq = 0;
+        this.deadlineSeq = 0;
+
+        let savedShowDeadlines = false;
+        try {
+            savedShowDeadlines =
+                browser.localStorage.getItem("tp_personal_calendar_show_deadlines") === "1";
+        } catch {
+            savedShowDeadlines = false;
+        }
 
         const savedMode = browser.localStorage.getItem("tp_personal_calendar_mode");
         const defaultMode =
@@ -178,6 +215,9 @@ export class TpPersonalCalendarController extends AttendeeCalendarController {
             sidebarOpenDesktop: true,
             sidebarOpenMobile: false,
             miniCursorIso: nowDt.startOf("month").toISODate(),
+            showTaskDeadlines: savedShowDeadlines,
+            taskDeadlines: [],
+            deadlinesLoading: false,
 
             // Sidebar bootstrap data
             myCalendars: [],
@@ -215,6 +255,9 @@ export class TpPersonalCalendarController extends AttendeeCalendarController {
             await this.refreshSidebarBootstrap();
             if (this.tpState.viewMode === "agenda") {
                 await this.loadAgenda();
+            }
+            if (this.tpState.showTaskDeadlines) {
+                await this.loadTaskDeadlines();
             }
         });
 
@@ -375,6 +418,9 @@ export class TpPersonalCalendarController extends AttendeeCalendarController {
         } else {
             await this.model.load({ scale: mode });
         }
+        if (this.tpState.showTaskDeadlines) {
+            await this.loadTaskDeadlines();
+        }
     }
 
     async navigatePeriod(direction) {
@@ -394,6 +440,9 @@ export class TpPersonalCalendarController extends AttendeeCalendarController {
             }
             this.tpState.agendaPage = 1;
             await this.loadAgenda();
+            if (this.tpState.showTaskDeadlines) {
+                await this.loadTaskDeadlines();
+            }
             return;
         }
         this.setDate(direction);
@@ -404,6 +453,81 @@ export class TpPersonalCalendarController extends AttendeeCalendarController {
                   ? this.model.date.plus({ [`${this.model.scale}s`]: 1 })
                   : this.model.date.minus({ [`${this.model.scale}s`]: 1 });
         this.tpState.miniCursorIso = nextDt.startOf("month").toISODate();
+        if (this.tpState.showTaskDeadlines) {
+            await this.loadTaskDeadlines(nextDt);
+        }
+    }
+
+    async toggleTaskDeadlines() {
+        const next = !this.tpState.showTaskDeadlines;
+        this.tpState.showTaskDeadlines = next;
+        try {
+            browser.localStorage.setItem("tp_personal_calendar_show_deadlines", next ? "1" : "0");
+        } catch {
+            // ignore storage errors
+        }
+        if (next) {
+            await this.loadTaskDeadlines();
+        } else {
+            this.tpState.taskDeadlines = [];
+        }
+    }
+
+    async loadTaskDeadlines(anchorDt = null) {
+        if (!this.tpState.showTaskDeadlines) {
+            return;
+        }
+        const seq = ++this.deadlineSeq;
+        this.tpState.deadlinesLoading = true;
+        try {
+            let fromIso = "";
+            let toIso = "";
+            if (this.tpState.viewMode === "agenda") {
+                const base = DateTime.local();
+                fromIso = this.tpState.agendaDateFrom || base.startOf("week").toISODate();
+                toIso = this.tpState.agendaDateTo || base.plus({ days: 30 }).toISODate();
+            } else {
+                const d = anchorDt || this.model?.date || this.date || DateTime.local();
+                const scale = this.tpState.viewMode;
+                if (scale === "day") {
+                    fromIso = d.toISODate();
+                    toIso = d.toISODate();
+                } else if (scale === "month") {
+                    fromIso = d.startOf("month").toISODate();
+                    toIso = d.endOf("month").toISODate();
+                } else {
+                    fromIso = d.startOf("week").toISODate();
+                    toIso = d.endOf("week").toISODate();
+                }
+            }
+            const list = await this.orm.call("project.task", "tp_get_task_deadlines_for_range", [
+                fromIso,
+                toIso,
+            ]);
+            if (seq === this.deadlineSeq) {
+                this.tpState.taskDeadlines = Array.isArray(list) ? list : [];
+            }
+        } catch {
+            if (seq === this.deadlineSeq) {
+                this.tpState.taskDeadlines = [];
+            }
+        } finally {
+            if (seq === this.deadlineSeq) {
+                this.tpState.deadlinesLoading = false;
+            }
+        }
+    }
+
+    async openDeadlineTask(taskId) {
+        const tid = Number(taskId || 0);
+        if (!tid) {
+            return;
+        }
+        await this.actionService.doAction("tp_personal_tools.action_personal_todo", {
+            clearBreadcrumbs: true,
+            additionalContext: { active_id: tid, default_task_id: tid },
+            props: { resId: tid },
+        });
     }
 
     toggleSidebarButton() {
@@ -610,6 +734,7 @@ export class TpPersonalCalendarController extends AttendeeCalendarController {
                 meeting: "Họp",
                 field_trip: "Công tác / Hiện trường",
                 department: "Lịch phòng / Công ty",
+                task_block: "Khối thời gian công việc",
             };
             chips.push({
                 key: "kind",
@@ -819,6 +944,13 @@ export class TpPersonalCalendarController extends AttendeeCalendarController {
             };
             return;
         }
+        let recurrenceScope = "self_only";
+        if (record?.rawRecord?.recurrency) {
+            recurrenceScope = await this.askRecurrenceUpdatePolicy();
+            if (!recurrenceScope) {
+                return;
+            }
+        }
         this.dialogService.add(ConfirmationDialog, {
             title: "Xóa sự kiện lịch",
             body: `Bạn có chắc chắn muốn xóa "${record.title || "sự kiện này"}" không?`,
@@ -827,11 +959,12 @@ export class TpPersonalCalendarController extends AttendeeCalendarController {
             cancelLabel: "Giữ lại",
             confirm: async () => {
                 try {
-                    await this.model.unlinkRecord(id);
+                    await this.orm.call("calendar.event", "tp_delete_calendar_event", [
+                        id,
+                        recurrenceScope,
+                    ]);
                     this.notification.add("Đã xóa sự kiện.", { type: "success" });
-                    if (this.tpState.viewMode === "agenda") {
-                        await this.loadAgenda();
-                    }
+                    await this.reloadCurrentView();
                 } catch (err) {
                     this.tpState.bannerError = saveError(err, { verb: "xóa sự kiện" });
                 }
@@ -840,8 +973,12 @@ export class TpPersonalCalendarController extends AttendeeCalendarController {
         });
     }
 
+    get isDiscussReleased() {
+        return isFeatureReleased("personal_tools.discuss");
+    }
+
     onShareAgendaCard(card) {
-        if (!card || card.is_masked_private) {
+        if (!card || card.is_masked_private || !this.isDiscussReleased) {
             return;
         }
         this.dialogService.add(TpShareToDiscussDialog, {

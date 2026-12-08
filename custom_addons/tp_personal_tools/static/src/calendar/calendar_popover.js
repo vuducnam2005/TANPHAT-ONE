@@ -4,6 +4,7 @@ import { CalendarCommonPopover } from "@web/views/calendar/calendar_common/calen
 import { useService } from "@web/core/utils/hooks";
 import { InlineErrors } from "@tp_web_home/validation/inline_errors";
 import { saveError } from "@tp_web_home/validation/validation";
+import { isFeatureReleased } from "@tp_branding/release_guard";
 import { TpShareToDiscussDialog } from "../shared/share_to_discuss_dialog";
 
 /**
@@ -24,6 +25,7 @@ export class TpCalendarPopover extends CalendarCommonPopover {
         this.orm = useService("orm");
         this.dialog = useService("dialog");
         this.notification = useService("notification");
+        this.actionService = useService("action");
         this.askRecurrenceUpdatePolicy = useAskRecurrenceUpdatePolicy();
 
         this.state = proxy({
@@ -108,9 +110,27 @@ export class TpCalendarPopover extends CalendarCommonPopover {
         }
     }
 
+    get isDiscussReleased() {
+        return isFeatureReleased("personal_tools.discuss");
+    }
+
+    async onOpenLinkedTask(ev) {
+        const lt = this.state.card?.linked_task;
+        if (!lt?.id || ev?.ctrlKey || ev?.metaKey || ev?.button === 1) {
+            return;
+        }
+        ev?.preventDefault?.();
+        this.props.close();
+        await this.actionService.doAction("tp_personal_tools.action_personal_todo", {
+            clearBreadcrumbs: true,
+            additionalContext: { active_id: lt.id, default_task_id: lt.id },
+            props: { resId: lt.id },
+        });
+    }
+
     onShareToDiscuss() {
         const card = this.state.card;
-        if (!card || card.is_masked_private) {
+        if (!card || card.is_masked_private || !this.isDiscussReleased) {
             return;
         }
         this.props.close();

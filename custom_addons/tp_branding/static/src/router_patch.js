@@ -209,6 +209,16 @@ patch(router, {
                                 if (!target.searchParams.has("event_id")) {
                                     target.searchParams.set("event_id", String(parsed.resId));
                                 }
+                            } else if (route.action_tag === "tp_personal_tools.todo_workspace") {
+                                if (parsed.isNew || parsed.resId === "new") {
+                                    if (!target.searchParams.has("tp_open_create")) {
+                                        target.searchParams.set("tp_open_create", "1");
+                                    }
+                                } else if (typeof parsed.resId === "number") {
+                                    if (!target.searchParams.has("task_id")) {
+                                        target.searchParams.set("task_id", String(parsed.resId));
+                                    }
+                                }
                             } else if (parsed.isNew || parsed.resId === "new") {
                                 nativeSub += "/new";
                             } else if (typeof parsed.resId === "number") {

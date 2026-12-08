@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <templates xml:space="preserve">
     <t t-name="tp_personal_tools.ScheduleTaskDialog">
-        <Dialog title="'Đưa công việc vào Lịch làm việc'" size="'md'">
+        <Dialog title="'Đặt lịch làm việc'" size="'md'">
             <div class="tp-pt-scope d-flex flex-column gap-3">
                 <InlineErrors errors="this.fieldErrors" server="this.state.serverError" attempt="this.state.attempt"/>
 
@@ -82,13 +82,21 @@
                 </div>
 
                 <div class="row g-2">
+                    <div class="col-12 col-sm-6 tp-pt-field">
+                        <label class="tp-pt-label" for="tp_sched_kind">Loại lịch</label>
+                        <select id="tp_sched_kind" class="tp-pt-select" t-model.proxy="this.state.eventKind" t-att-disabled="this.state.busy">
+                            <option value="task_block">Khối thời gian công việc</option>
+                            <option value="meeting">Cuộc họp liên quan</option>
+                            <option value="personal">Cá nhân</option>
+                        </select>
+                    </div>
                     <div class="col-12 col-sm-6 tp-pt-field" t-if="this.state.myCalendars.length">
                         <label class="tp-pt-label" for="tp_sched_cal">Lịch chứa sự kiện</label>
                         <select id="tp_sched_cal" class="tp-pt-select" t-model.proxy="this.state.calendarId" t-att-disabled="this.state.busy">
                             <option t-foreach="this.state.myCalendars" t-as="cal" t-key="cal.id" t-att-value="cal.id" t-out="cal.name"/>
                         </select>
                     </div>
-                    <div class="col-12 col-sm-6 tp-pt-field">
+                    <div class="col-12 tp-pt-field">
                         <label class="tp-pt-label" for="tp_sched_privacy">Mức riêng tư</label>
                         <select id="tp_sched_privacy" class="tp-pt-select" t-model.proxy="this.state.privacy" t-att-disabled="this.state.busy">
                             <option value="private">Riêng tư (chỉ hiện Bận với người khác)</option>
@@ -96,6 +104,29 @@
                             <option value="public">Công khai</option>
                         </select>
                     </div>
+                </div>
+
+                <div t-if="this.state.alarms.length" class="tp-pt-field">
+                    <label class="tp-pt-label">Nhắc trước</label>
+                    <div class="d-flex flex-wrap gap-2">
+                        <button t-foreach="this.state.alarms" t-as="al" t-key="al.id"
+                                type="button"
+                                class="tp-pt-btn tp-pt-btn-sm"
+                                t-att-class="{ 'tp-pt-btn-teal': this.state.alarmIds.includes(al.id) }"
+                                t-att-disabled="this.state.busy"
+                                t-on-click="() => this.toggleAlarm(al.id)"
+                                t-out="al.name"/>
+                    </div>
+                </div>
+
+                <div class="tp-pt-field">
+                    <label class="tp-pt-label" for="tp_sched_notes">Ghi chú lịch</label>
+                    <textarea id="tp_sched_notes"
+                              rows="2"
+                              class="tp-pt-textarea"
+                              placeholder="Nội dung thực hiện trong khung giờ này…"
+                              t-model.proxy="this.state.notes"
+                              t-att-disabled="this.state.busy"/>
                 </div>
 
                 <div class="tp-pt-field">

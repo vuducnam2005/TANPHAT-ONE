@@ -24,7 +24,7 @@
                             <path d="M9 12l2 2 4-4"/>
                         </svg>
                     </span>
-                    <h1 class="tp-todo-page-title">Công việc của tôi</h1>
+                    <h1 class="tp-todo-page-title">Việc cá nhân</h1>
                 </div>
 
                 <div class="tp-todo-toolbar-right">
@@ -124,30 +124,16 @@
 
                 <!-- Main Workspace Content -->
                 <main class="tp-todo-main">
-                    <!-- Compact Summary Strip + View/Filter Controls -->
+                    <div t-if="this.state.drilldownTaskIds.length" class="tp-todo-drilldown-banner" role="status">
+                        <span>Đang lọc từ Trang chủ: <t t-out="this.state.drilldownTitle or (this.state.drilldownTaskIds.length + ' công việc')"/></span>
+                        <button type="button" class="tp-pt-btn tp-pt-btn-sm" t-on-click="() => this.clearDrilldown()">Xem toàn bộ việc</button>
+                    </div>
+
+                    <!-- Concise Subbar Header + View/Filter Controls (Counts live once in sidebar) -->
                     <div class="tp-todo-subbar">
-                        <div class="tp-todo-summary-strip" role="group" aria-label="Tóm tắt nhanh">
-                            <button type="button"
-                                    class="tp-todo-stat-pill"
-                                    t-att-class="{ 'is-active': this.state.bucket === 'today' }"
-                                    t-on-click="() => this.selectBucket('today')">
-                                <span>Cần làm hôm nay</span>
-                                <strong t-out="this.state.summary.today"/>
-                            </button>
-                            <button type="button"
-                                    class="tp-todo-stat-pill is-overdue"
-                                    t-att-class="{ 'is-active': this.state.bucket === 'overdue' }"
-                                    t-on-click="() => this.selectBucket('overdue')">
-                                <span>Quá hạn</span>
-                                <strong t-out="this.state.summary.overdue"/>
-                            </button>
-                            <button type="button"
-                                    class="tp-todo-stat-pill is-done"
-                                    t-att-class="{ 'is-active': this.state.bucket === 'done' }"
-                                    t-on-click="() => this.selectBucket('done')">
-                                <span>Đã hoàn thành</span>
-                                <strong t-out="this.state.summary.done_in_range"/>
-                            </button>
+                        <div class="d-flex align-items-center gap-2">
+                            <h2 class="tp-todo-bucket-heading" t-out="this.currentBucketLabel"/>
+                            <span class="tp-todo-bucket-total" t-out="this.state.totalCount + ' việc'"/>
                         </div>
 
                         <div class="tp-todo-view-controls">
@@ -191,9 +177,9 @@
                         </div>
                     </div>
 
-                    <!-- Source Scope Strip (Tự tạo / Dự án / Cuộc họp / Yêu cầu / Trao đổi) -->
+                    <!-- Source Scope Strip (Tự tạo / Dự án / Cuộc họp / Yêu cầu) -->
                     <div class="tp-todo-source-strip" role="tablist" aria-label="Phạm vi nguồn công việc">
-                        <button t-foreach="this.SOURCE_PILLS"
+                        <button t-foreach="this.visibleSourcePills"
                                 t-as="sp"
                                 t-key="sp.key || 'all'"
                                 type="button"
@@ -259,17 +245,32 @@
                                     <option value="project">Dự án / Kế hoạch</option>
                                     <option value="meeting">Từ cuộc họp</option>
                                     <option value="request">Từ yêu cầu</option>
-                                    <option value="chat">Từ trao đổi</option>
+                                    <option t-if="this.isDiscussReleased" value="chat">Từ trao đổi</option>
                                 </select>
                             </div>
-                            <div class="col-12 col-md-4 tp-pt-field">
-                                <label class="tp-pt-label" for="tp_f_user">Người liên quan</label>
+                            <div class="col-6 col-md-2 tp-pt-field">
+                                <label class="tp-pt-label" for="tp_f_owner">Tôi tạo / Được giao</label>
+                                <select id="tp_f_owner" class="tp-pt-select" t-model.proxy="this.state.pendingFilters.ownership">
+                                    <option value="">Tất cả</option>
+                                    <option value="self_created">Tôi tự tạo</option>
+                                    <option value="assigned_to_me">Được giao cho tôi</option>
+                                </select>
+                            </div>
+                            <div class="col-6 col-md-3 tp-pt-field" t-if="this.state.assignerOptions.length">
+                                <label class="tp-pt-label" for="tp_f_assigner">Người giao</label>
+                                <select id="tp_f_assigner" class="tp-pt-select" t-model.proxy="this.state.pendingFilters.assigner_id">
+                                    <option value="0">Tất cả người giao</option>
+                                    <option t-foreach="this.state.assignerOptions" t-as="asg" t-key="asg.user_id" t-att-value="asg.user_id" t-out="asg.name"/>
+                                </select>
+                            </div>
+                            <div class="col-12 col-md-3 tp-pt-field">
+                                <label class="tp-pt-label" for="tp_f_user">Người thực hiện</label>
                                 <select id="tp_f_user" class="tp-pt-select" t-model.proxy="this.state.pendingFilters.assignee_id">
                                     <option value="0">Tất cả người liên quan</option>
                                     <option t-foreach="this.state.colleagues" t-as="col" t-key="col.user_id" t-att-value="col.user_id" t-out="col.name + (col.department ? ' — ' + col.department : '')"/>
                                 </select>
                             </div>
-                            <div class="col-12 col-md-6 d-flex gap-2 justify-content-end">
+                            <div class="col-12 d-flex gap-2 justify-content-end mt-1">
                                 <button type="button" class="tp-pt-btn tp-pt-btn-sm" t-on-click="() => this.resetAllFilters()">Xóa bộ lọc</button>
                                 <button type="button" class="tp-pt-btn tp-pt-btn-sm tp-pt-btn-primary" t-on-click="() => this.applyFilters()">Áp dụng</button>
                             </div>
@@ -386,18 +387,43 @@
                                        t-model.proxy="this.state.quickAddTitle"
                                        t-att-disabled="this.state.quickAddBusy"
                                        t-on-keydown="(ev) => this.onQuickAddKeydown(stage.id, ev)"/>
-                                <div class="d-flex justify-content-end gap-1 mt-2">
+                                <div t-if="this.state.quickAddExpanded" class="d-flex flex-column gap-2 mt-2">
+                                    <input type="datetime-local"
+                                           class="tp-pt-input"
+                                           aria-label="Hạn tùy chọn"
+                                           t-model.proxy="this.state.quickAddDeadline"
+                                           t-att-disabled="this.state.quickAddBusy"/>
+                                    <select class="tp-pt-select" aria-label="Ưu tiên tùy chọn" t-model.proxy="this.state.quickAddPriority" t-att-disabled="this.state.quickAddBusy">
+                                        <option value="0">Ưu tiên: Bình thường</option>
+                                        <option value="1">Ưu tiên: Trung bình</option>
+                                        <option value="2">Ưu tiên: Cao</option>
+                                        <option value="3">Ưu tiên: Khẩn cấp</option>
+                                    </select>
+                                    <input type="text"
+                                           class="tp-pt-input"
+                                           placeholder="Ghi chú nhanh (không bắt buộc)…"
+                                           t-model.proxy="this.state.quickAddNote"
+                                           t-att-disabled="this.state.quickAddBusy"/>
+                                </div>
+                                <div class="d-flex align-items-center justify-content-between gap-1 mt-2">
                                     <button type="button"
-                                            class="tp-pt-btn tp-pt-btn-sm"
-                                            t-on-click="() => (this.state.quickAddStageId = 0)">
-                                        Đóng
+                                            class="btn btn-link btn-sm p-0 text-decoration-none"
+                                            t-on-click="() => (this.state.quickAddExpanded = !this.state.quickAddExpanded)">
+                                        <t t-out="this.state.quickAddExpanded ? 'Ẩn tùy chọn' : '+ Hạn / Ghi chú'"/>
                                     </button>
-                                    <button type="button"
-                                            class="tp-pt-btn tp-pt-btn-sm tp-pt-btn-primary"
-                                            t-att-disabled="this.state.quickAddBusy or !this.state.quickAddTitle.trim()"
-                                            t-on-click="() => this.submitQuickAdd(stage.id)">
-                                        <span t-out="this.state.quickAddBusy ? 'Đang tạo…' : 'Thêm'"/>
-                                    </button>
+                                    <div class="d-flex gap-1">
+                                        <button type="button"
+                                                class="tp-pt-btn tp-pt-btn-sm"
+                                                t-on-click="() => (this.state.quickAddStageId = 0)">
+                                            Đóng
+                                        </button>
+                                        <button type="button"
+                                                class="tp-pt-btn tp-pt-btn-sm tp-pt-btn-primary"
+                                                t-att-disabled="this.state.quickAddBusy or !this.state.quickAddTitle.trim()"
+                                                t-on-click="() => this.submitQuickAdd(stage.id)">
+                                            <span t-out="this.state.quickAddBusy ? 'Đang tạo…' : 'Thêm'"/>
+                                        </button>
+                                    </div>
                                 </div>
                             </div>
 
@@ -451,7 +477,10 @@
                                                 <button type="button" class="tp-todo-menu-item" t-on-click="() => this.scheduleTaskFromCard(task)">
                                                     Đưa vào Lịch làm việc
                                                 </button>
-                                                <button type="button" class="tp-todo-menu-item" t-on-click="() => this.shareTaskFromCard(task)">
+                                                <button t-if="this.isDiscussReleased"
+                                                        type="button"
+                                                        class="tp-todo-menu-item"
+                                                        t-on-click="() => this.shareTaskFromCard(task)">
                                                     Chia sẻ qua Trao đổi
                                                 </button>
                                                 <div class="tp-todo-menu-divider"/>
@@ -483,7 +512,10 @@
                                         <span class="tp-todo-source-badge" t-att-data-src="task.source_kind">
                                             <t t-out="task.project ? ('Dự án · ' + task.project.name) : task.source_label"/>
                                         </span>
-                                        <span t-if="task.exec_report_state === 'reported_done'" class="tp-todo-exec-badge is-reported">
+                                        <span t-if="this.isWaitingVerification(task)" class="tp-todo-exec-badge is-reported">
+                                            Chờ xác nhận
+                                        </span>
+                                        <span t-elif="task.exec_report_state === 'reported_done'" class="tp-todo-exec-badge is-reported">
                                             Đã báo xong
                                         </span>
                                         <span t-elif="task.requires_verification and task.exec_report_state === 'verified'" class="tp-todo-exec-badge is-verified">
@@ -518,7 +550,12 @@
                                               class="tp-todo-deadline-badge"
                                               t-att-data-status="task.deadline.status">
                                             <i class="oi" t-att-data-icon="task.deadline.status === 'overdue' ? 'warning' : (task.deadline.status === 'done' ? 'check_circle' : 'schedule')" aria-hidden="true"/>
-                                            <span t-out="task.deadline.label"/>
+                                            <span t-out="task.deadline.is_overdue and !String(task.deadline.label || '').includes('Quá hạn') ? ('Quá hạn · ' + task.deadline.label) : task.deadline.label"/>
+                                        </span>
+
+                                        <span t-if="task.calendar_count > 0" class="tp-todo-meta-counter" title="Lịch làm việc liên kết">
+                                            <span>📅</span>
+                                            <t t-out="task.calendar_count"/>
                                         </span>
 
                                         <span t-if="task.checklist_total > 0" class="tp-todo-meta-counter" title="Danh sách kiểm tra">
@@ -551,7 +588,7 @@
                     </div>
 
                     <!-- B. LIST VIEW -->
-                    <div t-else="" class="tp-todo-list-container">
+                    <div t-else="" class="tp-todo-list-container" t-ref="this.listContainerRef">
                         <div t-if="!this.state.tasks.length" class="tp-todo-empty-card">
                             <div class="mb-2 text-primary" aria-hidden="true">
                                 <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M9 12l2 2 4-4"/></svg>
@@ -599,8 +636,14 @@
                                                 <div class="d-flex flex-wrap align-items-center gap-1 mb-1">
                                                     <span class="tp-todo-source-badge" t-att-data-src="task.source_kind"
                                                           t-out="task.project ? ('Dự án · ' + task.project.name) : task.source_label"/>
-                                                    <span t-if="task.exec_report_state === 'reported_done'" class="tp-todo-exec-badge is-reported">
+                                                    <span t-if="this.isWaitingVerification(task)" class="tp-todo-exec-badge is-reported">
+                                                        Chờ xác nhận
+                                                    </span>
+                                                    <span t-elif="task.exec_report_state === 'reported_done'" class="tp-todo-exec-badge is-reported">
                                                         Đã báo xong
+                                                    </span>
+                                                    <span t-elif="task.requires_verification and task.exec_report_state === 'verified'" class="tp-todo-exec-badge is-verified">
+                                                        Đã xác nhận
                                                     </span>
                                                 </div>
                                                 <div class="tp-todo-list-title" t-out="task.name"/>
@@ -623,7 +666,7 @@
                                                 <span t-if="task.deadline.status !== 'none'"
                                                       class="tp-todo-deadline-badge"
                                                       t-att-data-status="task.deadline.status"
-                                                      t-out="task.deadline.label"/>
+                                                      t-out="task.deadline.is_overdue and !String(task.deadline.label || '').includes('Quá hạn') ? ('Quá hạn · ' + task.deadline.label) : task.deadline.label"/>
                                                 <span t-else="" class="text-muted small">—</span>
                                             </td>
                                             <td>
@@ -656,7 +699,7 @@
                                                     <div t-if="this.state.openCardMenuId === task.id" class="tp-todo-dropdown-menu is-end">
                                                         <button type="button" class="tp-todo-menu-item" t-on-click="() => (this.state.openCardMenuId = 0, this.openTaskDetail(task))">Mở chi tiết</button>
                                                         <button type="button" class="tp-todo-menu-item" t-on-click="() => this.scheduleTaskFromCard(task)">Đưa vào lịch</button>
-                                                        <button type="button" class="tp-todo-menu-item" t-on-click="() => this.shareTaskFromCard(task)">Chia sẻ qua Trao đổi</button>
+                                                        <button t-if="this.isDiscussReleased" type="button" class="tp-todo-menu-item" t-on-click="() => this.shareTaskFromCard(task)">Chia sẻ qua Trao đổi</button>
                                                         <div class="tp-todo-menu-divider"/>
                                                         <div class="tp-todo-menu-heading">Chuyển sang giai đoạn…</div>
                                                         <t t-foreach="this.state.stages" t-as="stOpt" t-key="stOpt.id">

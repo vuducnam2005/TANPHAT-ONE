@@ -8,7 +8,6 @@ from unittest.mock import patch
 
 from odoo import Command, fields
 from odoo.addons.tp_admin_delegation.tests.test_delegation import pick_free_employee_codes
-from odoo.exceptions import AccessError, UserError
 from odoo.tests import HttpCase, tagged
 
 
@@ -146,6 +145,9 @@ class TestReleasePruning(HttpCase):
             'tp_enterprise_ops.menu_survey_gear',
             'tp_hr_workspace.menu_department_workspace',
             'tp_digital_office.menu_digital_office_minutes',
+            'tp_kd_workspace.menu_kd',
+            'tp_contract.menu_tp_contracts',
+            'mail.menu_root_discuss',
             'tp_core.menu_platform',
             'contacts.menu_contacts',
             'crm.crm_menu_root',
@@ -174,6 +176,8 @@ class TestReleasePruning(HttpCase):
             self.assertIn('tp_hr_attendance.menu_root', xmlids, role_name)
             self.assertIn('tp_request.menu_root', xmlids, role_name)
             self.assertIn('tp_digital_office.menu_digital_office_root', xmlids, role_name)
+            self.assertIn('project_todo.menu_todo_todos', xmlids, role_name)
+            self.assertIn('calendar.mail_menu_calendar', xmlids, role_name)
 
             menus_dict = self.env['ir.ui.menu'].with_user(user).load_menus(False)
             do_menu = self.env.ref('tp_digital_office.menu_digital_office_root')
@@ -236,6 +240,9 @@ class TestReleasePruning(HttpCase):
             'tp_enterprise_governance.action_executive_dashboard',
             'tp_digital_office.action_meeting_minutes',
             'tp_enterprise_ops.action_recruitment_workspace',
+            'tp_kd_workspace.action_overview',
+            'tp_contract.action_tp_contracts_list',
+            'mail.action_discuss',
             'crm.crm_lead_action_pipeline',
             dept_action.id,
         ):
@@ -249,7 +256,7 @@ class TestReleasePruning(HttpCase):
             self.assertEqual((result.get('params') or {}).get('message'), 'Chức năng này chưa được phát hành.')
 
         # Direct HTTP controller routes for withdrawn features return 403.
-        for path in ('/tp_reporting/export', '/tp/dossier/download/1'):
+        for path in ('/tp_reporting/export', '/tp/dossier/download/1', '/tp_kd/report/export'):
             resp = self.url_open(path)
             self.assertEqual(resp.status_code, 403, path)
             self.assertIn('Chức năng này chưa được phát hành.', resp.text)
@@ -263,6 +270,8 @@ class TestReleasePruning(HttpCase):
             ('res.users', 'get_tp_department_workspace', []),
             ('hr.applicant', 'tp_recruitment_workspace_data', []),
             ('maintenance.equipment', 'tp_survey_workspace_data', []),
+            ('tp.contract', 'search_read', [[]]),
+            ('discuss.channel', 'tp_list_share_targets', []),
         ):
             res = self._rpc('/web/dataset/call_kw', {'model': model, 'method': method, 'args': args, 'kwargs': {}})
             err_msg = ((res.get('error') or {}).get('data') or {}).get('message') or ''
@@ -297,8 +306,27 @@ class TestReleasePruning(HttpCase):
         self.assertIsNone(ai_model._tp_make_citation('tp_reporting.action_plans', 'Báo cáo'))
         self.assertIsNone(ai_model._tp_make_citation('tp_enterprise_governance.action_executive_dashboard', 'Điều hành'))
         self.assertIsNone(ai_model._tp_make_citation('tp_digital_office.action_meeting_minutes', 'Biên bản'))
+        self.assertIsNone(ai_model._tp_make_citation('tp_kd_workspace.action_overview', 'KH-KD'))
+        self.assertIsNone(ai_model._tp_make_citation('tp_contract.action_tp_contracts_list', 'Hợp đồng'))
         self.assertIsNotNone(ai_model._tp_make_citation('tp_digital_office.action_announcements', 'Thông báo'))
         self.assertIsNotNone(ai_model._tp_make_citation('tp_hr_attendance.action_mine', 'Công của tôi'))
+        self.assertIsNotNone(ai_model._tp_make_citation('tp_personal_tools.action_personal_todo', 'Việc cá nhân'))
+        self.assertIsNotNone(ai_model._tp_make_citation('calendar.action_calendar_event', 'Lịch làm việc'))
+
+        # Assigned project task remains accessible inside Việc cá nhân without opening KH-KD.
+        assigned_task = self.env['project.task'].sudo().create({
+            'name': 'PRUNE002 Assigned Task Via Project',
+            'project_id': self.env['project.project'].sudo().search([], limit=1).id or False,
+            'user_ids': [Command.set([self.emp_user.id])],
+        })
+        ws_emp = self.env['project.task'].with_user(self.emp_user).tp_get_personal_workspace({'bucket': 'all'})
+        self.assertIn(assigned_task.id, [t['id'] for t in ws_emp['tasks']])
+
+        # Personal todo + calendar actions stay active in Production.
+        todo_act = self._rpc('/web/action/load', {'action_id': 'tp_personal_tools.action_personal_todo'})
+        self.assertEqual((todo_act.get('result') or {}).get('tag'), 'tp_personal_tools.todo_workspace')
+        cal_act = self._rpc('/web/action/load', {'action_id': 'calendar.action_calendar_event'})
+        self.assertEqual((cal_act.get('result') or {}).get('res_model'), 'calendar.event')
 
         # Real department records remain intact and readable in HR.
         depts = self.env['hr.department'].with_user(self.emp_user).search([('id', 'in', [self.dept_design.id, self.dept_kd.id])])
@@ -319,6 +347,8 @@ class TestReleasePruning(HttpCase):
                 self.assertIn('tp_reporting.menu_root', xmlids)
                 self.assertIn('tp_enterprise_governance.menu_governance_root', xmlids)
                 self.assertIn('tp_digital_office.menu_digital_office_minutes', xmlids)
+                self.assertIn('tp_kd_workspace.menu_kd', xmlids)
+                self.assertIn('mail.menu_root_discuss', xmlids)
 
             # Single-feature rollback override on production restores meeting_minutes without DB restore.
             self._set_mode('production', json.dumps({'digital_office.meeting_minutes': True}))
@@ -327,3 +357,29 @@ class TestReleasePruning(HttpCase):
             self.assertNotIn('tp_reporting.menu_root', xmlids_rb)
         finally:
             self._set_mode('production', '')
+
+    def test_16_prod_ai_gates_khkd_and_contracts(self):
+        """Case 16 (REL-PRUNE-002): Production AI hides KH-KD projects/contracts and emits zero KH-KD citations."""
+        self._set_mode('production')
+        if 'tp.ai.assistant' not in self.env:
+            return
+        from odoo.addons.tp_enterprise_ops.models.ai_tools import AliasRegistry
+
+        ai = self.env['tp.ai.assistant'].with_user(self.sys_user)
+        with patch.dict(os.environ, {'TP_ENV_MODE': ''}, clear=False):
+            profile = ai._tp_role_profile()
+            cits = []
+            aliases = AliasRegistry()
+            ctr_res = ai._tp_execute_tool('get_contract_information', {}, profile, cits, aliases)
+            self.assertEqual(ctr_res.get('commercial_contracts_status'), 'unreleased')
+            self.assertEqual(ctr_res.get('contracts'), [])
+
+            proj_res = ai._tp_execute_tool('get_project_and_bid_information', {'mode': 'overview'}, profile, cits, aliases)
+            self.assertEqual(proj_res.get('projects'), [])
+            self.assertIsNone(ai._tp_make_citation('tp_kd_workspace.action_projects', 'Dự án'))
+            self.assertIsNone(ai._tp_make_citation('tp_contract.action_tp_contracts_list', 'Hợp đồng'))
+
+            for c in cits:
+                act = c.get('action_xmlid') or ''
+                self.assertFalse(act.startswith('tp_kd_workspace.'), act)
+                self.assertFalse(act.startswith('tp_contract.'), act)

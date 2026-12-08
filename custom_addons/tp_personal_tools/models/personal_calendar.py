@@ -19,10 +19,14 @@ import html
 from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
+from markupsafe import Markup
+
 from odoo import Command, api, fields, models
 from odoo.exceptions import AccessError, MissingError, ValidationError
 from odoo.fields import Domain
 from odoo.tools import SQL, html2plaintext, html_sanitize
+
+from odoo.addons.tp_branding.release_registry import is_feature_released
 
 MAX_EVENT_ATTACHMENT_BYTES = 25 * 1024 * 1024  # 25 MB
 
@@ -45,6 +49,7 @@ EVENT_KIND_LABELS = {
     "meeting": "Họp",
     "field_trip": "Công tác / Hiện trường",
     "department": "Lịch phòng / Công ty",
+    "task_block": "Khối thời gian công việc",
 }
 
 ROOM_BOOKING_LABELS = {
@@ -127,6 +132,7 @@ class PersonalCalendarEvent(models.Model):
             ("meeting", "Họp"),
             ("field_trip", "Công tác / Hiện trường"),
             ("department", "Lịch phòng / Công ty"),
+            ("task_block", "Khối thời gian công việc"),
         ],
         string="Loại lịch",
         default="personal",
@@ -539,8 +545,11 @@ class PersonalCalendarEvent(models.Model):
 
         tz_name = user.tz or self.env.company.partner_id.tz or "Asia/Ho_Chi_Minh"
         rooms = self.env["tp.meeting.room"].tp_list_available_rooms()
-        projects = self.env["project.project"].search(
-            [("active", "=", True)], order="name asc", limit=150
+        kd_released = is_feature_released(self.env, "kd.workspace")
+        projects = (
+            self.env["project.project"].search([("active", "=", True)], order="name asc", limit=150)
+            if kd_released
+            else self.env["project.project"]
         )
         return {
             "primary_calendar_id": primary_cal.id if primary_cal else False,
@@ -792,6 +801,9 @@ class PersonalCalendarEvent(models.Model):
                 "linked_task": None,
                 "event_kind": "personal",
                 "event_kind_label": "",
+                "effective_kind": "personal",
+                "effective_kind_label": "",
+                "write_date": "",
                 "project": None,
                 "room": None,
                 "room_booking_state": "none",
@@ -835,10 +847,21 @@ class PersonalCalendarEvent(models.Model):
         if self.res_model == "project.task" and self.res_id:
             task = self.env["project.task"].browse(self.res_id).exists()
             if task and task.has_access("read"):
+                dl_label = ""
+                if task.date_deadline:
+                    dl_loc = (
+                        task.date_deadline.replace(tzinfo=ZoneInfo("UTC")).astimezone(tz)
+                        if isinstance(task.date_deadline, datetime)
+                        else None
+                    )
+                    if dl_loc:
+                        dl_label = dl_loc.strftime("%d/%m/%Y %H:%M")
                 linked_task = {
                     "id": task.id,
                     "name": task.name or f"Công việc #{task.id}",
                     "is_done": task.state == "1_done",
+                    "deadline_label": dl_label,
+                    "source_label": "Dự án" if task.project_id else "Việc cá nhân",
                     "url": f"/app/ca-nhan/cong-viec/{task.id}",
                 }
 
@@ -882,6 +905,11 @@ class PersonalCalendarEvent(models.Model):
         eff_priv = self.effective_privacy or "public"
         notes_plain = html2plaintext(self.notes or self.description or "").strip()
         ev_kind = self.tp_event_kind or "personal"
+        effective_kind = (
+            "task_block"
+            if (ev_kind == "task_block" or (linked_task and ev_kind == "personal"))
+            else ev_kind
+        )
         room_state = self.tp_room_booking_state or ("confirmed" if self.tp_room_id else "none")
 
         return {
@@ -922,6 +950,11 @@ class PersonalCalendarEvent(models.Model):
             "linked_task": linked_task,
             "event_kind": ev_kind,
             "event_kind_label": EVENT_KIND_LABELS.get(ev_kind, "Cá nhân"),
+            "effective_kind": effective_kind,
+            "effective_kind_label": EVENT_KIND_LABELS.get(
+                effective_kind, EVENT_KIND_LABELS.get(ev_kind, "Cá nhân")
+            ),
+            "write_date": fields.Datetime.to_string(self.write_date) if self.write_date else "",
             "project": project_info,
             "room": room_info,
             "room_booking_state": room_state,
@@ -1070,13 +1103,29 @@ class PersonalCalendarEvent(models.Model):
             if cal and (cal.owner_id == self.env.user or cal.id in self.env.user.writable_calendar_ids.ids):
                 write_vals["calendar_id"] = cal.id
 
-        # Video call link handling (native Discuss meeting room or custom URL)
-        use_discuss_call = bool(vals.get("use_discuss_videocall"))
+        # Video call link handling (Discuss room allowed ONLY when Discuss feature is released)
+        discuss_released = is_feature_released(self.env, "personal_tools.discuss")
+        use_discuss_call = bool(vals.get("use_discuss_videocall")) and discuss_released
         custom_video_url = str(vals.get("videocall_location") or "").strip()
         if custom_video_url and not use_discuss_call:
             write_vals["videocall_location"] = custom_video_url
         elif "videocall_location" in vals and not custom_video_url and not use_discuss_call:
             write_vals["videocall_location"] = False
+
+        if "linked_task_id" in vals:
+            lt_id = int(vals.get("linked_task_id") or 0)
+            if lt_id > 0:
+                linked_rec = (
+                    self.env["project.task"].with_context(active_test=False).browse(lt_id).exists()
+                )
+                if not linked_rec:
+                    raise MissingError(self.env._("Công việc liên kết không tồn tại."))
+                linked_rec._tp_assert_personal_task_access(mode="read")
+                write_vals["res_model_id"] = self.env["ir.model"]._get_id("project.task")
+                write_vals["res_id"] = linked_rec.id
+            else:
+                write_vals["res_model_id"] = False
+                write_vals["res_id"] = False
 
         # Recurrence fields
         recurrency = bool(vals.get("recurrency"))
@@ -1116,6 +1165,14 @@ class PersonalCalendarEvent(models.Model):
                 raise AccessError(
                     self.env._("Bạn không có quyền sửa lịch của người chủ trì.")
                 )
+            expected_wd = str(vals.get("expected_write_date") or "").strip()
+            current_wd = fields.Datetime.to_string(ev.write_date) if ev.write_date else ""
+            if expected_wd and current_wd and expected_wd[:19] != current_wd[:19]:
+                raise ValidationError(
+                    self.env._(
+                        "Lịch làm việc vừa được cập nhật ở nơi khác. Vui lòng tải lại dữ liệu mới nhất trước khi lưu."
+                    )
+                )
             if ev.recurrency:
                 rec_policy = vals.get("recurrence_update") or "self_only"
                 if rec_policy not in ("self_only", "future_events", "all_events"):
@@ -1128,7 +1185,7 @@ class PersonalCalendarEvent(models.Model):
             return ev_latest._tp_serialize_event_card() if ev_latest else {"id": int(event_id)}
 
         # Create path (idempotent via operation_token)
-        if vals.get("res_model") and vals.get("res_id"):
+        if not write_vals.get("res_id") and vals.get("res_model") and vals.get("res_id"):
             target_rec = self.env[vals["res_model"]].browse(int(vals["res_id"])).exists()
             if target_rec:
                 target_rec.check_access("read")
@@ -1141,8 +1198,10 @@ class PersonalCalendarEvent(models.Model):
             "start": str(write_vals.get("start") or write_vals.get("start_date")),
             "stop": str(write_vals.get("stop") or write_vals.get("stop_date")),
             "partners": sorted(valid_partners.ids),
-            "res_model": str(vals.get("res_model") or ""),
-            "res_id": int(vals.get("res_id") or 0),
+            "res_model": str(
+                vals.get("res_model") or ("project.task" if write_vals.get("res_id") else "")
+            ),
+            "res_id": int(write_vals.get("res_id") or vals.get("res_id") or 0),
         }
         op_log = self.env["tp.personal.operation.log"]
         existing, clean_token, fp = op_log.acquire_or_replay(
@@ -1229,7 +1288,11 @@ class PersonalCalendarEvent(models.Model):
             dom &= Domain("effective_privacy", "in", [privacy_filter])
 
         event_kind_filter = str(params.get("event_kind") or "").strip()
-        if event_kind_filter in EVENT_KIND_LABELS:
+        if event_kind_filter == "task_block":
+            dom &= Domain("tp_event_kind", "=", "task_block") | (
+                Domain("res_model", "=", "project.task") & Domain("tp_event_kind", "=", "personal")
+            )
+        elif event_kind_filter in EVENT_KIND_LABELS:
             dom &= Domain("tp_event_kind", "=", event_kind_filter)
 
         room_filter_id = int(params.get("room_id") or 0)
@@ -1334,6 +1397,62 @@ class PersonalCalendarEvent(models.Model):
             "download_url": f"/web/content/{att.id}?download=true",
             "can_delete": True,
         }
+
+    @api.model
+    def tp_delete_calendar_event(self, event_id, recurrence_scope="self_only"):
+        """Delete a calendar event (or recurring slice) with strict organizer ACL check and attendee notice."""
+        self.env["res.users"]._tp_require_internal_caller()
+        ev = self.browse(int(event_id or 0)).exists()
+        if not ev:
+            raise MissingError(self.env._("Sự kiện lịch không tồn tại hoặc đã bị xóa."))
+        if not ev._tp_can_modify_event():
+            raise AccessError(
+                self.env._("Bạn không có quyền xóa lịch làm việc của người chủ trì.")
+            )
+        ev.check_access("unlink")
+
+        scope = str(recurrence_scope or "self_only").strip()
+        if ev.recurrency and ev.recurrence_id and scope not in (
+            "self_only",
+            "future_events",
+            "all_events",
+        ):
+            raise ValidationError(self.env._("Phạm vi xóa sự kiện lặp lại chưa hợp lệ."))
+
+        my_pid = self.env.user.partner_id.id
+        other_pids = sorted(
+            {
+                p.id
+                for p in ev.partner_ids
+                if p and p.id != my_pid and any(u.active and not u.share for u in p.user_ids)
+            }
+        )
+        ev_name = ev.name or "Lịch làm việc"
+        is_priv = ev.effective_privacy == "private"
+        if other_pids and not is_priv:
+            self.env.user.partner_id.sudo().with_context(
+                mail_notify_force_send=False,
+                mail_create_nosubscribe=True,
+            ).message_notify(
+                partner_ids=other_pids,
+                subject=self.env._("Hủy lịch: %s", ev_name),
+                body=Markup("<p>%s</p>")
+                % html.escape(
+                    self.env._(
+                        "%s đã hủy lịch làm việc: %s.",
+                        self.env.user.name,
+                        ev_name,
+                    )
+                ),
+                subtype_xmlid="mail.mt_comment",
+            )
+
+        deleted_id = ev.id
+        if ev.recurrency and ev.recurrence_id:
+            ev.action_mass_deletion(scope)
+        else:
+            ev.unlink()
+        return {"deleted": True, "event_id": deleted_id, "recurrence_scope": scope}
 
     @api.model
     def tp_delete_event_attachment(self, event_id, attachment_id):

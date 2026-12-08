@@ -12,6 +12,20 @@ export const UNRELEASED_CLIENT_TAG = "tp_branding.feature_unreleased";
 export const UNRELEASED_FALLBACK_URL = "/app/chuc-nang-chua-phat-hanh";
 export const UNRELEASED_DEFAULT_MESSAGE = "Chức năng này chưa được phát hành.";
 
+export function isFeatureReleased(featureKey, releaseOverride = undefined) {
+    if (!featureKey) {
+        return true;
+    }
+    const release = releaseOverride !== undefined ? releaseOverride : session?.tp_release;
+    if (!release?.is_production) {
+        return true;
+    }
+    if (release.features && featureKey in release.features) {
+        return Boolean(release.features[featureKey]);
+    }
+    return false;
+}
+
 let lastBlockedPath = "";
 
 export function getLastBlockedPath() {
@@ -95,7 +109,7 @@ function isActionXmlidUnreleased(xmlid, release) {
     if ((release.unreleased_action_xmlids || []).includes(xmlid)) {
         return true;
     }
-    return xmlid.startsWith("tp_reporting.");
+    return (release.unreleased_action_xmlid_prefixes || []).some((pfx) => xmlid.startsWith(pfx));
 }
 
 export function isUnreleasedPath(pathname, search = "", hash = "", releaseOverride = undefined) {
