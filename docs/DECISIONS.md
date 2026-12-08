@@ -1,5 +1,21 @@
 # TANPHAT ONE — Sổ quyết định
 
+## DEC-086 — Sáu ứng dụng Trang chủ, một nguồn cấu hình điều hướng và sidebar nhóm dạng accordion (NAV-GROUPS-001, 08/12/2026)
+
+- **Bối cảnh:** Trang chủ có nhiều ô trùng chức năng (Nhân sự, Chấm công, Thông báo, Lịch, Yêu cầu phê duyệt đứng riêng). Mỗi ứng dụng có sidebar riêng, nên khi ghép thành nhóm dễ thành sidebar lồng nhau. Ô Trang chủ, menu 9 chấm, tìm kiếm và breadcrumb mỗi nơi tự dựng danh sách riêng.
+- **Quyết định:**
+  1. Trang chủ có sáu ứng dụng: **Nhân sự và Hành chính**, **Văn phòng số**, **Lập KH và Báo cáo**, **Hội đồng quản trị**, **Việc cá nhân**, **Kho thiết bị**. “Tất cả ứng dụng” là điều hướng phụ.
+  2. `tp_web_home/static/src/navigation/nav_catalog.js` (`NAV_GROUPS`) là nguồn duy nhất cho ô Trang chủ, menu 9 chấm, tìm kiếm, sidebar nhóm, breadcrumb và nhãn trạng thái.
+     - Trạng thái gồm Đang sử dụng / Chưa phát hành (theo `release_registry`) / Chưa phát triển (không có nguồn chức năng).
+     - Quyền vẫn lấy từ cây menu đã lọc ở backend.
+  3. Mỗi nhóm có một sidebar accordion (`TpGroupSidebar`). Sidebar riêng của ứng dụng con tắt khi ứng dụng thuộc nhóm. Addon đóng góp badge và ánh xạ màn hình qua `registry.category("tp_nav_adapters")`.
+  4. Trang nhóm và trang trạng thái là 21 `ir.actions.client` tĩnh (`tp_web_home.action_nav_*`, route `/app/ung-dung/...`, mục release `home.navigation_groups`).
+     - Không gọi API, không có số liệu giả.
+     - Hội đồng quản trị chỉ là khung “Đang chuẩn bị”, không suy luận thành viên, không cấp quyền.
+  5. **Đặt phòng họp** dùng lại `calendar.event` + `tp.meeting.room` và kiểm tra trùng phòng hiện có (`tp_personal_tools.action_meeting_room_booking`), thuộc `personal_tools.calendar`.
+  6. Giữ XML ID, action, model, URL cũ; không đổi model/ACL/record rule; không khôi phục KH-KD hay Trao đổi trên Production; không đưa code Reporting đang làm sang Production.
+- **Hệ quả:** Thêm ứng dụng hoặc mục mới chỉ cần khai báo trong `NAV_GROUPS` (và `release_registry` nếu cần gate). Chi tiết: [NAV_GROUPS_001_DESIGN.md](ui/NAV_GROUPS_001_DESIGN.md).
+
 ## DEC-085 — Thu hồi `kd.workspace` & `personal_tools.discuss` trên Production + Hoàn thiện `Việc cá nhân` & `Lịch làm việc` trên cả DEV và Production (`PERSONAL-TOOLS-001` / `REL-PRUNE-002`, `rel-20261208-001`, 08/12/2026)
 
 - **Bối cảnh:** Sau `DEC-084` (`REL-PRUNE-001`), catalog từng gộp `Việc cá nhân`, `Lịch làm việc`, `Trao đổi` vào chung một feature `personal_tools.workspace` và vẫn để `kd.workspace` mở trên Production. Ngoài ra trên dữ liệu Production thật (`tp_tanphat_dev`), 12/12 tài khoản nội bộ đang hoạt động đều không gắn nhóm `base.group_user_regular`, khiến menu gắn cứng `group_user_regular` không hiển thị đồng đều nếu không chuẩn hóa về `base.group_user`.

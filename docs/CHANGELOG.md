@@ -1,5 +1,36 @@
 # TANPHAT ONE — Nhật ký thay đổi
 
+## CHG-20261208-002 — 2026-12-08 — NAV-GROUPS-001 (DEC-086): Sáu ứng dụng Trang chủ, một nguồn cấu hình điều hướng, sidebar nhóm dạng accordion và Đặt phòng họp (`a7c653f4` → `be0da93e`, chỉ deploy DEV/REVIEW)
+
+- **Phạm vi:**
+  - `tp_web_home 20.0.3.1.0`: `nav_catalog.js`, `nav_page`, 21 action tĩnh, Trang chủ 6 ô, menu 9 chấm, tìm kiếm, breadcrumb.
+  - `tp_hr_workspace 20.0.1.27.3`: `TpGroupSidebar`, `nav_prefs.js`.
+  - `tp_hr_attendance 20.0.4.1.0`, `tp_request 20.0.2.8.0`: adapter và badge.
+  - `tp_digital_office 20.0.2.3.0`: tab thay cho sidebar lồng.
+  - `tp_personal_tools 20.0.2.2.0`: Đặt phòng họp.
+  - `tp_branding 20.0.2.9.2`: 22 route mới, mục release `home.navigation_groups`.
+  - `tp_reporting`: chỉ `static/src/shell.js`.
+  - Không đổi model/ACL/record rule/dữ liệu.
+- **Kiểm tra:**
+  - `node --check` toàn bộ JS đổi, XML parse OK.
+  - Python không cần DB (`test_nav_groups` + `test_brand_urls` + `test_release_registry_unit`): **20/20 OK**.
+  - Harness Node cho `nav_catalog` (DEV/PROD, nhân viên/admin): 21 trang, ô, drawer, tìm kiếm đúng.
+  - Cập nhật `home_launcher.test.js` (HOOT chưa chạy được do local chưa có Odoo/DB).
+- **Kiểm tra trình duyệt trên DEV** (tài khoản Administrator, qua `localhost:18089` → `8079`): phát hiện và sửa 3 lỗi.
+  - `83646a23`: OWL 3 không truyền `t-set` trong thân `t-call`, làm sidebar nhóm sập và trang trắng.
+  - `2d329abc`: các icon `event`, `timeline`, `dashboard` không có glyph; bộ lọc kỳ mất sau F5.
+  - `be0da93e`: liên kết sâu mở thừa mục; bộ lọc mất khi Back/Forward.
+- **Kết quả sau sửa** (`be0da93e`):
+  - Trang chủ 3×2 (6 ô 266×102 px) ở khổ 1440, 2 cột ở khổ 861.
+  - Ô mở trang nhóm, mọi mục thu gọn. Bấm tiêu đề chỉ mở/đóng (`aria-expanded`). Bấm mục con thì điều hướng, có trạng thái active, chỉ một sidebar, breadcrumb Nhóm › Mục › Trang.
+  - F5/liên kết sâu `/app/cham-cong/yeu-cau`, `/app/nhan-su` chỉ mở mục chứa trang. Back/Forward không sinh mục lịch sử thừa.
+  - Thông báo nội bộ dùng thanh tab. Đặt phòng họp hiện hướng dẫn kiểm tra trùng phòng. Hội đồng quản trị là trang tĩnh.
+  - Menu 9 chấm: mỗi nhóm một tab, mục hiện tại có nhãn “Đang mở”.
+  - Mobile 375 px: ngăn kéo không khóa cuộn trang, chọn mục con thì đóng ngăn kéo. Badge là số thật.
+  - Ảnh lưu tại `.local/nav-groups-001/` (không đưa vào git).
+- **Triển khai:** `deploy-dev` `a7c653f4` (7 module), sau đó `83646a23`, `2d329abc`, `be0da93e` (`-u tp_hr_workspace`). Lần cuối: `health=200`, `env=dev-review`, log không có `ERROR`. VPS `admin` trước/sau: `Running`, `Operating normally`, 6144 MB, 2 CPU, uptime liên tục. Production không đổi (`99a88d6b`).
+- **Tài liệu:** [thiết kế + ánh xạ](ui/NAV_GROUPS_001_DESIGN.md), [runbook](../ops/runbooks/NAV_GROUPS_001_DEPLOY_AND_ROLLBACK.md).
+
 ## CHG-20261208-001 — 2026-12-08 — PERSONAL-TOOLS-001 & REL-PRUNE-002 (DEC-085): Thu hồi `kd.workspace` & `personal_tools.discuss` trên Production (`rel-20261208-001`, `99a88d6b`), hoàn thiện `Việc cá nhân` & `Lịch làm việc` trên cả DEV và Production
 
 - **Phạm vi thay đổi:** `tp_branding` `20.0.2.9.1`, `tp_web_home` `20.0.3.0.7`, `tp_personal_tools` `20.0.2.1.0`, `tp_kd_workspace` `20.0.1.11.5`, `tp_enterprise_ops` `20.0.1.1.4` (`RELEASE_CATALOG_VERSION='2026.12.07-personal-tools-rel-prune-002'`). Tách `personal_tools.workspace` thành `personal_tools.todo` (`production=True`), `personal_tools.calendar` (`production=True`), `personal_tools.discuss` (`production=False`, `dev_review=True`) và chuyển `kd.workspace` sang `production=False`, `dev_review=True`; ẩn đồng bộ KH-KD & Trao đổi trên Production (Trang chủ, 9 chấm, Tất cả ứng dụng, sidebar, tìm kiếm, tab Trao đổi trên chuông thông báo, nút chia sẻ/mở Trao đổi, route/action/RPC & AI tools/citation) cho mọi vai trò nhưng giữ nguyên addon/bảng/dữ liệu/mail/bus/lời mời lịch/bình luận và giữ việc được giao trong `Việc cá nhân` theo RBAC; chuẩn hóa quyền menu `project_todo.menu_todo_todos` & `calendar.mail_menu_calendar` sang `base.group_user`, hoàn thiện Kanban/Danh sách việc, liên kết đa chiều Task ↔ Calendar, chú giải 6 nhóm màu, vạch giờ hiện tại, lớp hạn việc tùy chọn chỉ đọc, chọn nhiều việc liên kết trong `+ Tạo lịch`, kiểm tra trùng phòng họp và xóa theo phạm vi lặp (`self_only`/`future_events`/`all_events`).
