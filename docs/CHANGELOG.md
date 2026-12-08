@@ -1,5 +1,13 @@
 # TANPHAT ONE — Nhật ký thay đổi
 
+## CHG-20261208-005 — 2026-12-08 — NAV-GROUPS-002: Giữ sidebar cũ theo chỉ thị mới, chỉ đổi icon AI
+
+- **Chỉ thị mới:** Người dùng yêu cầu giữ sidebar như cũ, chỉ chỉnh icon AI. Khôi phục cả header/khung điều hướng để giữ vị trí, màu, độ rộng, tìm kiếm, tài khoản và các nút cũ; nội dung Trang nhóm (banner/thẻ) vẫn theo ảnh tham chiếu.
+- **Source cuối:** `tp_web_home 20.0.3.1.2`, `tp_hr_workspace 20.0.1.27.5`. Sidebar JS/SCSS và navbar XML/SCSS khớp `0ab29d17`; sidebar XML chỉ đổi một SVG path AI. Bỏ wallpaper/sidebar-wave và các sửa cascade thử cho header mới; giữ 5 artwork và NavPage mới. Không đổi model, dữ liệu, quyền, state/action hoặc URL.
+- **Kiểm bản cuối:** Node/XML/libsass/manifest AST/diff-check và đối chiếu source cũ đạt. Harness CSS native với stylesheet khôi phục, tìm kiếm/rail/drawer/Escape/focus/action/hub↔status/actor hạn quyền mô phỏng đạt; 7 kích thước không tràn ngang, `0` console error. Ảnh `qa-*-native-restored.png`, log `qa-native-restored.txt`; live sau khôi phục chưa kiểm tại mốc này.
+- **Mốc DEV trước điều chỉnh:** `ac5b7741` deploy thành công (`health=200`, registry `108.727s`), CSS/JS debug thật `2.340.598` / `15.628.085` B, JS syntax đạt. IAB Administrator kiểm desktop/mobile, tìm không dấu, F5/Back/Forward, trang trạng thái, liên kết Chấm công và drawer trên Odoo thật đạt, `0` console error; ảnh `live-dev-*.png` ngoài Git. Không nhập mật khẩu thay người dùng.
+- **Next:** Commit/push phạm vi cuối, deploy/kiểm DEV, đóng gói lại và phát hành Production riêng task theo `DEC-087` có backup/đối soát; Production hiện vẫn `985d5ee4`. Không kèm `DEC-083` hay foreign diff. HOOT/Odoo DB và các vai trò nhân viên/trưởng phòng chưa chạy.
+
 ## CHG-20261208-004 — 2026-12-08 — NAV-GROUPS-002 (DEC-087): Trang nhóm theo ảnh người dùng
 
 - **Yêu cầu:** Thiết kế theo ảnh tham chiếu và làm xong phát hành `tpdholding.vn`; chỉ áp dụng cho UI Trang nhóm. [Đặc tả và tiêu chí](ui/NAV_GROUPS_002_REFERENCE_UI.md).
