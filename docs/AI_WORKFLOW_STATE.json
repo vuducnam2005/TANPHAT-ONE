@@ -1,13 +1,13 @@
 {
   "schema_version": 1,
   "scope_version": 1,
-  "updated_at": "2026-12-08T09:41:41.555388+00:00",
-  "last_change_id": "CHG-20261208-010",
-  "code_digest": "22b7f531856e039b0b2691a73789a2e05e3934e8b03f3d4259573d9d2c239379",
+  "updated_at": "2026-12-08T09:51:13.028690+00:00",
+  "last_change_id": "CHG-20261208-011",
+  "code_digest": "1a20fe848d0b1315c834c40c7a9161f121cf365144fbe08e36dab975c55ce48e",
   "code_file_count": 974,
   "documentation": {
-    "docs/PROJECT_STATUS.md": "315a2e4c4fbda8a0bfb941734ec17c4ac0de47f20bb9a2fce79918e922690482",
-    "docs/CHANGELOG.md": "770d868d5e90870439cb5b480163f1c9c336663c36657b66dba4077c94cafe29",
+    "docs/PROJECT_STATUS.md": "54af318814f4d7c6d7bde1cd179b539e0baa0314a77698294826e20a0266dfaa",
+    "docs/CHANGELOG.md": "a37a925b56fdd2fbed991a3d62d0f0d78d731854af69b21214d1dca91e56e8ca",
     "AGENTS.md": "a2663b4bb80336bd94814fff6af458594046b409d08ccdff70d51798c4c51c28",
     "README_TANPHAT.md": "405fa341eb32b5cfa3d590f5ba8c68dc181026c7cfc2a851dbfd37fb27bc9bf2",
     "docs/AI_CHANGE_WORKFLOW.md": "4ddfe38288530a0998e9e298d567046a8365281eb59d3c5f0cb7573d3949992d",
@@ -20,6 +20,6 @@
     "docs/architecture/TP_PRODUCT_NAMING.md": "fee6aa742efdf781e2aa78ae3110630aac25b36e179b650dbe330e0577636e5c"
   },
   "reported_checks": [
-    "Generated new TPD Holding banner (21638 B, inspected raw + desktop composite preview), ET.parse home_launcher.xml, py_compile __manifest__.py, git diff --check PASS"
+    "ET.parse workspace.xml, py_compile + ruff --select F,E9 (manifest/test_hr_ui) + ruff --select E9,F821 (test_directory_readonly, pre-existing F841 line 454), git diff --check PASS"
   ]
 }

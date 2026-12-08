@@ -1,5 +1,10 @@
 # TPD Holding — Nhật ký thay đổi
 
+## CHG-20261208-011 — 2026-12-08 — HR-MENU-CLEANUP-002: Ẩn `Nhập và đối chiếu` và `Cấu hình HR` (`tp_hr_workspace 20.0.1.27.7`)
+
+- **Thay đổi:** Đặt `active="False"` cho `menu_import`, `menu_group_config` và `menu_categories` trong `tp_hr_workspace/views/workspace.xml` (giữ nguyên model/action/lịch sử), cập nhật assertion trong `test_hr_ui.py` và `test_directory_readonly.py`, nâng `tp_hr_workspace` lên `20.0.1.27.7`.
+- **Kiểm tra:** `ET.parse` `workspace.xml`, `py_compile`, `ruff --select F,E9`, `git diff --check` PASS. Sẵn sàng deploy DEV và gộp cùng `CHG-20261208-010` phát hành `rel-20261208-005` lên Production `https://tpdholding.vn`.
+
 ## CHG-20261208-010 — 2026-12-08 — BANNER-TPD-002: Sinh mới ảnh trụ sở TPD Holding & gắn `?v=20261208b` vượt cache Cloudflare (`tp_web_home 20.0.3.2.1`)
 
 - **Thay đổi:** Tạo mới hoàn toàn ảnh banner tòa nhà `TPD Holding` (`custom_addons/tp_web_home/static/img/home_banner_art.webp`, `1600×260` RGBA WebP, `21.638` B) với chữ nổi 3D và biểu tượng tam giác đồng bộ trực tiếp vào mặt tiền công trình thay cho ảnh ghép khung đè cũ; thêm `?v=20261208b` trong `home_launcher.xml` để bỏ qua cache Cloudflare 7 ngày đang giữ bản `TANPHAT ONE` `34.188` B; nâng `tp_web_home` lên `20.0.3.2.1`.

@@ -366,12 +366,20 @@ class TestDirectoryReadonly(TransactionCase):
         self.assertTrue(employees.has_access('write'))
         self.assertEqual(employees.browse(self.emp_b.id).identification_id, 'SYN-PRIVATE-B')
 
-    def test_hr_config_menu_only_contains_categories(self):
+    def test_hr_import_and_config_menus_hidden(self):
         self.assertFalse(self.env.ref('tp_hr_workspace.menu_skill_types', raise_if_not_found=False))
         self.assertFalse(self.env.ref('tp_hr_workspace.menu_resume_types', raise_if_not_found=False))
-        categories_menu = self.env.ref('tp_hr_workspace.menu_categories', raise_if_not_found=False)
-        self.assertTrue(categories_menu)
-        self.assertEqual(categories_menu.parent_id, self.env.ref('tp_hr_workspace.menu_group_config'))
+        hidden_menus = {
+            xmlid: self.env.ref(f'tp_hr_workspace.{xmlid}', raise_if_not_found=False)
+            for xmlid in ('menu_import', 'menu_group_config', 'menu_categories')
+        }
+        for xmlid, menu in hidden_menus.items():
+            self.assertTrue(menu, f'{xmlid} record should remain preserved')
+            self.assertFalse(menu.active, f'{xmlid} should be inactive')
+        hidden_ids = {menu.id for menu in hidden_menus.values()}
+        for user in (self.viewer_a, self.hr):
+            visible = self.env['ir.ui.menu'].with_user(user)._visible_menu_ids()
+            self.assertFalse(hidden_ids & visible)
 
 
 @tagged('post_install', '-at_install', 'tp_unified_readonly_browser')
