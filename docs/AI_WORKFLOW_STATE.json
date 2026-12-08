@@ -1,13 +1,13 @@
 {
   "schema_version": 1,
   "scope_version": 1,
-  "updated_at": "2026-12-08T08:38:35.868523+00:00",
-  "last_change_id": "CHG-20261208-008",
+  "updated_at": "2026-12-08T09:30:38.928986+00:00",
+  "last_change_id": "CHG-20261208-009",
   "code_digest": "bbb24c7b18f450ff8eb5e45659a7f02e3ca625b5237d0f540e014d0c5bce4081",
   "code_file_count": 974,
   "documentation": {
-    "docs/PROJECT_STATUS.md": "7f818a6f66e46995af553b74d34540107927c63b9740b2b2df2e99514c6cc487",
-    "docs/CHANGELOG.md": "4f2e3444e5793c4f2cc0f20370cf595aceef049e6cffe617a80b2bcf9cafed67",
+    "docs/PROJECT_STATUS.md": "1597a748ad502d08ee4f53f40496cef56706e383bd276231332c4b1a8f0d01eb",
+    "docs/CHANGELOG.md": "7e0bed64cfc085a2e64475f8a17cabed6e5e8d803e35ce19470e07882581bea5",
     "AGENTS.md": "a2663b4bb80336bd94814fff6af458594046b409d08ccdff70d51798c4c51c28",
     "README_TANPHAT.md": "405fa341eb32b5cfa3d590f5ba8c68dc181026c7cfc2a851dbfd37fb27bc9bf2",
     "docs/AI_CHANGE_WORKFLOW.md": "4ddfe38288530a0998e9e298d567046a8365281eb59d3c5f0cb7573d3949992d",
@@ -20,6 +20,6 @@
     "docs/architecture/TP_PRODUCT_NAMING.md": "fee6aa742efdf781e2aa78ae3110630aac25b36e179b650dbe330e0577636e5c"
   },
   "reported_checks": [
-    "static PASS; odoo tp_att_rollover+regressions 26/26 PASS; playwright 15 scenarios+continuous+leak PASS (simulated clock)"
+    "DEV 02e50774 + PROD rel-20261208-004 (b79a2b0b) verified: /web/health 200, debug assets 200 (followCurrent/server_time/o_tp_att_ov_sync_banner), odoo shell tp_overview server_time OK, DB PRE==POST, logs ERR=0, public https://tpdholding.vn 200 & TPD Holding OK, Hyper-V admin Running, 9router 307"
   ]
 }
