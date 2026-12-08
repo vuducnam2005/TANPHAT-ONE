@@ -16,7 +16,7 @@ import { useService } from "@web/core/utils/hooks";
 import { patch } from "@web/core/utils/patch";
 import { session } from "@web/session";
 import { WebClient } from "@web/webclient/webclient";
-import { APP_PATH, LEGACY_APP_PATH } from "@tp_branding/brand_urls";
+import { APP_PATH, BRAND_NAME, LEGACY_APP_PATH } from "@tp_branding/brand_urls";
 import {
     UNRELEASED_CLIENT_TAG,
     UNRELEASED_DEFAULT_MESSAGE,
@@ -67,7 +67,7 @@ export class TpNotFoundAction extends Component {
         if (this.params.kind === "missing_or_denied") {
             return "Bản ghi hoặc đường dẫn bạn vừa mở không tồn tại, đã được dọn dẹp hoặc tài khoản hiện tại chưa được cấp quyền truy cập.";
         }
-        return "Đường dẫn bạn truy cập không tồn tại trong hệ thống TANPHAT ONE hoặc đã thay đổi.";
+        return `Đường dẫn bạn truy cập không tồn tại trong hệ thống ${BRAND_NAME} hoặc đã thay đổi.`;
     }
 
     goBack() {
@@ -113,7 +113,7 @@ export class TpFeatureUnreleasedAction extends Component {
     }
 
     get reasonText() {
-        return "Tính năng này chưa nằm trong phạm vi phát hành chính thức của TANPHAT ONE. Dữ liệu và phân quyền của bạn vẫn được giữ nguyên vẹn.";
+        return `Tính năng này chưa nằm trong phạm vi phát hành chính thức của ${BRAND_NAME}. Dữ liệu và phân quyền của bạn vẫn được giữ nguyên vẹn.`;
     }
 
     get requestedPath() {
@@ -192,7 +192,7 @@ async function unregisterLegacyWorker(serviceWorker) {
             }
         }
     } catch (error) {
-        console.warn("TANPHAT ONE: legacy service worker cleanup skipped", error);
+        console.warn("TPD Holding: legacy service worker cleanup skipped", error);
     }
 }
 
@@ -282,7 +282,7 @@ const webClientPatch = {
                 scheduleIdleIndicatorCheck();
                 return;
             } catch (err) {
-                console.warn("TANPHAT ONE: unreleased action render failed:", err);
+                console.warn("TPD Holding: unreleased action render failed:", err);
             }
         }
         let routerFailed = false;
@@ -291,11 +291,11 @@ const webClientPatch = {
             await super.loadRouterState();
         } catch (error) {
             routerFailed = true;
-            console.warn("TANPHAT ONE: loadRouterState error, showing branded fallback:", error);
+            console.warn("TPD Holding: loadRouterState error, showing branded fallback:", error);
             try {
                 await openNotFoundOrHome(this, requestedPath, "missing_or_denied");
             } catch (fallbackError) {
-                console.error("TANPHAT ONE: fallback failed:", fallbackError);
+                console.error("TPD Holding: fallback failed:", fallbackError);
                 this._tpBootRequestedPath = "";
                 await super._loadDefaultApp();
             }
@@ -378,7 +378,7 @@ if (typeof WebClient.prototype._subscribePush === "function") {
                                   if (!pushUnavailableLogged) {
                                       pushUnavailableLogged = true;
                                       console.info(
-                                          "TANPHAT ONE: Push notification service unavailable in browser; sticky banner suppressed."
+                                          "TPD Holding: Push notification service unavailable in browser; sticky banner suppressed."
                                       );
                                   }
                                   return () => {};

@@ -2921,7 +2921,7 @@ class KdReportCenter(models.TransientModel):
         fmt_tfoot_val = workbook.add_format({"bold": True, "font_size": 10, "bg_color": "#F4F6F8", "border": 1, "align": "right"})
 
         # 1. Header metadata block
-        sheet.write_string(0, 0, _sanitize_excel_text(f"TANPHAT ONE — BÁO CÁO KH-KD · {meta['code']}: {meta['title'].upper()}"), fmt_title)
+        sheet.write_string(0, 0, _sanitize_excel_text(f"TPD Holding — BÁO CÁO KH-KD · {meta['code']}: {meta['title'].upper()}"), fmt_title)
         sheet.write_string(1, 0, _sanitize_excel_text(meta["question"]), fmt_sub)
 
         meta_rows = [

@@ -1,25 +1,24 @@
-# NAV-GROUPS-001 — Quy hoạch danh mục ứng dụng và sidebar TANPHAT ONE
+# NAV-GROUPS-001 / NAV-GROUPS-003 — Quy hoạch danh mục ứng dụng và sidebar TPD Holding
 
-Ngày: 08/12/2026 · Quyết định: `DEC-086` · Commit code: `a7c653f4`, sửa sau kiểm tra trình duyệt `83646a23`, `2d329abc`, `be0da93e` (nhánh `dev`)
+Cập nhật: 08/12/2026 · Quyết định: `DEC-086`, `DEC-088` (`BRAND-TPD-001` & `NAV-GROUPS-003`, nhánh `dev`)
 
-Thay đổi chỉ chạm **điều hướng**: không đổi model, ACL, record rule, workflow hay dữ liệu.
-XML ID, action, model và URL cũ giữ nguyên; mọi quyền vẫn kiểm ở backend.
+Thay đổi chỉ chạm **điều hướng** và **thương hiệu hiển thị (`TPD Holding`)**: không đổi model, ACL, record rule, workflow hay dữ liệu.
+XML ID, action, model và URL cũ giữ nguyên; các route cũ của Planning được giữ alias sang 2 mục mới. Mọi quyền vẫn kiểm ở backend.
 
-## 1. Sáu ứng dụng trên Trang chủ
+## 1. Năm ứng dụng trên Trang chủ (`DEC-088`)
 
 | # | Ứng dụng | Kiểu | Màu | Mở tới |
 | --- | --- | --- | --- | --- |
 | 1 | Nhân sự và Hành chính | nhóm | xanh ngọc (teal) | `/app/ung-dung/nhan-su-hanh-chinh` |
 | 2 | Văn phòng số | nhóm | xanh dương | `/app/ung-dung/van-phong-so` |
 | 3 | Lập KH và Báo cáo (tooltip “Lập kế hoạch và Báo cáo”) | nhóm | tím | `/app/ung-dung/lap-ke-hoach-bao-cao` |
-| 4 | Hội đồng quản trị | nhóm (khung) | xanh đậm trầm | `/app/ung-dung/hoi-dong-quan-tri` |
-| 5 | Việc cá nhân | ứng dụng riêng | xanh lá | `project_todo.menu_todo_todos` |
-| 6 | Kho thiết bị | ứng dụng riêng | nâu | `tp_equipment.menu_root` |
+| 4 | Việc cá nhân | ứng dụng riêng | xanh lá | `project_todo.menu_todo_todos` |
+| 5 | Kho thiết bị | ứng dụng riêng | nâu | `tp_equipment.menu_root` |
 
-- **Tất cả ứng dụng** là nút phụ ở đầu khung “Ứng dụng”, không phải ô thứ 7.
-- Đã bỏ các ô riêng: Nhân sự, Chấm công, Thông báo, Lịch, Yêu cầu phê duyệt. Mỗi ứng dụng gốc chỉ xuất hiện trong một nhóm.
-- Ô chỉ hiện khi người dùng thấy ít nhất một mục bên trong; riêng Hội đồng quản trị là khung có chủ đích (`placeholderGroup`).
-- Bố cục lưới: desktop 3×2, tablet ≤1024px 2 cột, mobile ≤380px 1 cột (giữa hai mức là 2 cột). Các ô cùng kích thước, hiện tên đầy đủ.
+- **Tất cả ứng dụng** là nút phụ ở đầu khung “Ứng dụng”, không phải ô thứ 6.
+- Đã gỡ bỏ hoàn toàn mục **Hội đồng quản trị** (khỏi Trang chủ, catalog, App Switcher, tìm kiếm, action `action_nav_board*` và URL `/app/ung-dung/hoi-dong-quan-tri*`) và bỏ dòng giới thiệu phụ trên banner Trang chủ.
+- Ô chỉ hiện khi người dùng thấy ít nhất một mục bên trong.
+- Bố cục lưới cân bằng không ô trống: desktop (`>=1025px`) 3 trên + 2 dưới (`repeat(6)` span 2 / span 3), tablet/mobile (`381–1024px`) 2+2+1 (ô thứ 5 chiếm full width), narrow mobile (`<=380px`) 1 cột.
 
 ## 2. Sơ đồ điều hướng
 
@@ -36,16 +35,9 @@ Trang chủ (logo → Trang chủ)
 │   ├── Đề xuất và Phê duyệt  tp_request.menu_root (hệ thống Yêu cầu hiện có)   [Đang sử dụng]
 │   ├── Lịch làm việc ...... calendar.mail_menu_calendar   [Đang sử dụng]
 │   └── Đặt phòng họp ...... tp_personal_tools.menu_meeting_room_booking (calendar.event + tp.meeting.room)   [Đang sử dụng]
-├── Lập KH và Báo cáo
-│   ├── Mục tiêu quý ....... tp_reporting.action_plans (lọc quý)   [Chưa phát hành]
-│   ├── Kế hoạch tháng ..... tp_reporting.action_plans (lọc tháng)   [Chưa phát hành]
-│   ├── Kế hoạch tuần ...... tp_reporting.action_plans (lọc tuần)   [Chưa phát hành]
-│   ├── Báo cáo ............ Cá nhân · Phòng ban · Công ty   [Chưa phát hành]
-│   └── Theo dõi và duyệt .. Tổng quan · Việc cần xử lý · Cấu hình   [Chưa phát hành]
-├── Hội đồng quản trị (khung “Đang chuẩn bị”)
-│   ├── Lịch và phiên họp   [Chưa phát triển]
-│   ├── Tài liệu họp        [Chưa phát triển]
-│   └── Nghị quyết, quyết định [Chưa phát triển]
+├── Lập KH và Báo cáo (2 mục ngang hàng)
+│   ├── Lập kế hoạch mục tiêu  Tổng hợp · Mục tiêu quý → Kế hoạch tháng → Kế hoạch tuần (`tp_reporting.action_plans`)   [Chưa phát hành]
+│   └── Báo cáo               Tổng quan · Cá nhân · Phòng ban · Công ty · Việc cần xử lý · Cấu hình mẫu & lịch (`tp_reporting.menu_*`)   [Chưa phát hành]
 ├── Việc cá nhân (ứng dụng riêng)
 └── Kho thiết bị (ứng dụng riêng)
 ```
@@ -70,11 +62,11 @@ Cách tính trạng thái của một mục:
 3. Còn lại, nếu người dùng thấy ít nhất một menu nguồn trong cây menu đã lọc quyền → **Đang sử dụng**.
 4. Người dùng không thấy menu nguồn nào → mục bị ẩn.
 
-Nhóm bị ẩn khi không còn mục “Đang sử dụng” hoặc “Chưa phát hành”, trừ nhóm khung.
+Nhóm bị ẩn khi không còn mục “Đang sử dụng” hoặc “Chưa phát hành”.
 
-Trang nhóm và trang trạng thái là 21 action `ir.actions.client` tĩnh (`tp_web_home.action_nav_*`, tag `tp_web_home.nav_page`):
+Trang nhóm và trang trạng thái là 14 action `ir.actions.client` tĩnh (`tp_web_home.action_nav_*`, tag `tp_web_home.nav_page`):
 
-- 4 trang nhóm và 17 trang mục;
+- 3 trang nhóm và 11 trang mục (Nhân sự và Hành chính 5, Văn phòng số 4, Lập KH và Báo cáo 2);
 - không gọi API nào, không có số liệu giả hay biểu đồ;
 - không hiện tên model hay stack trace;
 - luôn có nút quay về nhóm.
@@ -119,8 +111,8 @@ Mỗi addon đăng ký một bộ chuyển (adapter) vào `registry.category("tp
 | Ô **Yêu cầu phê duyệt** (`tp_request.menu_root`) | Văn phòng số › Đề xuất và Phê duyệt | giữ (URL action hiện hành) |
 | Ô **Lịch** (`calendar.mail_menu_calendar`) | Văn phòng số › Lịch làm việc | giữ (`/app/ca-nhan/lich-lam-viec`) |
 | (mới) | Văn phòng số › Đặt phòng họp | `/app/van-phong-so/dat-phong-hop` |
-| Báo cáo (`tp_reporting.menu_root`) | Lập KH và Báo cáo › Mục tiêu quý / Kế hoạch tháng / tuần / Báo cáo / Theo dõi và duyệt | giữ |
-| (mới) | Hội đồng quản trị | `/app/ung-dung/hoi-dong-quan-tri` |
+| Báo cáo (`tp_reporting.menu_root`) | Lập KH và Báo cáo › Lập kế hoạch mục tiêu / Báo cáo (alias `/muc-tieu-quy`, `/ke-hoach-thang`, `/ke-hoach-tuan`, `/theo-doi-duyet`) | giữ + alias sạch |
+| (đã gỡ ở DEC-088) | Hội đồng quản trị | trả 404 sạch + nút Về Trang chủ |
 | Ô **Việc cá nhân** | không đổi | giữ |
 | Ô **Kho thiết bị** | không đổi | giữ |
 | KH-KD, Trao đổi | **không khôi phục**; vẫn thu hồi trên Production (`DEC-085`) | — |
@@ -136,10 +128,9 @@ Route nhóm mới có dạng `/app/ung-dung/<nhóm>[/<mục>]`, ví dụ `/app/u
   - Việc cá nhân, Kho thiết bị.
 - **Chưa phát hành:**
   - Lương (đối soát đầu vào; chưa có tính lương), Tuyển dụng;
-  - Mục tiêu quý, Kế hoạch tháng, Kế hoạch tuần, Báo cáo, Theo dõi và duyệt.
+  - Lập kế hoạch mục tiêu (Mục tiêu quý / Kế hoạch tháng / Kế hoạch tuần), Báo cáo.
 - **Chưa phát triển:**
-  - Đánh giá;
-  - Hội đồng quản trị gồm Lịch và phiên họp, Tài liệu họp, Nghị quyết và quyết định. Không suy luận thành viên, không cấp thêm quyền.
+  - Đánh giá.
 
 ## 7. Đặt phòng họp
 

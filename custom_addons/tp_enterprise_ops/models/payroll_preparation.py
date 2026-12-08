@@ -31,7 +31,7 @@ class TpPayrollPolicy(models.Model):
     _order = 'id desc'
 
     company_id = fields.Many2one('res.company', required=True, default=lambda s: s.env.company, index=True)
-    name = fields.Char(required=True, default='Quy chế Tiền lương TANPHAT ONE')
+    name = fields.Char(required=True, default='Quy chế Tiền lương TPD Holding')
     state = fields.Selection(
         [
             ('pending_approval', 'Chờ phê duyệt quy chế công ty (chưa tính lương thực trả)'),

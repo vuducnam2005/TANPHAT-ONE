@@ -1,4 +1,15 @@
-# TANPHAT ONE — Sổ quyết định
+# TPD Holding — Sổ quyết định
+
+## DEC-088 — Đổi thương hiệu hiển thị sang "TPD Holding", gộp Lập KH và Báo cáo còn 2 mục và gỡ Hội đồng quản trị (BRAND-TPD-001 & NAV-GROUPS-003, 08/12/2026)
+
+- **Nguồn quyết định:** Yêu cầu trực tiếp điều chỉnh thương hiệu hiển thị và danh mục ứng dụng (`BRAND-TPD-001`, `NAV-GROUPS-003`).
+- **Quyết định:**
+  1. **Thương hiệu hiển thị thống nhất `TPD Holding`:** rà soát và thay thế *TANPHAT ONE* / *TP ONE* trên đăng nhập/đăng xuất, Trang chủ, navbar/breadcrumb/menu 9 chấm/Tất cả ứng dụng, tiêu đề tab, manifest PWA, thẻ meta OG/Twitter, trang 404/chưa phát hành, Trợ lý AI (`Trợ lý AI TPD Holding`), tiêu đề/header/footer báo cáo và file xuất mới, và tên hiển thị addon. Thay thế artwork building banner (`home_banner_art.webp` 1212×208) và logo đầy đủ (`tp_logo_full.png` 900×885) mang nhận diện `TPD Holding`. Giữ nguyên namespace `tp_*`, model, XML ID, API contract, DB (`tp_tanphat_*`), domain (`tpdholding.vn`, `tpone.tadic.vn`), tên pháp lý công ty (`Tan Phat Development`), license header và `'author': 'Tan Phat JSC'`.
+  2. **Bỏ hoàn toàn dòng giới thiệu phụ trên banner Trang chủ:** xóa hẳn `.tp-banner-sub` (*"Hệ thống quản trị nội bộ TANPHAT ONE"*), chỉ giữ `"Chào mừng trở lại, <tên>!"` và tinh chỉnh chiều cao/padding banner gọn trên desktop và mobile.
+  3. **Gộp `Lập KH và Báo cáo` thành 2 mục ngang hàng:** chỉ còn **Lập kế hoạch mục tiêu** (`plans`: gồm Tổng hợp + bộ lọc Mục tiêu quý → Kế hoạch tháng → Kế hoạch tuần giữ phân cấp Q→M→W) và **Báo cáo** (`reports`: Tổng quan, Báo cáo cá nhân/phòng ban/công ty, Theo dõi và duyệt/chỉ đạo, Cấu hình mẫu & lịch). Badge còn `2` (không còn `5`). Ánh xạ sạch các route/section cũ (`/muc-tieu-quy`, `/ke-hoach-thang`, `/ke-hoach-tuan`, `/theo-doi-duyet`) vào 2 mục mới qua `brand_routes` & `LEGACY_NAV_SECTION_MAP`. Giữ gate `reporting.workspace` (`production=False`) và không đụng diff `custom_addons/tp_reporting/*` đang phát triển ở phiên khác.
+  4. **Gỡ bỏ hoàn toàn `Hội đồng quản trị`:** bỏ khỏi Trang chủ, catalog (`NAV_GROUPS`/`NAV_HOME_ORDER`), App Switcher, tìm kiếm, sidebar, 4 client action `action_nav_board*` và 4 brand routes (`/app/ung-dung/hoi-dong-quan-tri*`). Truy cập URL cũ hiển thị trang `TPD Holding · 404` kèm nút quay về Trang chủ (không traceback, không trắng trang). Giữ `14` action `action_nav_*` (3 hub + 11 section).
+  5. **Cân bằng lưới 5 ứng dụng chính trên Trang chủ:** `Nhân sự và Hành chính`, `Văn phòng số`, `Lập KH và Báo cáo`, `Việc cá nhân`, `Kho thiết bị` (giữ nút phụ `Tất cả ứng dụng`). Bố cục `3+2` trên desktop (`>=1025px`), `2+2+1` full-width ô cuối trên tablet/mobile (`381–1024px`) và `1` cột ở `<=380px`, không còn ô trống thừa. Giữ nguyên sidebar cũ của `e64248d9` và icon Trợ lý AI lấp lánh.
+- **Triển khai theo phạm vi cho phép:** kiểm thử local trên `tp_tanphat_test` và đẩy **chỉ lên DEV/REVIEW (`127.0.0.1:8079`)** để nghiệm thu trước khi có lệnh phát hành Production riêng.
 
 ## DEC-087 — Trang nhóm theo ảnh tham chiếu và phát hành khi hoàn tất (NAV-GROUPS-002, 08/12/2026)
 

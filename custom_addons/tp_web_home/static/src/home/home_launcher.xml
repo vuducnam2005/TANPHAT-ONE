@@ -175,8 +175,8 @@
                    t-on-keydown="this.onNavDrawerKeydown">
                 <div class="tp-home-nav-drawer-head">
                     <div class="tp-home-nav-brand">
-                        <img src="/tp_web_home/static/img/brand/tp_logo_mark.png" alt="TANPHAT ONE" width="26" height="26"/>
-                        <span>TANPHAT ONE</span>
+                        <img src="/tp_web_home/static/img/brand/tp_logo_mark.png" alt="TPD Holding" width="26" height="26"/>
+                        <span>TPD Holding</span>
                     </div>
                     <button type="button"
                             class="o_tp_web_home_panel_close cursor-interaction"
@@ -228,7 +228,7 @@
                      t-on-click.stop=""
                      t-on-keydown="this.onHelpKeydown">
                 <div class="o_tp_web_home_panel_head">
-                    <h2 id="tp_home_help_title" class="o_tp_web_home_panel_title">Hướng dẫn Trang chủ TANPHAT ONE</h2>
+                    <h2 id="tp_home_help_title" class="o_tp_web_home_panel_title">Hướng dẫn Trang chủ TPD Holding</h2>
                     <button type="button"
                             class="o_tp_web_home_panel_close cursor-interaction"
                             title="Đóng hướng dẫn"
@@ -376,7 +376,7 @@
              t-att-class="this.props.className"
              t-att-data-state="this.menuState()"
              t-att-data-home-mode="this.homeMode()">
-            <div id="tp-unified-home" class="o_tp_unified_home" aria-label="Trang chủ TANPHAT ONE">
+            <div id="tp-unified-home" class="o_tp_unified_home" aria-label="Trang chủ TPD Holding">
 
                 <!-- ================================================== -->
                 <!-- TIER A: SINGLE LIGHT NAVBAR                         -->
@@ -628,7 +628,6 @@
                             <div class="tp-home-banner-copy">
                                 <p class="tp-banner-greeting">Chào mừng trở lại,</p>
                                 <h2 class="tp-banner-username" t-out="this.displayUserName + '!'"/>
-                                <p class="tp-banner-sub">Hệ thống quản trị nội bộ TANPHAT ONE</p>
                             </div>
                         </section>
 

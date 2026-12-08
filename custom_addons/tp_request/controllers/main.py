@@ -313,7 +313,7 @@ class TpRequestController(http.Controller):
             ws.column_dimensions[openpyxl.utils.get_column_letter(idx)].width = width
 
         ws_meta = wb.create_sheet('Thong tin bo loc')
-        ws_meta.append([_safe_excel_cell(f'TANPHAT ONE — BÁO CÁO ĐỀ NGHỊ & PHÊ DUYỆT ({request.env.company.name})')])
+        ws_meta.append([_safe_excel_cell(f'TPD Holding — BÁO CÁO ĐỀ NGHỊ & PHÊ DUYỆT ({request.env.company.name})')])
         ws_meta['A1'].font = Font(bold=True, size=13, color='17324D')
         ws_meta.append(['Thông số xuất báo cáo', 'Giá trị'])
         for line_label, line_val in (
@@ -418,7 +418,7 @@ class TpRequestController(http.Controller):
             ws.column_dimensions[openpyxl.utils.get_column_letter(idx)].width = width
 
         ws_meta = wb.create_sheet('Thong tin bo loc')
-        ws_meta.append([_safe_excel_cell(f'TANPHAT ONE — NHẬT KÝ HOẠT ĐỘNG ({request.env.company.name})')])
+        ws_meta.append([_safe_excel_cell(f'TPD Holding — NHẬT KÝ HOẠT ĐỘNG ({request.env.company.name})')])
         ws_meta.append(['Người xuất', _safe_excel_cell(request.env.user.name)])
         ws_meta.append(['Tổng số dòng xuất', len(rows)])
         ws_meta.append(['Tìm kiếm', _safe_excel_cell(parsed.get('search') or 'Không')])

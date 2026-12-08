@@ -10,7 +10,7 @@
         <field name="name">project.project.tanphat.form</field>
         <field name="model">project.project</field>
         <field name="arch" type="xml">
-            <form string="Dự án TANPHAT ONE">
+            <form string="Dự án TPD Holding">
                 <sheet>
                     <group>
                         <field name="tp_managed"/>

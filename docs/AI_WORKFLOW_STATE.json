@@ -1,25 +1,25 @@
 {
   "schema_version": 1,
   "scope_version": 1,
-  "updated_at": "2026-12-08T06:51:08.180686+00:00",
-  "last_change_id": "CHG-20261208-006",
-  "code_digest": "cf347f64a7091466ccd7ef9d88c48d497b1df5166fd25d5a47531cdb550bab57",
-  "code_file_count": 967,
+  "updated_at": "2026-12-08T07:50:03.004606+00:00",
+  "last_change_id": "CHG-20261208-007",
+  "code_digest": "e02ab4bfbb2e22fb0c1d8122c33b1eda15b27b1cfe4c78ecd106955a264d4c6a",
+  "code_file_count": 973,
   "documentation": {
-    "docs/PROJECT_STATUS.md": "4737104877f74c6506d64e480b84b8a3912f1e4f63a50bc4db0b7c45c77cd94b",
-    "docs/CHANGELOG.md": "e74704a9fbb2989b072a195d495268c51bc71156ea93319850089ab66c6fd6a9",
-    "AGENTS.md": "d18b361622deb43c95a4813b571c8802da7c6e49771695b57a352b5a241ea8ab",
+    "docs/PROJECT_STATUS.md": "49309b74af58a9648d6f430fe92324cb5086972186e6e4d289c30fcbf1fd14f4",
+    "docs/CHANGELOG.md": "3da7cd40832086ec99b8ec8f922d04266304d7671223ab72c81a9afee0d6979b",
+    "AGENTS.md": "a2663b4bb80336bd94814fff6af458594046b409d08ccdff70d51798c4c51c28",
     "README_TANPHAT.md": "405fa341eb32b5cfa3d590f5ba8c68dc181026c7cfc2a851dbfd37fb27bc9bf2",
-    "docs/AI_CHANGE_WORKFLOW.md": "66b9552e89cd4b5bf1ce0d3a5a2abe487f0aad60db6d2490ed9790f9e56d4528",
-    "docs/ROADMAP.md": "94d80e67a9a67acf82a35cf7bce4d78cbeb2a3e00cd1bac71204ecb6a29c853e",
-    "docs/DECISIONS.md": "4c38c8014b0bef3e51f5c88428646f29542a57297887779fd5dcfb979250b8fe",
+    "docs/AI_CHANGE_WORKFLOW.md": "4ddfe38288530a0998e9e298d567046a8365281eb59d3c5f0cb7573d3949992d",
+    "docs/ROADMAP.md": "eb762826b3aa52ff6c476bcf4a61100e2b1a1ff2c685680a9f0b5771b4b8aeca",
+    "docs/DECISIONS.md": "226a036c005c28b7193720e8ae6e28ea5d9c4dcd6c497751988fa99fba71824d",
     "docs/HANDOFF_TEMPLATE.md": "c7f2182efec0f0f66ac133dc7926f619b5935db5ba65d477b88830a3b2346471",
     "docs/architecture/TP_BUSINESS_WORKFLOW.md": "19ebb25e053b977c4b31763f55c960941c2ac00df58b782aba39fc5302bef326",
     "docs/architecture/TP_DATABASE_DESIGN.md": "a5f098aa502f1cac3e0e9465c692c6cfed643dce869753eecea3b4d0ed99526a",
     "docs/architecture/TP_PLATFORM_SOURCE_STRUCTURE.md": "ab116137fac640d5bb583a8a3eb931dde703b0343c6a70ddfa927715e515792b",
-    "docs/architecture/TP_PRODUCT_NAMING.md": "008b98f50c87a5a441f7da5c6c2c30072a99ac4d103cfeecadcd3a310d43d105"
+    "docs/architecture/TP_PRODUCT_NAMING.md": "fee6aa742efdf781e2aa78ae3110630aac25b36e179b650dbe330e0577636e5c"
   },
   "reported_checks": [
-    "Final DEV e64248d9 deploy health200, Registry109.831s and live Administrator desktop sidebar/search/Escape/status/F5 console0; XML/JS/Sass/OWL and responsive mocked harness passed; release registry unit5/5; Production rel-20261208-003 e5d1fbf4 release successful, pre/post counts equal, backup hashes/TOC/tar/config verified, HTTP200/200/303 and exact env/SHA/image, CSS compile/JS syntax/5 artwork hashes, startup/upgrade errors0, VM uptime and other8 containers continuous, laptop9router307; live Production existing Administrator session1047x713 hub/rail/drawer/search/Escape/payroll status/Back/Forward/reload console0; docs links and diff-check passed. Final live mobile<=767px, employee/manager matrix and HOOT/Odoo DB tests not run. Canonical clean Git snapshot; 39 foreign files unchanged."
+    "Odoo 81/81 tests passed; Playwright E2E passed (desktop 1440, tablet 1024, mobile 390/360, production gate); static lint/compile/brand scan passed"
   ]
 }

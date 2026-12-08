@@ -298,7 +298,7 @@ export class TpAiChatPanel extends Component {
         if (caps.can_attendance_all || caps.can_hr_all || caps.can_manage_dept) {
             return "Hỗ trợ tra cứu nhân sự, chấm công trong phạm vi được giao, thông tin công khai của công ty và soạn sẵn bản xem trước điều chỉnh công.";
         }
-        return "Hỗ trợ tra cứu thông tin cá nhân, thông tin chung công khai được phép xem và hỏi đáp kiến thức chung trên TANPHAT ONE.";
+        return "Hỗ trợ tra cứu thông tin cá nhân, thông tin chung công khai được phép xem và hỏi đáp kiến thức chung trên TPD Holding.";
     }
 
     get scopeBadges() {
@@ -464,7 +464,7 @@ export class TpAiAssistantDrawer extends Component {
     }
 
     get fabLabel() {
-        return this.s.phase === "open" ? "Thu gọn Trợ lý AI TANPHAT ONE" : "Mở Trợ lý AI TANPHAT ONE";
+        return this.s.phase === "open" ? "Thu gọn Trợ lý AI TPD Holding" : "Mở Trợ lý AI TPD Holding";
     }
 
     viewportBox() {

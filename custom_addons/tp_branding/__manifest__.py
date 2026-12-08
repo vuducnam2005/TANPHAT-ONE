@@ -1,7 +1,7 @@
 # Part of TANPHAT ONE. License LGPL-3 (see LICENSE of the Odoo distribution).
 {
-    'name': 'TANPHAT ONE Branding',
-    'summary': 'TANPHAT ONE identity, tab titles, branded /app URLs and business routes',
+    'name': 'TPD Holding Branding',
+    'summary': 'TPD Holding identity, tab titles, branded /app URLs and business routes',
     'description': """
 BRAND-WHITELABEL-002, SYSTEM-URL-001:
 
@@ -19,12 +19,12 @@ BRAND-WHITELABEL-002, SYSTEM-URL-001:
   and full backward compatibility for legacy action-ID and slug URLs.
 * Dynamic XML ID <-> Action ID resolution via session_info (no hardcoded numeric IDs).
 * Branded auth URLs: /dang-nhap, /dang-nhap/xac-thuc, /quen-mat-khau, /tao-tai-khoan.
-* Tab titles "<page> | TANPHAT ONE", SSR titles, dialogs, offline page,
+* Tab titles "<page> | TPD Holding", SSR titles, dialogs, offline page,
   PWA manifest/service worker on /app, credit "Phát triển bởi TADIC".
 
 Platform licence/copyright notices and technical identifiers are kept.
 """,
-    'version': '20.0.2.9.2',
+    'version': '20.0.2.9.3',
     'category': 'Hidden',
     'author': 'Tan Phat JSC',
     'license': 'LGPL-3',

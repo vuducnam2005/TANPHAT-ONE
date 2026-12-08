@@ -20,13 +20,13 @@
             <!-- BRAND-HOME-001: logo + wordmark = one link to the main Home (/app/trang-chu). -->
             <a class="tp-shell-brand"
                t-att-href="this.tpBrandHomeHref"
-               title="Về Trang chủ TANPHAT ONE"
-               aria-label="Về Trang chủ TANPHAT ONE"
+               title="Về Trang chủ TPD Holding"
+               aria-label="Về Trang chủ TPD Holding"
                draggable="false"
                t-on-click="this.onTpBrandClick">
                 <span class="tp-shell-logo" aria-hidden="true"><img src="/tp_web_home/static/img/brand/tp_logo_mark.png" alt="" width="24" height="24" draggable="false"/></span>
-                <span class="tp-shell-wordmark" aria-hidden="true">TANPHAT ONE</span>
-                <span class="tp-shell-shortmark" aria-hidden="true">TP ONE</span>
+                <span class="tp-shell-wordmark" aria-hidden="true">TPD Holding</span>
+                <span class="tp-shell-shortmark" aria-hidden="true">TPD Holding</span>
             </a>
             <span t-if="this.ui.isSmall" class="tp-shell-mobile-context" t-att-title="this.tpCurrentAppLabel" t-out="this.tpCurrentAppLabel"/>
         </xpath>

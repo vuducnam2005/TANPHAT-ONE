@@ -201,7 +201,7 @@
                             t-model.proxy="this.state.channelDescription"/>
                     </div>
                     <div class="small text-muted">
-                        Kênh nội bộ chỉ dành cho nhân sự có tài khoản nội bộ TANPHAT ONE.
+                        Kênh nội bộ chỉ dành cho nhân sự có tài khoản nội bộ TPD Holding.
                     </div>
                 </div>
             </div>

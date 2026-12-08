@@ -551,13 +551,6 @@
         --tp-sw-icon-to: #6D3FC0;
         --tp-sw-icon-shadow: rgba(109, 63, 192, 0.24);
     }
-    &[data-palette="board"] {
-        --tp-sw-bg: #F5F7FA;
-        --tp-sw-border: #DAE0EA;
-        --tp-sw-icon-from: #4A5F86;
-        --tp-sw-icon-to: #1B2F52;
-        --tp-sw-icon-shadow: rgba(27, 47, 82, 0.26);
-    }
     &[data-palette="hr"],
     &[data-palette="hr-core"] {
         --tp-sw-bg: #F4FCFD;

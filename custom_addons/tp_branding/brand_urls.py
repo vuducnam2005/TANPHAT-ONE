@@ -12,7 +12,7 @@ from odoo.addons.tp_branding.brand_routes import (
     get_route_by_url,
 )
 
-BRAND_NAME = 'TANPHAT ONE'
+BRAND_NAME = 'TPD Holding'
 BRAND_CREDIT = 'Phát triển bởi TADIC'
 
 APP_PATH = '/app'
@@ -168,10 +168,13 @@ def native_url(url):
 
 
 def brand_title(title):
-    """Return ``"<page> | TANPHAT ONE"`` without doubling the suffix."""
+    """Return ``"<page> | TPD Holding"`` without doubling the suffix."""
     title = (title or '').strip()
-    if not title or title in ('Odoo', BRAND_NAME):
+    if not title or title in ('Odoo', BRAND_NAME, 'TANPHAT ONE'):
         return BRAND_NAME
+    if title.endswith('| TANPHAT ONE'):
+        prefix = title[:-len('| TANPHAT ONE')].strip()
+        return f'{prefix} | {BRAND_NAME}' if prefix else BRAND_NAME
     if title.endswith('| ' + BRAND_NAME):
         return title
     return f'{title} | {BRAND_NAME}'

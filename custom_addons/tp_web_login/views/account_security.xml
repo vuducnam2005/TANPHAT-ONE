@@ -5,7 +5,7 @@
         <field name="path">tai-khoan-bao-mat</field>
     </record>
     <record id="password_own_branded" model="ir.ui.view">
-        <field name="name">TANPHAT ONE — Đổi mật khẩu cá nhân</field><field name="model">change.password.own</field><field name="inherit_id" ref="base.change_password_own_form"/>
+        <field name="name">TPD Holding — Đổi mật khẩu cá nhân</field><field name="model">change.password.own</field><field name="inherit_id" ref="base.change_password_own_form"/>
         <field name="arch" type="xml">
             <xpath expr="//form" position="attributes"><attribute name="class" add="tp-security-wizard" separator=" "/><attribute name="string">Đổi mật khẩu</attribute></xpath>
             <xpath expr="//group" position="before"><h3>Bảo vệ tài khoản của bạn</h3><p>Nhập mật khẩu mới và xác nhận lại. Không chia sẻ mật khẩu với người khác.</p></xpath>
@@ -16,7 +16,7 @@
         </field>
     </record>
     <record id="totp_branded" model="ir.ui.view">
-        <field name="name">TANPHAT ONE — Thiết lập xác thực hai bước</field><field name="model">auth_totp.wizard</field><field name="inherit_id" ref="auth_totp.view_totp_wizard"/>
+        <field name="name">TPD Holding — Thiết lập xác thực hai bước</field><field name="model">auth_totp.wizard</field><field name="inherit_id" ref="auth_totp.view_totp_wizard"/>
         <field name="arch" type="xml">
             <xpath expr="//form" position="attributes"><attribute name="class" add="tp-security-wizard" separator=" "/></xpath>
             <xpath expr="//h3[contains(@class, 'd-none')]" position="replace"><h3 class="fw-bold d-none d-md-block">Quét mã bằng ứng dụng xác thực</h3></xpath>
@@ -29,7 +29,7 @@
         </field>
     </record>
     <record id="api_description_branded" model="ir.ui.view">
-        <field name="name">TANPHAT ONE — Tạo khóa API</field><field name="model">res.users.apikeys.description</field><field name="inherit_id" ref="base.form_res_users_key_description"/>
+        <field name="name">TPD Holding — Tạo khóa API</field><field name="model">res.users.apikeys.description</field><field name="inherit_id" ref="base.form_res_users_key_description"/>
         <field name="arch" type="xml">
             <xpath expr="//form" position="attributes"><attribute name="class" add="tp-security-wizard" separator=" "/></xpath>
             <xpath expr="//field[@name='name']" position="attributes"><attribute name="string">Tên khóa để nhận diện dịch vụ sử dụng</attribute><attribute name="placeholder">Ví dụ: Kết nối báo cáo</attribute></xpath>
@@ -39,7 +39,7 @@
         </field>
     </record>
     <record id="api_show_branded" model="ir.ui.view">
-        <field name="name">TANPHAT ONE — Khóa API mới</field><field name="model">res.users.apikeys.show</field><field name="inherit_id" ref="base.form_res_users_key_show"/>
+        <field name="name">TPD Holding — Khóa API mới</field><field name="model">res.users.apikeys.show</field><field name="inherit_id" ref="base.form_res_users_key_show"/>
         <field name="arch" type="xml">
             <xpath expr="//form" position="attributes"><attribute name="class" add="tp-security-wizard" separator=" "/><attribute name="string">Lưu khóa API</attribute></xpath>
             <xpath expr="//h3" position="replace"><h3>Lưu khóa API của bạn</h3></xpath>

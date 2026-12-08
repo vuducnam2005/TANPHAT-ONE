@@ -281,7 +281,7 @@ class HrWorkspace(models.AbstractModel):
         main_columns = [col for col in columns if col[0] in {col[0] for col in EMPLOYEE_EXPORT_COLUMNS[:9]}]
         stream = io.BytesIO()
         book = xlsxwriter.Workbook(stream, {'in_memory': True, 'strings_to_formulas': False, 'strings_to_urls': False})
-        book.set_properties({'title': 'TANPHAT ONE — DANH SÁCH NHÂN VIÊN', 'author': 'TANPHAT ONE'})
+        book.set_properties({'title': 'TPD Holding — DANH SÁCH NHÂN VIÊN', 'author': 'TPD Holding'})
         base = {'font_name': 'Calibri', 'font_size': 11, 'valign': 'vcenter', 'border': 1, 'border_color': '#DCE4ED', 'text_wrap': True}
         header = book.add_format({**base, 'bold': True, 'font_color': '#FFFFFF', 'bg_color': '#173A54'})
         title = book.add_format({'font_name': 'Calibri', 'bold': True, 'font_size': 19, 'font_color': '#173A54', 'valign': 'vcenter'})
@@ -305,7 +305,7 @@ class HrWorkspace(models.AbstractModel):
             end = len(schema)
             sheet.hide_gridlines(2)
             sheet.set_tab_color('#173A54' if presentation else '#3395A5')
-            sheet.merge_range(0, 0, 0, min(end, 9), 'TANPHAT ONE — DANH SÁCH NHÂN VIÊN', title)
+            sheet.merge_range(0, 0, 0, min(end, 9), 'TPD Holding — DANH SÁCH NHÂN VIÊN', title)
             sheet.set_row(0, 36)
             sheet.merge_range(1, 0, 1, min(end, 9), f"{', '.join(self.env.companies.mapped('name'))} | Xuất lúc {exported_at}", meta)
             sheet.set_row(1, 30)
@@ -327,7 +327,7 @@ class HrWorkspace(models.AbstractModel):
                 sheet.set_print_scale(85)
             sheet.repeat_rows(0, 5)
             sheet.set_margins(0.25, 0.25, 0.35, 0.4)
-            sheet.set_footer('&LTANPHAT ONE&RTrang &P / &N')
+            sheet.set_footer('&LTPD Holding&RTrang &P / &N')
             return sheet
 
         def write_value(sheet, row, col, value, alternate, field_name=''):

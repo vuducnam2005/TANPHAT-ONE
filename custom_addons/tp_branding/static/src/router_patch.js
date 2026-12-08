@@ -272,7 +272,7 @@ patch(router, {
                 }
             }
         } catch (error) {
-            console.warn("TANPHAT ONE: urlObj.href branding skipped:", error);
+            console.warn("TPD Holding: urlObj.href branding skipped:", error);
         }
         return state;
     },
@@ -363,6 +363,6 @@ if (isAppPath(browser.location.pathname)) {
             router.replaceState(parsedState, { replace: true, sync: true });
         }
     } catch (error) {
-        console.error("TANPHAT ONE: router boot sync failed:", error);
+        console.error("TPD Holding: router boot sync failed:", error);
     }
 }

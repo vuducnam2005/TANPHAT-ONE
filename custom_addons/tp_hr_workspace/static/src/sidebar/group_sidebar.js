@@ -3,6 +3,7 @@ import { router } from "@web/core/browser/router";
 import { registry } from "@web/core/registry";
 import { WebClient } from "@web/webclient/webclient";
 import {
+    LEGACY_NAV_SECTION_MAP,
     NAV_GROUP_BY_KEY,
     NAV_PAGE_TAG,
     groupKeyForGroupedApp,
@@ -266,7 +267,8 @@ export class TpGroupSidebar extends TpHrSidebar {
         }
         if (isNavPage) {
             // Section status page ("Đang sử dụng" overview, "Chưa phát hành", "Chưa phát triển").
-            const sectionKey = current.params.section;
+            const rawSection = current.params.section || "";
+            const sectionKey = (rawSection && LEGACY_NAV_SECTION_MAP[`${group.key}:${rawSection}`]) || rawSection;
             const section = group.sections.find((s) => s.key === sectionKey) || null;
             const leaf = section?.leaves.find((l) => l.navKind === "page") || null;
             this.navState.activeKey = leaf ? leaf.navKey : "";

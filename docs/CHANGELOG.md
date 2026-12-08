@@ -1,4 +1,9 @@
-# TANPHAT ONE — Nhật ký thay đổi
+# TPD Holding — Nhật ký thay đổi
+
+## CHG-20261208-007 — 2026-12-08 — BRAND-TPD-001 & NAV-GROUPS-003 (DEC-088): Thương hiệu TPD Holding, bỏ subtitle banner, Lập KH 2 mục, gỡ HĐQT & cân bằng 5 ứng dụng Trang chủ
+
+- **Thay đổi:** Thay thương hiệu hiển thị thống nhất sang **TPD Holding** (UI, manifest PWA, OG/Twitter, trang 404/chưa phát hành, Trợ lý AI `Trợ lý AI TPD Holding`, export/PDF và manifest addon sạch; thay mới artwork `home_banner_art.webp` 1212×208 và `tp_logo_full.png` 900×885; bảo toàn `tp_*`, DB, domain, tên pháp lý `Tan Phat Development`, license và foreign `tp_reporting/*`). Xóa hoàn toàn `.tp-banner-sub` (*Hệ thống quản trị nội bộ TANPHAT ONE*); gộp `Lập KH và Báo cáo` còn 2 mục ngang hàng (`Lập kế hoạch mục tiêu` & `Báo cáo` kèm alias route/section cũ); gỡ bỏ hoàn toàn `Hội đồng quản trị` (còn 14 action `action_nav_*`, route cũ trả 404 sạch); cân bằng lưới **5 ứng dụng** Trang chủ (`3+2` desktop, `2+2+1` tablet/mobile, `1` cột ≤380 px), giữ nguyên sidebar cũ & icon AI lấp lánh (`e64248d9`).
+- **Kiểm tra (`tp_tanphat_test`):** Static (`ruff check --select F,E9`, `py_compile`, `ET.parse`, `node --check`, `git diff --check`) PASS; Odoo `--test-enable` (gồm sửa 2 assertion cũ ở `test_home_menu.py` & `test_native_login.py:108`) **81/81 PASS**; Playwright Chromium E2E PASS toàn bộ 9 kịch bản (`0` console/page errors, kiểm cả desktop/tablet/mobile, 4 alias cũ, 404 HĐQT cũ và `tp_env.mode=production` gate); kiểm trực quan toàn bộ ảnh BEFORE/AFTER bằng `read_file`. Sẵn sàng commit/push `dev` và `deploy-dev` lên `127.0.0.1:8079` (chưa release Production).
 
 ## 2026-12-08 — POLICY-TPD-AUTO-20261208: Phát hành TPD cho mỗi hạng mục hoàn tất
 

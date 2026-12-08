@@ -12,11 +12,11 @@
                 <div class="tp-ops-sidebar-top">
                     <button type="button"
                             class="tp-ops-home-btn"
-                            title="Về Trang chủ TANPHAT ONE"
-                            aria-label="Về Trang chủ TANPHAT ONE"
+                            title="Về Trang chủ TPD Holding"
+                            aria-label="Về Trang chủ TPD Holding"
                             t-on-click="this.goHome">
                         <i class="oi" data-icon="home" aria-hidden="true"/>
-                        <span class="tp-ops-nav-text">Trang chủ TANPHAT ONE</span>
+                        <span class="tp-ops-nav-text">Trang chủ TPD Holding</span>
                     </button>
                     <button type="button"
                             class="tp-ops-rail-toggle"
@@ -689,7 +689,7 @@
                                 <span>Danh mục</span>
                             </button>
                             <div>
-                                <h1 class="tp-ops-title mb-0">Trợ lý AI TANPHAT ONE</h1>
+                                <h1 class="tp-ops-title mb-0">Trợ lý AI TPD Holding</h1>
                                 <p class="small text-muted mb-0">
                                     Hỗ trợ tra cứu nhân sự, chấm công và điều hành nội bộ theo đúng dữ liệu và phân quyền hiện hành.
                                 </p>

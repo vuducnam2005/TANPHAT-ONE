@@ -35,7 +35,7 @@ def _require_minutes_released(env):
 
 class TpMeetingMinute(models.Model):
     _name = 'tp.meeting.minute'
-    _description = 'Biên bản họp TANPHAT ONE'
+    _description = 'Biên bản họp TPD Holding'
     _inherit = ['mail.thread']
     _order = 'meeting_date desc, id desc'
 

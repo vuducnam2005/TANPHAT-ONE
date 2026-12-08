@@ -1,6 +1,6 @@
 <odoo>
     <record id="privilege_platform" model="res.groups.privilege">
-        <field name="name">TANPHAT ONE</field>
+        <field name="name">TPD Holding</field>
         <field name="category_id" ref="base.module_category_services"/>
     </record>
     <record id="group_user" model="res.groups">

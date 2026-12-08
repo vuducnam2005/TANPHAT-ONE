@@ -437,15 +437,14 @@ describe("catalog & chart specs", () => {
         expect(catalog.tools).toEqual([]);
         expect(catalog.system).toEqual([]);
         expect(catalog.all).toEqual([]);
-        // NAV-GROUPS-001: Home shows the business groups (never a 7th "Tất cả ứng dụng" tile);
+        // NAV-GROUPS-001: Home shows the business groups (never an extra "Tất cả ứng dụng" tile);
         // Lập KH is absent because this account has no reporting function in the menu tree.
         expect(catalog.quickGrid.map((g) => g.gridLabel)).toEqual([
             "Nhân sự và Hành chính",
             "Văn phòng số",
-            "Hội đồng quản trị",
             "Việc cá nhân",
         ]);
-        expect(catalog.quickGrid.map((g) => g.palette)).toEqual(["hr-admin", "office", "board", "todo"]);
+        expect(catalog.quickGrid.map((g) => g.palette)).toEqual(["hr-admin", "office", "todo"]);
         expect(catalog.quickGrid.some((g) => g.key === ALL_APPS_KEY)).toBe(false);
 
         // Employee with only 2 apps packs cleanly and retains each module's own stable palette (never nth-child)
@@ -492,10 +491,9 @@ describe("catalog & chart specs", () => {
             expect(catalog.tools.map((t) => t.label)).toEqual(["Cài đặt", "Quản lý ứng dụng", "Tất cả ứng dụng"]);
             expect(catalog.quickGrid.map((g) => g.gridLabel)).toEqual([
                 "Nhân sự và Hành chính",
-                "Hội đồng quản trị",
                 "Kho thiết bị",
             ]);
-            expect(catalog.quickGrid.map((g) => g.palette)).toEqual(["hr-admin", "board", "equipment"]);
+            expect(catalog.quickGrid.map((g) => g.palette)).toEqual(["hr-admin", "equipment"]);
             const drawerGroups = buildDrawerGroups(catalog);
             expect(drawerGroups.some((g) => g.key === "system")).toBe(true);
             // Apps outside the 6 groups stay reachable under "Ứng dụng khác được cấp".
@@ -557,12 +555,11 @@ describe("catalog & chart specs", () => {
             homeMode: "admin",
             release: PROD_RELEASE,
         });
-        // NAV-GROUPS-001: the 6 applications, in the agreed order.
+        // NAV-GROUPS-001: the 5 applications, in the agreed order.
         expect(adminCatalog.quickGrid.map((g) => g.gridLabel)).toEqual([
             "Nhân sự và Hành chính",
             "Văn phòng số",
             "Lập KH và Báo cáo",
-            "Hội đồng quản trị",
             "Việc cá nhân",
             "Kho thiết bị",
         ]);
@@ -588,7 +585,6 @@ describe("catalog & chart specs", () => {
             "nav-hr_admin",
             "nav-office",
             "nav-planning",
-            "nav-board",
         ]);
         expect(empCatalog.quickGrid.some((g) => g.key === ALL_APPS_KEY)).toBe(false);
     });
@@ -744,7 +740,6 @@ describe("5-tier HomeLauncher (Admin & Employee Modes)", () => {
         expect(queryAllTexts(".tp-dept-tile-name")).toEqual([
             "Nhân sự và Hành chính",
             "Văn phòng số",
-            "Hội đồng quản trị",
             "Việc cá nhân",
         ]);
         expect(".tp-apps-panel .tp-apps-all-link").toHaveText("Tất cả ứng dụng");
@@ -973,10 +968,7 @@ describe("5-tier HomeLauncher (Admin & Employee Modes)", () => {
         defineMenus([KD, HR]);
         await mountWithCleanup(HomeLauncher, PROPS);
         await animationFrame();
-        expect(queryAllTexts(".tp-dept-tile-name")).toEqual([
-            "Nhân sự và Hành chính",
-            "Hội đồng quản trị",
-        ]);
+        expect(queryAllTexts(".tp-dept-tile-name")).toEqual(["Nhân sự và Hành chính"]);
 
         const added = [];
         for (const target of [browser, window, document]) {
@@ -986,7 +978,7 @@ describe("5-tier HomeLauncher (Admin & Employee Modes)", () => {
         MockServer.current.menus = [KD];
         await getService("menu").reload();
         await animationFrame();
-        expect(queryAllTexts(".tp-dept-tile-name")).toEqual(["Hội đồng quản trị"]);
+        expect(queryAllTexts(".tp-dept-tile-name")).toEqual([]);
         expect(added).toEqual([]);
     });
 });
@@ -1027,7 +1019,7 @@ describe("Unified 9-dot Navbar App Switcher (UI-APPS-001)", () => {
         await animationFrame();
         expect(".o_navbar_apps_menu .tp-apps-trigger-btn").toHaveAttribute("aria-expanded", "true");
         expect("#tp_app_switcher_panel").toHaveCount(1);
-        expect("#tp_apps_switcher_heading").toHaveText("Ứng dụng TANPHAT ONE");
+        expect("#tp_apps_switcher_heading").toHaveText("Ứng dụng TPD Holding");
         expect("#tp_app_switcher_panel .tp-apps-home-btn").toHaveText("Trang chủ");
 
         // Current app ("Quản lý nhân sự") is marked with aria-current="page" and "Đang mở" badge

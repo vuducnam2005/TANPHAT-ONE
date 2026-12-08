@@ -218,7 +218,7 @@ class BrandWebManifest(WebManifest):
     def _get_webmanifest(self):
         manifest = super()._get_webmanifest()
         app_name = request.env['ir.config_parameter'].sudo().get_str('web.web_app_name')
-        name = app_name if app_name and app_name != 'Odoo' else BRAND_NAME
+        name = app_name if app_name and app_name not in ('Odoo', 'TANPHAT ONE') else BRAND_NAME
         manifest.update({
             # Keep the identity of PWAs installed while start_url was /odoo.
             'id': LEGACY_APP_PATH,
