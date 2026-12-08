@@ -2,6 +2,15 @@
 
 Tài liệu này biến mỗi phiên chat thành một bước có thể tiếp tục. `AGENTS.md` là luật; `docs/PROJECT_STATUS.md` là trạng thái hiện tại; `docs/CHANGELOG.md` là lịch sử thay đổi; tài liệu architecture là quyết định dài hạn.
 
+**Chỉ thị phát hành ưu tiên 08/12/2026:** mọi hạng mục được giao đã hoàn tất và
+kiểm tra đạt phải được commit/push đúng phạm vi và phát hành lên
+`https://tpdholding.vn`, **không chờ người dùng nhắc "deploy tpd" riêng**.
+Căn cứ ủy quyền là `USER-STANDING-20261208-TPD-AUTO`; vẫn giữ kiểm thử, backup,
+release SHA cố định, kiểm public và rollback. Không đưa batch dở/foreign diff
+lên Production. Tài liệu thuần túy chỉ đồng bộ source, không restart/upgrade
+runtime. Giữ nguyên checkpoint đang mở của phiên khác, không `finish` thay họ;
+chủ batch tích hợp các cập nhật policy khi bàn giao cuối.
+
 **Chính sách hai môi trường mới nhất (04/12/2026 — DEC-077):** nguyên tắc
 *“làm đến đâu deploy đến đó”* áp dụng cho môi trường **DEV/REVIEW**
 (`https://tpone.tadic.vn`, nhánh `dev`, cổng `127.0.0.1:8079`, DB `tp_tanphat_review`).

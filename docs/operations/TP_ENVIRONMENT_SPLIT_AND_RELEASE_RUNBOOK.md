@@ -2,12 +2,16 @@
 
 Tài liệu vận hành chính thức cho mô hình tách độc lập **PRODUCTION** (`https://tpdholding.vn`) và **DEV/REVIEW** (`https://tpone.tadic.vn`) trên máy chủ `PAC-PC` (`server-pc`).
 
+> **Ưu tiên chỉ thị 08/12/2026:** mỗi hạng mục được giao, hoàn tất và kiểm tra đạt phải phát hành lên `tpdholding.vn`, **không chờ người dùng nhắc "deploy tpd"**. Dùng căn cứ `-ApprovedBy "USER-STANDING-20261208-TPD-AUTO"`; vẫn giữ quy trình kiểm tra, backup, đúng release SHA và bảo toàn dữ liệu. Không phát hành code dở/foreign diff; thay đổi chỉ tài liệu không cần build/restart/upgrade runtime.
+>
+> **VPS ngoài phạm vi:** không truy cập/sửa VM Hyper-V `admin` hoặc `C:\VMs\admin`; không reboot PAC-PC, restart Docker Desktop/WSL toàn bộ hay thay Hyper-V/mạng chung/tài nguyên VPS. Chỉ đọc trạng thái trước/sau thao tác server. Dừng trước hành động có thể ảnh hưởng VPS để chờ chỉ thị cụ thể.
+
 ---
 
 ## 1. Chính sách vận hành hai môi trường (cập nhật 05/12/2026 — DEC-077)
 
 - **DEV/REVIEW — Bản phát triển (`https://tpone.tadic.vn` — nhánh `dev`):** áp dụng nguyên tắc *“Làm đến đâu deploy đến đó”*. Môi trường này có container ứng dụng, PostgreSQL instance (`tp-dev-postgres:5434`), database (`tp_tanphat_review`), filestore và session **tách biệt vật lý 100%**, nhưng dữ liệu ban đầu được **sao chép nguyên bản** từ `tp_tanphat_dev` (giữ nguyên tài khoản, mật khẩu, nhân sự, hồ sơ, phân quyền để đăng nhập và test sát thực tế; đồng thời đã chạy `odoo-bin neutralize` khóa cứng ENTI live, AI ngoài, SMTP, push, webhook, cron). Mọi thao tác thêm/sửa/xóa trên `tpone.tadic.vn` chỉ ghi vào `tp_tanphat_review`, không bao giờ ảnh hưởng `tpdholding.vn`.
-- **PRODUCTION — Bản dùng ổn định (`https://tpdholding.vn` — nhánh `main` + tag `rel-YYYYMMDD-NNN`):** dành cho lãnh đạo và nhân viên sử dụng hằng ngày, chứa dữ liệu nghiệp vụ thật (`tp_tanphat_dev` trên `tp-postgres:5433`) và đồng bộ chấm công ENTI thật. **Chỉ khi có lệnh rõ ràng `"deploy tpd"` từ người dùng** thì mã nguồn/module đã kiểm tra trên `tpone.tadic.vn` mới được đóng gói phát hành sang `tpdholding.vn` (chỉ nâng cấp code & schema, không bao giờ chép ngược dữ liệu test của DEV đè lên Production).
+- **PRODUCTION — Bản dùng ổn định (`https://tpdholding.vn` — nhánh `main` + tag `rel-YYYYMMDD-NNN`):** dành cho lãnh đạo và nhân viên sử dụng hằng ngày, chứa dữ liệu nghiệp vụ thật (`tp_tanphat_dev` trên `tp-postgres:5433`) và đồng bộ chấm công ENTI thật. Theo chỉ thị **08/12/2026**, mã nguồn/module của mỗi hạng mục hoàn tất đã kiểm tra phải được đóng gói phát hành sang `tpdholding.vn`, **không chờ lệnh "deploy tpd" riêng** (chỉ nâng cấp code & schema, không bao giờ chép ngược dữ liệu test của DEV đè lên Production).
 
 ---
 
