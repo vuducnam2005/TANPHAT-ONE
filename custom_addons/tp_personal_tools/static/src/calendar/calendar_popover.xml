@@ -59,7 +59,10 @@
 
                     <div t-if="this.state.card.linked_task" class="tp-cal-popover-row">
                         <span class="tp-cal-pop-icon">☑</span>
-                        <a t-if="this.state.card.linked_task.url" class="tp-cal-video-link" t-att-href="this.state.card.linked_task.url">
+                        <a t-if="this.state.card.linked_task.url"
+                            class="tp-cal-video-link"
+                            t-att-href="this.state.card.linked_task.url"
+                            t-on-click="(ev) => this.onOpenLinkedTask(ev)">
                             Việc cá nhân: <t t-out="this.state.card.linked_task.name"/>
                         </a>
                         <span t-else="">Việc: <t t-out="this.state.card.linked_task.name"/></span>
@@ -108,7 +111,7 @@
             </div>
 
             <div class="tp-cal-popover-footer">
-                <button t-if="this.state.card and !this.state.card.is_masked_private"
+                <button t-if="this.state.card and !this.state.card.is_masked_private and this.isDiscussReleased"
                     type="button"
                     class="tp-pt-btn tp-pt-btn-sm"
                     t-on-click="() => this.onShareToDiscuss()">

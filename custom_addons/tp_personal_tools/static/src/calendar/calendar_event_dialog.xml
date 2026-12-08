@@ -57,7 +57,11 @@
 
                             <div t-if="this.state.detailCard.linked_task" class="tp-cal-ro-row">
                                 <span class="tp-cal-ro-label">Việc liên kết:</span>
-                                <a t-if="this.state.detailCard.linked_task.url" t-att-href="this.state.detailCard.linked_task.url" class="tp-cal-linked-task-chip" t-out="this.state.detailCard.linked_task.name"/>
+                                <a t-if="this.state.detailCard.linked_task.url"
+                                    t-att-href="this.state.detailCard.linked_task.url"
+                                    class="tp-cal-linked-task-chip"
+                                    t-on-click="(ev) => this.openLinkedTask(ev, this.state.detailCard.linked_task.id)"
+                                    t-out="this.state.detailCard.linked_task.name"/>
                                 <span t-else="" class="tp-cal-linked-task-chip" t-out="this.state.detailCard.linked_task.name"/>
                             </div>
 
@@ -119,14 +123,56 @@
                 <!-- 2. Create / Edit Form -->
                 <t t-else="">
                     <InlineErrors errors="this.fieldErrors" server="this.state.serverError" attempt="this.state.attempt"/>
+                    <div t-if="this.state.hasConflict and this.state.eventId" class="d-flex justify-content-end mb-2">
+                        <button type="button" class="tp-pt-btn tp-pt-btn-sm tp-pt-btn-primary" t-on-click="() => this.bootstrapDialog()">
+                            Tải lại mới nhất
+                        </button>
+                    </div>
 
                     <div class="tp-cal-form-grid">
-                        <!-- Linked Personal Task Notice -->
-                        <div t-if="this.state.detailCard?.linked_task" class="tp-cal-linked-banner">
-                            <span>Liên kết từ Việc cá nhân:</span>
-                            <a t-if="this.state.detailCard.linked_task.url" t-att-href="this.state.detailCard.linked_task.url" class="fw-semibold" t-out="this.state.detailCard.linked_task.name"/>
-                            <strong t-else="" t-out="this.state.detailCard.linked_task.name"/>
-                            <small class="text-muted">(Đổi giờ lịch không tự sửa hạn hoàn thành công việc)</small>
+                        <!-- Linked Personal Task Picker -->
+                        <div class="tp-pt-field">
+                            <div class="d-flex align-items-center justify-content-between gap-2">
+                                <label class="tp-pt-label mb-0">Liên kết Việc cá nhân (tùy chọn)</label>
+                                <div class="d-flex align-items-center gap-2">
+                                    <button t-if="this.state.linkedTaskId"
+                                        type="button"
+                                        class="btn btn-link btn-sm p-0 text-decoration-none"
+                                        t-on-click="(ev) => this.openLinkedTask(ev, this.state.linkedTaskId)">
+                                        Mở việc cá nhân ↗
+                                    </button>
+                                    <button t-if="this.state.linkedTaskId"
+                                        type="button"
+                                        class="btn btn-link btn-sm p-0 text-danger text-decoration-none"
+                                        t-on-click="() => this.clearLinkedTask()">
+                                        Gỡ liên kết
+                                    </button>
+                                </div>
+                            </div>
+                            <div t-if="this.state.linkedTaskId" class="tp-cal-linked-banner">
+                                <span>Đang liên kết:</span>
+                                <strong t-out="this.state.linkedTaskName"/>
+                                <small class="text-muted">(Đổi giờ lịch không tự sửa hạn công việc)</small>
+                            </div>
+                            <div t-else="" class="position-relative">
+                                <input type="search"
+                                    class="tp-pt-input"
+                                    placeholder="Tìm công việc của bạn để liên kết…"
+                                    t-att-value="this.state.taskSearchQuery"
+                                    t-on-focus="() => (this.state.showTaskPicker = true)"
+                                    t-on-input="(ev) => (this.state.showTaskPicker = true, this.onTaskSearchInput(ev))"/>
+                                <div t-if="this.state.showTaskPicker and this.state.linkableTasks.length" class="tp-pt-colleague-dropdown mt-1" style="max-height: 180px;">
+                                    <button t-foreach="this.state.linkableTasks" t-as="linkTask" t-key="linkTask.id"
+                                        type="button"
+                                        class="tp-pt-colleague-option"
+                                        t-on-click="() => this.selectLinkedTask(linkTask)">
+                                        <span class="min-w-0 flex-grow-1">
+                                            <span class="tp-pt-colleague-name d-block text-truncate" t-out="linkTask.name"/>
+                                            <span class="tp-pt-colleague-sub d-block" t-out="linkTask.source_label + (linkTask.deadline_label ? (' · Hạn: ' + linkTask.deadline_label) : '')"/>
+                                        </span>
+                                    </button>
+                                </div>
+                            </div>
                         </div>
 
                         <!-- Title -->
@@ -156,12 +202,13 @@
                                     <option value="meeting">Họp</option>
                                     <option value="field_trip">Công tác / Hiện trường</option>
                                     <option value="department">Lịch phòng / Công ty</option>
+                                    <option value="task_block">Khối thời gian công việc</option>
                                 </select>
                                 <div t-if="this.state.eventKind === 'field_trip'" class="small text-muted mt-1">
                                     Lịch công tác phục vụ điều phối thời gian (không tự sửa dữ liệu chấm công).
                                 </div>
                             </div>
-                            <div class="tp-pt-field">
+                            <div t-if="this.state.projects.length" class="tp-pt-field">
                                 <label class="tp-pt-label" for="tp_cal_ev_project">Dự án liên quan</label>
                                 <select id="tp_cal_ev_project"
                                     class="tp-pt-select"
@@ -335,16 +382,16 @@
                             </div>
                             <div class="tp-pt-field">
                                 <label class="tp-pt-label">Họp trực tuyến</label>
-                                <label class="tp-cal-checkbox-row mb-1">
+                                <label t-if="this.isDiscussReleased" class="tp-cal-checkbox-row mb-1">
                                     <input type="checkbox"
                                         t-model.proxy="this.state.useDiscussVideocall"
                                         t-on-change="() => this.markDirty()"/>
                                     <span>Tạo phòng họp TANPHAT ONE</span>
                                 </label>
-                                <input t-if="!this.state.useDiscussVideocall"
+                                <input t-if="!this.isDiscussReleased or !this.state.useDiscussVideocall"
                                     type="url"
                                     class="tp-pt-input"
-                                    placeholder="Hoặc dán liên kết họp trực tuyến khác…"
+                                    placeholder="Dán liên kết họp trực tuyến (Zoom / Meet / Teams)…"
                                     t-model.proxy="this.state.videocallLocation"
                                     t-on-input="() => this.markDirty()"/>
                             </div>
@@ -504,7 +551,7 @@
                             t-on-click="() => this.onRequestDelete()">
                             Xóa sự kiện
                         </button>
-                        <button t-if="this.state.eventId and !this.state.maskedPrivate"
+                        <button t-if="this.state.eventId and !this.state.maskedPrivate and this.isDiscussReleased"
                             type="button"
                             class="tp-pt-btn"
                             t-on-click="() => this.onOpenShare()">

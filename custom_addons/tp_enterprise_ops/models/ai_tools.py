@@ -73,6 +73,9 @@ ALLOWED_CITATION_ACTIONS = frozenset({
     'tp_equipment.action_equipment_attention',
     'tp_equipment.action_proposals',
     'tp_equipment.action_repairs',
+    # Personal tools
+    'tp_personal_tools.action_personal_todo',
+    'calendar.action_calendar_event',
     # Projects, Bids, Contracts, Governance, Digital Office, Reporting, Ops
     'tp_project.action_tp_projects',
     'tp_kd_workspace.action_overview',
@@ -2246,12 +2249,13 @@ class TpAiTools(models.AbstractModel):
         mode = str(args.get('mode') or 'overview').strip().lower()
         search_q = str(args.get('search') or args.get('project_name') or '').strip()
         limit = max(1, min(30, int(args.get('limit') or 15)))
+        kd_released = is_feature_released(self.env, 'kd.workspace')
 
         Project = self.env['project.project'].sudo(False)
         Task = self.env['project.task'].sudo(False)
         proj_rows = []
         total_projects = 0
-        if Project.has_access('read'):
+        if kd_released and Project.has_access('read'):
             p_dom = [('company_id', '=', company.id), ('tp_managed', '=', True)]
             total_projects = Project.search_count(p_dom)
             for p in Project.search(p_dom, limit=40, order='id desc'):
@@ -2272,6 +2276,13 @@ class TpAiTools(models.AbstractModel):
         delayed_tasks = []
         if Task.has_access('read'):
             t_dom = [('company_id', 'in', [False, company.id]), ('state', 'not in', ('1_done', '1_canceled'))]
+            if not kd_released:
+                uid = self.env.uid
+                t_dom = ['&', ('active', '=', True)] + t_dom + [
+                    '|', ('user_ids', 'in', [uid]),
+                    '|', ('tp_assigner_user_id', '=', uid) if 'tp_assigner_user_id' in Task._fields else ('create_uid', '=', uid),
+                    ('tp_verifier_user_id', '=', uid) if 'tp_verifier_user_id' in Task._fields else ('user_ids', 'in', [uid]),
+                ]
             for t in Task.search(t_dom, limit=60, order='date_deadline asc, id desc'):
                 deadline_d = t.date_deadline.date() if isinstance(t.date_deadline, datetime) else t.date_deadline
                 planned_end = getattr(t, 'tp_planned_end', False)
@@ -2300,7 +2311,7 @@ class TpAiTools(models.AbstractModel):
 
         bid_rows = []
         total_bids = 0
-        if 'tp.bid.package' in self.env and self.env['tp.bid.package'].has_access('read'):
+        if kd_released and 'tp.bid.package' in self.env and self.env['tp.bid.package'].has_access('read'):
             Bid = self.env['tp.bid.package'].sudo(False)
             b_dom = [('company_id', '=', company.id)]
             total_bids = Bid.search_count(b_dom)
@@ -2337,15 +2348,21 @@ class TpAiTools(models.AbstractModel):
                     break
 
         for cit in (
-            self._tp_make_citation('tp_kd_workspace.action_projects', f'Dự án ({total_projects})') if proj_rows or profile.get('can_projects_all') else None,
-            self._tp_make_citation('tp_kd_workspace.action_packages', f'Gói thầu ({total_bids})') if bid_rows or mode == 'bids' else None,
-            self._tp_make_citation('tp_kd_workspace.action_tasks', 'Công việc dự án') if task_rows or mode in ('tasks', 'delayed_tasks') else None,
+            self._tp_make_citation('tp_kd_workspace.action_projects', f'Dự án ({total_projects})') if kd_released and (proj_rows or profile.get('can_projects_all')) else None,
+            self._tp_make_citation('tp_kd_workspace.action_packages', f'Gói thầu ({total_bids})') if kd_released and (bid_rows or mode == 'bids') else None,
+            self._tp_make_citation('tp_kd_workspace.action_tasks' if kd_released else 'tp_personal_tools.action_personal_todo', 'Công việc dự án' if kd_released else 'Việc cá nhân') if task_rows or mode in ('tasks', 'delayed_tasks') else None,
             self._tp_make_citation('tp_enterprise_governance.action_project_dossier_nas', 'Hồ sơ dự án NAS') if dossier_rows or mode == 'dossiers' else None,
         ):
             if cit:
                 citations_bag.append(cit)
 
-        if not profile.get('can_projects_all') and total_projects == 0 and not task_rows:
+        if not kd_released:
+            scope_note = (
+                'Kế hoạch Kinh doanh chưa phát hành trên môi trường này; chỉ hiển thị công việc được giao cho bạn trong Việc cá nhân.'
+                if not task_rows
+                else 'Kế hoạch Kinh doanh chưa phát hành trên môi trường này; đang hiển thị công việc liên quan trong Việc cá nhân.'
+            )
+        elif not profile.get('can_projects_all') and total_projects == 0 and not task_rows:
             scope_note = 'Tài khoản hiện tại chưa được phân công vào dự án quản lý nào (hoặc chưa có công việc được giao).'
         elif total_projects == 0 and total_bids == 0 and not task_rows:
             scope_note = 'Hệ thống hiện chưa có dữ liệu dự án quản lý, gói thầu hay công việc nào được ghi nhận.'
@@ -2373,7 +2390,8 @@ class TpAiTools(models.AbstractModel):
 
         commercial_contracts = []
         total_contracts = 0
-        if 'tp.contract' in self.env and self.env['tp.contract'].has_access('read'):
+        kd_released = is_feature_released(self.env, 'kd.workspace')
+        if kd_released and 'tp.contract' in self.env and self.env['tp.contract'].has_access('read'):
             Contract = self.env['tp.contract'].sudo(False)
             dom = [('company_id', '=', company.id), ('active', '=', True)]
             if state_f:
@@ -2426,7 +2444,7 @@ class TpAiTools(models.AbstractModel):
             }
 
         for cit in (
-            self._tp_make_citation('tp_contract.action_tp_contracts_list', f'Hợp đồng dự án ({total_contracts})') if 'tp.contract' in self.env and (commercial_contracts or profile.get('can_projects_all')) else None,
+            self._tp_make_citation('tp_contract.action_tp_contracts_list', f'Hợp đồng dự án ({total_contracts})') if kd_released and 'tp.contract' in self.env and (commercial_contracts or profile.get('can_projects_all')) else None,
             self._tp_make_citation('tp_hr_workspace.action_contract_documents', 'Hồ sơ hợp đồng HR') if hr_contracts else None,
         ):
             if cit:
@@ -2434,11 +2452,14 @@ class TpAiTools(models.AbstractModel):
 
         return {
             'allowed': True,
+            'commercial_contracts_status': 'connected' if kd_released else 'unreleased',
             'total_visible_contracts': total_contracts,
             'contracts': commercial_contracts,
             'hr_contracts': hr_contracts,
             'note': '' if commercial_contracts or hr_contracts else (
-                'Chưa có hợp đồng nào được tạo trong công ty hiện tại.'
+                'Kế hoạch Kinh doanh / Hợp đồng dự án chưa phát hành trên môi trường hiện tại.'
+                if not kd_released
+                else 'Chưa có hợp đồng nào được tạo trong công ty hiện tại.'
                 if profile.get('can_projects_all')
                 else 'Bạn chưa có hợp đồng nào thuộc phạm vi dự án được phân công.'
             ),
@@ -2499,7 +2520,7 @@ class TpAiTools(models.AbstractModel):
                 if cit:
                     citations_bag.append(cit)
 
-        if topic in ('all', 'plans') and 'tp.periodic.plan' in self.env and self.env['tp.periodic.plan'].has_access('read'):
+        if topic in ('all', 'plans') and is_feature_released(self.env, 'kd.workspace') and 'tp.periodic.plan' in self.env and self.env['tp.periodic.plan'].has_access('read'):
             Plan = self.env['tp.periodic.plan'].sudo(False)
             kd_plans = []
             for p in Plan.search([('company_id', '=', company.id)], limit=20, order='id desc'):

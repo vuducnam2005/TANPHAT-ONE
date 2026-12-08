@@ -1725,6 +1725,16 @@ export function findRouteByModel(modelName) {
     if (!modelName || typeof modelName !== "string") {
         return null;
     }
+    const release =
+        session?.tp_release ||
+        window.odoo?.session_info?.tp_release ||
+        window.odoo?.__session_info__?.tp_release;
+    if (modelName === "project.task" && release?.is_production && !release?.features?.["kd.workspace"]) {
+        const todoRoute = ROUTE_DEFINITIONS.find((r) => r.url === "/app/ca-nhan/cong-viec");
+        if (todoRoute) {
+            return todoRoute;
+        }
+    }
     const targetUrl = MODEL_FALLBACK_URLS[modelName];
     if (targetUrl) {
         for (const r of ROUTE_DEFINITIONS) {

@@ -92,6 +92,15 @@
                     </div>
 
                     <button type="button"
+                        t-att-class="'tp-pt-btn tp-pt-btn-sm ' + (this.tpState.showTaskDeadlines ? 'tp-pt-btn-todo' : '')"
+                        t-att-aria-pressed="this.tpState.showTaskDeadlines ? 'true' : 'false'"
+                        title="Bật/tắt lớp hiển thị hạn công việc từ Việc cá nhân"
+                        t-on-click="() => this.toggleTaskDeadlines()">
+                        <span>Hạn công việc</span>
+                        <span t-if="this.tpState.showTaskDeadlines and this.tpState.taskDeadlines.length" class="badge rounded-pill text-bg-light text-dark" t-out="this.tpState.taskDeadlines.length"/>
+                    </button>
+
+                    <button type="button"
                         class="tp-pt-btn tp-pt-btn-teal tp-cal-create-btn"
                         t-on-click="() => this.onClickAddButton()">
                         + Tạo lịch
@@ -240,16 +249,18 @@
                         </div>
                     </section>
 
-                    <!-- Color & Status Legend -->
+                    <!-- Color & Category Legend -->
                     <section class="tp-cal-side-section tp-cal-legend">
                         <div class="tp-cal-side-heading">
-                            <span>Chú giải hiển thị</span>
+                            <span>Phân loại lịch</span>
                         </div>
                         <div class="tp-cal-legend-items">
-                            <div class="tp-cal-legend-row"><span class="tp-cal-legend-swatch is-accepted"/> Đã chấp nhận tham gia</div>
-                            <div class="tp-cal-legend-row"><span class="tp-cal-legend-swatch is-pending"/> Chờ phản hồi / Chưa chắc</div>
+                            <div class="tp-cal-legend-row"><span class="tp-cal-legend-swatch is-personal"/> Lịch cá nhân</div>
+                            <div class="tp-cal-legend-row"><span class="tp-cal-legend-swatch is-meeting"/> Cuộc họp</div>
+                            <div class="tp-cal-legend-row"><span class="tp-cal-legend-swatch is-field_trip"/> Công tác</div>
+                            <div class="tp-cal-legend-row"><span class="tp-cal-legend-swatch is-department"/> Lịch phòng / Công ty</div>
+                            <div class="tp-cal-legend-row"><span class="tp-cal-legend-swatch is-task_block"/> Khối thời gian công việc</div>
                             <div class="tp-cal-legend-row"><span class="tp-cal-legend-swatch is-private"/> Lịch riêng tư (hiện Bận)</div>
-                            <div class="tp-cal-legend-row"><span class="tp-cal-legend-swatch is-workhours"/> Khung giờ hành chính 08:30–17:00</div>
                         </div>
                     </section>
                 </aside>
@@ -264,6 +275,26 @@
                             Ẩn thông báo
                         </button>
                     </div>
+
+                    <!-- Optional Read-Only Task Deadline Overlay Strip -->
+                    <section t-if="this.tpState.showTaskDeadlines" class="tp-cal-deadline-strip" aria-label="Hạn hoàn thành công việc">
+                        <div class="tp-cal-deadline-head">
+                            <span>⏰ Hạn công việc trong khoảng đang xem (chỉ hiển thị, không tạo lịch)</span>
+                            <button type="button" class="tp-cal-link-btn" t-on-click="() => this.toggleTaskDeadlines()">Ẩn</button>
+                        </div>
+                        <div t-if="this.tpState.deadlinesLoading" class="small text-muted">Đang tải hạn công việc…</div>
+                        <div t-elif="!this.tpState.taskDeadlines.length" class="small text-muted">Không có công việc nào đến hạn trong khoảng ngày đang xem.</div>
+                        <div t-else="" class="tp-cal-deadline-list">
+                            <button t-foreach="this.tpState.taskDeadlines" t-as="dl" t-key="dl.task_id"
+                                type="button"
+                                t-att-class="'tp-cal-deadline-chip ' + (dl.is_overdue ? 'is-overdue' : '')"
+                                t-on-click="() => this.openDeadlineTask(dl.task_id)">
+                                <span t-out="dl.name"/>
+                                <span class="text-muted">· <t t-out="dl.deadline_label"/></span>
+                                <span t-if="dl.is_overdue" class="fw-bold text-danger">· Quá hạn</span>
+                            </button>
+                        </div>
+                    </section>
 
                     <!-- A. Native FullCalendar Views (Day / Week / Month) -->
                     <div t-if="this.tpState.viewMode !== 'agenda'" class="tp-cal-fc-stage flex-grow-1 overflow-hidden">
@@ -297,6 +328,7 @@
                                         <option value="meeting">Họp</option>
                                         <option value="field_trip">Công tác / Hiện trường</option>
                                         <option value="department">Lịch phòng / Công ty</option>
+                                        <option value="task_block">Khối thời gian công việc</option>
                                     </select>
                                 </div>
                                 <div class="tp-cal-filter-field" t-if="this.tpState.rooms.length">
@@ -428,7 +460,11 @@
                                                         · 📍 <t t-out="evCard.location"/>
                                                     </span>
                                                     <span t-if="evCard.linked_task">
-                                                        · ☑ <t t-out="evCard.linked_task.name"/>
+                                                        · <button type="button"
+                                                            class="btn btn-link btn-sm p-0 align-baseline fw-semibold text-decoration-none"
+                                                            t-on-click.stop="() => this.openDeadlineTask(evCard.linked_task.id)">
+                                                            ☑ <t t-out="evCard.linked_task.name"/>
+                                                        </button>
                                                     </span>
                                                 </div>
                                             </div>
@@ -453,7 +489,7 @@
                                                     rel="noopener">
                                                     Họp online
                                                 </a>
-                                                <button t-if="!evCard.is_masked_private"
+                                                <button t-if="!evCard.is_masked_private and this.isDiscussReleased"
                                                     type="button"
                                                     class="tp-pt-btn tp-pt-btn-sm"
                                                     t-on-click="() => this.onShareAgendaCard(evCard)">

@@ -17,6 +17,7 @@ import { useSortable } from "@web/core/utils/sortable_owl";
 import { uuid } from "@web/core/utils/strings";
 import { InlineErrors } from "@tp_web_home/validation/inline_errors";
 import { saveError } from "@tp_web_home/validation/validation";
+import { isFeatureReleased } from "@tp_branding/release_guard";
 import { TpShareToDiscussDialog } from "../shared/share_to_discuss_dialog";
 import { TpScheduleTaskDialog } from "./schedule_task_dialog";
 import { TpTodoDetailDrawer } from "./todo_detail_drawer";
@@ -43,6 +44,19 @@ const PAGE_SIZES = [10, 20, 50, 100];
 
 function resolveInitialTaskstate(props) {
     const path = browser.location?.pathname || "";
+    const drillIdsRaw =
+        props?.action?.params?.tp_drilldown_task_ids ||
+        props?.action?.context?.tp_drilldown_task_ids ||
+        [];
+    const drillTaskIds = Array.isArray(drillIdsRaw)
+        ? drillIdsRaw.map((x) => Number(x)).filter((n) => Number.isInteger(n) && n > 0)
+        : [];
+    const drillTitle = String(
+        props?.action?.params?.tp_drilldown_title ||
+            props?.action?.context?.tp_drilldown_title ||
+            ""
+    ).trim();
+
     if (
         /\/app\/ca-nhan\/cong-viec\/(tao-moi|new)$/.test(path) ||
         props?.resId === "new" ||
@@ -50,25 +64,28 @@ function resolveInitialTaskstate(props) {
         props?.action?.params?.openCreate ||
         props?.action?.context?.tp_open_create
     ) {
-        return { taskId: 0, isNew: true };
+        return { taskId: 0, isNew: true, drillTaskIds, drillTitle };
     }
     const candidates = [
         props?.resId,
         props?.action?.params?.resId,
+        props?.action?.params?.task_id,
+        props?.action?.context?.default_task_id,
         props?.action?.context?.active_id,
+        router.current?.task_id,
         router.current?.resId,
     ];
     for (const c of candidates) {
         const n = Number(c);
         if (Number.isInteger(n) && n > 0) {
-            return { taskId: n, isNew: false };
+            return { taskId: n, isNew: false, drillTaskIds, drillTitle };
         }
     }
     const m = path.match(/\/app\/ca-nhan\/cong-viec\/(\d+)/);
     if (m) {
-        return { taskId: Number(m[1]), isNew: false };
+        return { taskId: Number(m[1]), isNew: false, drillTaskIds, drillTitle };
     }
-    return { taskId: 0, isNew: false };
+    return { taskId: 0, isNew: false, drillTaskIds, drillTitle };
 }
 
 function emptyFilters() {
@@ -77,10 +94,12 @@ function emptyFilters() {
         date_to: "",
         priority: "",
         source_kind: "",
+        ownership: "",
         tag_id: 0,
         stage_id: 0,
         completion: "",
         assignee_id: 0,
+        assigner_id: 0,
     };
 }
 
@@ -90,6 +109,7 @@ export class TpPersonalTodoWorkspace extends Component {
     props = useProps();
 
     boardRef = signal.ref();
+    listContainerRef = signal.ref();
 
     setup() {
         this.orm = useService("orm");
@@ -101,12 +121,23 @@ export class TpPersonalTodoWorkspace extends Component {
         this.PAGE_SIZES = PAGE_SIZES;
 
         const initialRoute = resolveInitialTaskstate(this.props);
-        const defaultView = this.ui.isSmall ? "list" : "board";
+        let savedViewMode = "";
+        try {
+            savedViewMode = browser.localStorage.getItem("tp_personal_todo_view_mode") || "";
+        } catch {
+            savedViewMode = "";
+        }
+        const defaultView = this.ui.isSmall
+            ? "list"
+            : ["board", "list"].includes(savedViewMode)
+              ? savedViewMode
+              : "board";
 
         this.searchTimer = null;
         this.loadSeq = 0;
         this.justDraggedUntil = 0;
         this.quickAddTokens = {};
+        this.savedScrollPos = { boardLeft: 0, listTop: 0 };
 
         this.state = proxy({
             loading: true,
@@ -123,7 +154,10 @@ export class TpPersonalTodoWorkspace extends Component {
             sidebarExpanded: false,
             pendingFilters: emptyFilters(),
             appliedFilters: emptyFilters(),
+            drilldownTaskIds: initialRoute.drillTaskIds,
+            drilldownTitle: initialRoute.drillTitle,
             colleagues: [],
+            assignerOptions: [],
             // Server data
             summary: {
                 today: 0,
@@ -146,12 +180,17 @@ export class TpPersonalTodoWorkspace extends Component {
             tags: [],
             tasks: [],
             totalCount: 0,
+            hasMore: false,
             page: 1,
             pageSize: 100,
             manualSortEnabled: true,
             // Quick-add & stage management
             quickAddStageId: 0,
             quickAddTitle: "",
+            quickAddExpanded: false,
+            quickAddDeadline: "",
+            quickAddPriority: "0",
+            quickAddNote: "",
             quickAddBusy: false,
             addingStage: false,
             newStageName: "",
@@ -295,10 +334,13 @@ export class TpPersonalTodoWorkspace extends Component {
                     date_to: f.date_to,
                     priority: f.priority,
                     source_kind: f.source_kind,
+                    ownership: f.ownership,
                     tag_ids: f.tag_id ? [Number(f.tag_id)] : [],
                     stage_id: Number(f.stage_id) || 0,
                     completion: f.completion,
                     assignee_id: Number(f.assignee_id) || 0,
+                    assigner_id: Number(f.assigner_id) || 0,
+                    task_ids: this.state.drilldownTaskIds,
                     page: this.state.page,
                     page_size: this.state.pageSize,
                 },
@@ -310,8 +352,10 @@ export class TpPersonalTodoWorkspace extends Component {
             this.state.sourceCounts = res.source_counts || this.state.sourceCounts;
             this.state.stages = res.stages || [];
             this.state.tags = res.tags || [];
+            this.state.assignerOptions = res.assigner_options || [];
             this.state.tasks = res.tasks || [];
             this.state.totalCount = res.total_count || 0;
+            this.state.hasMore = Boolean(res.has_more);
             this.state.page = res.page || 1;
             this.state.pageSize = res.page_size || 100;
             this.state.manualSortEnabled = Boolean(res.manual_sort_enabled);
@@ -361,9 +405,46 @@ export class TpPersonalTodoWorkspace extends Component {
         return sc[sourceKey] || 0;
     }
 
+    get visibleSourcePills() {
+        if (this.isDiscussReleased) {
+            return this.SOURCE_PILLS;
+        }
+        return this.SOURCE_PILLS.filter((sp) => sp.key !== "chat");
+    }
+
+    get currentBucketLabel() {
+        return this.BUCKETS.find((b) => b.key === this.state.bucket)?.label || "Tất cả";
+    }
+
+    isWaitingVerification(task) {
+        if (!task) {
+            return false;
+        }
+        if (task.needs_verification) {
+            return true;
+        }
+        if (task.requires_verification && task.exec_report_state !== "verified") {
+            const st = this.state.stages.find((s) => s.id === task.stage_id);
+            return Boolean(st?.fold);
+        }
+        return false;
+    }
+
+    clearDrilldown() {
+        this.state.drilldownTaskIds = [];
+        this.state.drilldownTitle = "";
+        this.state.page = 1;
+        this.loadWorkspace();
+    }
+
     setViewMode(mode) {
         this.state.viewMode = mode;
         this.state.page = 1;
+        try {
+            browser.localStorage.setItem("tp_personal_todo_view_mode", mode);
+        } catch {
+            // ignore storage errors
+        }
         this.loadWorkspace();
     }
 
@@ -431,9 +512,27 @@ export class TpPersonalTodoWorkspace extends Component {
             chips.push({ key: "stage_id", label: `Giai đoạn: ${st ? st.name : f.stage_id}` });
         }
         if (f.completion) {
+            const cMap = {
+                open: "Đang thực hiện",
+                reported_done: "Đã báo xong (chờ xác nhận)",
+                done: "Đã hoàn thành",
+            };
             chips.push({
                 key: "completion",
-                label: `Trạng thái: ${f.completion === "done" ? "Đã hoàn thành" : "Chưa hoàn thành"}`,
+                label: `Trạng thái: ${cMap[f.completion] || f.completion}`,
+            });
+        }
+        if (f.ownership) {
+            chips.push({
+                key: "ownership",
+                label: f.ownership === "self_created" ? "Phạm vi: Tôi tự tạo" : "Phạm vi: Được giao cho tôi",
+            });
+        }
+        if (Number(f.assigner_id)) {
+            const asg = this.state.assignerOptions.find((a) => a.user_id === Number(f.assigner_id));
+            chips.push({
+                key: "assigner_id",
+                label: `Người giao: ${asg ? asg.name : f.assigner_id}`,
             });
         }
         if (Number(f.assignee_id)) {
@@ -511,6 +610,7 @@ export class TpPersonalTodoWorkspace extends Component {
 
     // --- Quick Add & Drawer ---
     openCreateDrawer(stageId = 0) {
+        this.captureScrollPosition();
         this.state.drawerDefaultStageId = stageId || (this.state.stages[0]?.id ?? 0);
         this.state.drawerTaskId = 0;
         this.state.drawerIsNew = true;
@@ -525,6 +625,7 @@ export class TpPersonalTodoWorkspace extends Component {
         if (ev?.target?.closest?.("button,input,a,.tp-todo-card-menu-wrap,.tp-todo-check-toggle")) {
             return;
         }
+        this.captureScrollPosition();
         this.state.drawerTaskId = task.id;
         this.state.drawerIsNew = false;
         this.state.drawerOpen = true;
@@ -538,11 +639,37 @@ export class TpPersonalTodoWorkspace extends Component {
         if (resetUrl) {
             this.syncBrowserUrl(0, false);
         }
+        this.restoreScrollPosition();
+    }
+
+    captureScrollPosition() {
+        this.savedScrollPos = {
+            boardLeft: this.boardRef()?.scrollLeft || 0,
+            listTop: this.listContainerRef()?.scrollTop || 0,
+        };
+    }
+
+    restoreScrollPosition() {
+        const snap = this.savedScrollPos || { boardLeft: 0, listTop: 0 };
+        requestAnimationFrame(() => {
+            const board = this.boardRef();
+            if (board) {
+                board.scrollLeft = snap.boardLeft;
+            }
+            const list = this.listContainerRef();
+            if (list) {
+                list.scrollTop = snap.listTop;
+            }
+        });
     }
 
     startQuickAdd(stageId) {
         this.state.quickAddStageId = stageId;
         this.state.quickAddTitle = "";
+        this.state.quickAddExpanded = false;
+        this.state.quickAddDeadline = "";
+        this.state.quickAddPriority = "0";
+        this.state.quickAddNote = "";
         this.quickAddTokens[stageId] = uuid();
     }
 
@@ -556,12 +683,26 @@ export class TpPersonalTodoWorkspace extends Component {
         this.state.quickAddBusy = true;
         this.state.bannerError = null;
         try {
+            const createPayload = { name: title, stage_id: stageId };
+            if (this.state.quickAddDeadline) {
+                createPayload.deadline_iso = this.state.quickAddDeadline;
+            }
+            if (this.state.quickAddPriority && this.state.quickAddPriority !== "0") {
+                createPayload.priority = this.state.quickAddPriority;
+            }
+            if (this.state.quickAddNote.trim()) {
+                createPayload.note_text = this.state.quickAddNote.trim();
+            }
             await this.orm.call("project.task", "tp_create_personal_task", [
-                { name: title, stage_id: stageId },
+                createPayload,
                 token,
             ]);
             this.quickAddTokens[stageId] = uuid();
             this.state.quickAddTitle = "";
+            this.state.quickAddDeadline = "";
+            this.state.quickAddPriority = "0";
+            this.state.quickAddNote = "";
+            this.state.quickAddExpanded = false;
             await this.loadWorkspace();
         } catch (err) {
             this.state.bannerAttempt++;
@@ -842,8 +983,15 @@ export class TpPersonalTodoWorkspace extends Component {
         });
     }
 
+    get isDiscussReleased() {
+        return isFeatureReleased("personal_tools.discuss");
+    }
+
     shareTaskFromCard(task) {
         this.state.openCardMenuId = 0;
+        if (!this.isDiscussReleased) {
+            return;
+        }
         this.dialog.add(TpShareToDiscussDialog, {
             targetModel: "project.task",
             targetId: task.id,

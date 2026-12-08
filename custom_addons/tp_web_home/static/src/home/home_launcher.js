@@ -917,13 +917,37 @@ export class HomeLauncher extends Component {
     }
 
     async _openCanonicalRecordForm(resModel, resId, options = {}) {
+        const rel = session?.tp_release;
+        const kdReleased = !rel?.is_production || Boolean(rel?.features?.["kd.workspace"]);
+        if (resModel === "project.task" && !kdReleased) {
+            const todoMenu = this.menuService
+                .getAll()
+                .find((m) => m.xmlid === "project_todo.menu_todo_todos" && m.actionID);
+            this._activateModuleContext("project_todo.menu_todo_todos");
+            await this.actionService.doAction(
+                todoMenu ? todoMenu.actionID : "tp_personal_tools.action_personal_todo",
+                {
+                    clearBreadcrumbs: true,
+                    ...options,
+                    additionalContext: {
+                        ...(options.additionalContext || {}),
+                        active_id: resId,
+                        default_task_id: resId,
+                    },
+                    props: { ...(options.props || {}), resId },
+                }
+            );
+            return;
+        }
         const modelToXmlid = {
             "hr.employee": "tp_hr_workspace.action_employees",
             "hr.employee.public": "tp_hr_workspace.action_directory",
             "hr.department": "tp_hr_workspace.action_departments",
             "tp.contract": "tp_contract.action_tp_contracts_list",
             "project.project": "tp_kd_workspace.action_projects",
-            "project.task": "tp_kd_workspace.action_tasks",
+            "project.task": kdReleased
+                ? "tp_kd_workspace.action_tasks"
+                : "tp_personal_tools.action_personal_todo",
             "crm.lead": "tp_kd_workspace.action_opportunities",
             "tp.bid.package": "tp_kd_workspace.action_packages",
             "maintenance.equipment": "tp_equipment.action_equipment",
@@ -1118,13 +1142,20 @@ export class HomeLauncher extends Component {
                             ctx.tp_eq_leaf || "tp_equipment.menu_equipment_all"
                         );
                     } else if (card.key === "tasks") {
-                        const hasKd = this.menuService
-                            .getAll()
-                            .some((m) => m.xmlid === "tp_kd_workspace.menu_kd");
-                        this._activateModuleContext(
-                            hasKd ? "tp_kd_workspace.menu_kd" : "project.menu_main_pm",
-                            ctx.tp_kd_leaf || "tp_kd_workspace.menu_tasks"
-                        );
+                        const isPersonalTodo = action.tag === "tp_personal_tools.todo_workspace";
+                        const hasKd =
+                            !isPersonalTodo &&
+                            this.menuService
+                                .getAll()
+                                .some((m) => m.xmlid === "tp_kd_workspace.menu_kd");
+                        if (hasKd) {
+                            this._activateModuleContext(
+                                "tp_kd_workspace.menu_kd",
+                                ctx.tp_kd_leaf || "tp_kd_workspace.menu_tasks"
+                            );
+                        } else {
+                            this._activateModuleContext("project_todo.menu_todo_todos");
+                        }
                     } else if (card.key === "emp_calendar") {
                         this._activateModuleContext(
                             "calendar.mail_menu_calendar",
@@ -1184,16 +1215,20 @@ export class HomeLauncher extends Component {
             );
             if (action) {
                 const ctx = action.context && typeof action.context === "object" ? action.context : {};
-                if (this.homeMode() === "employee") {
+                if (this.homeMode() === "employee" || action.tag === "tp_personal_tools.todo_workspace") {
                     this._activateModuleContext("project_todo.menu_todo_todos");
                 } else {
                     const hasKd = this.menuService
                         .getAll()
                         .some((m) => m.xmlid === "tp_kd_workspace.menu_kd");
-                    this._activateModuleContext(
-                        hasKd ? "tp_kd_workspace.menu_kd" : "project.menu_main_pm",
-                        ctx.tp_kd_leaf || "tp_kd_workspace.menu_tasks"
-                    );
+                    if (hasKd) {
+                        this._activateModuleContext(
+                            "tp_kd_workspace.menu_kd",
+                            ctx.tp_kd_leaf || "tp_kd_workspace.menu_tasks"
+                        );
+                    } else {
+                        this._activateModuleContext("project_todo.menu_todo_todos");
+                    }
                 }
                 await this.actionService.doAction(action, { clearBreadcrumbs: true });
             }
@@ -1226,7 +1261,7 @@ export class HomeLauncher extends Component {
                     this._activateModuleContext("project_todo.menu_todo_todos");
                     await this.actionService.doAction(todoMenu.actionID, {
                         clearBreadcrumbs: true,
-                        additionalContext: { active_id: item.res_id },
+                        additionalContext: { active_id: item.res_id, default_task_id: item.res_id },
                         props: { resId: item.res_id },
                     });
                     return;
@@ -1242,7 +1277,10 @@ export class HomeLauncher extends Component {
                     );
                     await this.actionService.doAction(calMenu.actionID, {
                         clearBreadcrumbs: true,
-                        additionalContext: { active_id: item.res_id },
+                        additionalContext: {
+                            active_id: item.res_id,
+                            default_calendar_event_id: item.res_id,
+                        },
                     });
                     return;
                 }

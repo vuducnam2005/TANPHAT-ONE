@@ -652,3 +652,51 @@ class TestHomeDashboard(TransactionCase):
                 hits_a = self.env["res.users"].with_user(self.emp_a).search_tp_home_global("HOME007_SECRET_REQ_B_ONLY")
                 self.assertTrue(any(d["key"] == f"req-{secret_req.id}" for d in hits_b["documents"]))
                 self.assertEqual(hits_a["documents"], [])
+
+    def test_09_prod_withdraw_khkd_uses_personal_todo_and_hides_contract(self):
+        """REL-PRUNE-002: When kd.workspace is unreleased, Admin Home falls back to personal scope, drilldown opens personal todo, and search excludes contracts."""
+        import os
+        from unittest.mock import patch
+
+        Param = self.env["ir.config_parameter"].sudo()
+        prev_mode = Param.get_str("tp_env.mode") or ""
+        try:
+            with patch.dict(os.environ, {"TP_ENV_MODE": ""}, clear=False):
+                Param.set_str("tp_env.mode", "production")
+                admin_dash = self.env["res.users"].with_user(self.admin_user).get_tp_home_dashboard(
+                    {"home_mode": "admin", "task_scope": "managed"},
+                )
+                self.assertEqual(admin_dash["charts"]["scope_key"], "my_work")
+                dd_action = self.env["res.users"].with_user(self.admin_user).get_tp_home_task_drilldown_action(
+                    {"home_mode": "admin"},
+                )
+                self.assertEqual(dd_action.get("tag"), "tp_personal_tools.todo_workspace")
+                if "tp.contract" in self.env and "project.project" in self.env:
+                    proj = self.env["project.project"].sudo().create(
+                        {
+                            "name": "HOME007 Secret Proj",
+                            "tp_managed": True,
+                            "tp_code": "H007-PROJ",
+                            "privacy_visibility": "employees",
+                            "company_id": self.company.id,
+                        },
+                    )
+                    contract = self.env["tp.contract"].sudo().create(
+                        {
+                            "name": "HOME007_CONTRACT_HIDDEN",
+                            "code": "H007-CT",
+                            "contract_type": "owner",
+                            "project_id": proj.id,
+                            "company_id": self.company.id,
+                        },
+                    )
+                    hits = self.env["res.users"].with_user(self.admin_user).search_tp_home_global("HOME007_CONTRACT_HIDDEN")["documents"]
+                    self.assertFalse(any(d["key"] == f"contract-{contract.id}" for d in hits))
+
+                Param.set_str("tp_env.mode", "dev_review")
+                dev_dash = self.env["res.users"].with_user(self.admin_user).get_tp_home_dashboard(
+                    {"home_mode": "admin", "task_scope": "managed"},
+                )
+                self.assertEqual(dev_dash["charts"]["scope_key"], "managed")
+        finally:
+            Param.set_str("tp_env.mode", prev_mode)

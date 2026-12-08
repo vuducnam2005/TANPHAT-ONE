@@ -5,6 +5,8 @@ from odoo.exceptions import AccessError, ValidationError
 from odoo.http import Controller, request, route
 from odoo.http.stream import content_disposition
 
+from odoo.addons.tp_branding.release_registry import UNRELEASED_MESSAGE, is_feature_released
+
 
 class KdReportExportController(Controller):
     @route("/tp_kd/report/export", type="http", auth="user", methods=["POST", "GET"], csrf=False)
@@ -12,6 +14,12 @@ class KdReportExportController(Controller):
         if not request.env.user.has_group("tp_core.group_user"):
             raise AccessError(_("Bạn không có quyền truy cập Trung tâm Báo cáo KH-KD."))
         request.env["tp.kd.report.center"].check_access("read")
+        if not is_feature_released(request.env, "kd.workspace"):
+            return request.make_response(
+                UNRELEASED_MESSAGE,
+                status=403,
+                headers=[("Content-Type", "text/plain; charset=utf-8")],
+            )
 
         report_key = params.get("report_key") or "R01"
         raw_filters = params.get("filters") or "{}"

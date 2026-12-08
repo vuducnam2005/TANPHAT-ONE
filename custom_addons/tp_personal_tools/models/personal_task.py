@@ -30,6 +30,8 @@ from odoo.exceptions import AccessError, MissingError, ValidationError
 from odoo.fields import Domain
 from odoo.tools import SQL, html2plaintext, html_sanitize
 
+from odoo.addons.tp_branding.release_registry import is_feature_released
+
 MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024  # 25 MB server limit
 
 PRIORITY_LABELS = {
@@ -500,6 +502,30 @@ class PersonalProjectTask(models.Model):
             "iso_local": local_dt.strftime("%Y-%m-%dT%H:%M"),
         }
 
+    def _tp_notify_target_partners(self, partners, subject, body_text):
+        """Send targeted internal inbox notifications without subscribing unrelated users."""
+        self.ensure_one()
+        my_pid = self.env.user.partner_id.id
+        target_pids = sorted(
+            {
+                p.id
+                for p in partners
+                if p and p.id != my_pid and any(u.active and not u.share for u in p.user_ids)
+            }
+        )
+        if not target_pids:
+            return
+        safe_body = Markup("<p>%s</p>") % html.escape(body_text or subject or "")
+        self.sudo().with_context(
+            mail_notify_force_send=False,
+            mail_create_nosubscribe=True,
+        ).message_notify(
+            partner_ids=target_pids,
+            subject=subject or (self.name or "Việc cá nhân"),
+            body=safe_body,
+            subtype_xmlid="mail.mt_comment",
+        )
+
     def _tp_serialize_tasks(self, stages):
         if not self:
             return []
@@ -620,6 +646,23 @@ class PersonalProjectTask(models.Model):
                     "exec_report_state": exec_state,
                     "exec_report_label": EXEC_REPORT_LABELS.get(exec_state, "Đang thực hiện"),
                     "reported_result": task.tp_reported_result or "",
+                    "is_self_created": bool(
+                        task.create_uid.id == self.env.uid
+                        or (
+                            not task.project_id
+                            and eff_source == "self"
+                            and task.tp_assigner_user_id.id == self.env.uid
+                        )
+                    ),
+                    "is_assigned_to_me": bool(
+                        self.env.user in task.user_ids
+                        and (
+                            task.project_id
+                            or (task.tp_assigner_user_id and task.tp_assigner_user_id.id != self.env.uid)
+                            or eff_source in ("meeting", "request", "chat")
+                        )
+                    ),
+                    "needs_verification": bool(req_verify and exec_state == "reported_done"),
                     "can_edit_core": task._tp_can_edit_core_fields(),
                     "can_report_done": bool(
                         self.env.user in task.user_ids
@@ -642,7 +685,7 @@ class PersonalProjectTask(models.Model):
                     "checklist_total": len(checklist),
                     "checklist_done": sum(1 for c in checklist if c["checked"]),
                     "note_preview": note_preview[:140] if note_preview else "",
-                    "write_date": str(task.write_date or ""),
+                    "write_date": fields.Datetime.to_string(task.write_date) if task.write_date else "",
                 }
             )
         return rows
@@ -817,7 +860,40 @@ class PersonalProjectTask(models.Model):
         if assignee_id:
             domain &= Domain("user_ids", "in", [assignee_id])
 
-        done_in_scope_dom = active_base & closed_cond
+        assigner_id = int(params.get("assigner_id") or 0)
+        ownership = str(params.get("ownership") or "").strip()
+        drill_task_ids = [
+            int(tid) for tid in (params.get("task_ids") or []) if str(tid).isdigit() and int(tid) > 0
+        ]
+
+        uid = self.env.uid
+        extra_scope_dom = Domain.TRUE
+        if ownership == "self_created":
+            extra_scope_dom &= (
+                Domain("create_uid", "=", uid)
+                & Domain("project_id", "=", False)
+                & Domain("tp_source_kind", "in", [False, "self"])
+            )
+        elif ownership == "assigned_to_me":
+            assigned_cond = Domain("user_ids", "in", [uid]) & (
+                Domain("project_id", "!=", False)
+                | (
+                    Domain("tp_assigner_user_id", "!=", False)
+                    & Domain("tp_assigner_user_id", "!=", uid)
+                )
+                | Domain("tp_source_kind", "in", ["meeting", "request", "chat"])
+            )
+            if "kd_responsible_id" in self._fields:
+                assigned_cond |= Domain("kd_responsible_id", "=", uid) & Domain("project_id", "!=", False)
+            extra_scope_dom &= assigned_cond
+        if assigner_id:
+            extra_scope_dom &= Domain("tp_assigner_user_id", "=", assigner_id)
+        if drill_task_ids:
+            extra_scope_dom &= Domain("id", "in", drill_task_ids)
+
+        domain &= extra_scope_dom
+
+        done_in_scope_dom = active_base & closed_cond & extra_scope_dom
         if date_from:
             d_from = datetime.strptime(date_from[:10], "%Y-%m-%d").date()
             from_utc, _ = _local_day_bounds_utc(self.env, d_from)
@@ -890,8 +966,21 @@ class PersonalProjectTask(models.Model):
         else:
             paged_tasks = serialized
 
+        assigner_users = base_open_tasks.mapped("tp_assigner_user_id").filtered(
+            lambda u: u.active and not u.share
+        )
+        assigner_options = sorted(
+            ({"user_id": u.id, "name": u.name} for u in assigner_users),
+            key=lambda x: (x["name"] or "").lower(),
+        )
         tags = self.env["project.tags"].search(
             [("project_ids", "=", False)], order="name asc", limit=100
+        )
+
+        has_more = (
+            bool((offset + len(paged_tasks)) < total_count)
+            if view_mode == "list"
+            else (total_count >= 1000)
         )
 
         return {
@@ -915,8 +1004,10 @@ class PersonalProjectTask(models.Model):
                 for s in stages
             ],
             "tags": [{"id": tg.id, "name": tg.name, "color": tg.color or 0} for tg in tags],
+            "assigner_options": assigner_options,
             "tasks": paged_tasks,
             "total_count": total_count,
+            "has_more": has_more,
             "page": page,
             "page_size": page_size,
             "manual_sort_enabled": sort_by == "manual",
@@ -987,15 +1078,20 @@ class PersonalProjectTask(models.Model):
                     if (st and en)
                     else ""
                 )
+            raw_kind = ev.tp_event_kind or "personal"
+            eff_kind = "task_block" if raw_kind in ("task_block", "personal") else raw_kind
             linked_events.append(
                 {
                     "id": ev.id,
                     "name": ev.name or "Lịch hẹn",
                     "when_label": when_label,
+                    "event_kind": raw_kind,
+                    "effective_kind": eff_kind,
                     "url": f"/app/ca-nhan/lich-lam-viec/{ev.id}",
                 }
             )
 
+        discuss_released = is_feature_released(self.env, "personal_tools.discuss")
         source_message_info = None
         if task.tp_source_message_id:
             msg_su = task.tp_source_message_id.sudo()
@@ -1003,9 +1099,9 @@ class PersonalProjectTask(models.Model):
             can_see_chan = bool(chan and chan.exists() and chan.has_access("read"))
             source_message_info = {
                 "message_id": msg_su.id,
-                "channel_id": chan.id if can_see_chan else 0,
+                "channel_id": chan.id if (discuss_released and can_see_chan) else 0,
                 "channel_name": (chan.display_name or chan.name) if can_see_chan else "Hội thoại nội bộ",
-                "channel_url": f"/app/ca-nhan/trao-doi/{chan.id}" if can_see_chan else "",
+                "channel_url": f"/app/ca-nhan/trao-doi/{chan.id}" if (discuss_released and can_see_chan) else "",
                 "author_name": msg_su.author_id.name or "",
             }
 
@@ -1148,7 +1244,7 @@ class PersonalProjectTask(models.Model):
             self.with_context(
                 default_project_id=False,
                 default_parent_id=False,
-                mail_create_nosubscribe=False,
+                mail_create_nosubscribe=bool(len(all_user_ids) <= 1),
             )
             .create(create_vals)
         )
@@ -1159,6 +1255,17 @@ class PersonalProjectTask(models.Model):
         )
         if rel:
             rel.write({"stage_id": stage.id, "tp_personal_sequence": next_seq})
+
+        if valid_extra_users:
+            task._tp_notify_target_partners(
+                valid_extra_users.mapped("partner_id"),
+                subject=self.env._("Việc mới: %s", task.name),
+                body_text=self.env._(
+                    "%s đã giao cho bạn công việc: %s.",
+                    self.env.user.name,
+                    task.name,
+                ),
+            )
 
         op_log.record_success("create_personal_task", clean_token, fp, task)
         return task._tp_serialize_tasks(stages)[0]
@@ -1197,6 +1304,16 @@ class PersonalProjectTask(models.Model):
             return self.tp_get_personal_task_detail(task.id)
 
         task._tp_assert_personal_task_access(mode="write")
+        expected_wd = str(vals.get("expected_write_date") or "").strip()
+        current_wd = fields.Datetime.to_string(task.write_date) if task.write_date else ""
+        if expected_wd and current_wd and expected_wd[:19] != current_wd[:19]:
+            raise ValidationError(
+                self.env._(
+                    "Công việc này vừa được cập nhật ở nơi khác. Vui lòng tải lại dữ liệu mới nhất trước khi lưu."
+                )
+            )
+        prev_users = task.user_ids
+        added_users = self.env["res.users"]
         write_vals = {}
 
         if "name" in vals:
@@ -1240,6 +1357,7 @@ class PersonalProjectTask(models.Model):
             )
             if not valid_users:
                 raise ValidationError(self.env._("Công việc phải có ít nhất một người phụ trách."))
+            added_users = valid_users - prev_users
             write_vals["user_ids"] = [Command.set(valid_users.ids)]
 
         if "note_text" in vals or "checklist" in vals:
@@ -1250,6 +1368,16 @@ class PersonalProjectTask(models.Model):
 
         if write_vals:
             task.write(write_vals)
+        if added_users:
+            task._tp_notify_target_partners(
+                added_users.mapped("partner_id"),
+                subject=self.env._("Được giao công việc: %s", task.name),
+                body_text=self.env._(
+                    "%s đã thêm bạn phụ trách công việc: %s.",
+                    self.env.user.name,
+                    task.name,
+                ),
+            )
 
         stages = self._tp_ensure_my_personal_stages()
         self._tp_ensure_personal_stage_rels(task, stages)
@@ -1353,6 +1481,23 @@ class PersonalProjectTask(models.Model):
                 message_type="comment",
                 subtype_xmlid="mail.mt_note",
             )
+            if action == "report_done":
+                targets = (task.tp_assigner_user_id | task.tp_verifier_user_id).mapped("partner_id")
+                task._tp_notify_target_partners(
+                    targets,
+                    subject=self.env._("Báo hoàn thành: %s", task.name),
+                    body_text=f"{self.env.user.name} {log_msg}",
+                )
+            elif action in ("verify", "reopen"):
+                targets = task.user_ids.mapped("partner_id")
+                task._tp_notify_target_partners(
+                    targets,
+                    subject=self.env._(
+                        "Xác nhận kết quả: %s" if action == "verify" else "Mở lại việc: %s",
+                        task.name,
+                    ),
+                    body_text=f"{self.env.user.name} {log_msg}",
+                )
 
         return self.tp_get_personal_task_detail(task.id)
 
@@ -1664,8 +1809,13 @@ class PersonalProjectTask(models.Model):
         self.env["calendar.event"].check_access("create")
 
         vals = dict(vals or {})
+        ev_kind = str(vals.get("event_kind") or "task_block").strip()
+        if ev_kind not in ("personal", "meeting", "field_trip", "department", "task_block"):
+            ev_kind = "task_block"
+        alarm_ids = [int(a) for a in (vals.get("alarm_ids") or []) if str(a).isdigit()]
         event_vals = {
             "name": str(vals.get("name") or task.name or "").strip(),
+            "event_kind": ev_kind,
             "allday": bool(vals.get("allday")),
             "start_iso": vals.get("start_iso"),
             "stop_iso": vals.get("stop_iso"),
@@ -1675,6 +1825,8 @@ class PersonalProjectTask(models.Model):
             "notes": vals.get("notes") or "",
             "privacy": vals.get("privacy") or "private",
             "calendar_id": vals.get("calendar_id") or False,
+            "alarm_ids": alarm_ids,
+            "use_discuss_videocall": False,
             "partner_ids": vals.get("partner_ids") or [],
             "project_id": task.project_id.id if task.project_id else False,
             "res_model": "project.task",
@@ -1683,3 +1835,87 @@ class PersonalProjectTask(models.Model):
         return self.env["calendar.event"].tp_save_calendar_event(
             False, event_vals, operation_token=operation_token
         )
+
+    @api.model
+    def tp_get_task_deadlines_for_range(self, date_from_iso, date_to_iso):
+        """Return permitted open task deadlines in `[date_from, date_to]` for Calendar overlay.
+
+        Read-only representation of existing tasks: NEVER creates calendar events and
+        never affects Calendar event counts.
+        """
+        self.env["res.users"]._tp_require_internal_caller()
+        d_from_raw = str(date_from_iso or "").strip()[:10]
+        d_to_raw = str(date_to_iso or "").strip()[:10]
+        try:
+            d_from = datetime.strptime(d_from_raw, "%Y-%m-%d").date()
+            d_to = datetime.strptime(d_to_raw, "%Y-%m-%d").date()
+        except ValueError as exc:
+            raise ValidationError(self.env._("Khoảng ngày hiển thị hạn công việc chưa hợp lệ.")) from exc
+        if d_to < d_from:
+            raise ValidationError(self.env._("Ngày kết thúc không được trước ngày bắt đầu."))
+
+        start_utc, _ = _local_day_bounds_utc(self.env, d_from)
+        _, stop_utc = _local_day_bounds_utc(self.env, d_to)
+
+        dom = (
+            self._tp_my_work_domain(include_archived=False)
+            & Domain("is_closed", "=", False)
+            & Domain("tp_exec_report_state", "in", [False, "in_progress", "reported_done"])
+            & Domain("date_deadline", "!=", False)
+            & Domain("date_deadline", ">=", start_utc)
+            & Domain("date_deadline", "<", stop_utc)
+        )
+        tasks = self.with_context(active_test=True).search(
+            dom, order="date_deadline asc, id desc", limit=200
+        )
+        stages = self._tp_ensure_my_personal_stages()
+        serialized = tasks._tp_serialize_tasks(stages) if tasks else []
+        out = []
+        for row in serialized:
+            dl = row.get("deadline") or {}
+            iso_loc = dl.get("iso_local") or ""
+            if not iso_loc:
+                continue
+            out.append(
+                {
+                    "task_id": row["id"],
+                    "name": row["name"],
+                    "date_only": iso_loc[:10],
+                    "time_label": iso_loc[11:16] if len(iso_loc) >= 16 else "",
+                    "deadline_label": dl.get("label") or "",
+                    "deadline_iso": iso_loc,
+                    "priority": row["priority"],
+                    "priority_label": row["priority_label"],
+                    "is_overdue": bool(dl.get("is_overdue")),
+                    "source_label": row["source_label"],
+                    "stage_name": row["stage_name"],
+                }
+            )
+        return out
+
+    @api.model
+    def tp_list_linkable_tasks(self, query="", limit=30):
+        """Return caller's permitted active tasks for linking inside Lịch làm việc."""
+        self.env["res.users"]._tp_require_internal_caller()
+        safe_limit = max(1, min(int(limit or 30), 50))
+        q = str(query or "").strip()
+        dom = self._tp_my_work_domain(include_archived=False)
+        if q:
+            dom &= Domain("name", "ilike", q) | Domain("tp_deliverable", "ilike", q)
+        tasks = self.with_context(active_test=True).search(
+            dom, order="date_deadline asc, id desc", limit=safe_limit
+        )
+        stages = self._tp_ensure_my_personal_stages()
+        rows = tasks._tp_serialize_tasks(stages) if tasks else []
+        rows.sort(key=lambda r: 1 if r.get("is_closed") else 0)
+        return [
+            {
+                "id": r["id"],
+                "name": r["name"],
+                "is_closed": r["is_closed"],
+                "deadline_label": (r.get("deadline") or {}).get("label") or "",
+                "source_label": r["source_label"],
+                "stage_name": r["stage_name"],
+            }
+            for r in rows
+        ]

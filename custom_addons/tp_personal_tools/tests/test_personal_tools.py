@@ -9,12 +9,14 @@ and ACL isolation scenarios for:
 """
 
 import base64
+import os
 import xml.etree.ElementTree as ET
 from datetime import date
 from pathlib import Path
+from unittest.mock import patch
 
 from odoo import Command
-from odoo.exceptions import AccessError, ValidationError
+from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.tests import TransactionCase, tagged
 
 from odoo.addons.mail.tools.discuss import Store
@@ -547,62 +549,69 @@ class TestPersonalToolsSuite(TransactionCase):
         self.assertNotIn(odoobot_pid, [r["partner_id"] for r in all_rows])
 
     def test_09_discuss_dm_idempotency_group_members_and_channel_acl(self):
-        ChanA = self.env["discuss.channel"].with_user(self.user_a)
+        Param = self.env["ir.config_parameter"].sudo()
+        prev_mode = Param.get_str("tp_env.mode") or ""
+        try:
+            Param.set_str("tp_env.mode", "dev_review")
+            with patch.dict(os.environ, {"TP_ENV_MODE": ""}, clear=False):
+                ChanA = self.env["discuss.channel"].with_user(self.user_a)
 
-        # DM idempotency: opening chat twice with User B returns exact same channel
-        dm1 = ChanA._get_or_create_chat([self.user_b.partner_id.id])
-        dm2 = ChanA._get_or_create_chat([self.user_b.partner_id.id])
-        self.assertEqual(dm1.id, dm2.id)
+                # DM idempotency: opening chat twice with User B returns exact same channel
+                dm1 = ChanA._get_or_create_chat([self.user_b.partner_id.id])
+                dm2 = ChanA._get_or_create_chat([self.user_b.partner_id.id])
+                self.assertEqual(dm1.id, dm2.id)
 
-        # Group creation: exact members only (User A + User B, NOT User C)
-        grp = ChanA._create_group(self.user_a | self.user_b, name="Nhóm Cầu Dây Văng")
-        member_pids = grp.sudo().channel_member_ids.mapped("partner_id").ids
-        self.assertCountEqual(
-            member_pids, [self.user_a.partner_id.id, self.user_b.partner_id.id],
-        )
+                # Group creation: exact members only (User A + User B, NOT User C)
+                grp = ChanA._create_group(self.user_a | self.user_b, name="Nhóm Cầu Dây Văng")
+                member_pids = grp.sudo().channel_member_ids.mapped("partner_id").ids
+                self.assertCountEqual(
+                    member_pids, [self.user_a.partner_id.id, self.user_b.partner_id.id],
+                )
 
-        # Outsider User C cannot read private group or private DM
-        with self.assertRaises(AccessError):
-            self.env["discuss.channel"].with_user(self.user_c).browse(grp.id).read(["name"])
-        with self.assertRaises(AccessError):
-            self.env["discuss.channel"].with_user(self.user_c).browse(dm1.id).read(["name"])
+                # Outsider User C cannot read private group or private DM
+                with self.assertRaises(AccessError):
+                    self.env["discuss.channel"].with_user(self.user_c).browse(grp.id).read(["name"])
+                with self.assertRaises(AccessError):
+                    self.env["discuss.channel"].with_user(self.user_c).browse(dm1.id).read(["name"])
 
-        # Attachment posted in DM stays `public=False` and unreadable by User C
-        att = (
-            self.env["ir.attachment"]
-            .with_user(self.user_a)
-            .create(
-                {
-                    "name": "ban_ve_mat_cat.pdf",
-                    "raw": b"%PDF-1.4 test",
-                    "res_model": "discuss.channel",
-                    "res_id": dm1.id,
-                },
-            )
-        )
-        self.assertFalse(att.public)
-        with self.assertRaises(AccessError):
-            att.with_user(self.user_c).read(["raw"])
+                # Attachment posted in DM stays `public=False` and unreadable by User C
+                att = (
+                    self.env["ir.attachment"]
+                    .with_user(self.user_a)
+                    .create(
+                        {
+                            "name": "ban_ve_mat_cat.pdf",
+                            "raw": b"%PDF-1.4 test",
+                            "res_model": "discuss.channel",
+                            "res_id": dm1.id,
+                        },
+                    )
+                )
+                self.assertFalse(att.public)
+                with self.assertRaises(AccessError):
+                    att.with_user(self.user_c).read(["raw"])
 
-        # Share personal task link into group -> generic anchor, ACL still blocks non-assignees
-        priv_task = (
-            self.env["project.task"]
-            .with_user(self.user_a)
-            .tp_create_personal_task({"name": "Mật mã nội bộ 9911"})
-        )
-        share_res = ChanA.tp_share_record_to_channel(
-            grp.id,
-            "project.task",
-            priv_task["id"],
-            note="Nhờ xem giúp",
-            operation_token="tok-share-001",
-        )
-        msg = self.env["mail.message"].sudo().browse(share_res["message_id"])
-        self.assertNotIn("9911", msg.body, "Private task title must not be leaked in shared anchor")
-        with self.assertRaises(AccessError):
-            self.env["project.task"].with_user(self.user_b).tp_get_personal_task_detail(
-                priv_task["id"],
-            )
+                # Share personal task link into group -> generic anchor, ACL still blocks non-assignees
+                priv_task = (
+                    self.env["project.task"]
+                    .with_user(self.user_a)
+                    .tp_create_personal_task({"name": "Mật mã nội bộ 9911"})
+                )
+                share_res = ChanA.tp_share_record_to_channel(
+                    grp.id,
+                    "project.task",
+                    priv_task["id"],
+                    note="Nhờ xem giúp",
+                    operation_token="tok-share-001",
+                )
+                msg = self.env["mail.message"].sudo().browse(share_res["message_id"])
+                self.assertNotIn("9911", msg.body, "Private task title must not be leaked in shared anchor")
+                with self.assertRaises(AccessError):
+                    self.env["project.task"].with_user(self.user_b).tp_get_personal_task_detail(
+                        priv_task["id"],
+                    )
+        finally:
+            Param.set_str("tp_env.mode", prev_mode)
 
     def test_10_admin_delegation_and_deactivated_user_guards(self):
         """Verify DEC-053/054/062 groups stay intact and deactivated users are blocked."""
@@ -748,105 +757,119 @@ class TestPersonalToolsSuite(TransactionCase):
         - Converting a Discuss message to a task preserves `tp_source_message_id`, enforces channel read ACL,
           and prevents duplicate creation on retry (`operation_token`).
         """
-        ChanA = self.env["discuss.channel"].with_user(self.user_a)
-        dept_chan = ChanA.tp_create_scoped_channel(
-            {
-                "scope": "department",
-                "source_id": self.dept_tech.id,
-                "description": "Trao đổi chuyên môn Phòng Kỹ thuật",
-            },
-            operation_token="tok-dept-chan-01",
-        )
-        ch_rec = self.env["discuss.channel"].sudo().browse(dept_chan["id"])
-        member_pids = ch_rec.channel_member_ids.mapped("partner_id").ids
-        self.assertIn(self.user_a.partner_id.id, member_pids)
-        # User C is NOT in dept_tech -> NOT added and CANNOT read private department group!
-        self.assertNotIn(self.user_c.partner_id.id, member_pids)
-        with self.assertRaises(AccessError):
-            self.env["discuss.channel"].with_user(self.user_c).browse(ch_rec.id).read(["name"])
+        Param = self.env["ir.config_parameter"].sudo()
+        prev_mode = Param.get_str("tp_env.mode") or ""
+        try:
+            Param.set_str("tp_env.mode", "dev_review")
+            with patch.dict(os.environ, {"TP_ENV_MODE": ""}, clear=False):
+                ChanA = self.env["discuss.channel"].with_user(self.user_a)
+                dept_chan = ChanA.tp_create_scoped_channel(
+                    {
+                        "scope": "department",
+                        "source_id": self.dept_tech.id,
+                        "description": "Trao đổi chuyên môn Phòng Kỹ thuật",
+                    },
+                    operation_token="tok-dept-chan-01",
+                )
+                ch_rec = self.env["discuss.channel"].sudo().browse(dept_chan["id"])
+                member_pids = ch_rec.channel_member_ids.mapped("partner_id").ids
+                self.assertIn(self.user_a.partner_id.id, member_pids)
+                # User C is NOT in dept_tech -> NOT added and CANNOT read private department group!
+                self.assertNotIn(self.user_c.partner_id.id, member_pids)
+                with self.assertRaises(AccessError):
+                    self.env["discuss.channel"].with_user(self.user_c).browse(ch_rec.id).read(["name"])
 
-        # Post message in private DM between User A and User B
-        dm = ChanA._get_or_create_chat([self.user_b.partner_id.id])
-        msg = dm.message_post(
-            body="<p>Nhờ Bình tổng hợp bảng khối lượng cọc khoan nhồi trước thứ Sáu.</p>",
-            message_type="comment",
-            subtype_xmlid="mail.mt_comment",
-        )
+                # Post message in private DM between User A and User B
+                dm = ChanA._get_or_create_chat([self.user_b.partner_id.id])
+                msg = dm.message_post(
+                    body="<p>Nhờ Bình tổng hợp bảng khối lượng cọc khoan nhồi trước thứ Sáu.</p>",
+                    message_type="comment",
+                    subtype_xmlid="mail.mt_comment",
+                )
 
-        # Outsider User C cannot preview or convert a message from A-B's private DM!
-        ChanC = self.env["discuss.channel"].with_user(self.user_c)
-        with self.assertRaises(AccessError):
-            ChanC.tp_preview_message_for_task(msg.id)
-        with self.assertRaises(AccessError):
-            ChanC.tp_create_task_from_message(
-                msg.id, {"name": "Hack task", "user_ids": [self.user_c.id]}, "tok-hack",
-            )
+                # Outsider User C cannot preview or convert a message from A-B's private DM!
+                ChanC = self.env["discuss.channel"].with_user(self.user_c)
+                with self.assertRaises(AccessError):
+                    ChanC.tp_preview_message_for_task(msg.id)
+                with self.assertRaises(AccessError):
+                    ChanC.tp_create_task_from_message(
+                        msg.id, {"name": "Hack task", "user_ids": [self.user_c.id]}, "tok-hack",
+                    )
 
-        # User A previews & confirms task creation for User B (idempotent on retry)
-        preview = ChanA.tp_preview_message_for_task(msg.id)
-        self.assertIn("cọc khoan nhồi", preview["body_text"])
-        created_1 = ChanA.tp_create_task_from_message(
-            msg.id,
-            {
-                "name": "Tổng hợp khối lượng cọc khoan nhồi",
-                "deliverable": "File Excel + PDF khối lượng cọc",
-                "user_ids": [self.user_b.id],
-                "deadline_iso": "2026-12-04T17:00",
-                "notify_channel": True,
-            },
-            operation_token="tok-msg2task-001",
-        )
-        created_2 = ChanA.tp_create_task_from_message(
-            msg.id,
-            {
-                "name": "Tổng hợp khối lượng cọc khoan nhồi",
-                "deliverable": "File Excel + PDF khối lượng cọc",
-                "user_ids": [self.user_b.id],
-                "deadline_iso": "2026-12-04T17:00",
-                "notify_channel": True,
-            },
-            operation_token="tok-msg2task-001",
-        )
-        self.assertEqual(created_1["id"], created_2["id"], "Retry must not duplicate message task")
-        self.assertEqual(created_1["source_kind"], "chat")
+                # User A previews & confirms task creation for User B (idempotent on retry)
+                preview = ChanA.tp_preview_message_for_task(msg.id)
+                self.assertIn("cọc khoan nhồi", preview["body_text"])
+                created_1 = ChanA.tp_create_task_from_message(
+                    msg.id,
+                    {
+                        "name": "Tổng hợp khối lượng cọc khoan nhồi",
+                        "deliverable": "File Excel + PDF khối lượng cọc",
+                        "user_ids": [self.user_b.id],
+                        "deadline_iso": "2026-12-04T17:00",
+                        "notify_channel": True,
+                    },
+                    operation_token="tok-msg2task-001",
+                )
+                created_2 = ChanA.tp_create_task_from_message(
+                    msg.id,
+                    {
+                        "name": "Tổng hợp khối lượng cọc khoan nhồi",
+                        "deliverable": "File Excel + PDF khối lượng cọc",
+                        "user_ids": [self.user_b.id],
+                        "deadline_iso": "2026-12-04T17:00",
+                        "notify_channel": True,
+                    },
+                    operation_token="tok-msg2task-001",
+                )
+                self.assertEqual(created_1["id"], created_2["id"], "Retry must not duplicate message task")
+                self.assertEqual(created_1["source_kind"], "chat")
 
-        # Task appears in User B's 'Công việc của tôi' under source_kind='chat' with source message link
-        TaskB = self.env["project.task"].with_user(self.user_b)
-        ws_b_chat = TaskB.tp_get_personal_workspace({"bucket": "all", "source_kind": "chat"})
-        self.assertIn(created_1["id"], [t["id"] for t in ws_b_chat["tasks"]])
-        detail_b = TaskB.tp_get_personal_task_detail(created_1["id"])
-        self.assertEqual(detail_b["source_message_info"]["message_id"], msg.id)
-        self.assertEqual(detail_b["deliverable"], "File Excel + PDF khối lượng cọc")
+                # Task appears in User B's 'Công việc của tôi' under source_kind='chat' with source message link
+                TaskB = self.env["project.task"].with_user(self.user_b)
+                ws_b_chat = TaskB.tp_get_personal_workspace({"bucket": "all", "source_kind": "chat"})
+                self.assertIn(created_1["id"], [t["id"] for t in ws_b_chat["tasks"]])
+                detail_b = TaskB.tp_get_personal_task_detail(created_1["id"])
+                self.assertEqual(detail_b["source_message_info"]["message_id"], msg.id)
+                self.assertEqual(detail_b["deliverable"], "File Excel + PDF khối lượng cọc")
+        finally:
+            Param.set_str("tp_env.mode", prev_mode)
 
     def test_08_scoped_channel_store_sync_flag_and_xml_no_en_us_override(self):
         """Scoped channel serializes tp_channel_scope & tp_can_sync_members to Store; XML keeps core en_US clean."""
-        ChanA = self.env["discuss.channel"].with_user(self.user_a)
-        created = ChanA.tp_create_scoped_channel(
-            {
-                "scope": "department",
-                "source_id": self.dept_tech.id,
-                "name": "Nhóm Kỹ thuật Store",
-                "extra_user_ids": [self.user_b.id],
-            },
-            operation_token="tok-store-sync-001",
-        )
-        ch_id = created["id"]
+        Param = self.env["ir.config_parameter"].sudo()
+        prev_mode = Param.get_str("tp_env.mode") or ""
+        try:
+            Param.set_str("tp_env.mode", "dev_review")
+            with patch.dict(os.environ, {"TP_ENV_MODE": ""}, clear=False):
+                ChanA = self.env["discuss.channel"].with_user(self.user_a)
+                created = ChanA.tp_create_scoped_channel(
+                    {
+                        "scope": "department",
+                        "source_id": self.dept_tech.id,
+                        "name": "Nhóm Kỹ thuật Store",
+                        "extra_user_ids": [self.user_b.id],
+                    },
+                    operation_token="tok-store-sync-001",
+                )
+                ch_id = created["id"]
 
-        # Manager (user_a) receives tp_can_sync_members=True in Store payload
-        ch_for_a = self.env["discuss.channel"].with_user(self.user_a).browse(ch_id)
-        store_a = Store().add(ch_for_a, "_store_channel_fields").as_dict()
-        rows_a = store_a.get("discuss.channel", [])
-        row_a = next((r for r in rows_a if r.get("id") == ch_id), {})
-        self.assertEqual(row_a.get("tp_channel_scope"), "department")
-        self.assertTrue(row_a.get("tp_can_sync_members"))
+                # Manager (user_a) receives tp_can_sync_members=True in Store payload
+                ch_for_a = self.env["discuss.channel"].with_user(self.user_a).browse(ch_id)
+                store_a = Store().add(ch_for_a, "_store_channel_fields").as_dict()
+                rows_a = store_a.get("discuss.channel", [])
+                row_a = next((r for r in rows_a if r.get("id") == ch_id), {})
+                self.assertEqual(row_a.get("tp_channel_scope"), "department")
+                self.assertTrue(row_a.get("tp_can_sync_members"))
 
-        # Regular member (user_b) receives tp_can_sync_members=False in Store payload
-        ch_for_b = self.env["discuss.channel"].with_user(self.user_b).browse(ch_id)
-        store_b = Store().add(ch_for_b, "_store_channel_fields").as_dict()
-        rows_b = store_b.get("discuss.channel", [])
-        row_b = next((r for r in rows_b if r.get("id") == ch_id), {})
-        self.assertEqual(row_b.get("tp_channel_scope"), "department")
-        self.assertFalse(row_b.get("tp_can_sync_members"))
+                # Regular member (user_b) receives tp_can_sync_members=False in Store payload
+                ch_for_b = self.env["discuss.channel"].with_user(self.user_b).browse(ch_id)
+                store_b = Store().add(ch_for_b, "_store_channel_fields").as_dict()
+                rows_b = store_b.get("discuss.channel", [])
+                row_b = next((r for r in rows_b if r.get("id") == ch_id), {})
+                self.assertEqual(row_b.get("tp_channel_scope"), "department")
+                self.assertFalse(row_b.get("tp_can_sync_members"))
+        finally:
+            Param.set_str("tp_env.mode", prev_mode)
 
         # Core XMLIDs in personal_menus_and_views.xml must not override <field name="name">
         xml_path = Path(__file__).resolve().parents[1] / "views" / "personal_menus_and_views.xml"
@@ -864,3 +887,129 @@ class TestPersonalToolsSuite(TransactionCase):
             if rec.attrib.get("id") in core_ids:
                 name_fields = [f for f in rec.findall("field") if f.attrib.get("name") == "name"]
                 self.assertEqual(name_fields, [], f"Core XMLID {rec.attrib.get('id')} must not override en_US name")
+
+    def test_13_personal_tools_rel_prune_002_enhancements(self):
+        """Verify ownership/assigner/drilldown filters, optimistic concurrency, targeted notices, task-calendar linking, deadline overlay, recurrence deletion & prod gates."""
+        Param = self.env["ir.config_parameter"].sudo()
+        prev_mode = Param.get_str("tp_env.mode") or ""
+        try:
+            Param.set_str("tp_env.mode", "production")
+            with patch.dict(os.environ, {"TP_ENV_MODE": ""}, clear=False):
+                TaskA = self.env["project.task"].with_user(self.user_a)
+                TaskB = self.env["project.task"].with_user(self.user_b)
+                CalA = self.env["calendar.event"].with_user(self.user_a)
+                CalB = self.env["calendar.event"].with_user(self.user_b)
+
+                # 1. Production mode gates Discuss RPCs & discuss videocall flag cleanly
+                with self.assertRaises(UserError):
+                    self.env["discuss.channel"].with_user(self.user_a).tp_list_share_targets()
+
+                # 2. Self-created vs assigned task ownership & assigner filters + targeted notifications
+                self_task = TaskB.tp_create_personal_task(
+                    {"name": "Self B Only Task", "deadline_iso": "2026-12-10T10:00"},
+                    operation_token="tok-pt-self-b",
+                )
+                assigned_task = TaskA.tp_create_personal_task(
+                    {
+                        "name": "Assigned A to B Task",
+                        "user_ids": [self.user_b.id],
+                        "deadline_iso": "2026-12-11T15:00",
+                    },
+                    operation_token="tok-pt-assign-ab",
+                )
+
+                # Notification went to B (not company-wide), and C has no notification or access
+                notif_b = self.env["mail.notification"].sudo().search(
+                    [("res_partner_id", "=", self.user_b.partner_id.id), ("mail_message_id.res_id", "=", assigned_task["id"])],
+                )
+                self.assertTrue(notif_b, "Assignee B must receive targeted notification")
+                notif_c = self.env["mail.notification"].sudo().search(
+                    [("res_partner_id", "=", self.user_c.partner_id.id), ("mail_message_id.res_id", "=", assigned_task["id"])],
+                )
+                self.assertFalse(notif_c, "Unrelated user C must not be notified")
+
+                ws_self = TaskB.tp_get_personal_workspace({"bucket": "all", "ownership": "self_created"})
+                self.assertIn(self_task["id"], [t["id"] for t in ws_self["tasks"]])
+                self.assertNotIn(assigned_task["id"], [t["id"] for t in ws_self["tasks"]])
+
+                ws_assigned = TaskB.tp_get_personal_workspace({"bucket": "all", "ownership": "assigned_to_me", "assigner_id": self.user_a.id})
+                self.assertIn(assigned_task["id"], [t["id"] for t in ws_assigned["tasks"]])
+                self.assertNotIn(self_task["id"], [t["id"] for t in ws_assigned["tasks"]])
+
+                # 3. Optimistic concurrency check prevents silent overwrite
+                stale_wd = "2000-01-01 00:00:00"
+                with self.assertRaises(ValidationError):
+                    TaskB.tp_save_personal_task(
+                        self_task["id"],
+                        {"name": "Stale Overwrite", "expected_write_date": stale_wd},
+                    )
+
+                # 4. Two-step completion triggers notification to assigner
+                TaskB.tp_report_or_verify_task(assigned_task["id"], "report_done", "Hoan tat bao cao")
+                notif_a_report = self.env["mail.notification"].sudo().search(
+                    [("res_partner_id", "=", self.user_a.partner_id.id), ("mail_message_id.res_id", "=", assigned_task["id"])],
+                )
+                self.assertTrue(notif_a_report, "Assigner A must receive report_done notification")
+
+                # 5. Task <-> Calendar link without duplicate task & preserving deadline + deadline overlay RBAC
+                scheduled = TaskB.tp_schedule_personal_task(
+                    assigned_task["id"],
+                    {
+                        "name": "Block time A->B",
+                        "start_iso": "2026-12-11T09:00",
+                        "stop_iso": "2026-12-11T10:30",
+                        "event_kind": "task_block",
+                    },
+                    operation_token="tok-sched-ab-001",
+                )
+                self.assertEqual(scheduled["effective_kind"], "task_block")
+                self.assertEqual(scheduled["linked_task"]["id"], assigned_task["id"])
+                refreshed_task = self.env["project.task"].sudo().browse(assigned_task["id"])
+                self.assertTrue(refreshed_task.date_deadline)
+
+                deadlines_b = TaskB.tp_get_task_deadlines_for_range("2026-12-09", "2026-12-12")
+                self.assertIn(assigned_task["id"], [d["task_id"] for d in deadlines_b])
+                deadlines_c = self.env["project.task"].with_user(self.user_c).tp_get_task_deadlines_for_range("2026-12-09", "2026-12-12")
+                self.assertNotIn(self_task["id"], [d["task_id"] for d in deadlines_c])
+
+                linkable_b = TaskB.tp_list_linkable_tasks("Self B Only", 10)
+                self.assertIn(self_task["id"], [l["id"] for l in linkable_b])
+
+                # 6. Calendar save strips use_discuss_videocall on prod + optimistic concurrency + recurrence-safe delete
+                ev_saved = CalA.tp_save_calendar_event(
+                    0,
+                    {
+                        "name": "Weekly Recurring A",
+                        "event_kind": "meeting",
+                        "start_iso": "2026-12-14T09:00",
+                        "stop_iso": "2026-12-14T10:00",
+                        "partner_ids": [self.user_b.partner_id.id],
+                        "use_discuss_videocall": True,
+                        "recurrency": True,
+                        "rrule_type_ui": "weekly",
+                        "interval": 1,
+                        "end_type": "count",
+                        "count": 3,
+                    },
+                    operation_token="tok-rec-ev-001",
+                )
+                self.assertFalse(ev_saved["videocall_location"])
+                with self.assertRaises(ValidationError):
+                    CalA.tp_save_calendar_event(
+                        ev_saved["id"],
+                        {
+                            "name": "Stale Ev Edit",
+                            "start_iso": "2026-12-14T09:30",
+                            "stop_iso": "2026-12-14T10:30",
+                            "expected_write_date": stale_wd,
+                        },
+                    )
+                with self.assertRaises(AccessError):
+                    CalB.tp_delete_calendar_event(ev_saved["id"], "self_only")
+
+                rec_id = self.env["calendar.event"].sudo().browse(ev_saved["id"]).recurrence_id.id
+                CalA.tp_delete_calendar_event(ev_saved["id"], "self_only")
+                remaining = self.env["calendar.event"].sudo().search([("recurrence_id", "=", rec_id)])
+                self.assertEqual(len(remaining), 2, "Deleting single occurrence must keep remaining 2 events")
+        finally:
+            Param.set_str("tp_env.mode", prev_mode)

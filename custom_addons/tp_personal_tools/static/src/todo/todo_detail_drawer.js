@@ -14,6 +14,7 @@ import { uuid } from "@web/core/utils/strings";
 import { TpDateTime24Field } from "@tp_web_home/inputs/time24";
 import { InlineErrors } from "@tp_web_home/validation/inline_errors";
 import { saveError } from "@tp_web_home/validation/validation";
+import { isFeatureReleased } from "@tp_branding/release_guard";
 import { TpColleaguePicker } from "../shared/colleague_picker";
 import { TpShareToDiscussDialog } from "../shared/share_to_discuss_dialog";
 import { TpScheduleTaskDialog } from "./schedule_task_dialog";
@@ -71,6 +72,8 @@ export class TpTodoDetailDrawer extends Component {
             postingComment: false,
             attempt: 0,
             serverError: null,
+            hasConflict: false,
+            writeDate: "",
             // Form fields
             id: this.props.taskId || 0,
             active: true,
@@ -161,6 +164,8 @@ export class TpTodoDetailDrawer extends Component {
 
     applyDetailData(detail) {
         this.state.id = detail.id;
+        this.state.writeDate = detail.write_date || "";
+        this.state.hasConflict = false;
         this.state.active = Boolean(detail.active);
         this.state.canWrite = Boolean(detail.can_write);
         this.state.canUploadEvidence = Boolean(
@@ -336,6 +341,7 @@ export class TpTodoDetailDrawer extends Component {
                     text: c.text,
                     checked: Boolean(c.checked),
                 })),
+                expected_write_date: this.state.writeDate || "",
             };
             if (this.props.isNew && !this.state.id) {
                 const created = await this.orm.call("project.task", "tp_create_personal_task", [
@@ -357,7 +363,11 @@ export class TpTodoDetailDrawer extends Component {
             this.props.onSaved?.(updatedDetail, { created: false });
             return true;
         } catch (err) {
-            this.state.serverError = saveError(err, { verb: "lưu công việc" });
+            const parsed = saveError(err, { verb: "lưu công việc" });
+            this.state.serverError = parsed;
+            const rawMsg = String(parsed?.message || parsed?.summary || "");
+            this.state.hasConflict =
+                rawMsg.includes("cập nhật ở nơi khác") || rawMsg.includes("cập nhật bởi phiên khác");
             return false;
         } finally {
             this.state.saving = false;
@@ -497,8 +507,26 @@ export class TpTodoDetailDrawer extends Component {
         });
     }
 
+    get isDiscussReleased() {
+        return isFeatureReleased("personal_tools.discuss");
+    }
+
+    async openLinkedEvent(ev, calEv) {
+        if (!calEv?.id || ev?.ctrlKey || ev?.metaKey || ev?.button === 1) {
+            return;
+        }
+        ev?.preventDefault?.();
+        await this.actionService.doAction("calendar.action_calendar_event", {
+            clearBreadcrumbs: true,
+            additionalContext: {
+                active_id: calEv.id,
+                default_calendar_event_id: calEv.id,
+            },
+        });
+    }
+
     openShareDialog() {
-        if (!this.state.id) {
+        if (!this.state.id || !this.isDiscussReleased) {
             return;
         }
         this.dialog.add(TpShareToDiscussDialog, {

@@ -11,8 +11,8 @@
     --tp-pt-surface-subtle: #f8fafc;
     --tp-pt-border: #d6dfea;
     --tp-pt-border-strong: #b6c5d8;
-    --tp-pt-text: #172b4d;
-    --tp-pt-text-muted: #526580;
+    --tp-pt-text: #182230;
+    --tp-pt-text-muted: #475467;
     --tp-pt-success: #16805d;
     --tp-pt-success-bg: #ecfdf5;
     --tp-pt-success-border: #a7f3d0;
@@ -23,13 +23,22 @@
     --tp-pt-danger-bg: #fef2f2;
     --tp-pt-danger-border: #fecaca;
 
-    // Per-tool identity accents
-    --tp-pt-todo-accent: #1766c0;
-    --tp-pt-todo-soft: #ebf3fc;
-    --tp-pt-cal-accent: #0d8a7b;
-    --tp-pt-cal-soft: #e6f6f4;
+    // Per-tool identity accents (Todo = green/teal, Calendar = blue)
+    --tp-pt-todo-accent: #0d7a5f;
+    --tp-pt-todo-accent-hover: #0a634d;
+    --tp-pt-todo-soft: #e6f6f1;
+    --tp-pt-cal-accent: #1766c0;
+    --tp-pt-cal-accent-hover: #12539e;
+    --tp-pt-cal-soft: #eaf2fd;
     --tp-pt-chat-accent: #4f46e5;
     --tp-pt-chat-soft: #eef2ff;
+
+    // 5 Calendar category accents
+    --tp-cal-cat-personal: #1766c0;
+    --tp-cal-cat-meeting: #6d28d9;
+    --tp-cal-cat-field_trip: #b76a08;
+    --tp-cal-cat-department: #0d8a7b;
+    --tp-cal-cat-task_block: #0d7a5f;
 
     --tp-pt-radius-input: 8px;
     --tp-pt-radius-panel: 12px;
@@ -105,8 +114,20 @@ body.o_tp_personal_discuss_active {
         color: #ffffff;
 
         &:hover:not(:disabled) {
-            background: #0a7265;
-            border-color: #0a7265;
+            background: var(--tp-pt-cal-accent-hover);
+            border-color: var(--tp-pt-cal-accent-hover);
+            color: #ffffff;
+        }
+    }
+
+    .tp-pt-btn-todo {
+        background: var(--tp-pt-todo-accent);
+        border-color: var(--tp-pt-todo-accent);
+        color: #ffffff;
+
+        &:hover:not(:disabled) {
+            background: var(--tp-pt-todo-accent-hover);
+            border-color: var(--tp-pt-todo-accent-hover);
             color: #ffffff;
         }
     }

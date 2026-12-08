@@ -1,4 +1,5 @@
-import { Component, onWillStart, proxy, signal, useProps } from "@odoo/owl";
+import { Component, onWillStart, onWillUnmount, proxy, signal, useProps } from "@odoo/owl";
+import { useAskRecurrenceUpdatePolicy } from "@calendar/views/ask_recurrence_update_policy_hook";
 import { ConfirmationDialog } from "@web/core/confirmation_dialog/confirmation_dialog";
 import { Dialog } from "@web/core/dialog/dialog";
 import { useService } from "@web/core/utils/hooks";
@@ -6,6 +7,7 @@ import { uuid } from "@web/core/utils/strings";
 import { TpDateTime24Field } from "@tp_web_home/inputs/time24";
 import { InlineErrors } from "@tp_web_home/validation/inline_errors";
 import { saveError } from "@tp_web_home/validation/validation";
+import { isFeatureReleased } from "@tp_branding/release_guard";
 import { TpColleaguePicker } from "../shared/colleague_picker";
 import { TpShareToDiscussDialog } from "../shared/share_to_discuss_dialog";
 
@@ -78,6 +80,8 @@ export class TpCalendarEventDialog extends Component {
         this.dialog = useService("dialog");
         this.notification = useService("notification");
         this.actionService = useService("action");
+        this.askRecurrenceUpdatePolicy = useAskRecurrenceUpdatePolicy();
+        this.taskSearchTimer = null;
 
         const slot = buildDefaultTimes(this.props.initialSlot);
         const untilDt = new Date(Date.now() + 86400000 * 14);
@@ -89,13 +93,20 @@ export class TpCalendarEventDialog extends Component {
             loadError: null,
             readOnlyMode: false,
             maskedPrivate: false,
+            hasConflict: false,
             eventId: Number(this.props.eventId || 0),
+            writeDate: "",
             detailCard: null,
 
             // Form fields
             name: this.props.initialSlot?.title || "",
             eventKind: "personal",
             projectId: 0,
+            linkedTaskId: 0,
+            linkedTaskName: "",
+            linkableTasks: [],
+            taskSearchQuery: "",
+            showTaskPicker: false,
             roomId: 0,
             calendarId: 0,
             allday: slot.allday,
@@ -151,13 +162,24 @@ export class TpCalendarEventDialog extends Component {
         onWillStart(async () => {
             await this.bootstrapDialog();
         });
+
+        onWillUnmount(() => {
+            if (this.taskSearchTimer) {
+                clearTimeout(this.taskSearchTimer);
+            }
+        });
     }
 
     async bootstrapDialog() {
         this.state.loading = true;
         this.state.loadError = null;
+        this.state.hasConflict = false;
         try {
-            const boot = await this.orm.call("calendar.event", "tp_get_calendar_bootstrap", []);
+            const [boot, tasks] = await Promise.all([
+                this.orm.call("calendar.event", "tp_get_calendar_bootstrap", []),
+                this.orm.call("project.task", "tp_list_linkable_tasks", ["", 30]).catch(() => []),
+            ]);
+            this.state.linkableTasks = Array.isArray(tasks) ? tasks : [];
             this.state.selfPartnerId = boot?.self_partner_id || 0;
             this.state.writableCalendars = (boot?.my_calendars || []).concat(
                 (boot?.shared_calendars || []).filter((c) => c.can_write)
@@ -192,11 +214,15 @@ export class TpCalendarEventDialog extends Component {
 
     applyDetailCard(card) {
         this.state.detailCard = card;
+        this.state.writeDate = card.write_date || "";
+        this.state.hasConflict = false;
         this.state.maskedPrivate = Boolean(card.is_masked_private);
         this.state.readOnlyMode = Boolean(card.is_masked_private || !card.user_can_edit);
         this.state.name = card.name || "";
         this.state.eventKind = card.event_kind || "personal";
         this.state.projectId = card.project?.id || 0;
+        this.state.linkedTaskId = card.linked_task?.id || 0;
+        this.state.linkedTaskName = card.linked_task?.name || "";
         this.state.roomId =
             card.room && card.room_booking_state === "confirmed" ? card.room.id : 0;
         this.state.attachments = card.attachments || [];
@@ -210,7 +236,7 @@ export class TpCalendarEventDialog extends Component {
         }
         this.state.location = card.location || "";
         this.state.videocallLocation = card.videocall_location || "";
-        this.state.useDiscussVideocall = card.videocall_source === "discuss";
+        this.state.useDiscussVideocall = this.isDiscussReleased && card.videocall_source === "discuss";
         this.state.notes = card.notes_text || "";
         this.state.privacy = card.privacy || "public";
         this.state.showAs = card.show_as || "busy";
@@ -522,11 +548,58 @@ export class TpCalendarEventDialog extends Component {
         }
     }
 
+    onTaskSearchInput(ev) {
+        const q = ev.target.value || "";
+        this.state.taskSearchQuery = q;
+        if (this.taskSearchTimer) {
+            clearTimeout(this.taskSearchTimer);
+        }
+        this.taskSearchTimer = setTimeout(async () => {
+            try {
+                const list = await this.orm.call("project.task", "tp_list_linkable_tasks", [q, 30]);
+                this.state.linkableTasks = Array.isArray(list) ? list : [];
+            } catch {
+                // ignore transient search failure
+            }
+        }, 220);
+    }
+
+    selectLinkedTask(t) {
+        this.state.linkedTaskId = t.id;
+        this.state.linkedTaskName = t.name;
+        this.state.showTaskPicker = false;
+        if (!this.state.eventId && this.state.eventKind === "personal") {
+            this.state.eventKind = "task_block";
+        }
+        this.markDirty();
+    }
+
+    clearLinkedTask() {
+        this.state.linkedTaskId = 0;
+        this.state.linkedTaskName = "";
+        this.markDirty();
+    }
+
+    async openLinkedTask(ev, taskId) {
+        const tid = Number(taskId || 0);
+        if (!tid || ev?.ctrlKey || ev?.metaKey || ev?.button === 1) {
+            return;
+        }
+        ev?.preventDefault?.();
+        this.props.close();
+        await this.actionService.doAction("tp_personal_tools.action_personal_todo", {
+            clearBreadcrumbs: true,
+            additionalContext: { active_id: tid, default_task_id: tid },
+            props: { resId: tid },
+        });
+    }
+
     async onSave() {
         if (this.state.busy || this.state.readOnlyMode) {
             return;
         }
         this.state.serverError = null;
+        this.state.hasConflict = false;
         this.state.attempt++;
         if (this.fieldErrors.length) {
             return;
@@ -537,6 +610,8 @@ export class TpCalendarEventDialog extends Component {
                 name: this.state.name.trim(),
                 event_kind: this.state.eventKind || "personal",
                 project_id: Number(this.state.projectId) || 0,
+                linked_task_id: Number(this.state.linkedTaskId) || 0,
+                expected_write_date: this.state.writeDate || "",
                 room_id: Number(this.state.roomId) || 0,
                 room_booking_state: Number(this.state.roomId) ? "confirmed" : "none",
                 calendar_id: Number(this.state.calendarId) || false,
@@ -547,7 +622,7 @@ export class TpCalendarEventDialog extends Component {
                 stop_date: this.state.stopDate,
                 partner_ids: this.state.invitedColleagues.map((c) => c.partner_id),
                 location: this.state.location,
-                use_discuss_videocall: this.state.useDiscussVideocall,
+                use_discuss_videocall: this.isDiscussReleased && this.state.useDiscussVideocall,
                 videocall_location: this.state.videocallLocation,
                 notes: this.state.notes,
                 privacy: this.state.privacy,
@@ -577,7 +652,11 @@ export class TpCalendarEventDialog extends Component {
             await this.props.onSaved?.(savedCard);
             this.props.close();
         } catch (err) {
-            this.state.serverError = saveError(err, { verb: "lưu lịch làm việc" });
+            const parsed = saveError(err, { verb: "lưu lịch làm việc" });
+            this.state.serverError = parsed;
+            const rawMsg = String(parsed?.message || parsed?.summary || "");
+            this.state.hasConflict =
+                rawMsg.includes("cập nhật ở nơi khác") || rawMsg.includes("cập nhật bởi phiên khác");
         } finally {
             this.state.busy = false;
         }
@@ -608,8 +687,12 @@ export class TpCalendarEventDialog extends Component {
         }
     }
 
+    get isDiscussReleased() {
+        return isFeatureReleased("personal_tools.discuss");
+    }
+
     onOpenShare() {
-        if (!this.state.eventId || this.state.maskedPrivate) {
+        if (!this.state.eventId || this.state.maskedPrivate || !this.isDiscussReleased) {
             return;
         }
         this.dialog.add(TpShareToDiscussDialog, {
@@ -619,9 +702,16 @@ export class TpCalendarEventDialog extends Component {
         });
     }
 
-    onRequestDelete() {
+    async onRequestDelete() {
         if (!this.state.eventId || this.state.readOnlyMode) {
             return;
+        }
+        let recurrenceScope = "self_only";
+        if (this.state.wasRecurring) {
+            recurrenceScope = await this.askRecurrenceUpdatePolicy();
+            if (!recurrenceScope) {
+                return;
+            }
         }
         this.dialog.add(ConfirmationDialog, {
             title: "Xóa lịch làm việc",
@@ -632,7 +722,10 @@ export class TpCalendarEventDialog extends Component {
             confirm: async () => {
                 this.state.busy = true;
                 try {
-                    await this.orm.unlink("calendar.event", [this.state.eventId]);
+                    await this.orm.call("calendar.event", "tp_delete_calendar_event", [
+                        this.state.eventId,
+                        recurrenceScope,
+                    ]);
                     this.notification.add("Đã xóa sự kiện khỏi lịch.", { type: "success" });
                     await this.props.onDeleted?.(this.state.eventId);
                     this.props.close();

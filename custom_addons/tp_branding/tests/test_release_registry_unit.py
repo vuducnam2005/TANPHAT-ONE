@@ -74,11 +74,14 @@ class TestReleaseRegistryUnit(unittest.TestCase):
         with patch.dict(os.environ, {'TP_ENV_MODE': 'production'}, clear=False):
             self.assertEqual(rr.get_release_mode(None), 'production')
             self.assertTrue(rr.is_feature_released(None, 'hr.workspace'))
-            self.assertTrue(rr.is_feature_released(None, 'kd.workspace'))
+            self.assertTrue(rr.is_feature_released(None, 'personal_tools.todo'))
+            self.assertTrue(rr.is_feature_released(None, 'personal_tools.calendar'))
             self.assertTrue(rr.is_feature_released(None, 'digital_office.announcements'))
             self.assertTrue(rr.is_feature_released(None, 'enterprise_ops.ai_assistant'))
 
             for withdrawn_key in (
+                'kd.workspace',
+                'personal_tools.discuss',
                 'home.placeholder_departments',
                 'hr.department_workspace',
                 'digital_office.meeting_minutes',
@@ -121,6 +124,15 @@ class TestReleaseRegistryUnit(unittest.TestCase):
                 '/app/expenses',
                 '/app/m-tp.report.document',
                 '/app/m-tp.project.dossier/5',
+                '/app/khkd/tong-quan',
+                '/app/khkd/wbs',
+                '/app/khkd/bao-cao',
+                '/app/ke-hoach-kinh-doanh',
+                '/app/hop-dong',
+                '/app/ca-nhan/trao-doi',
+                '/app/ca-nhan/trao-doi/12',
+                '/app/discuss',
+                '/app/trao-doi',
             )
             for path in blocked_urls:
                 self.assertIsNotNone(rr.find_unreleased_feature_for_url(None, path), path)
@@ -135,13 +147,10 @@ class TestReleaseRegistryUnit(unittest.TestCase):
                 '/app/van-phong-so',
                 '/app/van-phong-so/thong-bao',
                 '/app/dieu-hanh/tro-ly-ai',
-                '/app/khkd/tong-quan',
-                '/app/khkd/wbs',
-                '/app/khkd/bao-cao',
                 '/app/de-nghi/bao-cao',
                 '/app/ca-nhan/cong-viec',
+                '/app/ca-nhan/cong-viec/tao-moi',
                 '/app/ca-nhan/lich-lam-viec',
-                '/app/ca-nhan/trao-doi',
                 '/app/quan-tri/cai-dat',
             )
             for path in allowed_urls:
@@ -181,6 +190,15 @@ class TestReleaseRegistryUnit(unittest.TestCase):
                 rr.find_unreleased_feature_for_rpc(None, 'tp.report.document', 'search_read')['key'],
                 'reporting.workspace',
             )
+            self.assertEqual(
+                rr.find_unreleased_feature_for_rpc(None, 'tp.contract', 'search_read')['key'],
+                'kd.workspace',
+            )
+            self.assertEqual(
+                rr.find_unreleased_feature_for_rpc(None, 'discuss.channel', 'tp_list_share_targets')['key'],
+                'personal_tools.discuss',
+            )
+            self.assertIsNone(rr.find_unreleased_feature_for_rpc(None, 'discuss.channel', 'search_read'))
 
     def test_production_overrides_and_malformed_json_ignored(self):
         env_vals = {

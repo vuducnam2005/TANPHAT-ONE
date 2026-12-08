@@ -21,7 +21,7 @@ from odoo.addons.tp_branding.env_info import (
 
 _logger = logging.getLogger(__name__)
 
-RELEASE_CATALOG_VERSION = '2026.12.07-rel-prune-001'
+RELEASE_CATALOG_VERSION = '2026.12.07-personal-tools-rel-prune-002'
 UNRELEASED_ACTION_TAG = 'tp_branding.feature_unreleased'
 UNRELEASED_MESSAGE = 'Chức năng này chưa được phát hành.'
 
@@ -170,28 +170,32 @@ RELEASE_FEATURES = (
         url_exact=('/app/dieu-hanh/tro-ly-ai', '/app/tro-ly-ai'),
     ),
     _feature(
-        'personal_tools.workspace',
-        label='Công cụ cá nhân (Việc cá nhân, Lịch làm việc, Trao đổi)',
-        addon='tp_personal_tools,project_todo,calendar,mail',
+        'personal_tools.todo',
+        label='Việc cá nhân',
+        addon='tp_personal_tools,project_todo',
         production=True,
-        release_version='20.0.2.0.3',
-        basis='Live 1 sự kiện lịch họp dự án, 2 kênh trao đổi, KPIs & Agenda Trang chủ',
-        menu_xmlids=('project_todo.menu_todo_todos', 'calendar.mail_menu_calendar', 'mail.menu_root_discuss'),
+        release_version='20.0.2.1.0',
+        basis='PERSONAL-TOOLS-001: Việc tự tạo + việc được giao (`project.task`, `project.task.stage.personal`), KPI & Agenda Trang chủ',
+        menu_xmlids=('project_todo.menu_todo_todos',),
+        action_xmlids=(
+            'tp_personal_tools.action_personal_todo',
+            'project_todo.project_task_action_todo',
+        ),
+        action_tags=('tp_personal_tools.todo_workspace',),
+        url_exact=('/app/to-do', '/app/cong-viec-ca-nhan'),
+        url_prefixes=('/app/ca-nhan/cong-viec',),
     ),
     _feature(
-        'kd.workspace',
-        label='Kế hoạch Kinh doanh, Hợp đồng & Nghiệm thu',
-        addon='tp_kd_workspace,tp_project,tp_contract,tp_core',
+        'personal_tools.calendar',
+        label='Lịch làm việc',
+        addon='tp_personal_tools,calendar',
         production=True,
-        release_version='20.0.1.11.4',
-        basis='KD-UI-001..007, KD-PROJECT-RESTRUCTURE-001; 4 nhân sự thực tế đã gán phạm vi KH-KD',
-        menu_xmlids=('tp_kd_workspace.menu_kd',),
-        action_xmlids=(
-            'tp_contract.action_tp_contracts_list',
-            'tp_contract.action_tp_contracts',
-            'tp_core.action_work_items',
-        ),
-        url_prefixes=('/app/khkd', '/app/hop-dong', '/app/danh-muc-hang-muc'),
+        release_version='20.0.2.1.0',
+        basis='PERSONAL-TOOLS-001: Lịch làm việc cá nhân/nhóm/phòng họp (`calendar.event`, `tp.meeting.room`) & liên kết Việc cá nhân',
+        menu_xmlids=('calendar.mail_menu_calendar',),
+        action_xmlids=('calendar.action_calendar_event',),
+        url_exact=('/app/calendar', '/app/lich-lam-viec'),
+        url_prefixes=('/app/ca-nhan/lich-lam-viec',),
     ),
     _feature(
         'admin.technical',
@@ -206,6 +210,117 @@ RELEASE_FEATURES = (
     # ------------------------------------------------------------------
     # WITHDRAWN FROM PRODUCTION (production=False, dev_review=True)
     # ------------------------------------------------------------------
+    _feature(
+        'kd.workspace',
+        label='Kế hoạch Kinh doanh, Hợp đồng & Nghiệm thu',
+        addon='tp_kd_workspace,tp_project,tp_contract,tp_core',
+        production=False,
+        release_version='dev-only',
+        basis='REL-PRUNE-002: thu hồi không gian Kế hoạch Kinh doanh khỏi Production (giữ dữ liệu dự án & phân công công việc trong Việc cá nhân)',
+        menu_xmlids=(
+            'tp_kd_workspace.menu_kd',
+            'tp_contract.menu_tp_contracts',
+        ),
+        action_xmlids=('tp_core.action_work_items',),
+        action_xmlid_prefixes=('tp_kd_workspace.', 'tp_contract.'),
+        url_exact=('/app/ke-hoach-kinh-doanh',),
+        url_prefixes=('/app/khkd', '/app/hop-dong', '/app/danh-muc-hang-muc'),
+        url_slug_prefixes=('/app/khkd-',),
+        dedicated_models=(
+            'tp.kd.overview',
+            'tp.kd.grant',
+            'tp.kd.document',
+            'tp.kd.dataset',
+            'tp.kd.dataset.entry',
+            'tp.kd.head.event',
+            'tp.kd.head.command',
+            'tp.kd.opportunity.money',
+            'tp.kd.report.center',
+            'tp.kd.review.document',
+            'tp.kd.transition',
+            'tp.project.perspective',
+            'tp.project.participation',
+            'tp.project.update',
+            'tp.project.command',
+            'tp.task.command',
+            'tp.task.update',
+            'tp.bid.package',
+            'tp.bid.package.amount',
+            'tp.allocation',
+            'tp.allocation.amount',
+            'tp.allocation.event',
+            'tp.allocation.event.amount',
+            'tp.production',
+            'tp.production.amount',
+            'tp.production.event',
+            'tp.production.event.amount',
+            'tp.acceptance',
+            'tp.acceptance.amount',
+            'tp.acceptance.event',
+            'tp.acceptance.event.amount',
+            'tp.payment.request',
+            'tp.payment.request.amount',
+            'tp.payment.request.event',
+            'tp.payment.request.event.amount',
+            'tp.periodic.plan',
+            'tp.periodic.plan.amount',
+            'tp.periodic.plan.event',
+            'tp.periodic.plan.event.amount',
+            'tp.obligation',
+            'tp.obligation.event',
+            'tp.credential',
+            'tp.credential.event',
+            'tp.contract',
+            'tp.contract.revision',
+            'tp.contract.document',
+            'tp.contract.audit',
+            'tp.contract.audit.amount',
+            'tp.contract.outbox',
+            'tp.contract.idempotency',
+            'tp.contract.line',
+            'tp.contract.line.amount',
+            'tp.contract.submission',
+            'tp.contract.submission.amount',
+            'tp.contract.workflow',
+            'tp.contract.native.draft',
+            'tp.contract.native.amendment',
+            'tp.contract.native.submit',
+            'tp.contract.native.return',
+            'tp.contract.native.rework',
+            'tp.contract.native.draft.line',
+            'tp.contract.native.amount.input',
+            'tp.contract.native.return.issue',
+            'tp.approval.reference',
+            'tp.approval.reference.amount',
+            'tp.work.item',
+        ),
+        controller_prefixes=('/tp_kd/',),
+    ),
+    _feature(
+        'personal_tools.discuss',
+        label='Trao đổi',
+        addon='mail,tp_personal_tools',
+        production=False,
+        release_version='dev-only',
+        basis='REL-PRUNE-002: thu hồi ứng dụng trò chuyện độc lập Trao đổi khỏi Production (giữ mail, bus, thông báo & bình luận trên việc)',
+        menu_xmlids=('mail.menu_root_discuss',),
+        action_xmlids=('mail.action_discuss', 'mail.discuss_channel_action'),
+        action_tags=('mail.action_discuss',),
+        url_exact=('/app/discuss', '/app/trao-doi'),
+        url_prefixes=('/app/ca-nhan/trao-doi', '/app/discuss', '/app/trao-doi'),
+        dedicated_rpc_methods=(
+            ('discuss.channel', 'tp_get_channel_creation_options'),
+            ('discuss.channel', 'tp_preview_scoped_members'),
+            ('discuss.channel', 'tp_create_scoped_channel'),
+            ('discuss.channel', 'tp_sync_scoped_channel_members'),
+            ('discuss.channel', 'tp_preview_message_for_task'),
+            ('discuss.channel', 'tp_create_task_from_message'),
+            ('discuss.channel', 'tp_list_share_targets'),
+            ('discuss.channel', 'tp_list_shareable_personal_items'),
+            ('discuss.channel', 'tp_share_record_to_channel'),
+            ('discuss.channel', 'tp_create_internal_channel'),
+        ),
+    ),
     _feature(
         'home.placeholder_departments',
         label='Thẻ phòng ban khung (Thiết kế, Kỹ thuật, BIM-QC, Kế toán, TADIC)',
@@ -757,6 +872,7 @@ def get_client_release_payload(env):
     unreleased = get_unreleased_specs(env)
 
     menu_xmlids = set()
+    action_xmlid_prefixes = set()
     action_tags = set()
     action_tag_prefixes = set()
     url_exact = set()
@@ -767,6 +883,7 @@ def get_client_release_payload(env):
     hash_unit_keys = set()
     for spec in unreleased:
         menu_xmlids.update(spec['menu_xmlids'])
+        action_xmlid_prefixes.update(spec['action_xmlid_prefixes'])
         action_tags.update(spec['action_tags'])
         action_tag_prefixes.update(spec['action_tag_prefixes'])
         url_exact.update(spec['url_exact'])
@@ -785,6 +902,7 @@ def get_client_release_payload(env):
         'features': states,
         'unreleased_menu_xmlids': sorted(menu_xmlids),
         'unreleased_action_xmlids': action_xmlids,
+        'unreleased_action_xmlid_prefixes': sorted(action_xmlid_prefixes),
         'unreleased_action_ids': action_ids,
         'unreleased_action_tags': sorted(action_tags),
         'unreleased_action_tag_prefixes': sorted(action_tag_prefixes),

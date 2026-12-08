@@ -22,6 +22,8 @@ from odoo.exceptions import AccessError, MissingError, ValidationError
 from odoo.fields import Domain
 from odoo.tools import html2plaintext
 
+from odoo.addons.tp_branding.release_registry import require_feature_released
+
 
 def _user_tz(env):
     tz_name = env.user.tz or env.company.partner_id.tz or "Asia/Ho_Chi_Minh"
@@ -149,6 +151,7 @@ class PersonalDiscussChannel(models.Model):
     def tp_get_channel_creation_options(self):
         """Return caller's permitted departments and projects for creating linked channels."""
         self.env["res.users"]._tp_require_internal_caller()
+        require_feature_released(self.env, "personal_tools.discuss")
         depts = self.env["hr.department"].search([("active", "=", True)], order="name asc", limit=100)
         projects = self.env["project.project"].search([("active", "=", True)], order="name asc", limit=150)
         return {
@@ -167,6 +170,7 @@ class PersonalDiscussChannel(models.Model):
     def tp_preview_scoped_members(self, scope, source_id):
         """Preview exact members that will be added from a department or project before creating."""
         self.env["res.users"]._tp_require_internal_caller()
+        require_feature_released(self.env, "personal_tools.discuss")
         sid = int(source_id or 0)
         if not sid:
             return []
@@ -190,6 +194,7 @@ class PersonalDiscussChannel(models.Model):
     def tp_create_scoped_channel(self, vals, operation_token=""):
         """Create a Project-linked or Department-linked private group/channel with rule-based members."""
         self.env["res.users"]._tp_require_internal_caller()
+        require_feature_released(self.env, "personal_tools.discuss")
         vals = dict(vals or {})
         scope = str(vals.get("scope") or "").strip()
         if scope not in ("department", "project"):
@@ -287,6 +292,7 @@ class PersonalDiscussChannel(models.Model):
           channel manager can explicitly review/remove transferred members if desired.
         """
         self.env["res.users"]._tp_require_internal_caller()
+        require_feature_released(self.env, "personal_tools.discuss")
         ch = self.browse(int(channel_id or 0)).exists()
         if not ch:
             raise MissingError(self.env._("Hội thoại không tồn tại."))
@@ -324,6 +330,7 @@ class PersonalDiscussChannel(models.Model):
     def tp_preview_message_for_task(self, message_id):
         """Return safe preview payload for converting a Discuss `mail.message` into a task."""
         self.env["res.users"]._tp_require_internal_caller()
+        require_feature_released(self.env, "personal_tools.discuss")
         mid = int(message_id or 0)
         msg = self.env["mail.message"].sudo().browse(mid).exists()
         if not msg or msg.model != "discuss.channel" or not msg.res_id:
@@ -377,6 +384,7 @@ class PersonalDiscussChannel(models.Model):
         - Prevents duplicate task creation via `operation_token`.
         """
         self.env["res.users"]._tp_require_internal_caller()
+        require_feature_released(self.env, "personal_tools.discuss")
         preview = self.tp_preview_message_for_task(message_id)
         channel = self.browse(preview["channel_id"])
         vals = dict(vals or {})
@@ -476,6 +484,7 @@ class PersonalDiscussChannel(models.Model):
     def tp_list_share_targets(self, query="", limit=30):
         """Return active conversations (`chat`, `group`, `channel`) the caller can post to."""
         self.env["res.users"]._tp_require_internal_caller()
+        require_feature_released(self.env, "personal_tools.discuss")
         safe_limit = max(1, min(int(limit or 30), 60))
         odoobot_id = self.env["ir.model.data"]._xmlid_to_res_id("base.partner_root") or 0
 
@@ -520,6 +529,7 @@ class PersonalDiscussChannel(models.Model):
     def tp_list_shareable_personal_items(self, kind="todo", query="", limit=25):
         """List caller's own permitted Tasks or Calendar Events for link insertion."""
         self.env["res.users"]._tp_require_internal_caller()
+        require_feature_released(self.env, "personal_tools.discuss")
         safe_limit = max(1, min(int(limit or 25), 50))
         q = (query or "").strip()
         tz = _user_tz(self.env)
@@ -582,6 +592,7 @@ class PersonalDiscussChannel(models.Model):
     ):
         """Post a safe internal link to a Task or Calendar Event into a Discuss channel."""
         self.env["res.users"]._tp_require_internal_caller()
+        require_feature_released(self.env, "personal_tools.discuss")
         if target_model not in ("project.task", "calendar.event"):
             raise ValidationError(self.env._("Loại liên kết chia sẻ không được hỗ trợ."))
 
@@ -651,6 +662,7 @@ class PersonalDiscussChannel(models.Model):
     def tp_create_internal_channel(self, name, description="", operation_token=""):
         """Create an internal company channel (`group_public_id = base.group_user`) idempotently."""
         self.env["res.users"]._tp_require_internal_caller()
+        require_feature_released(self.env, "personal_tools.discuss")
         clean_name = str(name or "").strip()
         if not clean_name:
             raise ValidationError(self.env._("Vui lòng nhập tên kênh nội bộ."))
