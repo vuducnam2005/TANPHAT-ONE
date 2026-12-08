@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_tp_data_admin_wizard_form" model="ir.ui.view">
+        <field name="name">tp.data.admin.wizard.form</field>
+        <field name="model">tp.data.admin.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Xác nhận thao tác quản trị dữ liệu">
+                <field name="operation" invisible="1"/>
+                <field name="res_model" invisible="1"/>
+                <field name="res_ids_json" invisible="1"/>
+                <field name="expected_digest" invisible="1"/>
+                <field name="operation_key" invisible="1"/>
+                <field name="blocked" invisible="1"/>
+                <field name="is_purge" invisible="1"/>
+                <field name="is_room" invisible="1"/>
+                <field name="preview_html" nolabel="1" class="o_tp_data_admin_preview"/>
+                <group>
+                    <field name="target_room_id" invisible="not is_room" options="{'no_create': True}"/>
+                    <field name="reason" required="1"
+                           placeholder="Lý do (bắt buộc, lưu vào nhật ký quản trị; ghi chú quản trị khi chọn thao tác Ghi chú)"/>
+                    <field name="confirm_text" invisible="not is_purge" required="is_purge" placeholder="XÓA VĨNH VIỄN"/>
+                </group>
+                <footer>
+                    <button name="action_confirm" type="object" string="Xác nhận" class="btn-primary"
+                            invisible="blocked or is_purge" data-hotkey="q"/>
+                    <button name="action_confirm" type="object" string="Xóa vĩnh viễn" class="btn-danger"
+                            invisible="blocked or not is_purge" data-hotkey="q"/>
+                    <button name="action_refresh" type="object" string="Xem trước lại" class="btn-secondary"/>
+                    <button string="Hủy" class="btn-secondary" special="cancel" data-hotkey="x"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+</odoo>
