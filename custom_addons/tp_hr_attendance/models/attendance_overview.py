@@ -10,6 +10,7 @@ import base64
 import json
 from collections import defaultdict
 from datetime import UTC, datetime, time, timedelta
+from zoneinfo import ZoneInfo
 
 from odoo import api, fields, models
 from odoo.exceptions import AccessError, UserError
@@ -20,6 +21,7 @@ from .attendance_common import (
     OFFICER,
     can,
     is_correction_admin,
+    local_now,
     local_today,
     utc_to_local,
 )
@@ -263,10 +265,61 @@ class AttendanceDayOverview(models.Model):
 
     # ------------------------------------------------------------- scope
     @api.model
-    def _tp_period(self, params, modes=SHEET_MODES):
+    def _tp_now_utc(self):
+        return fields.Datetime.now()
+
+    @api.model
+    def _tp_business_tz(self, company):
+        if company:
+            sources = self.env['tp.hr.attendance.source'].sudo().search([
+                ('company_id', '=', company.id),
+                ('kind', '=', 'enti_api'),
+            ])
+            preferred = sources.filtered(lambda s: s.live_enabled and s.state != 'paused')[:1] or sources[:1]
+            candidate = (preferred.timezone or '').strip() if preferred else ''
+            if candidate:
+                try:
+                    ZoneInfo(candidate)
+                    return candidate
+                except Exception:
+                    pass
+        return DEFAULT_TZ
+
+    @api.model
+    def _tp_server_clock(self, company=None, now_utc=None, tz_name=None):
+        """Return server-authoritative business clock metadata + local datetime + naive UTC instant."""
+        tz_name = tz_name or self._tp_business_tz(company)
+        zone = ZoneInfo(tz_name or DEFAULT_TZ)
+        utc_raw = now_utc if now_utc is not None else self._tp_now_utc()
+        utc_aware = utc_raw.replace(tzinfo=UTC) if utc_raw.tzinfo is None else utc_raw.astimezone(UTC)
+        utc_naive = utc_aware.replace(tzinfo=None)
+        local_dt = utc_aware.astimezone(zone)
+        today = local_dt.date()
+        next_day = today + timedelta(days=1)
+        next_midnight_local = datetime.combine(next_day, time.min).replace(tzinfo=zone)
+        now_ms = int(utc_aware.timestamp() * 1000)
+        next_midnight_ms = int(next_midnight_local.astimezone(UTC).timestamp() * 1000)
+        clock = {
+            'tz': tz_name,
+            'today': today.isoformat(),
+            'now_iso': local_dt.isoformat(timespec='seconds'),
+            'now_label': local_dt.strftime('%H:%M:%S %d/%m/%Y'),
+            'now_ms': now_ms,
+            'next_day': next_day.isoformat(),
+            'next_midnight_iso': next_midnight_local.isoformat(timespec='seconds'),
+            'next_midnight_ms': next_midnight_ms,
+            'ms_until_next_day': max(0, next_midnight_ms - now_ms),
+        }
+        return clock, local_dt, utc_naive
+
+    @api.model
+    def _tp_period(self, params, modes=SHEET_MODES, today=None):
         mode = params.get('mode') if params.get('mode') in modes else 'day'
-        today = local_today(DEFAULT_TZ)
-        anchor = self._tp_parse_date(params.get('date')) or today
+        if today is None:
+            _clock, local_dt, _utc = self._tp_server_clock(self.env.company)
+            today = local_dt.date()
+        follow_current = bool(params.get('follow_current')) and mode != 'range'
+        anchor = today if follow_current else (self._tp_parse_date(params.get('date')) or today)
         if mode == 'range':
             start, end = self._tp_parse_date(params.get('from')), self._tp_parse_date(params.get('to'))
             if not start or not end or end < start:
@@ -637,7 +690,9 @@ class AttendanceDayOverview(models.Model):
             latest_corr.setdefault((corr.employee_id.id, corr.work_date), corr)
         cleared_map = {k: c for k, c in latest_corr.items() if c.operation_kind == 'clear_day'}
         plan = self._tp_plan(company, ids, start, end)
-        now = utc_to_local(fields.Datetime.now())
+        now = self.env.context.get('_tp_att_now_local') or local_now(
+            self._tp_business_tz(company), now_utc=self._tp_now_utc(),
+        )
         now_hour = now.hour + now.minute / 60
 
         def _hhmm_to_float(clock_str):
@@ -1027,7 +1082,7 @@ class AttendanceDayOverview(models.Model):
                 for employee_id in people_ids}
 
     @api.model
-    def _tp_source_strip(self, company, today):
+    def _tp_source_strip(self, company, today, now_utc=None):
         """Where the data comes from and how fresh it is; ENTI error details only for attendance processors."""
         updated, applied = self._tp_updated(company)
         Source = self.env['tp.hr.attendance.source'].sudo()
@@ -1069,7 +1124,8 @@ class AttendanceDayOverview(models.Model):
             elif not live.last_success_at:
                 health = 'stale'
             else:
-                age = (fields.Datetime.now() - live.last_success_at).total_seconds()
+                utc_ref = now_utc if now_utc is not None else self._tp_now_utc()
+                age = (utc_ref - live.last_success_at).total_seconds()
                 stale_limit = STALE_AFTER if live._tp_fast_hours() else BG_STALE_AFTER
                 health = 'stale' if age > stale_limit else 'ok'
         elif live and not cron_active:
@@ -1247,19 +1303,21 @@ class AttendanceDayOverview(models.Model):
         self.check_access('read')
         params = dict(params or {})
         company = self.env.company
-        mode, _anchor, start, end, today = self._tp_period(params, OVERVIEW_MODES)
+        clock, local_dt, now_utc = self._tp_server_clock(company)
+        mode, _anchor, start, end, today = self._tp_period(params, OVERVIEW_MODES, today=local_dt.date())
         department_id = int(params.get('department_id') or 0)
         term = (params.get('search') or '').strip()
         group = params.get('group') if params.get('group') in GROUP_KEYS else 'working'
         people = self._tp_people(company, department_id, term)
         ids = list(people)
         day = self._tp_parse_date(params.get('class_date'))
+        att_ctx = self.with_context(_tp_att_now_local=local_dt)
         if not day or not start <= day <= end:
-            span, _has_leave = self._tp_presence(company, ids, start, end, today)
+            span, _has_leave = att_ctx._tp_presence(company, ids, start, end, today)
             marked = {work_date for (_employee_id, work_date), cell in span.items() if cell['in'] or cell['out']}
             day = class_date(start, end, today, marked)
-        cells, _has_leave = self._tp_presence(company, ids, day, day, today)
-        strip = self._tp_source_strip(company, today)
+        cells, _has_leave = att_ctx._tp_presence(company, ids, day, day, today)
+        strip = self._tp_source_strip(company, today, now_utc=now_utc)
         summary = self._tp_groups(people, cells, day, today, strip, self._tp_group_basis(mode, start, end, today))
         members = []
         for employee_id in ids:
@@ -1308,6 +1366,7 @@ class AttendanceDayOverview(models.Model):
             'departments': sorted(departments.values(), key=lambda entry: (entry['id'] == -1, entry['name'])),
             'dept': dept, 'q': (params.get('q') or '').strip(), 'rows': page_rows, 'sizes': list(GROUP_PAGE_SIZES),
             'updated_at': strip['updated_at'], 'health': strip['health'], 'can_admin_edit': can_admin_edit,
+            'server_time': clock,
         }, **pager)
 
     @api.model
@@ -1317,7 +1376,9 @@ class AttendanceDayOverview(models.Model):
         self.check_access('read')
         params = dict(params or {})
         company = self.env.company
-        mode, anchor, start, end, today = self._tp_period(params, OVERVIEW_MODES)
+        clock, local_dt, now_utc = self._tp_server_clock(company)
+        mode, anchor, start, end, today = self._tp_period(params, OVERVIEW_MODES, today=local_dt.date())
+        follow_current = bool(params.get('follow_current')) and mode != 'range'
         department_id = int(params.get('department_id') or 0)
         term = (params.get('search') or '').strip()
         status = params.get('status') or params.get('drill') or 'attention'
@@ -1326,9 +1387,11 @@ class AttendanceDayOverview(models.Model):
         ids = list(people)
         trend_start, trend_end = (week_of(anchor) if mode == 'day' else (start, end))
         span_start, span_end = min(start, trend_start), max(end, trend_end)
-        cells, has_leave = self._tp_presence(company, ids, span_start, span_end, today)
+        cells, has_leave = self.with_context(_tp_att_now_local=local_dt)._tp_presence(
+            company, ids, span_start, span_end, today,
+        )
         dates = dates_between(start, end)
-        strip = self._tp_source_strip(company, today)
+        strip = self._tp_source_strip(company, today, now_utc=now_utc)
         marked = {day for day in dates if any(cells[employee_id, day]['in'] or cells[employee_id, day]['out']
                                               for employee_id in ids)}
         group_day = class_date(start, end, today, marked)
@@ -1405,7 +1468,8 @@ class AttendanceDayOverview(models.Model):
         can_admin_edit = self.env['tp.hr.attendance.correction']._tp_is_edit_admin(company)
         return dict({
             'mode': mode, 'date': anchor.isoformat(), 'start': start.isoformat(), 'end': end.isoformat(),
-            'today': today.isoformat(), 'period_label': period_title(mode, start, end), 'unit': unit,
+            'today': today.isoformat(), 'follow_current': follow_current, 'server_time': clock,
+            'period_label': period_title(mode, start, end), 'unit': unit,
             'trend_label': (f'Tuần {range_label(trend_start, trend_end)}' if per_day else period_title(mode, start, end)),
             'future': start > today, 'includes_today': start <= today <= end,
             'department_id': department_id, 'search': term, 'status': status,

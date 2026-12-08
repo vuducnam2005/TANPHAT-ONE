@@ -1,5 +1,6 @@
 import { Component, onWillStart, onWillUnmount, proxy, useProps } from "@odoo/owl";
 import { browser } from "@web/core/browser/browser";
+import { ConnectionAbortedError, ConnectionLostError } from "@web/core/network/rpc";
 import { registry } from "@web/core/registry";
 import { useService } from "@web/core/utils/hooks";
 import { InlineErrors } from "@tp_web_home/validation/inline_errors";
@@ -14,6 +15,7 @@ import { AttPager, PersonDialog } from "./parts";
 const STORE_KEY = "tp_hr_attendance.overview.v2";
 const MODES = [["day", "Ngày"], ["week", "Tuần"], ["month", "Tháng"], ["range", "Khoảng ngày"]];
 const HIGHLIGHT_MS = 2400;
+const MAX_SILENT_FAILURES = 6;
 const GROUP_CARDS = [
     { key: "working", icon: "login" },
     { key: "done", icon: "logout" },
@@ -33,10 +35,28 @@ export class AttendanceDashboard extends Component {
         const mode = MODES.some(([key]) => key === saved.mode) ? saved.mode : "day";
         const range = mode === "range" && saved.from && saved.to;
         this.state = proxy({
-            mode: mode === "range" && !range ? "day" : mode, date: "", from: range ? saved.from : "", to: range ? saved.to : "",
-            department: saved.department || "", search: saved.search || "", status: saved.status || "attention",
-            page: 1, pageSize: saved.pageSize || 100,
-            loading: true, refreshing: false, exporting: false, serverError: null, attempt: 0, data: null, fresh: {},
+            mode: mode === "range" && !range ? "day" : mode,
+            followCurrent: !range,
+            date: "",
+            from: range ? saved.from : "",
+            to: range ? saved.to : "",
+            department: saved.department || "",
+            search: saved.search || "",
+            status: saved.status || "attention",
+            page: 1,
+            pageSize: saved.pageSize || 100,
+            loading: true,
+            refreshing: false,
+            exporting: false,
+            offline: Boolean(browser.navigator && browser.navigator.onLine === false),
+            serverError: null,
+            syncWarning: null,
+            authError: null,
+            screenUpdatedAt: "",
+            screenUpdatedDate: "",
+            attempt: 0,
+            data: null,
+            fresh: {},
         });
         this.modes = MODES;
         this.groupCards = GROUP_CARDS;
@@ -44,11 +64,20 @@ export class AttendanceDashboard extends Component {
         this.formatDate = formatDate;
         this.attendanceIssue = attendanceIssue;
         this.request = 0;
+        this.clock = { tz: "Asia/Ho_Chi_Minh", today: "", nextDay: "", nextMidnightMs: null, offsetMs: 0 };
         this.timers = { search: null, highlight: null };
         this.donut = useLiveChart(() => this.donutSpec());
         this.trend = useLiveChart(() => this.trendSpec());
         this.lateChart = useLiveChart(() => this.lateSpec());
-        this.autoRefresh = useAttendanceLive({ refresh: () => this.refresh(), relevant: (payload) => this.isRelevant(payload) });
+        this.autoRefresh = useAttendanceLive({
+            refresh: (opts) => this.refresh(opts),
+            relevant: (payload) => this.isRelevant(payload),
+            shouldRollover: () => this.shouldRollover(),
+            listenResumeEvents: true,
+            maxFailures: MAX_SILENT_FAILURES,
+            onOffline: () => this.onOffline(),
+            onOnline: () => this.onOnline(),
+        });
 
         onWillStart(() => this.load());
         onWillUnmount(() => {
@@ -121,9 +150,45 @@ export class AttendanceDashboard extends Component {
     get lateKnown() {
         return (this.data?.trend || []).some((day) => day.late_minutes !== null);
     }
+    get isFollowingCurrent() {
+        return Boolean(this.state.followCurrent && this.state.mode !== "range");
+    }
     get hasFilters() {
         const state = this.state;
-        return Boolean(state.department || state.search || state.status !== "attention" || state.mode !== "day" || state.date);
+        return Boolean(state.department || state.search || state.status !== "attention" || state.mode !== "day" || !state.followCurrent);
+    }
+    /** Derived strictly from backend ENTI/cron health — never from latest punch timestamp. */
+    get sourceStatus() {
+        const source = this.data?.source;
+        if (!source) {
+            return { tone: "neutral", label: "Đang kiểm tra", at: "" };
+        }
+        if (!source.connected) {
+            return { tone: "neutral", label: source.label || "Chưa kết nối nguồn tự động", at: source.updated_at || "" };
+        }
+        if (source.health === "error") {
+            return { tone: "danger", label: "Lỗi đồng bộ nguồn", at: source.error_at || source.updated_at || "" };
+        }
+        if (!source.auto || source.health === "off") {
+            return { tone: "neutral", label: "Đồng bộ tự động đang tắt", at: source.updated_at || "" };
+        }
+        if (source.health === "stale") {
+            return {
+                tone: "warn",
+                label: source.updated_at ? "Đồng bộ nguồn đang chậm" : "Chờ đồng bộ nguồn",
+                at: source.updated_at || "",
+            };
+        }
+        return { tone: "ok", label: "Đồng bộ tự động bình thường", at: source.updated_at || "" };
+    }
+    shouldRollover() {
+        return Boolean(
+            this.state.followCurrent &&
+            this.state.mode !== "range" &&
+            !this.state.authError &&
+            typeof this.clock.nextMidnightMs === "number" &&
+            Date.now() + this.clock.offsetMs >= this.clock.nextMidnightMs
+        );
     }
     percent(value, total) {
         return total ? Math.round((value * 100) / total) : 0;
@@ -140,6 +205,7 @@ export class AttendanceDashboard extends Component {
         }
         return {
             type: "doughnut",
+            cacheKey: `${this.data?.date || ""}|${this.data?.today || ""}|${this.groups?.date || ""}`,
             data: {
                 labels: items.map((item) => item.label),
                 datasets: [{
@@ -178,6 +244,7 @@ export class AttendanceDashboard extends Component {
         const series = ["working", "done", "not_started"].map((key) => [key, labels[key], GROUP_COLORS[key]]);
         return {
             type: "bar",
+            cacheKey: `${this.data?.date || ""}|${this.data?.today || ""}|${this.groups?.date || ""}`,
             data: {
                 labels: trend.map((day) => `${day.weekday} ${day.label}`),
                 datasets: series.map(([key, label, color]) => ({
@@ -227,6 +294,7 @@ export class AttendanceDashboard extends Component {
         }
         return {
             type: "bar",
+            cacheKey: `${this.data?.date || ""}|${this.data?.today || ""}|${this.groups?.date || ""}`,
             data: {
                 labels: trend.map((day) => `${day.weekday} ${day.label}`),
                 datasets: [{
@@ -265,12 +333,20 @@ export class AttendanceDashboard extends Component {
     }
 
     // ---------------------------------------------------------------- loading
-    params() {
+    params({ resetPage = false } = {}) {
         const state = this.state;
+        const follow = Boolean(state.followCurrent && state.mode !== "range");
         return {
-            mode: state.mode, date: state.date, from: state.from, to: state.to,
-            department_id: Number(state.department) || 0, search: state.search, status: state.status,
-            page: state.page, page_size: state.pageSize,
+            mode: state.mode,
+            date: follow ? "" : state.date,
+            follow_current: follow,
+            from: state.mode === "range" ? state.from : "",
+            to: state.mode === "range" ? state.to : "",
+            department_id: Number(state.department) || 0,
+            search: state.search,
+            status: state.status,
+            page: resetPage ? 1 : state.page,
+            page_size: state.pageSize,
         };
     }
     scopeKey(params) {
@@ -278,14 +354,49 @@ export class AttendanceDashboard extends Component {
         return JSON.stringify(scope);
     }
 
+    classifyAuthError(error) {
+        const name = String(error?.exceptionName || error?.data?.name || error?.name || "");
+        const message = String(error?.data?.message || error?.message || "").trim();
+        if (error?.code === 100 || /SessionExpired/i.test(name)) {
+            return {
+                kind: "session_expired",
+                title: "Phiên đăng nhập đã hết hạn",
+                message: message || "Phiên làm việc đã kết thúc hoặc hết thời hạn. Vui lòng đăng nhập lại để tiếp tục theo dõi Tổng quan chấm công.",
+                reloginUrl: `/dang-nhap?redirect=${encodeURIComponent(browser.location?.pathname || "/app/cham-cong/tong-quan")}`,
+            };
+        }
+        if (/AccessError|AccessDenied/i.test(name)) {
+            return {
+                kind: "access_denied",
+                title: "Không còn quyền truy cập",
+                message: message || "Tài khoản hiện tại không còn quyền xem Tổng quan chấm công. Vui lòng đăng nhập tài khoản phù hợp hoặc liên hệ quản trị viên.",
+                reloginUrl: `/dang-nhap?redirect=${encodeURIComponent(browser.location?.pathname || "/app/cham-cong/tong-quan")}`,
+            };
+        }
+        return null;
+    }
+
+    isConnectionFailure(error) {
+        const name = String(error?.data?.name || error?.exceptionName || error?.name || "");
+        return Boolean(
+            error instanceof ConnectionLostError ||
+            error instanceof ConnectionAbortedError ||
+            /ConnectionLost|ConnectionAborted|NetworkError|Failed to fetch/i.test(name) ||
+            (browser.navigator && browser.navigator.onLine === false)
+        );
+    }
+
     /** ``silent``: an automatic refresh — keep the screen as it is, then highlight only what changed. */
-    async load({ silent = false } = {}) {
+    async load({ silent = false, rollover = false } = {}) {
         const request = ++this.request;
-        const params = this.params();
+        const resetPage = Boolean(rollover || this.shouldRollover());
+        const params = this.params({ resetPage });
+        const sentScope = this.scopeKey(params);
         this.state[silent ? "refreshing" : "loading"] = true;
         if (!silent) {
             this.state.serverError = null;
         }
+        let needsPage1Reload = false;
         try {
             const orm = silent ? this.orm.silent : this.orm;
             const data = await orm.call("tp.hr.attendance.day", "tp_overview", [params]);
@@ -293,37 +404,123 @@ export class AttendanceDashboard extends Component {
                 return;
             }
             const before = this.state.data;
-            const sameScope = silent && before && this.loadedScope === this.scopeKey(params);
-            this.loadedScope = this.scopeKey(params);
-            this.autoRefresh.loaded();
+            // Reject delayed out-of-order / stale-day silent responses so yesterday can never overwrite today.
+            if (silent && before?.server_time?.now_ms && data.server_time?.now_ms && data.server_time.now_ms < before.server_time.now_ms) {
+                return;
+            }
+            if (silent && this.state.followCurrent && before?.today && data.today && data.today < before.today) {
+                return;
+            }
+            const currentScope = this.scopeKey(this.params());
+            if (silent && sentScope !== currentScope) {
+                return;
+            }
+            if (data.server_time) {
+                this.clock = {
+                    tz: data.server_time.tz || "Asia/Ho_Chi_Minh",
+                    today: data.server_time.today || data.today,
+                    nextDay: data.server_time.next_day || "",
+                    nextMidnightMs: data.server_time.next_midnight_ms ?? null,
+                    offsetMs: typeof data.server_time.now_ms === "number" ? data.server_time.now_ms - Date.now() : 0,
+                };
+            }
+            const periodChanged = Boolean(
+                before && (
+                    before.start !== data.start ||
+                    before.end !== data.end ||
+                    before.date !== data.date ||
+                    before.groups?.date !== data.groups?.date
+                )
+            );
+            const sameScope = silent && before && !periodChanged && this.loadedScope === sentScope;
+            this.loadedScope = sentScope;
+            this.autoRefresh.loaded({ msUntilNextDay: data.server_time?.ms_until_next_day ?? null });
+
+            needsPage1Reload = Boolean(periodChanged && this.state.followCurrent && params.page > 1 && data.page > 1);
             Object.assign(this.state, {
-                data, date: data.date, status: data.status, page: data.page, pageSize: data.page_size, serverError: null,
+                data,
+                status: data.status,
+                page: needsPage1Reload ? 1 : data.page,
+                pageSize: data.page_size,
+                serverError: null,
+                syncWarning: null,
+                authError: null,
+                offline: false,
+                screenUpdatedAt: data.server_time?.now_label || data.source?.updated_at || "",
+                screenUpdatedDate: data.groups?.date_label || "",
             });
+            if (!this.state.followCurrent && data.mode !== "range") {
+                this.state.date = data.date;
+            } else if (this.state.followCurrent && data.mode !== "range") {
+                this.state.date = "";
+            }
             if (data.mode === "range") {
                 Object.assign(this.state, { from: data.start, to: data.end });
             }
-            if (sameScope) {
+            if (periodChanged) {
+                browser.clearTimeout(this.timers.highlight);
+                this.state.fresh = {};
+            } else if (sameScope) {
                 this.highlight(before, data);
             }
-            if (silent) {
+            if (silent || periodChanged) {
                 for (const dialog of this.groupDialogs) {
-                    dialog.refresh(); // An open group list follows the same automatic update.
+                    dialog.refresh({ periodChanged }); // An open read-only group list tracks dashboard rollover.
                 }
             }
             writeStore(STORE_KEY, {
-                mode: data.mode, from: data.mode === "range" ? data.start : "", to: data.mode === "range" ? data.end : "",
-                department: this.state.department, search: this.state.search, status: data.status, pageSize: data.page_size,
+                mode: data.mode,
+                from: data.mode === "range" ? data.start : "",
+                to: data.mode === "range" ? data.end : "",
+                department: this.state.department,
+                search: this.state.search,
+                status: data.status,
+                pageSize: data.page_size,
             });
         } catch (error) {
-            if (request === this.request && !silent) {
-                this.state.serverError = saveError(error, { verb: "tải tổng quan chấm công" });
+            if (request !== this.request) {
+                return;
+            }
+            const auth = this.classifyAuthError(error);
+            if (auth) {
+                this.state.authError = auth;
+                this.state.syncWarning = null;
+                this.autoRefresh.pause();
+                return;
+            }
+            const connectionFail = this.isConnectionFailure(error);
+            if (connectionFail && browser.navigator?.onLine === false) {
+                this.state.offline = true;
+            }
+            if (silent) {
+                const { failures, autoPaused } = this.autoRefresh.failed();
+                const pastMidnight = this.shouldRollover();
+                this.state.syncWarning = {
+                    kind: connectionFail ? "offline" : "error",
+                    failures,
+                    autoPaused,
+                    pastMidnight,
+                    dateLabel: this.groups?.date_label || this.state.screenUpdatedDate || formatDate(this.data?.start),
+                    updatedAt: this.state.screenUpdatedAt || "—",
+                    message: connectionFail
+                        ? (this.state.offline
+                            ? "Mất kết nối mạng; chưa tải được dữ liệu chấm công mới."
+                            : "Không kết nối được máy chủ; hệ thống sẽ tự thử lại định kỳ.")
+                        : "Chưa cập nhật được dữ liệu mới từ máy chủ; dữ liệu hiện tại được giữ nguyên.",
+                };
+            } else {
+                this.state.serverError = saveError(error, { verb: "tải tổng quan chấm công", write: false });
                 this.state.attempt++;
             }
         } finally {
             if (request === this.request) {
                 this.state.loading = false;
                 this.state.refreshing = false;
-                this.autoRefresh.flush(); // A notification that arrived during this load.
+                if (needsPage1Reload && !this.state.authError) {
+                    this.refresh({ rollover: true });
+                } else if (!this.state.authError) {
+                    this.autoRefresh.flush(); // A notification or midnight rollover queued during this load.
+                }
             }
         }
     }
@@ -353,19 +550,67 @@ export class AttendanceDashboard extends Component {
         }, HIGHLIGHT_MS);
     }
 
-    /** Automatic refresh (bus / poll / tab shown): never while the user is loading or exporting something. */
-    refresh() {
-        if (this.state.loading || this.state.refreshing || this.state.exporting) {
+    /** Automatic refresh (bus / poll / wake / rollover): never while loading, exporting, or logged out. */
+    refresh({ rollover = false } = {}) {
+        if (this.state.authError || this.state.loading || this.state.refreshing || this.state.exporting) {
             return false;
         }
-        this.load({ silent: true });
+        this.load({ silent: true, rollover });
     }
 
-    /** A bus notification matters when it touches a shown day (period or trend) or changes the sync health. */
+    onOffline() {
+        this.state.offline = true;
+        if (!this.data || this.state.authError) {
+            return;
+        }
+        this.state.syncWarning = {
+            kind: "offline",
+            failures: this.state.syncWarning?.failures || 0,
+            autoPaused: false,
+            pastMidnight: this.shouldRollover(),
+            dateLabel: this.groups?.date_label || this.state.screenUpdatedDate || formatDate(this.data?.start),
+            updatedAt: this.state.screenUpdatedAt || "—",
+            message: "Mất kết nối mạng; chưa thể tải dữ liệu chấm công mới.",
+        };
+    }
+
+    onOnline() {
+        this.state.offline = false;
+        if (this.state.syncWarning && !this.state.authError) {
+            this.state.syncWarning = {
+                ...this.state.syncWarning,
+                kind: "reconnecting",
+                autoPaused: false,
+                message: "Đã có mạng trở lại; đang đồng bộ dữ liệu mới nhất…",
+            };
+        }
+    }
+
+    retryNow() {
+        this.state.offline = Boolean(browser.navigator && browser.navigator.onLine === false);
+        this.state.authError = null;
+        this.state.serverError = null;
+        this.autoRefresh.resume({ triggerNow: false });
+        return this.load({ silent: Boolean(this.data), rollover: this.shouldRollover() });
+    }
+
+    onRelogin() {
+        const target = this.state.authError?.reloginUrl || "/dang-nhap";
+        if (browser.location?.assign) {
+            browser.location.assign(target);
+        } else if (browser.location) {
+            browser.location.href = target;
+        }
+    }
+
+    /** A bus notification matters when it touches a shown day (period or trend), changes health, or crosses midnight. */
     isRelevant(payload) {
         const data = this.data;
         if (!data) {
             return false;
+        }
+        if (this.isFollowingCurrent && this.shouldRollover()) {
+            return true;
         }
         const trend = data.trend || [];
         const low = trend.length && trend[0].date < data.start ? trend[0].date : data.start;
@@ -386,26 +631,39 @@ export class AttendanceDashboard extends Component {
         }
         if (mode === "range") {
             const data = this.data;
-            return this.reset({ mode, from: data?.start || "", to: data?.end || "" });
+            return this.reset({ mode, followCurrent: false, date: "", from: data?.start || "", to: data?.end || "" });
         }
-        return this.reset({ mode });
+        if (this.state.mode === "range") {
+            const pinned = this.data?.start || this.state.from || "";
+            return this.reset({ mode, followCurrent: !pinned, date: pinned, from: "", to: "" });
+        }
+        return this.reset({
+            mode,
+            date: this.state.followCurrent ? "" : (this.state.date || this.data?.date || ""),
+        });
     }
     step(delta) {
         if (this.data) {
-            return this.reset(stepPeriod(this.state.mode, this.data, delta));
+            return this.reset({ followCurrent: false, ...stepPeriod(this.state.mode, this.data, delta) });
         }
     }
     goToday() {
-        return this.reset({ mode: this.state.mode === "range" ? "day" : this.state.mode, date: this.data?.today || "" });
+        return this.reset({
+            mode: this.state.mode === "range" ? "day" : this.state.mode,
+            followCurrent: true,
+            date: "",
+            from: "",
+            to: "",
+        });
     }
     onDate(ev) {
         if (ev.target.value) {
-            return this.reset({ date: ev.target.value });
+            return this.reset({ followCurrent: false, date: ev.target.value });
         }
     }
     onMonth(ev) {
         if (ev.target.value) {
-            return this.reset({ date: `${ev.target.value}-01` });
+            return this.reset({ followCurrent: false, date: `${ev.target.value}-01` });
         }
     }
     onRange(side, ev) {
@@ -413,7 +671,7 @@ export class AttendanceDashboard extends Component {
         if (!value) {
             return;
         }
-        const next = { from: this.state.from, to: this.state.to, [side]: value };
+        const next = { followCurrent: false, from: this.state.from, to: this.state.to, [side]: value };
         if (next.from && next.to && next.to < next.from) {
             next[side === "from" ? "to" : "from"] = value;
         }
@@ -435,11 +693,13 @@ export class AttendanceDashboard extends Component {
     }
     clearFilters() {
         browser.clearTimeout(this.timers.search);
-        return this.reset({ mode: "day", date: "", from: "", to: "", department: "", search: "", status: "attention" });
+        return this.reset({
+            mode: "day", followCurrent: true, date: "", from: "", to: "", department: "", search: "", status: "attention",
+        });
     }
     openDay(day) {
         if (day && !day.future) {
-            return this.reset({ mode: "day", date: day.date });
+            return this.reset({ mode: "day", followCurrent: false, date: day.date });
         }
     }
     setPage(page) {
@@ -537,9 +797,10 @@ export class AttendanceDashboard extends Component {
             pageContext: {
                 view: "dashboard",
                 mode: this.state.mode,
-                date: this.state.date,
-                from: this.state.from,
-                to: this.state.to,
+                follow_current: this.isFollowingCurrent,
+                date: this.data?.date || this.state.date,
+                from: this.data?.start || this.state.from,
+                to: this.data?.end || this.state.to,
             },
         });
     }
@@ -547,13 +808,18 @@ export class AttendanceDashboard extends Component {
         if (this.state.exporting || !this.data) {
             return;
         }
+        const data = this.data;
+        const exportParams = {
+            mode: data.mode,
+            date: data.date,
+            from: data.start,
+            to: data.end,
+            department_id: Number(this.state.department) || 0,
+            search: this.state.search,
+        };
         Object.assign(this.state, { exporting: true, serverError: null });
         try {
-            const data = this.data;
-            const file = await this.orm.call("tp.hr.attendance.day", "tp_export_sheet", [{
-                mode: data.mode, date: data.date, from: data.start, to: data.end,
-                department_id: Number(this.state.department) || 0, search: this.state.search,
-            }]);
+            const file = await this.orm.call("tp.hr.attendance.day", "tp_export_sheet", [exportParams]);
             downloadBase64(file);
         } catch (error) {
             this.state.serverError = saveError(error, { verb: "xuất Excel", note: "Dữ liệu trên màn hình không thay đổi." });

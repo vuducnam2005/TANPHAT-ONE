@@ -24,9 +24,11 @@ export class GroupDialog extends Component {
         this.formatDate = formatDate;
         this.state = proxy({
             group: this.props.group, q: "", dept: 0, page: 1, pageSize: 100,
-            data: null, loading: true, serverError: null, attempt: 0, fresh: {},
+            data: null, loading: true, refreshing: false, serverError: null, attempt: 0, fresh: {},
         });
         this.request = 0;
+        this.pendingRefresh = false;
+        this.pendingResetPage = false;
         this.timers = { search: null, highlight: null };
         const unregister = this.props.register?.(this);
         onWillStart(() => this.load());
@@ -105,28 +107,32 @@ export class GroupDialog extends Component {
     }
 
     // ------------------------------------------------------------------ loading
-    params() {
+    params({ resetPage = false } = {}) {
         const state = this.state;
         return {
             ...this.props.scope(), group: state.group, q: state.q, dept: Number(state.dept) || 0,
-            page: state.page, page_size: state.pageSize,
+            page: resetPage ? 1 : state.page, page_size: state.pageSize,
         };
     }
 
     /** ``silent``: automatic refresh after a dashboard update — keep everything on screen as it is. */
-    async load({ silent = false } = {}) {
+    async load({ silent = false, resetPage = false } = {}) {
         const request = ++this.request;
+        this.state[silent ? "refreshing" : "loading"] = true;
         if (!silent) {
-            Object.assign(this.state, { loading: true, serverError: null });
+            this.state.serverError = null;
         }
         try {
             const orm = silent ? this.orm.silent : this.orm;
-            const data = await orm.call("tp.hr.attendance.day", "tp_overview_group", [this.params()]);
+            const data = await orm.call("tp.hr.attendance.day", "tp_overview_group", [this.params({ resetPage })]);
             if (request !== this.request) {
                 return;
             }
             const before = this.state.data;
-            if (silent && before && before.group === data.group) {
+            const dateChanged = Boolean(before && before.class_date !== data.class_date);
+            if (dateChanged) {
+                this.state.fresh = {};
+            } else if (silent && before && before.group === data.group) {
                 this.highlight(before, data);
             }
             Object.assign(this.state, { data, page: data.page, pageSize: data.page_size, dept: data.dept, serverError: null });
@@ -138,13 +144,27 @@ export class GroupDialog extends Component {
         } finally {
             if (request === this.request) {
                 this.state.loading = false;
+                this.state.refreshing = false;
+                if (this.pendingRefresh) {
+                    const nextReset = this.pendingResetPage;
+                    this.pendingRefresh = false;
+                    this.pendingResetPage = false;
+                    this.load({ silent: true, resetPage: nextReset });
+                }
             }
         }
     }
-    refresh() {
-        if (!this.state.loading) {
-            this.load({ silent: true });
+    refresh({ periodChanged = false } = {}) {
+        if (periodChanged) {
+            this.pendingResetPage = true;
         }
+        if (this.state.loading || this.state.refreshing) {
+            this.pendingRefresh = true;
+            return;
+        }
+        const resetPage = this.pendingResetPage;
+        this.pendingResetPage = false;
+        this.load({ silent: true, resetPage });
     }
     highlight(before, after) {
         const known = new Map(before.rows.map((row) => [row.employee_id, `${row.in}|${row.out}`]));

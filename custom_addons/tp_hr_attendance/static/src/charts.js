@@ -79,7 +79,7 @@ export function useLiveChart(getSpec) {
             destroy();
             return;
         }
-        const json = JSON.stringify([spec.data.labels, spec.data.datasets.map((set) => [set.data, set.backgroundColor])]);
+        const json = JSON.stringify([spec.cacheKey || "", spec.data.labels, spec.data.datasets.map((set) => [set.data, set.backgroundColor])]);
         if (live.chart && live.canvas === canvas && live.chart.config.type === spec.type) {
             if (json !== live.json) {
                 live.json = json;

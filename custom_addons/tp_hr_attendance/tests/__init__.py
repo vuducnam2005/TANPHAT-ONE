@@ -11,6 +11,7 @@ from . import (
     test_logic,
     test_matrix_compare,
     test_matrix_pure,
+    test_overview_rollover,
     test_parser,
     test_parser_late,
     test_upload,

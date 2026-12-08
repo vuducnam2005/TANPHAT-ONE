@@ -24,6 +24,37 @@
 
     <InlineErrors errors="[]" server="this.state.serverError" attempt="this.state.attempt"/>
 
+    <div t-if="this.state.authError" class="o_tp_att_ov_auth_banner" role="alert">
+        <div class="o_tp_att_ov_banner_body">
+            <i class="oi o_tp_att_ov_banner_icon" data-icon="lock" aria-hidden="true"/>
+            <div>
+                <strong t-out="this.state.authError.title"/>
+                <p t-out="this.state.authError.message"/>
+            </div>
+        </div>
+        <div class="o_tp_att_ov_banner_actions">
+            <button type="button" class="btn btn-sm btn-primary" t-on-click="() => this.onRelogin()">Đăng nhập lại</button>
+            <button type="button" class="btn btn-sm btn-outline-secondary" t-on-click="() => this.retryNow()">Kiểm tra lại</button>
+        </div>
+    </div>
+
+    <div t-elif="this.state.syncWarning" class="o_tp_att_ov_sync_banner"
+         t-att-class="'o_' + (this.state.syncWarning.kind or 'error')" role="status" aria-live="polite">
+        <div class="o_tp_att_ov_banner_body">
+            <i class="oi o_tp_att_ov_banner_icon" t-att-data-icon="this.state.syncWarning.kind === 'offline' ? 'wifi_off' : 'warning'" aria-hidden="true"/>
+            <div>
+                <strong t-out="this.state.syncWarning.message"/>
+                <p>
+                    Đang hiển thị dữ liệu gần nhất của ngày <b t-out="this.state.syncWarning.dateLabel"/>
+                    (màn hình cập nhật lúc <b t-out="this.state.syncWarning.updatedAt"/>) — chưa phản ánh dữ liệu trực tiếp mới nhất.
+                    <t t-if="this.state.syncWarning.pastMidnight"> Đã qua mốc ngày mới theo giờ Việt Nam.</t>
+                    <t t-if="this.state.syncWarning.autoPaused"> Đã tạm dừng tự thử lại sau <t t-out="this.state.syncWarning.failures"/> lần.</t>
+                </p>
+            </div>
+        </div>
+        <button type="button" class="btn btn-sm btn-outline-secondary" t-on-click="() => this.retryNow()">Thử lại ngay</button>
+    </div>
+
     <section class="o_tp_att_ov_filters" aria-label="Kỳ và bộ lọc">
       <div class="o_tp_att_ov_when">
         <div class="o_tp_att_segment" role="group" aria-label="Chế độ xem">
@@ -36,7 +67,11 @@
             <input t-else="" type="date" t-att-value="this.data?.date or this.state.date" t-on-change="this.onDate"
                    t-att-aria-label="this.state.mode === 'week' ? 'Chọn một ngày trong tuần (T2–CN)' : 'Chọn ngày'"/>
             <button type="button" class="o_tp_att_icon_btn" t-att-disabled="!this.data" t-on-click="() => this.step(1)" aria-label="Kỳ sau" title="Kỳ sau"><i class="oi" data-icon="chevron_forward" aria-hidden="true"/></button>
-            <button type="button" class="btn btn-light" t-on-click="this.goToday">Hôm nay</button>
+            <button type="button" class="btn btn-light o_tp_att_today_btn"
+                    t-att-class="{'o_following': this.isFollowingCurrent}"
+                    t-att-aria-pressed="this.isFollowingCurrent ? 'true' : 'false'"
+                    t-att-title="this.isFollowingCurrent ? 'Đang tự động theo ngày/kỳ hiện tại' : 'Quay về hôm nay và bật tự động chuyển ngày'"
+                    t-on-click="this.goToday">Hôm nay</button>
         </div>
         <div class="o_tp_att_period o_tp_att_ov_range" t-else="">
             <button type="button" class="o_tp_att_icon_btn" t-att-disabled="!this.data" t-on-click="() => this.step(-1)" aria-label="Khoảng trước" title="Khoảng trước"><i class="oi" data-icon="chevron_backward" aria-hidden="true"/></button>
@@ -68,17 +103,18 @@
     </section>
 
     <div t-if="this.state.serverError and !this.data" class="mb-2">
-        <button class="btn btn-sm btn-outline-secondary" t-on-click="() => this.load()">Thử lại</button>
+        <button class="btn btn-sm btn-outline-secondary" t-on-click="() => this.retryNow()">Thử lại</button>
     </div>
-    <p t-elif="!this.data" role="status" class="o_tp_att_loading">Đang tải tổng quan…</p>
-    <t t-else="">
+    <p t-elif="!this.data and !this.state.authError" role="status" class="o_tp_att_loading">Đang tải tổng quan…</p>
+    <t t-elif="this.data">
         <p t-if="this.data.future" class="alert alert-secondary">Kỳ này chưa đến; chưa có dữ liệu chấm công.</p>
 
         <section class="o_tp_att_ov_groups" aria-labelledby="o_tp_att_ov_groups_info">
             <p id="o_tp_att_ov_groups_info" class="o_tp_att_ov_groups_info">
                 <span>Tổng nhân viên: <b t-out="this.groups.people"/></span>
                 <span>Ngày <b t-out="this.groups.date_label"/><t t-if="this.groups.is_today"> (hôm nay)</t></span>
-                <span>Cập nhật lúc <b t-out="this.data.source.updated_at or '—'"/></span>
+                <span>Màn hình cập nhật: <b class="o_tp_att_screen_updated" t-out="this.state.screenUpdatedAt or '—'"/></span>
+                <span class="o_tp_att_source_meta">Nguồn chấm công: <span class="o_tp_att_source_badge" t-att-class="'o_' + this.sourceStatus.tone" t-out="this.sourceStatus.label"/><t t-if="this.sourceStatus.at"> (<b t-out="this.sourceStatus.at"/>)</t></span>
                 <span t-if="this.groups.note" class="o_tp_att_muted" t-out="this.groups.note"/>
             </p>
             <div class="o_tp_att_ov_kpis">
