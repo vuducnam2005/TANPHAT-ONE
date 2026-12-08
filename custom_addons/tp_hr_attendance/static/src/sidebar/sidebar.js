@@ -1,6 +1,7 @@
 import { onMounted, onWillUnmount, proxy } from "@odoo/owl";
 import { browser } from "@web/core/browser/browser";
-import { useService } from "@web/core/utils/hooks";
+import { registry } from "@web/core/registry";
+import { useBus, useService } from "@web/core/utils/hooks";
 import { WebClient } from "@web/webclient/webclient";
 import { TpHrPrefs, TpHrSidebar } from "@tp_hr_workspace/sidebar/sidebar";
 import {
@@ -268,3 +269,74 @@ export class TpAttendanceSidebar extends TpHrSidebar {
 }
 
 WebClient.components = { ...WebClient.components, TpAttendanceSidebar };
+
+/**
+ * NAV-GROUPS-001 — Chấm công inside "Nhân sự và Hành chính": the grouped sidebar asks this
+ * adapter which leaf an attendance screen belongs to and reads the real request badge.
+ */
+const ATT_REQUEST_LEAF = "tp_request.menu_att_requests_hub";
+
+registry.category("tp_nav_adapters").add("tp_hr_attendance", {
+    appXmlid: ATT_APP_XMLID,
+    ownsAction: isAttendanceAction,
+    leafXmlids(action, controllerModel) {
+        const byAction = ACTION_TO_LEAF_XMLIDS[str(action?.xml_id)];
+        if (byAction) {
+            return byAction;
+        }
+        const model = str(action?.res_model) || str(controllerModel);
+        return MODEL_TO_LEAF_XMLIDS[model] || [];
+    },
+    setup(sidebar) {
+        const orm = useService("orm");
+        const busService = useService("bus_service");
+        const state = proxy({ count: 0 });
+        let timer = null;
+        let unsubscribe = null;
+        let loadedFor = "";
+        const hasLeaf = () => (sidebar.leaves?.() || []).some((l) => l.xmlid === ATT_REQUEST_LEAF);
+        const refresh = async () => {
+            if (!hasLeaf()) {
+                return;
+            }
+            try {
+                const counts = await orm.silent.call("tp.request", "tp_attendance_request_counts", []);
+                state.count = Number(counts?.badge_count || 0);
+            } catch {
+                // keep the last known badge
+            }
+        };
+        const onNav = () => {
+            const key = sidebar.navState?.groupKey || "";
+            if (key && key !== loadedFor && hasLeaf()) {
+                loadedFor = key;
+                refresh();
+            } else if (!key) {
+                loadedFor = "";
+            }
+        };
+        useBus(sidebar.env.bus, "ACTION_MANAGER:UI-UPDATED", onNav);
+        useBus(sidebar.env.bus, "MENUS:APP-CHANGED", onNav);
+        onMounted(() => {
+            onNav();
+            try {
+                unsubscribe = busService.subscribe("tp_request/updated", () => {
+                    browser.clearTimeout(timer);
+                    timer = browser.setTimeout(refresh, 300);
+                });
+                busService.start();
+            } catch {
+                unsubscribe = null;
+            }
+        });
+        onWillUnmount(() => {
+            browser.clearTimeout(timer);
+            if (typeof unsubscribe === "function") {
+                unsubscribe();
+            }
+        });
+        return {
+            badge: (leaf) => (leaf?.xmlid === ATT_REQUEST_LEAF ? state.count : 0),
+        };
+    },
+});

@@ -100,7 +100,7 @@ export class TpCalendarEventDialog extends Component {
 
             // Form fields
             name: this.props.initialSlot?.title || "",
-            eventKind: "personal",
+            eventKind: this.props.initialSlot?.eventKind || "personal",
             projectId: 0,
             linkedTaskId: 0,
             linkedTaskName: "",

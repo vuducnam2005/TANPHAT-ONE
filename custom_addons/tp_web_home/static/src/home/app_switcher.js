@@ -21,6 +21,8 @@ import {
     monogram,
     resolveAppDisplayLabel,
 } from "./home_catalog";
+import { isModifiedNavClick, openNavLeaf } from "../navigation/nav_open";
+import { navContext } from "../navigation/nav_state";
 
 const FOCUSABLE_SELECTOR =
     'a[href], button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -289,6 +291,21 @@ export class TpAppSwitcher extends Component {
 
     isCurrentItem(item) {
         const curId = this.currentAppId();
+        if (item?.navGroupKey) {
+            if (this.isOnHome()) {
+                return false;
+            }
+            if (item.hint) {
+                // A section of a group: current when the grouped sidebar shows that section.
+                if (navContext.groupKey) {
+                    return navContext.groupKey === item.navGroupKey && navContext.sectionLabel === item.label;
+                }
+                const leaf = item.navLeaf;
+                return Boolean(leaf?.navKind === "menu" && curId && (leaf.id === curId || leaf.appID === curId));
+            }
+            const leafMenuId = item.navLeaf?.navKind === "menu" ? item.navLeaf.id : 0;
+            return Boolean(leafMenuId && curId === leafMenuId);
+        }
         return Boolean(curId && item?.menu?.id && curId === item.menu.id && !this.isOnHome());
     }
 
@@ -388,7 +405,7 @@ export class TpAppSwitcher extends Component {
     }
 
     onCardClick(ev, item) {
-        if (item?.menu && isModifiedClick(ev)) {
+        if ((item?.menu || item?.navLeaf) && isModifiedNavClick(ev)) {
             return;
         }
         ev.preventDefault();
@@ -402,6 +419,11 @@ export class TpAppSwitcher extends Component {
         if (this.props.onActivateEntry) {
             this._unlockBodyScroll();
             this.props.onActivateEntry(item);
+            return;
+        }
+        if (item.navLeaf) {
+            this._closeWithoutFocusRestore();
+            await openNavLeaf({ menu: this.menuService, action: this.actionService }, item.navLeaf);
             return;
         }
         if (item.menu) {

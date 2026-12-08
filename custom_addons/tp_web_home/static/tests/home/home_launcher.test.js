@@ -437,26 +437,16 @@ describe("catalog & chart specs", () => {
         expect(catalog.tools).toEqual([]);
         expect(catalog.system).toEqual([]);
         expect(catalog.all).toEqual([]);
+        // NAV-GROUPS-001: Home shows the business groups (never a 7th "Tất cả ứng dụng" tile);
+        // Lập KH is absent because this account has no reporting function in the menu tree.
         expect(catalog.quickGrid.map((g) => g.gridLabel)).toEqual([
-            "Chấm công",
-            "Yêu cầu phê duyệt",
-            "Báo cáo",
+            "Nhân sự và Hành chính",
+            "Văn phòng số",
+            "Hội đồng quản trị",
             "Việc cá nhân",
-            "Lịch làm việc",
-            "Trao đổi",
-            "Kế hoạch Kinh doanh",
-            "Tất cả ứng dụng",
         ]);
-        expect(catalog.quickGrid.map((g) => g.palette)).toEqual([
-            "attendance",
-            "requests",
-            "reporting",
-            "todo",
-            "calendar",
-            "discuss",
-            "business",
-            "all-apps",
-        ]);
+        expect(catalog.quickGrid.map((g) => g.palette)).toEqual(["hr-admin", "office", "board", "todo"]);
+        expect(catalog.quickGrid.some((g) => g.key === ALL_APPS_KEY)).toBe(false);
 
         // Employee with only 2 apps packs cleanly and retains each module's own stable palette (never nth-child)
         const minimalCat = buildCatalog(tree(ATT, TODO), { isSystem: false, homeMode: "employee" });
@@ -473,7 +463,7 @@ describe("catalog & chart specs", () => {
         ]);
     });
 
-    test("system administrators get canonical 10-tile quick grid order and admin drawer tools", () => {
+    test("system administrators get the group tiles and admin drawer tools", () => {
         const savedModules = ADMIN_MODULES.map((m) => ({ ...m }));
         try {
             registerHomeModule({
@@ -501,31 +491,16 @@ describe("catalog & chart specs", () => {
             expect(keys(catalog.system)).toEqual([ALL_APPS_KEY, SETTINGS.xmlid, APPS.xmlid]);
             expect(catalog.tools.map((t) => t.label)).toEqual(["Cài đặt", "Quản lý ứng dụng", "Tất cả ứng dụng"]);
             expect(catalog.quickGrid.map((g) => g.gridLabel)).toEqual([
-                "Kế hoạch Kinh doanh",
-                "Nhân sự",
-                "Thiết kế",
-                "Kỹ thuật",
-                "BIM-QC",
-                "Kế toán",
-                "TADIC",
-                "Kho Thiết bị",
-                "Chấm công",
-                "Tất cả ứng dụng",
+                "Nhân sự và Hành chính",
+                "Hội đồng quản trị",
+                "Kho thiết bị",
             ]);
-            expect(catalog.quickGrid.map((g) => g.palette)).toEqual([
-                "business",
-                "hr",
-                "design",
-                "technical",
-                "bim",
-                "accounting",
-                "tadic",
-                "equipment",
-                "attendance",
-                "all-apps",
-            ]);
+            expect(catalog.quickGrid.map((g) => g.palette)).toEqual(["hr-admin", "board", "equipment"]);
             const drawerGroups = buildDrawerGroups(catalog);
             expect(drawerGroups.some((g) => g.key === "system")).toBe(true);
+            // Apps outside the 6 groups stay reachable under "Ứng dụng khác được cấp".
+            const other = drawerGroups.find((g) => g.key === "other_apps");
+            expect(other.items.some((i) => i.xmlid === KD.xmlid)).toBe(true);
         } finally {
             ADMIN_MODULES.splice(0, ADMIN_MODULES.length, ...savedModules);
         }
@@ -555,7 +530,16 @@ describe("catalog & chart specs", () => {
                 "home.core": true,
                 "home.placeholder_departments": false,
                 "digital_office.meeting_minutes": false,
+                "digital_office.announcements": true,
                 "reporting.workspace": false,
+                "hr.workspace": true,
+                "hr.attendance": true,
+                "request.workspace": true,
+                "equipment.workspace": true,
+                "personal_tools.todo": true,
+                "personal_tools.calendar": true,
+                "enterprise_ops.recruitment": false,
+                "enterprise_ops.payroll_reconcile": false,
             },
             unreleased_menu_xmlids: [
                 "tp_reporting.menu_root",
@@ -573,20 +557,21 @@ describe("catalog & chart specs", () => {
             homeMode: "admin",
             release: PROD_RELEASE,
         });
+        // NAV-GROUPS-001: the 6 applications, in the agreed order.
         expect(adminCatalog.quickGrid.map((g) => g.gridLabel)).toEqual([
-            "Kế hoạch Kinh doanh",
-            "Nhân sự",
-            "Chấm công",
-            "Kho Thiết bị",
-            "Yêu cầu phê duyệt",
-            "Thông báo nội bộ",
+            "Nhân sự và Hành chính",
+            "Văn phòng số",
+            "Lập KH và Báo cáo",
+            "Hội đồng quản trị",
             "Việc cá nhân",
-            "Lịch làm việc",
-            "Trao đổi",
-            "Tất cả ứng dụng",
+            "Kho thiết bị",
         ]);
         expect(filterTiles(adminCatalog.searchableFunctions, "thiet ke")).toEqual([]);
-        expect(filterTiles(adminCatalog.searchableFunctions, "bao cao")).toEqual([]);
+        // Unreleased reporting is only reachable as static "Chưa phát hành" status pages.
+        const reportHits = filterTiles(adminCatalog.searchableFunctions, "bao cao");
+        expect(reportHits.length > 0).toBe(true);
+        expect(reportHits.every((t) => !t.navLeaf || t.navLeaf.navKind === "page")).toBe(true);
+        expect(reportHits.some((t) => t.menu?.xmlid?.startsWith("tp_reporting."))).toBe(false);
         expect(filterTiles(adminCatalog.searchableFunctions, "bien ban hop")).toEqual([]);
         expect(
             adminCatalog.entries.find((e) => e.xmlid === "tp_digital_office.menu_digital_office_root")?.name
@@ -599,11 +584,11 @@ describe("catalog & chart specs", () => {
             homeMode: "employee",
             release: PROD_RELEASE,
         });
-        expect(empCatalog.quickGrid.map((g) => g.xmlid)).toEqual([
-            HR.xmlid,
-            ATT.xmlid,
-            REQ.xmlid,
-            DO.xmlid,
+        expect(empCatalog.quickGrid.map((g) => g.key)).toEqual([
+            "nav-hr_admin",
+            "nav-office",
+            "nav-planning",
+            "nav-board",
         ]);
         expect(empCatalog.quickGrid.some((g) => g.key === ALL_APPS_KEY)).toBe(false);
     });
@@ -645,7 +630,7 @@ describe("5-tier HomeLauncher (Admin & Employee Modes)", () => {
         await animationFrame();
 
         expect(".o_tp_web_home").toHaveAttribute("data-home-mode", "admin");
-        expect("#tp_home_dept_apps_heading").toHaveText("Ứng dụng theo phòng ban");
+        expect("#tp_home_dept_apps_heading").toHaveText("Ứng dụng");
         const tileCount = queryAllTexts(".tp-apps-panel .tp-dept-tile .tp-dept-tile-name").length;
         expect(tileCount).toBeGreaterThan(0);
         expect(".tp-apps-panel .tp-dept-tile .tp-dept-tile-waves").toHaveCount(tileCount);
@@ -755,17 +740,14 @@ describe("5-tier HomeLauncher (Admin & Employee Modes)", () => {
         expect('[data-kpi="emp_attendance"] .tp-kpi-status-value').toHaveText("Đang làm");
         expect('[data-kpi="emp_attendance"] .tp-kpi-pill').toHaveText("Vào: 08:26");
 
-        expect("#tp_home_dept_apps_heading").toHaveText("Ứng dụng của bạn");
+        expect("#tp_home_dept_apps_heading").toHaveText("Ứng dụng");
         expect(queryAllTexts(".tp-dept-tile-name")).toEqual([
-            "Nhân sự",
-            "Chấm công",
-            "Yêu cầu phê duyệt",
-            "Báo cáo",
+            "Nhân sự và Hành chính",
+            "Văn phòng số",
+            "Hội đồng quản trị",
             "Việc cá nhân",
-            "Lịch làm việc",
-            "Trao đổi",
-            "Tất cả ứng dụng",
         ]);
+        expect(".tp-apps-panel .tp-apps-all-link").toHaveText("Tất cả ứng dụng");
 
         expect(".tp-bar-panel .tp-panel-title").toHaveText("Công việc của tôi theo ngày");
         expect(".tp-donut-panel .tp-panel-title").toHaveText("Tỷ lệ công việc của tôi");
@@ -954,15 +936,15 @@ describe("5-tier HomeLauncher (Admin & Employee Modes)", () => {
 
     test("plain click selects real menu; modified click preserves native link; broken icon falls back to monogram", async () => {
         patchWithCleanup(user, { isSystem: true });
-        defineMenus([HOME, KD, { ...UNKNOWN, webIconData: "data:image/png;base64,broken" }]);
+        defineMenus([HOME, TODO, { ...UNKNOWN, webIconData: "data:image/png;base64,broken" }]);
         await mountWithCleanup(HomeLauncher, PROPS);
         await animationFrame();
 
         patchWithCleanup(getService("menu"), {
             selectMenu: (menu) => expect.step(`select ${menu.xmlid}`),
         });
-        await contains('.tp-entry[data-menu-xmlid="tp_kd_workspace.menu_kd"]').click();
-        expect.verifySteps(["select tp_kd_workspace.menu_kd"]);
+        await contains('.tp-entry[data-menu-xmlid="project_todo.menu_todo_todos"]').click();
+        expect.verifySteps(["select project_todo.menu_todo_todos"]);
 
         let nativeDefault = null;
         const observe = (ev) => {
@@ -971,7 +953,7 @@ describe("5-tier HomeLauncher (Admin & Employee Modes)", () => {
         };
         document.addEventListener("click", observe);
         try {
-            queryOne('.tp-entry[data-menu-xmlid="tp_kd_workspace.menu_kd"]').dispatchEvent(
+            queryOne('.tp-entry[data-menu-xmlid="project_todo.menu_todo_todos"]').dispatchEvent(
                 new MouseEvent("click", { bubbles: true, cancelable: true, ctrlKey: true })
             );
         } finally {
@@ -992,9 +974,8 @@ describe("5-tier HomeLauncher (Admin & Employee Modes)", () => {
         await mountWithCleanup(HomeLauncher, PROPS);
         await animationFrame();
         expect(queryAllTexts(".tp-dept-tile-name")).toEqual([
-            "Nhân sự",
-            "Kế hoạch Kinh doanh",
-            "Tất cả ứng dụng",
+            "Nhân sự và Hành chính",
+            "Hội đồng quản trị",
         ]);
 
         const added = [];
@@ -1005,10 +986,7 @@ describe("5-tier HomeLauncher (Admin & Employee Modes)", () => {
         MockServer.current.menus = [KD];
         await getService("menu").reload();
         await animationFrame();
-        expect(queryAllTexts(".tp-dept-tile-name")).toEqual([
-            "Kế hoạch Kinh doanh",
-            "Tất cả ứng dụng",
-        ]);
+        expect(queryAllTexts(".tp-dept-tile-name")).toEqual(["Hội đồng quản trị"]);
         expect(added).toEqual([]);
     });
 });
@@ -1069,13 +1047,12 @@ describe("Unified 9-dot Navbar App Switcher (UI-APPS-001)", () => {
         expect(allTitles.includes("CRM — Cơ hội kinh doanh")).toBe(true);
         expect(allTitles.includes("TANPHAT")).toBe(false);
 
-        // Category tab filtering + search combination
-        await contains('#tp_app_switcher_panel .tp-apps-tab[data-tab-key="personal"]').click();
+        // Category tab filtering + search combination (NAV-GROUPS-001: one tab per group)
+        await contains('#tp_app_switcher_panel .tp-apps-tab[data-tab-key="nav_office"]').click();
         await animationFrame();
         expect(queryAllTexts("#tp_app_switcher_panel .tp-apps-card-title")).toEqual([
-            "Việc cá nhân",
+            "Đề xuất và Phê duyệt",
             "Lịch làm việc",
-            "Trao đổi",
         ]);
 
         await contains("#tp_app_switcher_panel .tp-apps-search-input").edit("lich hop", { confirm: false });

@@ -1310,6 +1310,67 @@ body.o_web_client:has(.o_action.o_tp_web_home) {
             --tp-arrow-bg-hover: #C7DAFA;
             --tp-arrow-fg: #314F80;
         }
+        // NAV-GROUPS-001 group palettes (light tints of the existing token families)
+        &[data-palette="hr-admin"] {
+            --tp-card-bg-from: #F0FBF9;
+            --tp-card-bg-to: #E8F7F4;
+            --tp-wave-1: #D2F0EA;
+            --tp-wave-2: #BCE6DD;
+            --tp-card-border: #CBE5DF;
+            --tp-card-border-hover: #A3D3C8;
+            --tp-card-shadow-hover: rgba(15, 118, 110, 0.13);
+            --tp-icon-from: #3DA597;
+            --tp-icon-to: #0F766E;
+            --tp-icon-shadow: rgba(15, 118, 110, 0.24);
+            --tp-arrow-bg: #D5F0EA;
+            --tp-arrow-bg-hover: #BFE6DD;
+            --tp-arrow-fg: #0F5F58;
+        }
+        &[data-palette="office"] {
+            --tp-card-bg-from: #F2F7FF;
+            --tp-card-bg-to: #EAF2FE;
+            --tp-wave-1: #D6E7FE;
+            --tp-wave-2: #C2DCFD;
+            --tp-card-border: #D2DFEF;
+            --tp-card-border-hover: #ADC7EC;
+            --tp-card-shadow-hover: rgba(29, 95, 191, 0.13);
+            --tp-icon-from: #4F88E3;
+            --tp-icon-to: #1D5FBF;
+            --tp-icon-shadow: rgba(29, 95, 191, 0.24);
+            --tp-arrow-bg: #DCEAFE;
+            --tp-arrow-bg-hover: #C8DDFD;
+            --tp-arrow-fg: #1F4C8F;
+        }
+        &[data-palette="planning"] {
+            --tp-card-bg-from: #F7F4FE;
+            --tp-card-bg-to: #F1ECFD;
+            --tp-wave-1: #E6DCFB;
+            --tp-wave-2: #D8C9F8;
+            --tp-card-border: #E0D7F2;
+            --tp-card-border-hover: #C6B6EA;
+            --tp-card-shadow-hover: rgba(109, 63, 192, 0.13);
+            --tp-icon-from: #9271D6;
+            --tp-icon-to: #6D3FC0;
+            --tp-icon-shadow: rgba(109, 63, 192, 0.24);
+            --tp-arrow-bg: #EAE2FB;
+            --tp-arrow-bg-hover: #DCD0F8;
+            --tp-arrow-fg: #563199;
+        }
+        &[data-palette="board"] {
+            --tp-card-bg-from: #F3F5F9;
+            --tp-card-bg-to: #EDF0F6;
+            --tp-wave-1: #DFE4EE;
+            --tp-wave-2: #D0D7E5;
+            --tp-card-border: #D6DCE7;
+            --tp-card-border-hover: #B4BED1;
+            --tp-card-shadow-hover: rgba(27, 47, 82, 0.14);
+            --tp-icon-from: #4A5F86;
+            --tp-icon-to: #1B2F52;
+            --tp-icon-shadow: rgba(27, 47, 82, 0.26);
+            --tp-arrow-bg: #E1E6EF;
+            --tp-arrow-bg-hover: #D2D9E6;
+            --tp-arrow-fg: #1B2F52;
+        }
     }
 
     // Right: Công việc hôm nay
@@ -2462,5 +2523,51 @@ body.o_web_client:has(.o_action.o_tp_web_home) {
     }
     100% {
         background-position: -200% 0;
+    }
+}
+
+// NAV-GROUPS-001 — "Tất cả ứng dụng" is a secondary link in the panel head, and the 6 group
+// tiles keep equal sizes: 3×2 on desktop, 2 columns on tablet, 1–2 on phones.
+.tp-apps-panel .tp-apps-all-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 32px;
+    padding: 5px 12px;
+    border: 1px solid #D7DEEA;
+    border-radius: 999px;
+    background: #FFFFFF;
+    color: #1F3B66;
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.2;
+    transition: background-color 150ms, border-color 150ms;
+    &:hover {
+        background: #F1F5FB;
+        border-color: #B9C7DD;
+    }
+    &:focus-visible {
+        outline: 2px solid #2563EB;
+        outline-offset: 2px;
+    }
+    &[aria-expanded="true"] {
+        background: #E8F0FC;
+        border-color: #2563EB;
+    }
+}
+@media (max-width: 1024px) {
+    .tp-apps-panel .tp-dept-grid[data-tile-count="6"],
+    .tp-apps-panel .tp-dept-grid[data-tile-count="5"] {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+@media (max-width: 380px) {
+    .tp-apps-panel .tp-dept-grid[data-tile-count] {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .tp-apps-panel .tp-apps-all-link {
+        transition: none;
     }
 }

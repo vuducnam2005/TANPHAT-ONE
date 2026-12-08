@@ -37,6 +37,8 @@
         <svg t-elif="icon === 'contact'" class="tp-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="16" height="18" x="4" y="3" rx="2"/><circle cx="12" cy="10" r="3"/><path d="M8 17a4 4 0 0 1 8 0"/></svg>
         <svg t-elif="icon === 'receipt'" class="tp-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M8 10h8"/><path d="M8 14h6"/></svg>
         <svg t-elif="icon === 'wallet'" class="tp-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12V7H5a2 2 0 0 1 0-4h14v4"/><path d="M3 5v14a2 2 0 0 0 2 2h16v-5"/><path d="M18 12a2 2 0 0 0 0 4h4v-4Z"/></svg>
+        <svg t-elif="icon === 'landmark'" class="tp-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 22h18"/><path d="M6 18v-7"/><path d="M10 18v-7"/><path d="M14 18v-7"/><path d="M18 18v-7"/><path d="M12 2 20 7H4z"/></svg>
+        <svg t-elif="icon === 'office'" class="tp-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="14" x="3" y="4" rx="2"/><path d="M3 9h18"/><path d="M8 13h4"/><path d="M8 16h7"/><path d="M8 21h8"/></svg>
         <svg t-elif="icon === 'link'" class="tp-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
         <svg t-else="" class="tp-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/></svg>
     </t>
@@ -693,6 +695,18 @@
                             <section class="tp-home-panel tp-apps-panel" aria-labelledby="tp_home_dept_apps_heading">
                                 <div class="tp-panel-head">
                                     <h2 id="tp_home_dept_apps_heading" class="tp-panel-title" t-out="this.appsPanelTitle()"/>
+                                    <!-- NAV-GROUPS-001: secondary navigation, not a 7th application. -->
+                                    <button t-if="this.hasAppsDrawer()"
+                                            type="button"
+                                            class="tp-apps-all-link cursor-interaction"
+                                            data-tool="all-apps"
+                                            aria-controls="tp_home_all_apps"
+                                            t-att-aria-expanded="this.panelOpen() ? 'true' : 'false'"
+                                            t-ref="this.panelToggle"
+                                            t-on-click="() => this.togglePanel()">
+                                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+                                        <span>Tất cả ứng dụng</span>
+                                    </button>
                                 </div>
 
                                 <div t-if="this.quickGridTiles().length"
@@ -707,7 +721,6 @@
                                                 data-module="all-apps"
                                                 aria-controls="tp_home_all_apps"
                                                 t-att-aria-expanded="this.panelOpen() ? 'true' : 'false'"
-                                                t-ref="this.panelToggle"
                                                 t-on-click="(ev) => this.onEntryClick(ev, item)">
                                             <svg class="tp-dept-tile-waves" viewBox="0 0 180 132" preserveAspectRatio="none" aria-hidden="true">
                                                 <path class="tp-wave-outer" d="M 138 0 C 92 14 78 60 68 132 L 180 132 L 180 0 Z"/>
@@ -729,7 +742,7 @@
                                            t-att-href="item.href"
                                            t-att-data-menu-xmlid="item.xmlid"
                                            t-att-data-module="item.key"
-                                           t-att-title="item.status and item.badgeKind !== 'active' ? (item.gridLabel || item.name) + ' · ' + item.status : (item.gridLabel || item.name)"
+                                           t-att-title="item.tooltip or (item.status and item.badgeKind !== 'active' ? (item.gridLabel || item.name) + ' · ' + item.status : (item.gridLabel || item.name))"
                                            t-on-click="(ev) => this.onEntryClick(ev, item)">
                                             <svg class="tp-dept-tile-waves" viewBox="0 0 180 132" preserveAspectRatio="none" aria-hidden="true">
                                                 <path class="tp-wave-outer" d="M 138 0 C 92 14 78 60 68 132 L 180 132 L 180 0 Z"/>

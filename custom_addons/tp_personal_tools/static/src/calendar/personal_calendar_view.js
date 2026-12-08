@@ -191,6 +191,9 @@ export class TpPersonalCalendarController extends AttendeeCalendarController {
         this.searchTimer = null;
         this.agendaSeq = 0;
         this.deadlineSeq = 0;
+        // NAV-GROUPS-001: "Đặt phòng họp" reuses this calendar; new events default to a meeting
+        // and the existing room picker/conflict check in the dialog does the booking.
+        this.tpRoomBooking = Boolean(this.props.context?.tp_room_booking);
 
         let savedShowDeadlines = false;
         try {
@@ -901,6 +904,9 @@ export class TpPersonalCalendarController extends AttendeeCalendarController {
     }
 
     openEventDialog(eventId, initialSlot = null, clearDeepLinkOnClose = false) {
+        if (this.tpRoomBooking && !Number(eventId || 0)) {
+            initialSlot = { ...(initialSlot || {}), eventKind: "meeting" };
+        }
         return new Promise((resolve) => {
             this.displayDialog(
                 TpCalendarEventDialog,

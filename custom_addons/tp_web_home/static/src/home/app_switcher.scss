@@ -530,6 +530,34 @@
         --tp-sw-icon-to: #2454B8;
         --tp-sw-icon-shadow: rgba(36, 84, 184, 0.24);
     }
+    &[data-palette="hr-admin"] {
+        --tp-sw-bg: #F2FBF9;
+        --tp-sw-border: #CFE8E2;
+        --tp-sw-icon-from: #3DA597;
+        --tp-sw-icon-to: #0F766E;
+        --tp-sw-icon-shadow: rgba(15, 118, 110, 0.24);
+    }
+    &[data-palette="office"] {
+        --tp-sw-bg: #F5F9FF;
+        --tp-sw-border: #D8E5F8;
+        --tp-sw-icon-from: #4F88E3;
+        --tp-sw-icon-to: #1D5FBF;
+        --tp-sw-icon-shadow: rgba(29, 95, 191, 0.24);
+    }
+    &[data-palette="planning"] {
+        --tp-sw-bg: #F8F5FE;
+        --tp-sw-border: #E2D9F4;
+        --tp-sw-icon-from: #9271D6;
+        --tp-sw-icon-to: #6D3FC0;
+        --tp-sw-icon-shadow: rgba(109, 63, 192, 0.24);
+    }
+    &[data-palette="board"] {
+        --tp-sw-bg: #F5F7FA;
+        --tp-sw-border: #DAE0EA;
+        --tp-sw-icon-from: #4A5F86;
+        --tp-sw-icon-to: #1B2F52;
+        --tp-sw-icon-shadow: rgba(27, 47, 82, 0.26);
+    }
     &[data-palette="hr"],
     &[data-palette="hr-core"] {
         --tp-sw-bg: #F4FCFD;

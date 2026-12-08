@@ -134,3 +134,54 @@ body:has(.tp-account-security, .tp-not-found-shell) {
 }
 @media (max-width: 359.98px) { .tp-shell-navbar .tp-shell-mobile-context { display: none; } }
 @media (prefers-reduced-motion: reduce) { .tp-shell-navbar *, .tp-shell-navbar a.tp-shell-brand, .tp-shell-user-item { animation: none !important; transition: none !important; } }
+
+// NAV-GROUPS-001 — grouped sidebar: the app brand becomes the breadcrumb "Nhóm › Mục › Trang".
+body.o_tp_nav_shell .o_main_navbar.tp-shell-navbar {
+    .o_menu_brand {
+        display: none !important;
+    }
+}
+.o_main_navbar.tp-shell-navbar .tp-shell-crumb {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    margin-right: 8px;
+    padding-left: 18px;
+    border-left: 1px solid rgba(255, 255, 255, 0.24);
+    font-size: 14px;
+    color: #dce6f0;
+    white-space: nowrap;
+    overflow: hidden;
+    .tp-shell-crumb-group {
+        color: #fff;
+        font-weight: 600;
+        text-decoration: none;
+        border-radius: 4px;
+        &:hover {
+            text-decoration: underline;
+            text-underline-offset: 3px;
+        }
+        &:focus-visible {
+            outline: 2px solid #7fb3d5;
+            outline-offset: 2px;
+        }
+    }
+    .tp-shell-crumb-sep {
+        color: rgba(220, 230, 240, 0.7);
+    }
+    .tp-shell-crumb-item {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        &.is-page {
+            color: #fff;
+        }
+    }
+}
+@media (max-width: 1100px) {
+    .o_main_navbar.tp-shell-navbar .tp-shell-crumb .is-page,
+    .o_main_navbar.tp-shell-navbar .tp-shell-crumb .tp-shell-crumb-sep:nth-of-type(2) {
+        display: none;
+    }
+}

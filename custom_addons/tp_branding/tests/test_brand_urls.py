@@ -114,6 +114,7 @@ class TestBrandUrls(BaseCase):
             '/app/dieu-hanh',
             '/app/tuyen-dung',
             '/app/quan-tri',
+            '/app/ung-dung',
         )
 
         for route in ROUTE_DEFINITIONS:

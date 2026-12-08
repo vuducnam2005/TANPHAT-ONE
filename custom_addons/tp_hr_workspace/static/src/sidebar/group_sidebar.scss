@@ -1,0 +1,154 @@
+// NAV-GROUPS-001 — grouped sidebar. Layout, rail, drawer and the section accordion come from
+// sidebar.scss (body.o_tp_hr_shell); this file only adds the group title link, the third level
+// (sub-groups), status chips and per-group accent colors.
+
+$tp-nav-ink: #dce6f0;
+$tp-nav-muted: #9fb3c8;
+$tp-nav-navy-2: #22476a;
+
+.o_tp_nav_sidebar {
+    --tp-nav-accent: #7fb3d5;
+
+    &[data-nav-group="hr_admin"] { --tp-nav-accent: #5ec4b6; }
+    &[data-nav-group="office"] { --tp-nav-accent: #8db8f0; }
+    &[data-nav-group="planning"] { --tp-nav-accent: #b9a0ec; }
+    &[data-nav-group="board"] { --tp-nav-accent: #d8bf86; }
+
+    .o_tp_nav_sb_mark {
+        background: var(--tp-nav-accent);
+        .oi {
+            font-size: 18px;
+        }
+    }
+    a.o_tp_nav_sb_title {
+        color: #fff;
+        text-decoration: none;
+        white-space: normal;
+        line-height: 1.25;
+        border-radius: 6px;
+        &:hover {
+            text-decoration: underline;
+            text-underline-offset: 3px;
+        }
+        &:focus-visible {
+            outline: 2px solid var(--tp-nav-accent);
+            outline-offset: 2px;
+        }
+    }
+
+    .o_tp_hr_sb_leaf.is-active::before {
+        background: var(--tp-nav-accent);
+    }
+    .o_tp_hr_sb_leaf.is-active .o_tp_hr_sb_ico,
+    .o_tp_hr_sb_group.has-active > .o_tp_hr_sb_group_btn .o_tp_hr_sb_ico {
+        color: var(--tp-nav-accent);
+    }
+
+    // Status chip next to a placeholder section ("Chưa phát hành" / "Chưa phát triển").
+    .o_tp_nav_sb_status {
+        flex: 0 0 auto;
+        padding: 1px 7px;
+        border-radius: 999px;
+        font-size: 10.5px;
+        font-weight: 600;
+        line-height: 18px;
+        white-space: nowrap;
+        background: rgba(255, 255, 255, 0.1);
+        color: $tp-nav-muted;
+        &.is-unreleased {
+            background: rgba(245, 197, 66, 0.16);
+            color: #f3d68a;
+        }
+    }
+
+    .o_tp_hr_sb_badge.is-warn {
+        background: #d97706;
+    }
+
+    // Collapsed section: one total so the user knows something waits inside.
+    .o_tp_nav_sb_dot {
+        margin-left: auto;
+    }
+
+    // Third level: sub-group header inside an open section.
+    .o_tp_nav_sb_subgroup_btn {
+        position: relative;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        width: 100%;
+        min-height: 34px;
+        padding: 6px 12px 6px 44px;
+        border: 0;
+        border-radius: 8px;
+        background: transparent;
+        color: $tp-nav-muted;
+        font-size: 12.5px;
+        font-weight: 600;
+        letter-spacing: 0.01em;
+        text-align: left;
+        line-height: 1.3;
+        transition: background-color 150ms, color 150ms;
+        &:hover {
+            background: rgba(255, 255, 255, 0.06);
+            color: #fff;
+        }
+        &:focus-visible {
+            outline: 2px solid var(--tp-nav-accent);
+            outline-offset: -2px;
+        }
+        .o_tp_hr_sb_chev {
+            font-size: 16px;
+        }
+    }
+    .o_tp_nav_sb_subgroup.has-active > .o_tp_nav_sb_subgroup_btn {
+        color: #fff;
+    }
+    .o_tp_nav_sb_subgroup.is-open > .o_tp_nav_sb_subgroup_btn .o_tp_hr_sb_chev {
+        transform: rotate(90deg);
+    }
+    .o_tp_nav_sb_subgroup_body {
+        display: grid;
+        grid-template-rows: 0fr;
+        visibility: hidden;
+        transition: grid-template-rows 180ms var(--tp-hr-ease, ease), visibility 0s linear 180ms;
+        > ul {
+            min-height: 0;
+            overflow: hidden;
+        }
+        .o_tp_hr_sb_leaf {
+            padding-left: 56px;
+            font-size: 13px;
+        }
+    }
+    .o_tp_nav_sb_subgroup.is-open > .o_tp_nav_sb_subgroup_body {
+        grid-template-rows: 1fr;
+        visibility: visible;
+        transition: grid-template-rows 180ms var(--tp-hr-ease, ease), visibility 0s;
+    }
+
+    &.is-rail {
+        .o_tp_nav_sb_status,
+        .o_tp_nav_sb_dot {
+            display: none;
+        }
+    }
+}
+
+// Mobile bar: the drawer button reads "Menu" + the current page (group name lives in the navbar).
+.o_tp_nav_mobilebar .o_tp_hr_mobilebar_title {
+    white-space: normal;
+}
+
+body.o_tp_hr_reduce_motion .o_tp_nav_sidebar *,
+body.o_tp_hr_reduce_motion .o_tp_nav_sidebar {
+    transition: none !important;
+    animation: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+    .o_tp_nav_sidebar,
+    .o_tp_nav_sidebar * {
+        transition: none !important;
+        animation: none !important;
+    }
+}

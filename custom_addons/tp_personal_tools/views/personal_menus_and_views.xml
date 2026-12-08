@@ -36,6 +36,28 @@
         </field>
     </record>
 
+    <!-- NAV-GROUPS-001: Văn phòng số › Đặt phòng họp. Reuses calendar.event + tp.meeting.room
+         (no new booking table); room conflicts are still checked by the existing save path. -->
+    <record id="action_meeting_room_booking" model="ir.actions.act_window">
+        <field name="name">Đặt phòng họp</field>
+        <field name="res_model">calendar.event</field>
+        <field name="view_mode">calendar,list,form</field>
+        <field name="path">dat-phong-hop</field>
+        <field name="context">{'default_mode': 'week', 'tp_room_booking': True, 'default_tp_event_kind': 'meeting'}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Chưa có lịch họp trong khoảng thời gian này</p>
+            <p>Tạo lịch họp và chọn phòng họp nội bộ; hệ thống kiểm tra trùng phòng trước khi lưu.</p>
+        </field>
+    </record>
+
+    <record id="menu_meeting_room_booking" model="ir.ui.menu">
+        <field name="name">Đặt phòng họp</field>
+        <field name="parent_id" ref="calendar.mail_menu_calendar"/>
+        <field name="action" ref="tp_personal_tools.action_meeting_room_booking"/>
+        <field name="sequence">5</field>
+        <field name="group_ids" eval="[(6, 0, [ref('base.group_user')])]"/>
+    </record>
+
     <record id="view_calendar_event_personal_inherit" model="ir.ui.view">
         <field name="name">calendar.event.calendar.tp.personal</field>
         <field name="model">calendar.event</field>

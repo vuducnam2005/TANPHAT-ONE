@@ -1,0 +1,198 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+
+    <t t-inherit="web.WebClient" t-inherit-mode="extension">
+        <xpath expr="//NavBar" position="after">
+            <TpGroupSidebar/>
+        </xpath>
+    </t>
+
+    <!-- NAV-GROUPS-001: one sidebar per business group. Section and sub-group headers are
+         buttons that only open/close (aria-expanded); leaves are real links that navigate. -->
+    <t t-name="tp_hr_workspace.GroupSidebar.Leaf">
+        <a class="o_tp_hr_sb_leaf"
+           t-att-class="{'is-active': this.isLeafActive(leaf), 'o_tp_hr_sb_root': root}"
+           t-att-href="leaf.href or null"
+           t-att-title="(root and this.rail()) ? label : null"
+           t-att-aria-current="this.isLeafActive(leaf) ? 'page' : null"
+           t-on-click="(ev) => this.onLeafClick(ev, leaf)">
+            <i t-if="icon" class="oi o_tp_hr_sb_ico" t-att-data-icon="icon" aria-hidden="true"/>
+            <span class="o_tp_hr_sb_label" t-out="label"/>
+            <span t-if="status and status !== 'active' and !this.rail()" class="o_tp_nav_sb_status"
+                  t-att-class="'is-' + status" t-out="statusLabel"/>
+            <t t-set="badge" t-value="this.leafBadge(leaf)"/>
+            <span t-if="badge > 0" class="o_tp_hr_sb_badge" t-att-class="this.leafBadgeTone(leaf)"
+                  t-att-aria-label="badge + ' mục cần xử lý'" t-out="this.badgeText(badge)"/>
+        </a>
+    </t>
+
+    <t t-name="tp_hr_workspace.GroupSidebar">
+        <t t-if="this.app()">
+            <t t-set="group" t-value="this.group()"/>
+            <div t-if="this.mode() === 'mobile'" class="o_tp_hr_mobilebar o_tp_nav_mobilebar">
+                <button type="button" class="o_tp_hr_menu_toggle"
+                        t-att-aria-controls="this.sidebarId"
+                        t-att-aria-expanded="(this.state.drawer) ? 'true' : 'false'"
+                        t-on-click="this.openDrawer">
+                    <i class="oi" data-icon="menu" aria-hidden="true"/>
+                    <span>Menu</span>
+                </button>
+                <span class="o_tp_hr_mobilebar_title" t-out="this.activeLabel()"/>
+            </div>
+            <div t-if="this.state.drawer" class="o_tp_hr_backdrop" aria-hidden="true" t-on-click="this.closeDrawer"/>
+            <aside t-att-id="this.sidebarId"
+                   class="o_tp_hr_sidebar o_tp_nav_sidebar"
+                   t-att-class="{
+                       'is-rail': this.rail(),
+                       'is-drawer': this.state.drawer,
+                       'is-hidden': this.mode() === 'mobile' and !this.state.drawer,
+                   }"
+                   t-att-data-nav-group="group.key"
+                   t-att-role="this.state.drawer ? 'dialog' : null"
+                   t-att-aria-modal="this.state.drawer ? 'true' : null"
+                   t-att-aria-label="'Điều hướng ' + group.label"
+                   t-ref="this.panel"
+                   t-on-keydown="this.onKeydown">
+                <div class="o_tp_hr_sb_head">
+                    <span class="o_tp_hr_sb_mark o_tp_nav_sb_mark" aria-hidden="true">
+                        <i class="oi" t-att-data-icon="group.icon" aria-hidden="true"/>
+                    </span>
+                    <a class="o_tp_hr_sb_title o_tp_nav_sb_title" t-att-href="group.href"
+                       t-att-title="'Trang nhóm ' + group.label"
+                       t-att-aria-current="this.navState.hub ? 'page' : null"
+                       t-on-click="(ev) => this.onHubClick(ev)" t-out="group.label"/>
+                    <button t-if="this.state.drawer" type="button" class="o_tp_hr_sb_icon o_tp_hr_sb_close"
+                            title="Đóng menu" aria-label="Đóng menu" t-on-click="this.closeDrawer">
+                        <i class="oi" data-icon="close" aria-hidden="true"/>
+                    </button>
+                    <button t-elif="this.rail()" type="button" class="o_tp_hr_sb_icon o_tp_hr_sb_collapse"
+                            title="Mở rộng thanh bên" aria-label="Mở rộng thanh bên"
+                            t-att-aria-controls="this.sidebarId" aria-expanded="false" t-on-click="this.expand">
+                        <i class="oi" data-icon="left_panel_open" aria-hidden="true"/>
+                    </button>
+                    <button t-elif="this.mode() === 'desktop'" type="button" class="o_tp_hr_sb_icon o_tp_hr_sb_collapse"
+                            title="Thu gọn thanh bên" aria-label="Thu gọn thanh bên"
+                            t-att-aria-controls="this.sidebarId" aria-expanded="true" t-on-click="this.collapse">
+                        <i class="oi" data-icon="left_panel_close" aria-hidden="true"/>
+                    </button>
+                </div>
+
+                <form t-if="!this.rail()" class="o_tp_hr_sb_search" role="search"
+                      autocomplete="off" t-on-submit.prevent="() => {}">
+                    <i class="oi" data-icon="search" aria-hidden="true"/>
+                    <input type="search" t-att-id="this.searchInputId" t-att-name="this.searchInputId"
+                           placeholder="Tìm chức năng…" t-att-aria-label="'Tìm chức năng ' + group.label"
+                           autocomplete="off" spellcheck="false"
+                           t-att-value="this.state.query" t-ref="this.search"
+                           t-on-input="this.onSearchInput"/>
+                    <button t-if="this.state.query" type="button" class="o_tp_hr_sb_icon"
+                            title="Xóa tìm kiếm" aria-label="Xóa tìm kiếm" t-on-click="this.clearSearch">
+                        <i class="oi" data-icon="close_small" aria-hidden="true"/>
+                    </button>
+                </form>
+
+                <nav class="o_tp_hr_sb_nav" t-att-aria-label="'Chức năng ' + group.label">
+                    <ul class="o_tp_hr_sb_list">
+                        <li t-if="!this.state.query.trim()">
+                            <a class="o_tp_hr_sb_leaf o_tp_hr_sb_root"
+                               t-att-class="{'is-active': this.navState.hub}"
+                               t-att-href="group.href"
+                               t-att-title="this.rail() ? 'Trang nhóm' : null"
+                               t-att-aria-current="this.navState.hub ? 'page' : null"
+                               t-on-click="(ev) => this.onHubClick(ev)">
+                                <i class="oi o_tp_hr_sb_ico" data-icon="dashboard" aria-hidden="true"/>
+                                <span class="o_tp_hr_sb_label">Trang nhóm</span>
+                            </a>
+                        </li>
+                        <t t-foreach="this.visibleSections()" t-as="section" t-key="section.key">
+                            <li t-if="section.direct">
+                                <t t-call="tp_hr_workspace.GroupSidebar.Leaf">
+                                    <t t-set="leaf" t-value="section.target"/>
+                                    <t t-set="label" t-value="section.label"/>
+                                    <t t-set="icon" t-value="section.icon"/>
+                                    <t t-set="root" t-value="true"/>
+                                    <t t-set="status" t-value="section.status"/>
+                                    <t t-set="statusLabel" t-value="section.statusLabel"/>
+                                </t>
+                            </li>
+                            <li t-else="" class="o_tp_hr_sb_group o_tp_nav_sb_section"
+                                t-att-class="{'is-open': this.isSectionOpen(section) and !this.rail(), 'has-active': this.isSectionActive(section)}">
+                                <t t-set="sectionOpen" t-value="this.isSectionOpen(section) and !this.rail()"/>
+                                <button type="button" class="o_tp_hr_sb_group_btn"
+                                        t-att-aria-expanded="sectionOpen ? 'true' : 'false'"
+                                        t-att-aria-controls="'tp_nav_s_' + section.key"
+                                        t-att-title="this.rail() ? section.label : null"
+                                        t-on-click="() => this.onSectionClick(section)">
+                                    <i class="oi o_tp_hr_sb_ico" t-att-data-icon="section.icon" aria-hidden="true"/>
+                                    <span class="o_tp_hr_sb_label" t-out="section.label"/>
+                                    <t t-set="sbadge" t-value="sectionOpen ? 0 : this.sectionBadge(section)"/>
+                                    <span t-if="sbadge > 0" class="o_tp_hr_sb_badge o_tp_nav_sb_dot"
+                                          t-att-aria-label="sbadge + ' mục cần xử lý'" t-out="this.badgeText(sbadge)"/>
+                                    <i class="oi o_tp_hr_sb_chev" data-icon="chevron_forward" aria-hidden="true"/>
+                                </button>
+                                <div class="o_tp_hr_sb_sub" t-att-id="'tp_nav_s_' + section.key">
+                                    <ul>
+                                        <t t-foreach="section.entries" t-as="entry" t-key="entry.type === 'leaf' ? entry.leaf.navKey : entry.key">
+                                            <li t-if="entry.type === 'leaf'">
+                                                <t t-call="tp_hr_workspace.GroupSidebar.Leaf">
+                                                    <t t-set="leaf" t-value="entry.leaf"/>
+                                                    <t t-set="label" t-value="entry.leaf.name"/>
+                                                    <t t-set="icon" t-value="''"/>
+                                                    <t t-set="root" t-value="false"/>
+                                                    <t t-set="status" t-value="''"/>
+                                                </t>
+                                            </li>
+                                            <li t-else="" class="o_tp_nav_sb_subgroup"
+                                                t-att-class="{'is-open': this.isSubOpen(section, entry), 'has-active': this.isSubActive(entry)}">
+                                                <button type="button" class="o_tp_nav_sb_subgroup_btn"
+                                                        t-att-aria-expanded="this.isSubOpen(section, entry) ? 'true' : 'false'"
+                                                        t-att-aria-controls="'tp_nav_g_' + section.key + '_' + entry.id"
+                                                        t-on-click="() => this.toggleSub(section, entry)">
+                                                    <span class="o_tp_hr_sb_label" t-out="entry.name"/>
+                                                    <i class="oi o_tp_hr_sb_chev" data-icon="chevron_forward" aria-hidden="true"/>
+                                                </button>
+                                                <div class="o_tp_nav_sb_subgroup_body" t-att-id="'tp_nav_g_' + section.key + '_' + entry.id">
+                                                    <ul>
+                                                        <li t-foreach="entry.leaves" t-as="leaf" t-key="leaf.navKey">
+                                                            <t t-call="tp_hr_workspace.GroupSidebar.Leaf">
+                                                                <t t-set="label" t-value="leaf.name"/>
+                                                                <t t-set="icon" t-value="''"/>
+                                                                <t t-set="root" t-value="false"/>
+                                                                <t t-set="status" t-value="''"/>
+                                                            </t>
+                                                        </li>
+                                                    </ul>
+                                                </div>
+                                            </li>
+                                        </t>
+                                    </ul>
+                                </div>
+                            </li>
+                        </t>
+                    </ul>
+                    <p t-if="this.state.query.trim() and !this.visibleSections().length" class="o_tp_hr_sb_empty" role="status">Không tìm thấy chức năng phù hợp.</p>
+                </nav>
+
+                <div class="o_tp_hr_sb_foot">
+                    <button t-if="this.hasAiAssistant" type="button" class="o_tp_hr_sb_leaf o_tp_hr_sb_ai" title="Trợ lý AI TANPHAT ONE" aria-label="Trợ lý AI TANPHAT ONE" t-on-click="() => this.openAiAssistant()">
+                        <svg class="o_tp_hr_sb_ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+                        </svg>
+                        <span class="o_tp_hr_sb_label">Trợ lý AI</span>
+                    </button>
+                    <TpUserAccountMenu collapsed="this.rail()" onBeforeOpenProfile="() => this.closeDrawer()" onBeforeLogout="() => this.closeDrawer()"/>
+                    <Dropdown position="'top-start'" menuClass="'o_tp_hr_prefs_menu'">
+                        <button type="button" class="o_tp_hr_sb_leaf o_tp_hr_sb_prefs" title="Tùy chọn hiển thị">
+                            <i class="oi o_tp_hr_sb_ico" data-icon="settings" aria-hidden="true"/>
+                            <span class="o_tp_hr_sb_label">Tùy chọn hiển thị</span>
+                        </button>
+                        <t t-set-slot="content">
+                            <t t-component="this.prefsComponent"/>
+                        </t>
+                    </Dropdown>
+                </div>
+            </aside>
+        </t>
+    </t>
+
+</templates>

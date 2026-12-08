@@ -1,5 +1,12 @@
 import { router } from "@web/core/browser/router";
 import { session } from "@web/session";
+import {
+    buildNavDrawerGroups,
+    buildNavHomeTiles,
+    buildNavSearchItems,
+    coveredAppXmlids,
+    resolveNavGroups,
+} from "../navigation/nav_catalog";
 
 function resolveRelease(releaseOverride) {
     return releaseOverride !== undefined ? releaseOverride : session?.tp_release || null;
@@ -1498,14 +1505,18 @@ export function buildDrawerGroups(catalog, query = "") {
         return [];
     }
     const groups = [];
-    const baseSections = homeSections(catalog, query);
-    for (const s of baseSections) {
-        groups.push({
-            key: s.key,
-            label: s.label,
-            tabLabel: s.tabLabel || s.label,
-            items: s.tiles.map(enrichSwitcherItem),
-        });
+    if (catalog.navGroups) {
+        // NAV-GROUPS-001: the 6 applications and their sections come from the navigation catalog.
+        groups.push(...buildNavDrawerGroups(catalog.navGroups, query));
+    } else {
+        for (const s of homeSections(catalog, query)) {
+            groups.push({
+                key: s.key,
+                label: s.label,
+                tabLabel: s.tabLabel || s.label,
+                items: s.tiles.map(enrichSwitcherItem),
+            });
+        }
     }
 
     const extraApps = filterTiles(catalog.extraUserApps || [], query);
@@ -1549,8 +1560,33 @@ export function buildSearchableFunctions(
     const items = [];
     const seenMenuIds = new Set();
     const seenKeys = new Set();
+    const navGroups = catalog?.navGroups || null;
+    const covered = navGroups ? coveredAppXmlids(navGroups) : new Set();
 
+    if (navGroups) {
+        // NAV-GROUPS-001: catalog functions first, labelled "Nhóm › Mục" like the sidebar.
+        for (const item of buildNavSearchItems(navGroups)) {
+            if (!seenKeys.has(item.key)) {
+                seenKeys.add(item.key);
+                if (item.navLeaf?.navKind === "menu" && item.navLeaf.id) {
+                    seenMenuIds.add(item.navLeaf.id);
+                }
+                items.push(item);
+            }
+        }
+    }
+
+    const coveredAppIds = new Set(
+        (rootTree?.childrenTree || []).filter((app) => covered.has(app.xmlid)).map((app) => app.id)
+    );
     for (const entry of catalog?.entries || []) {
+        if (
+            navGroups &&
+            (covered.has(entry.xmlid) ||
+                (entry.menu && coveredAppIds.has(entry.menu.appID || entry.menu.id)))
+        ) {
+            continue; // presented by the navigation catalog with its group label
+        }
         const k = entry.key || entry.xmlid;
         if (k && !seenKeys.has(k)) {
             seenKeys.add(k);
@@ -1567,6 +1603,9 @@ export function buildSearchableFunctions(
     for (const app of rootTree?.childrenTree || []) {
         if (!app || app.xmlid === HOME_MENU_XMLID || isMenuBlockedByRelease(release, app.xmlid)) {
             continue;
+        }
+        if (covered.has(app.xmlid)) {
+            continue; // already listed through the navigation catalog
         }
         const appMeta = resolveAppMeta(app.xmlid, release);
         if (appMeta.group === "system" && !isSystem) {
@@ -1659,7 +1698,12 @@ export function buildCatalog(
 
     const nonSystemApps = apps.filter((tile) => tile.group !== "system");
     const entryMenuIds = new Set(entries.map((e) => e.menu?.id).filter(Boolean));
-    const extraUserApps = nonSystemApps.filter((tile) => !entryMenuIds.has(tile.menu?.id));
+    // NAV-GROUPS-001: one catalog for Home tiles, the 9-dot switcher, search and the sidebar.
+    const navGroups = resolveNavGroups(rootTree, { release, debug });
+    const covered = coveredAppXmlids(navGroups);
+    const extraUserApps = nonSystemApps.filter(
+        (tile) => !covered.has(tile.xmlid) && tile.xmlid !== HOME_MENU_XMLID
+    );
 
     const shownMenuIds = new Set([
         ...entryMenuIds,
@@ -1675,6 +1719,7 @@ export function buildCatalog(
         admin: modulesCatalog,
         tools,
         entries,
+        navGroups,
         home: apps.filter((tile) => tile.group === "workspace" || tile.group === "personal"),
         system,
         all: isSystem ? apps : [],
@@ -1685,7 +1730,7 @@ export function buildCatalog(
 
     return {
         ...partialCatalog,
-        quickGrid: buildQuickGrid(partialCatalog, { homeMode: effectiveMode, release }),
+        quickGrid: buildNavHomeTiles(navGroups),
         searchableFunctions: buildSearchableFunctions(rootTree, partialCatalog, {
             debug,
             isSystem: Boolean(isSystem),
