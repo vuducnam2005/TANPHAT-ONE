@@ -78,11 +78,30 @@
 
     <t t-name="tp_digital_office.AnnouncementCenter">
         <div class="tp-ann-shell" t-ref="this.rootRef"
-             t-att-class="{'is-mobile': this.mode() === 'mobile', 'is-rail': this.railLayout(), 'has-drawer': this.state.drawer}">
-            <t t-call="tp_digital_office.AnnouncementSidebar"/>
+             t-att-class="{'is-mobile': this.mode() === 'mobile', 'is-rail': this.railLayout(), 'has-drawer': this.state.drawer, 'is-grouped': this.groupedShell()}">
+            <t t-if="!this.groupedShell()" t-call="tp_digital_office.AnnouncementSidebar"/>
 
             <main class="tp-ann-main" t-ref="this.mainRef" aria-live="off">
-                <div t-if="this.mode() === 'mobile'" class="tp-ann-mobilebar">
+                <nav t-if="this.groupedShell()" class="tp-ann-tabs" aria-label="Danh mục Thông báo nội bộ">
+                    <button t-if="this.state.nav.can_publish" type="button" class="tp-ann-tab is-compose"
+                            t-att-class="{'is-active': this.state.viewMode === 'compose'}"
+                            t-att-aria-pressed="this.state.viewMode === 'compose' ? 'true' : 'false'"
+                            t-on-click="this.onComposeClick">
+                        <i class="oi" data-icon="edit_square" aria-hidden="true"/>
+                        <span>Soạn thông báo</span>
+                    </button>
+                    <a t-foreach="this.tabLeaves()" t-as="leaf" t-key="leaf.key"
+                       class="tp-ann-tab" t-att-href="leaf.href"
+                       t-att-class="{'is-active': this.isLeafActive(leaf)}"
+                       t-att-aria-current="this.isLeafActive(leaf) ? 'page' : null"
+                       t-on-click="(ev) => this.onLeafClick(ev, leaf)">
+                        <i class="oi" t-att-data-icon="leaf.icon" aria-hidden="true"/>
+                        <span t-esc="leaf.name"/>
+                        <span t-if="leaf.badge" class="tp-ann-tab-badge" t-att-class="leaf.tone"
+                              t-att-aria-label="leaf.badge + ' mục'"><t t-esc="this.badgeText(leaf.badge)"/></span>
+                    </a>
+                </nav>
+                <div t-if="this.mode() === 'mobile' and !this.groupedShell()" class="tp-ann-mobilebar">
                     <button type="button" class="tp-ann-menu-toggle" t-ref="this.menuBtnRef"
                             aria-controls="tp_ann_sidebar" t-att-aria-expanded="this.state.drawer ? 'true' : 'false'"
                             t-on-click="() => this.openDrawer()">

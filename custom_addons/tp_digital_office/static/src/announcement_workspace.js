@@ -21,6 +21,7 @@ import { useService } from "@web/core/utils/hooks";
 import { uuid } from "@web/core/utils/strings";
 import { useSetupAction } from "@web/search/action_hook";
 import { TpUserAccountMenu } from "@tp_web_home/identity/user_account_menu";
+import { isGroupedApp } from "@tp_web_home/navigation/nav_catalog";
 import { InlineErrors } from "@tp_web_home/validation/inline_errors";
 import { saveError } from "@tp_web_home/validation/validation";
 import { TpAnnRichEditor } from "./announcement_editor";
@@ -213,6 +214,7 @@ export class TpAnnouncementCenter extends Component {
         this.notification = useService("notification");
         this.busService = useService("bus_service");
         this.dialog = useService("dialog");
+        this.menuService = useService("menu");
         this.ui = usePlugin(UIPlugin);
         this.rootRef = signal.ref();
         this.mainRef = signal.ref();
@@ -596,7 +598,25 @@ export class TpAnnouncementCenter extends Component {
 
     /** Grid column width: stays at rail width while the tablet drawer overlays it. */
     railLayout() {
+        if (this.groupedShell()) {
+            return false;
+        }
         return this.mode() === "tablet" || (this.mode() === "desktop" && annPrefs.collapsed);
+    }
+
+    /**
+     * NAV-GROUPS-001: inside "Văn phòng số" the grouped sidebar is the only left navigation, so
+     * the mailbox folders become a tab bar above the content (no sidebar inside a sidebar).
+     * Opened outside the group (legacy link without an app), the own sidebar stays.
+     */
+    groupedShell() {
+        return isGroupedApp(this.menuService.getCurrentApp()?.xmlid || "");
+    }
+
+    tabLeaves() {
+        return this.sidebarGroups()
+            .flatMap((grp) => grp.items)
+            .filter((leaf) => leaf.key !== "home");
     }
 
     toggleCollapse() {

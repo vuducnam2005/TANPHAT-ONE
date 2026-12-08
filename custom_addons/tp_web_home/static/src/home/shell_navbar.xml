@@ -30,6 +30,21 @@
             </a>
             <span t-if="this.ui.isSmall" class="tp-shell-mobile-context" t-att-title="this.tpCurrentAppLabel" t-out="this.tpCurrentAppLabel"/>
         </xpath>
+        <xpath expr="//DropdownItem[contains(@class, 'o_menu_brand')]" position="after">
+            <nav t-if="this.tpNavCrumb and !this.ui.isSmall" class="tp-shell-crumb" aria-label="Vị trí hiện tại">
+                <a class="tp-shell-crumb-group" t-att-href="this.tpNavCrumb.groupHref"
+                   t-att-title="'Trang nhóm ' + this.tpNavCrumb.groupLabel"
+                   t-on-click="(ev) => this.onTpCrumbGroupClick(ev)" t-out="this.tpNavCrumb.groupLabel"/>
+                <t t-if="this.tpNavCrumb.sectionLabel">
+                    <span class="tp-shell-crumb-sep" aria-hidden="true">›</span>
+                    <span class="tp-shell-crumb-item" t-att-aria-current="this.tpNavCrumb.pageLabel ? null : 'page'" t-out="this.tpNavCrumb.sectionLabel"/>
+                </t>
+                <t t-if="this.tpNavCrumb.pageLabel">
+                    <span class="tp-shell-crumb-sep" aria-hidden="true">›</span>
+                    <span class="tp-shell-crumb-item is-page" aria-current="page" t-out="this.tpNavCrumb.pageLabel"/>
+                </t>
+            </nav>
+        </xpath>
         <xpath expr="//DropdownItem[contains(@class, 'o_menu_brand')]" position="attributes">
             <attribute name="t-out">this.tpCurrentAppLabel</attribute>
             <attribute name="attrs">{ href: this.getMenuItemHref(this.currentApp), title: this.tpCurrentAppLabel, 'data-menu-xmlid': this.currentApp.xmlid, 'data-section': this.currentApp.id }</attribute>

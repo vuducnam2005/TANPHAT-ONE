@@ -15,6 +15,8 @@ import { UIPlugin } from "@web/core/ui/ui_plugin";
 import { useBus, useService } from "@web/core/utils/hooks";
 import { WebClient } from "@web/webclient/webclient";
 import { TpUserAccountMenu } from "@tp_web_home/identity/user_account_menu";
+import { isGroupedApp } from "@tp_web_home/navigation/nav_catalog";
+import { registry } from "@web/core/registry";
 import {
     fold,
     isModifiedClick,
@@ -93,7 +95,8 @@ export class TpReportingSidebar extends Component {
 
     app = computed(() => {
         const app = this.menu.getCurrentApp();
-        return app && app.xmlid === REPORT_APP_XMLID ? app : null;
+        // NAV-GROUPS-001: Báo cáo is served by the "Lập KH và Báo cáo" grouped sidebar.
+        return app && app.xmlid === REPORT_APP_XMLID && !isGroupedApp(app.xmlid) ? app : null;
     });
     mode = computed(() => {
         const size = this.ui.size();
@@ -383,3 +386,18 @@ export class TpReportingSidebar extends Component {
 }
 
 WebClient.components = { ...WebClient.components, TpReportingSidebar };
+
+/** NAV-GROUPS-001 — which "Lập KH và Báo cáo" leaf an inner reporting screen belongs to. */
+registry.category("tp_nav_adapters").add("tp_reporting", {
+    appXmlid: REPORT_APP_XMLID,
+    leafXmlids(action, controllerModel) {
+        const model = action?.res_model || controllerModel || "";
+        if (model === "tp.report.plan") {
+            return ["tp_reporting.menu_plans"];
+        }
+        if (model === "tp.report.directive") {
+            return ["tp_reporting.menu_directives"];
+        }
+        return [];
+    },
+});

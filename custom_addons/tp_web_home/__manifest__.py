@@ -3,12 +3,13 @@
     'summary': 'Native Home: executive & workspace dashboard with real-time KPIs, shortcuts, agenda and task analytics',
     'description': 'Native Odoo home page & unified app switcher for TANPHAT ONE (UI-HOME-006..010, UI-APPS-001). See README.md.',
     'author': 'Tan Phat JSC',
-    'version': '20.0.3.0.7',
+    'version': '20.0.3.1.0',
     'license': 'LGPL-3',
     'depends': ['web', 'tp_web_login'],
     'data': [
         'views/tp_web_home_menus.xml',
         'views/tp_web_home_templates.xml',
+        'views/tp_web_home_nav_actions.xml',
     ],
     'assets': {
         'web.assets_backend': [

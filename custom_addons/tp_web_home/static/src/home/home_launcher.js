@@ -31,6 +31,7 @@ import {
     homeSections,
     monogram,
 } from "./home_catalog";
+import { isModifiedNavClick, openNavLeaf } from "../navigation/nav_open";
 import {
     buildDepartmentBarSpec,
     buildStatusDonutSpec,
@@ -263,17 +264,8 @@ export class HomeLauncher extends Component {
     visibleEntries = computed(() => this.sections().flatMap((section) => section.tiles));
     quickGridTiles = computed(() => this.catalog().quickGrid || []);
 
-    appsPanelTitle = computed(() => {
-        if (this.dashboardState() === "ready" && this.dashboard()?.apps_title) {
-            return this.dashboard().apps_title;
-        }
-        if (this.homeMode() === "admin") {
-            const isProd = Boolean(session.tp_release?.is_production);
-            const placeholdersActive = session.tp_release?.features?.["home.placeholder_departments"];
-            return isProd && !placeholdersActive ? "Ứng dụng nghiệp vụ" : "Ứng dụng theo phòng ban";
-        }
-        return "Ứng dụng của bạn";
-    });
+    // NAV-GROUPS-001: the same 6 applications for every role (permissions filter their content).
+    appsPanelTitle = computed(() => "Ứng dụng");
 
     barChartTitle = computed(
         () =>
@@ -1031,6 +1023,11 @@ export class HomeLauncher extends Component {
         }
         if (entry.kind === "panel") {
             this.openPanel();
+        } else if (entry.navLeaf) {
+            // NAV-GROUPS-001: catalog entries (group hub, section, leaf) open natively.
+            this.panelOpen.set(false);
+            this.navDrawerOpen.set(false);
+            openNavLeaf({ menu: this.menuService, action: this.actionService }, entry.navLeaf);
         } else if (entry.menu) {
             this.panelOpen.set(false);
             this.navDrawerOpen.set(false);
@@ -1045,7 +1042,7 @@ export class HomeLauncher extends Component {
     }
 
     onEntryClick(ev, entry) {
-        if (entry?.menu && isModifiedClick(ev)) {
+        if ((entry?.menu || entry?.navLeaf) && isModifiedNavClick(ev)) {
             return;
         }
         ev.preventDefault();

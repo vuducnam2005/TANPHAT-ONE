@@ -15,6 +15,7 @@ import { UIPlugin } from "@web/core/ui/ui_plugin";
 import { useBus, useService } from "@web/core/utils/hooks";
 import { WebClient } from "@web/webclient/webclient";
 import { TpUserAccountMenu } from "@tp_web_home/identity/user_account_menu";
+import { isGroupedApp } from "@tp_web_home/navigation/nav_catalog";
 import {
     fold,
     isModifiedClick,
@@ -40,6 +41,24 @@ const BODY_CLASSES = [
     "o_tp_hr_compact",
     "o_tp_hr_reduce_motion",
 ];
+export const HR_MODEL_TO_LEAF_XMLIDS = {
+    "hr.job": ["tp_hr_workspace.menu_jobs"],
+    "hr.department": ["tp_hr_workspace.menu_departments"],
+    "hr.work.location": ["tp_hr_workspace.menu_locations"],
+    "hr.employee.category": ["tp_hr_workspace.menu_categories"],
+    "hr.skill.type": ["tp_hr_workspace.menu_categories"],
+    "hr.resume.line.type": ["tp_hr_workspace.menu_categories"],
+    "tp.hr.import.batch": ["tp_hr_workspace.menu_import"],
+    "tp.hr.import.line": ["tp_hr_workspace.menu_import"],
+    "tp.hr.employee.audit": ["tp_hr_workspace.menu_employee_audit"],
+    "tp.hr.audit.cleanup.wizard": ["tp_hr_workspace.menu_employee_audit"],
+    "tp.bank": ["tp_hr_bank.menu_tp_bank"],
+    "tp.hr.contract.document": ["tp_hr_workspace.menu_employees", "tp_hr_workspace.menu_directory"],
+    "hr.version": ["tp_hr_workspace.menu_employees"],
+    "res.partner.bank": ["tp_hr_workspace.menu_employees", "tp_hr_bank.menu_tp_bank"],
+    "hr.employee": ["tp_hr_workspace.menu_employees", "tp_hr_workspace.menu_directory"],
+    "hr.employee.public": ["tp_hr_workspace.menu_directory"],
+};
 const FOCUSABLE = "a[href], button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex='-1'])";
 
 function readLastLeaf(key = LAST_LEAF_KEY) {
@@ -149,7 +168,8 @@ export class TpHrSidebar extends Component {
 
     app = computed(() => {
         const app = this.menu.getCurrentApp();
-        return app && app.xmlid === this.appXmlid ? app : null;
+        // NAV-GROUPS-001: apps of a business group are served by the grouped sidebar.
+        return app && app.xmlid === this.appXmlid && !isGroupedApp(app.xmlid) ? app : null;
     });
     mode = computed(() => {
         const size = this.ui.size();
@@ -227,7 +247,11 @@ export class TpHrSidebar extends Component {
         useBus(this.env.bus, "ACTION_MANAGER:UI-UPDATED", () => this.syncActive());
         useBus(this.env.bus, "MENUS:APP-CHANGED", () => this.syncActive());
         useEffect(() => this.applyBodyClasses());
-        onWillDestroy(() => document.body.classList.remove(...Object.values(this.bodyClassConfig)));
+        onWillDestroy(() => {
+            if (this.lastApp) {
+                document.body.classList.remove(...Object.values(this.bodyClassConfig));
+            }
+        });
         onPatched(() => {
             const target = this.focusAfterPatch;
             this.focusAfterPatch = null;
@@ -246,6 +270,12 @@ export class TpHrSidebar extends Component {
 
     applyBodyClasses() {
         const on = Boolean(this.app());
+        if (!on && !this.lastApp) {
+            // Never owned the shell: the body classes may belong to another sidebar instance
+            // (NAV-GROUPS-001 grouped sidebar reuses the same layout classes).
+            this.lastApp = on;
+            return;
+        }
         const body = document.body;
         const cls = this.bodyClassConfig;
         const prefs = this.prefs;
@@ -275,24 +305,7 @@ export class TpHrSidebar extends Component {
                 }
             }
         }
-        const map = {
-            "hr.job": ["tp_hr_workspace.menu_jobs"],
-            "hr.department": ["tp_hr_workspace.menu_departments"],
-            "hr.work.location": ["tp_hr_workspace.menu_locations"],
-            "hr.employee.category": ["tp_hr_workspace.menu_categories"],
-            "hr.skill.type": ["tp_hr_workspace.menu_categories"],
-            "hr.resume.line.type": ["tp_hr_workspace.menu_categories"],
-            "tp.hr.import.batch": ["tp_hr_workspace.menu_import"],
-            "tp.hr.import.line": ["tp_hr_workspace.menu_import"],
-            "tp.hr.employee.audit": ["tp_hr_workspace.menu_employee_audit"],
-            "tp.hr.audit.cleanup.wizard": ["tp_hr_workspace.menu_employee_audit"],
-            "tp.bank": ["tp_hr_bank.menu_tp_bank"],
-            "tp.hr.contract.document": ["tp_hr_workspace.menu_employees", "tp_hr_workspace.menu_directory"],
-            "hr.version": ["tp_hr_workspace.menu_employees"],
-            "res.partner.bank": ["tp_hr_workspace.menu_employees", "tp_hr_bank.menu_tp_bank"],
-            "hr.employee": ["tp_hr_workspace.menu_employees", "tp_hr_workspace.menu_directory"],
-            "hr.employee.public": ["tp_hr_workspace.menu_directory"],
-        };
+        const map = HR_MODEL_TO_LEAF_XMLIDS;
         const candidates = map[model] || [];
         for (const xmlid of candidates) {
             const hit = leaves.filter((l) => l.xmlid === xmlid);

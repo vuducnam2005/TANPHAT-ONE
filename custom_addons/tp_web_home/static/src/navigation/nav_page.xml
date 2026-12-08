@@ -1,0 +1,114 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+
+    <t t-name="tp_web_home.NavStatusChip">
+        <span class="tp-nav-chip" t-att-data-status="status" t-out="this.statusLabel(status)"/>
+    </t>
+
+    <t t-name="tp_web_home.NavPage">
+        <t t-set="group" t-value="this.group()"/>
+        <main class="tp-nav-page" t-att-data-palette="group ? group.palette : 'default'"
+              t-att-data-nav-group="this.params.group" t-att-data-nav-section="this.params.section or ''">
+
+            <!-- Unknown group key or group fully outside this account: honest, no detail. -->
+            <section t-if="!group" class="tp-nav-status-card" role="status">
+                <h1 class="tp-nav-status-title">Không tìm thấy nhóm ứng dụng</h1>
+                <p class="tp-nav-status-text">Đường dẫn không thuộc danh mục ứng dụng của TANPHAT ONE hoặc tài khoản này chưa được cấp nhóm này.</p>
+                <div class="tp-nav-actions">
+                    <a class="tp-nav-btn is-primary" href="/app/trang-chu" t-on-click="(ev) => this.goHome(ev)">Về Trang chủ</a>
+                </div>
+            </section>
+
+            <!-- ============ GROUP HUB ============ -->
+            <t t-elif="this.isHub">
+                <header class="tp-nav-hero">
+                    <span class="tp-nav-hero-icon" aria-hidden="true">
+                        <t t-call="tp_web_home.AdminIcon" icon="group.homeIcon"/>
+                    </span>
+                    <div class="tp-nav-hero-copy">
+                        <p class="tp-nav-hero-kicker">Nhóm ứng dụng</p>
+                        <h1 class="tp-nav-hero-title" t-out="group.label"/>
+                        <p class="tp-nav-hero-text" t-out="group.description"/>
+                    </div>
+                    <a class="tp-nav-btn tp-nav-hero-back" href="/app/trang-chu" t-on-click="(ev) => this.goHome(ev)">
+                        <i class="oi" data-icon="arrow_back" aria-hidden="true"/>
+                        <span>Trang chủ</span>
+                    </a>
+                </header>
+
+                <div t-if="group.placeholderGroup" class="tp-nav-notice" role="status">
+                    <strong>Đang chuẩn bị.</strong>
+                    <span> Các nhóm chức năng dưới đây là định hướng hiển thị, chưa có nghiệp vụ hoặc dữ liệu nào được mở. Việc xem tài liệu Hội đồng quản trị sẽ được kiểm quyền riêng khi có chính sách được xác nhận.</span>
+                </div>
+
+                <section class="tp-nav-grid" t-att-aria-label="'Chức năng ' + group.label">
+                    <article t-foreach="group.sections" t-as="section" t-key="section.key"
+                             class="tp-nav-card" t-att-data-status="section.status">
+                        <div class="tp-nav-card-head">
+                            <span class="tp-nav-card-icon" aria-hidden="true"><i class="oi" t-att-data-icon="section.icon"/></span>
+                            <h2 class="tp-nav-card-title" t-out="section.label"/>
+                            <t t-call="tp_web_home.NavStatusChip" status="section.status"/>
+                        </div>
+                        <p class="tp-nav-card-text" t-out="this.isPlaceholder(section) ? this.statusText(section) : section.description"/>
+                        <ul t-if="!this.isPlaceholder(section)" class="tp-nav-card-links">
+                            <li t-foreach="this.previewLeaves(section)" t-as="leaf" t-key="leaf.navKey">
+                                <a t-att-href="leaf.href" t-on-click="(ev) => this.onLeafClick(ev, leaf)">
+                                    <span t-out="leaf.name"/>
+                                    <i class="oi" data-icon="chevron_forward" aria-hidden="true"/>
+                                </a>
+                            </li>
+                            <li t-if="section.leaves.length > 4" class="tp-nav-card-more">
+                                <span t-out="'Còn ' + (section.leaves.length - 4) + ' mục khác trên thanh bên'"/>
+                            </li>
+                        </ul>
+                        <a t-else="" class="tp-nav-card-status-link" t-att-href="section.target.href"
+                           t-on-click="(ev) => this.onLeafClick(ev, section.target)">Xem trạng thái</a>
+                    </article>
+                    <p t-if="!group.sections.length" class="tp-nav-status-text">Tài khoản này chưa có chức năng nào trong nhóm.</p>
+                </section>
+            </t>
+
+            <!-- ============ SECTION PAGE ============ -->
+            <t t-else="">
+                <t t-set="section" t-value="this.section()"/>
+                <section class="tp-nav-status-card" role="status"
+                         t-att-data-status="section ? section.status : 'hidden'">
+                    <p class="tp-nav-status-kicker" t-out="group.label"/>
+                    <div class="tp-nav-status-head">
+                        <span class="tp-nav-card-icon" aria-hidden="true">
+                            <i class="oi" t-att-data-icon="section ? section.icon : (this.sectionSpec() ? this.sectionSpec().icon : 'info')"/>
+                        </span>
+                        <h1 class="tp-nav-status-title"
+                            t-out="section ? section.label : (this.sectionSpec() ? this.sectionSpec().label : 'Mục không tồn tại')"/>
+                        <t t-if="section" t-call="tp_web_home.NavStatusChip" status="section.status"/>
+                    </div>
+                    <t t-if="section and this.isPlaceholder(section)">
+                        <p class="tp-nav-status-text" t-out="this.statusText(section)"/>
+                        <p class="tp-nav-status-note">Dữ liệu và phân quyền hiện có của bạn được giữ nguyên. Khi chức năng sẵn sàng, mục này sẽ mở trực tiếp.</p>
+                    </t>
+                    <t t-elif="section">
+                        <p class="tp-nav-status-text" t-out="section.description"/>
+                        <ul class="tp-nav-card-links">
+                            <li t-foreach="section.leaves" t-as="leaf" t-key="leaf.navKey">
+                                <a t-att-href="leaf.href" t-on-click="(ev) => this.onLeafClick(ev, leaf)">
+                                    <span t-out="leaf.name"/>
+                                    <i class="oi" data-icon="chevron_forward" aria-hidden="true"/>
+                                </a>
+                            </li>
+                        </ul>
+                    </t>
+                    <p t-elif="this.isHidden" class="tp-nav-status-text">Mục này không có chức năng nào trong phạm vi quyền của tài khoản hiện tại.</p>
+                    <p t-else="" class="tp-nav-status-text">Đường dẫn không thuộc danh mục của nhóm này.</p>
+                    <div class="tp-nav-actions">
+                        <a class="tp-nav-btn is-primary" t-att-href="group.href" t-on-click="(ev) => this.openHub(ev)">
+                            <i class="oi" data-icon="arrow_back" aria-hidden="true"/>
+                            <span t-out="'Về nhóm ' + group.label"/>
+                        </a>
+                        <a class="tp-nav-btn" href="/app/trang-chu" t-on-click="(ev) => this.goHome(ev)">Về Trang chủ</a>
+                    </div>
+                </section>
+            </t>
+        </main>
+    </t>
+
+</templates>
