@@ -26,8 +26,12 @@ import {
 } from "../nav_prefs";
 import { TpHrPrefs, TpHrSidebar } from "./sidebar";
 
-// At most one filter restore per page load (F5 / deep link), so a reopen can never loop.
+// At most one filter restore per URL restore (page load, back/forward). The reopen itself
+// never fires popstate, so it can not loop.
 let leafContextRestored = false;
+window.addEventListener("popstate", () => {
+    leafContextRestored = false;
+});
 
 /** True when every key of the leaf's search context is already in the action context. */
 function leafContextApplied(leaf, actionContext) {
@@ -282,6 +286,11 @@ export class TpGroupSidebar extends TpHrSidebar {
             return; // the leaf is reopened with its filter; the next UI update syncs again
         }
         const section = group.sections.find((s) => s.key === pick.sectionKey) || null;
+        if (!this.pendingKey && section && this.navState.activeSection !== section.key) {
+            // Deep link, F5, back/forward or a redirect: only the page's own section stays
+            // open. A leaf the user clicked keeps the sections they opened themselves.
+            this.navState.open = {};
+        }
         this.navState.activeKey = pick.navKey;
         this.navState.activeSection = section ? section.key : "";
         if (section) {
