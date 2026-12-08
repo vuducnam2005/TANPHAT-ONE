@@ -362,7 +362,7 @@ class HrEmployee(models.Model):
 
     @api.model
     def load_demo_data(self):
-        raise UserError(self.env._('TANPHAT ONE không nạp dữ liệu nhân sự mẫu. Dùng chức năng nhập danh sách nhân sự có kiểm soát.'))
+        raise UserError(self.env._('TPD Holding không nạp dữ liệu nhân sự mẫu. Dùng chức năng nhập danh sách nhân sự có kiểm soát.'))
 
 
 class HrEmployeePublic(models.Model):

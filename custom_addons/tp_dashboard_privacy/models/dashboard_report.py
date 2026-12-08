@@ -33,7 +33,7 @@ class DashboardReport(models.Model):
         kind = config.get('kind')
         bound = self.env.ref(f'{NAMESPACE}.{KINDS.get(kind, "missing")}', raise_if_not_found=False)
         if not bound or bound != self or config.get('version') != 1:
-            raise ValidationError('Cấu hình bảng tổng hợp TANPHAT ONE không hợp lệ.')
+            raise ValidationError('Cấu hình bảng tổng hợp TPD Holding không hợp lệ.')
         return config
 
     def _get_serialized_readonly_dashboard(self):
@@ -233,7 +233,7 @@ class DashboardReport(models.Model):
     def _tp_report(self, filters):
         config = self._tp_config()
         if not config:
-            raise AccessError('Bảng này không thuộc phạm vi TANPHAT ONE.')
+            raise AccessError('Bảng này không thuộc phạm vi TPD Holding.')
         company, projects, selected, dates = self._tp_filter(config, filters)
         if config['kind'] == 'finance':
             report, ids = self._tp_finance(config, company, selected, dates)

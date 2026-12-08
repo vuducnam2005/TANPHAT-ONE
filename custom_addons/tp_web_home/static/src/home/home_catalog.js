@@ -631,14 +631,14 @@ export const APP_LABELS = {
         hint: "Hồ sơ dự án cầu đường và phân công",
         order: 10,
         icon: "projects",
-        aliases: "tp projects ho so du an cau duong project tanphat one",
+        aliases: "tp projects ho so du an cau duong project tpd holding",
     },
     "tp_contract.menu_tp_contracts": {
         label: "TP Contracts — Hợp đồng",
         hint: "Hợp đồng và phiên bản hồ sơ",
         order: 20,
         icon: "contracts",
-        aliases: "tp contracts hop dong contract phu luc phien ban tanphat one",
+        aliases: "tp contracts hop dong contract phu luc phien ban tpd holding",
     },
     "project.menu_main_pm": {
         label: "Quản lý dự án & Nhiệm vụ",
@@ -666,7 +666,7 @@ export const APP_LABELS = {
         hint: "Danh mục hạng mục chuẩn",
         order: 60,
         icon: "catalog",
-        aliases: "danh muc cong viec hang muc work item catalog tanphat one",
+        aliases: "danh muc cong viec hang muc work item catalog tpd holding",
     },
     "hr.menu_hr_root": {
         label: "Danh bạ & Kỹ năng (Odoo HR)",

@@ -7,11 +7,11 @@
             <aside t-att-class="'tp-do-sidebar' + (this.state.mobileNavOpen ? ' is-open' : '') + (this.state.sidebarCollapsed ? ' is-rail' : '') + (this.state.sidebarExpanded ? ' is-expanded' : '')">
                 <div class="tp-do-sidebar-top">
                     <button type="button" class="tp-do-home-btn"
-                            title="Trang chủ TANPHAT ONE"
-                            aria-label="Trang chủ TANPHAT ONE"
+                            title="Trang chủ TPD Holding"
+                            aria-label="Trang chủ TPD Holding"
                             t-on-click="this.goHome">
                         <i class="oi tp-do-nav-icon" data-icon="home" aria-hidden="true"/>
-                        <span class="tp-do-nav-label">Trang chủ TANPHAT ONE</span>
+                        <span class="tp-do-nav-label">Trang chủ TPD Holding</span>
                     </button>
                     <button type="button" class="tp-do-rail-btn"
                             title="Thu gọn hoặc mở rộng thanh danh mục"

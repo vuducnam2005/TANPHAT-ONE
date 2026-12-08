@@ -1,8 +1,8 @@
-# TANPHAT ONE — Quy ước tên hệ thống và phân hệ
+# TPD Holding — Quy ước tên hệ thống và phân hệ
 
 Thư mục làm việc chính: `C:\TANPHAT ONE`.
 
-Tên sản phẩm thống nhất là **TANPHAT ONE**. Tên công ty Tấn Phát trong hồ sơ doanh nghiệp vẫn là tên pháp nhân. Tên phòng ban là không gian làm việc; phân hệ được đặt theo chức năng để các phòng cùng sử dụng.
+Theo **DEC-088 (`BRAND-TPD-001`, 08/12/2026)**, tên thương hiệu hiển thị thống nhất trên toàn bộ bề mặt người dùng là **TPD Holding** (thay thế tên sản phẩm cũ *TANPHAT ONE* / *TP ONE*). Tên pháp lý công ty (*Tan Phat Development* / Công ty Tấn Phát) trong hồ sơ doanh nghiệp, dữ liệu nhân sự và nội dung tài liệu lịch sử/đã ký được giữ nguyên. Tên phòng ban là không gian làm việc; phân hệ được đặt theo chức năng để các phòng cùng sử dụng.
 
 | Phân hệ | Tên hiển thị | Hướng tổ chức source |
 | --- | --- | --- |

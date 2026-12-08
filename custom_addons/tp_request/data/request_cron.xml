@@ -2,7 +2,7 @@
 <odoo>
     <data noupdate="1">
         <record id="ir_cron_tp_request_overdue_notify" model="ir.cron">
-            <field name="name">TANPHAT ONE: Thông báo đề nghị quá hạn xử lý</field>
+            <field name="name">TPD Holding: Thông báo đề nghị quá hạn xử lý</field>
             <field name="model_id" ref="model_tp_request"/>
             <field name="state">code</field>
             <field name="code">model._cron_notify_overdue()</field>

@@ -70,7 +70,7 @@ def _parse_slot_bounds_utc(env, start_iso, stop_iso, allday=False):
 
 class TpMeetingRoom(models.Model):
     _name = "tp.meeting.room"
-    _description = "Phòng họp nội bộ TANPHAT ONE"
+    _description = "Phòng họp nội bộ TPD Holding"
     _order = "sequence asc, name asc, id asc"
 
     code = fields.Char(

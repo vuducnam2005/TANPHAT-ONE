@@ -10,8 +10,8 @@
                 <div class="tp-gov-sidebar-head">
                     <button type="button"
                             class="tp-gov-home-btn"
-                            title="Về Trang chủ TANPHAT ONE"
-                            aria-label="Về Trang chủ TANPHAT ONE"
+                            title="Về Trang chủ TPD Holding"
+                            aria-label="Về Trang chủ TPD Holding"
                             t-on-click="this.goHome">
                         <svg class="tp-gov-nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none"
                              stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -19,7 +19,7 @@
                             <path d="M5 9.5V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.5"/>
                             <path d="M9 21v-6h6v6"/>
                         </svg>
-                        <span class="tp-gov-nav-text">Trang chủ TANPHAT ONE</span>
+                        <span class="tp-gov-nav-text">Trang chủ TPD Holding</span>
                     </button>
                     <button type="button"
                             class="tp-gov-rail-toggle"

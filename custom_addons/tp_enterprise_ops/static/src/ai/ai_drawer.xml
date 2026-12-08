@@ -9,7 +9,7 @@
                 t-ref="this.popupRef"
                 t-attf-class="tp-ai-popup #{this.s.expanded ? 'is-expanded' : ''}"
                 role="dialog"
-                aria-label="Trợ lý AI TANPHAT ONE"
+                aria-label="Trợ lý AI TPD Holding"
                 t-on-keydown="this.onWidgetKeydown"
             >
                 <TpAiChatPanel embedded="false" floating="true" autoFocus="true"/>
@@ -34,7 +34,7 @@
                 <img class="tp-ai-fab-logo" t-att-src="this.logoSrc" alt="" width="34" height="34" draggable="false"/>
                 <span class="tp-ai-fab-badge" aria-hidden="true">AI</span>
                 <span class="tp-ai-fab-tip" aria-hidden="true">
-                    Trợ lý AI TANPHAT ONE
+                    Trợ lý AI TPD Holding
                     <small>Kéo để di chuyển</small>
                 </span>
             </button>
@@ -50,7 +50,7 @@
                     </span>
                     <div class="tp-ai-titles">
                         <div class="tp-ai-title-row">
-                            <h2 class="tp-ai-title">Trợ lý AI TANPHAT ONE</h2>
+                            <h2 class="tp-ai-title">Trợ lý AI TPD Holding</h2>
                             <span t-if="this.roleBadge" class="tp-ai-role-pill" t-out="this.roleBadge"/>
                         </div>
                         <p class="tp-ai-subtitle" t-out="this.subtitleText"/>
@@ -237,7 +237,7 @@
                         <div t-attf-class="tp-ai-msg is-#{msg.role}">
                             <div class="tp-ai-msg-meta">
                                 <span t-if="msg.role === 'assistant'" class="tp-ai-msg-dot" aria-hidden="true"/>
-                                <span t-out="msg.role === 'user' ? 'Bạn' : 'Trợ lý AI TANPHAT ONE'"/>
+                                <span t-out="msg.role === 'user' ? 'Bạn' : 'Trợ lý AI TPD Holding'"/>
                                 <span t-if="msg.created_at" class="tp-ai-msg-time" t-out="msg.created_at"/>
                             </div>
                             <div class="tp-ai-bubble">
@@ -400,7 +400,7 @@
                             rows="1"
                             maxlength="2000"
                             t-att-placeholder="this.composerPlaceholder"
-                            aria-label="Nhập câu hỏi cho Trợ lý AI TANPHAT ONE"
+                            aria-label="Nhập câu hỏi cho Trợ lý AI TPD Holding"
                             t-att-value="this.s.draftText"
                             t-att-disabled="this.s.sending"
                             t-on-input="this.onDraftInput"

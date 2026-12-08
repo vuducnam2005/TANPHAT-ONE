@@ -83,7 +83,7 @@ RELEASE_FEATURES = (
     # ------------------------------------------------------------------
     _feature(
         'home.core',
-        label='Trang chủ TANPHAT ONE',
+        label='Trang chủ TPD Holding',
         addon='tp_web_home',
         production=True,
         release_version='20.0.1.3.2',
@@ -203,7 +203,7 @@ RELEASE_FEATURES = (
         addon='tp_web_home,tp_hr_workspace',
         production=True,
         release_version='20.0.3.1.0',
-        basis='NAV-GROUPS-001: 6 ô Trang chủ, trang nhóm/trạng thái tĩnh, không dữ liệu nghiệp vụ, không thêm quyền',
+        basis='NAV-GROUPS-001/003: 5 ô Trang chủ, trang nhóm/trạng thái tĩnh, không dữ liệu nghiệp vụ, không thêm quyền',
         action_tags=('tp_web_home.nav_page',),
         action_xmlid_prefixes=('tp_web_home.action_nav_',),
         url_prefixes=('/app/ung-dung',),
@@ -541,7 +541,7 @@ RELEASE_FEATURES = (
     ),
     _feature(
         'platform.legacy_menus',
-        label='Điểm vào nền TANPHAT ONE trùng lặp cũ',
+        label='Điểm vào nền TPD Holding trùng lặp cũ',
         addon='tp_core,tp_project,tp_contract',
         production=False,
         release_version='dev-only',
@@ -557,11 +557,11 @@ RELEASE_FEATURES = (
     ),
     _feature(
         'odoo.raw_default_apps',
-        label='Ứng dụng Odoo mặc định chưa hoàn thiện giao diện TANPHAT ONE',
+        label='Ứng dụng Odoo mặc định chưa hoàn thiện giao diện TPD Holding',
         addon='contacts,crm,spreadsheet_dashboard,account,project,hr_timesheet,maintenance,hr,hr_recruitment,hr_expense,utm,base',
         production=False,
         release_version='dev-only',
-        basis='REL-PRUNE-001: ứng dụng Odoo mặc định (chưa phát hành như nghiệp vụ TANPHAT ONE; vẫn giữ cài đặt cho phụ thuộc)',
+        basis='REL-PRUNE-001: ứng dụng Odoo mặc định (chưa phát hành như nghiệp vụ TPD Holding; vẫn giữ cài đặt cho phụ thuộc)',
         menu_xmlids=(
             'contacts.menu_contacts',
             'crm.crm_menu_root',

@@ -59,7 +59,7 @@ def _qr_drawing(url_text, size_mm=24):
 
 class TpRequestPdfRenderer(models.AbstractModel):
     _name = 'tp.request.pdf.renderer'
-    _description = 'Trình xuất PDF phiếu đề nghị TANPHAT ONE'
+    _description = 'Trình xuất PDF phiếu đề nghị TPD Holding'
 
     @api.model
     def render_request_pdf(self, request_id, base_url=''):
@@ -86,7 +86,7 @@ class TpRequestPdfRenderer(models.AbstractModel):
         s_foot = ParagraphStyle('tp_ft', fontName=FONT, fontSize=7.8, leading=10.5, alignment=TA_CENTER, textColor=colors.HexColor('#64748B'))
         s_right = ParagraphStyle('tp_rt', fontName=FONT, fontSize=8.5, leading=11.5, alignment=TA_RIGHT, textColor=colors.HexColor('#475569'))
 
-        company_name = rec.company_id.sudo().name or 'TANPHAT ONE'
+        company_name = rec.company_id.sudo().name or 'TPD Holding'
         base = (base_url or '').rstrip('/')
         if not base:
             base = (self.env['ir.config_parameter'].sudo().get_param('web.base.url') or '').rstrip('/')

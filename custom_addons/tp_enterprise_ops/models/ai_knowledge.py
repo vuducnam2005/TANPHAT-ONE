@@ -170,7 +170,7 @@ def parse_structured_markdown_sections(raw_text):
 
 class TpAiKnowledgeDoc(models.Model):
     _name = 'tp.ai.knowledge.doc'
-    _description = 'Tài liệu nguồn kiến thức nội bộ cho Trợ lý AI TANPHAT ONE'
+    _description = 'Tài liệu nguồn kiến thức nội bộ cho Trợ lý AI TPD Holding'
     _order = 'is_current desc, version_number desc, id desc'
     _check_company_auto = True
 
@@ -606,7 +606,7 @@ class TpAiKnowledgeDoc(models.Model):
 
 class TpAiKnowledgeChunk(models.Model):
     _name = 'tp.ai.knowledge.chunk'
-    _description = 'Điều / Mục kiến thức nội bộ cho Trợ lý AI TANPHAT ONE'
+    _description = 'Điều / Mục kiến thức nội bộ cho Trợ lý AI TPD Holding'
     _order = 'doc_id desc, sequence asc, id asc'
     _check_company_auto = True
 

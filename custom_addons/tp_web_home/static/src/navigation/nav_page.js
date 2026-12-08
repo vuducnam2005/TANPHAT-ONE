@@ -2,6 +2,7 @@ import { Component, computed, useProps } from "@odoo/owl";
 import { registry } from "@web/core/registry";
 import { useService } from "@web/core/utils/hooks";
 import {
+    LEGACY_NAV_SECTION_MAP,
     NAV_GROUP_BY_KEY,
     NAV_PAGE_TAG,
     NAV_STATUS,
@@ -35,6 +36,11 @@ export class TpNavPage extends Component {
         return this.props?.action?.params || {};
     }
 
+    get sectionKey() {
+        const raw = this.params.section || "";
+        return (raw && LEGACY_NAV_SECTION_MAP[`${this.params.group}:${raw}`]) || raw;
+    }
+
     group = computed(() => {
         const spec = NAV_GROUP_BY_KEY[this.params.group];
         if (!spec) {
@@ -46,23 +52,23 @@ export class TpNavPage extends Component {
 
     sectionSpec = computed(() => {
         const spec = NAV_GROUP_BY_KEY[this.params.group];
-        return spec?.sections?.find((s) => s.key === this.params.section) || null;
+        return spec?.sections?.find((s) => s.key === this.sectionKey) || null;
     });
 
     section = computed(() => {
         const group = this.group();
-        if (!group || !this.params.section) {
+        if (!group || !this.sectionKey) {
             return null;
         }
-        return group.sections.find((s) => s.key === this.params.section) || null;
+        return group.sections.find((s) => s.key === this.sectionKey) || null;
     });
 
     get isHub() {
-        return !this.params.section;
+        return !this.sectionKey;
     }
 
     get isHidden() {
-        return Boolean(this.params.section && this.sectionSpec() && !this.section());
+        return Boolean(this.sectionKey && this.sectionSpec() && !this.section());
     }
 
     statusLabel(status) {

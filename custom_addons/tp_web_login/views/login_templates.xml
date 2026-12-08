@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
-    <template id="session_ended_page" name="TANPHAT ONE session ended">
+    <template id="session_ended_page" name="TPD Holding session ended">
         &lt;!DOCTYPE html&gt;
         <html lang="vi">
             <head>
                 <meta charset="utf-8"/>
                 <meta name="viewport" content="width=device-width, initial-scale=1"/>
                 <meta http-equiv="Cache-Control" content="no-store"/>
-                <title>Đăng nhập lại — TANPHAT ONE</title>
+                <title>Đăng nhập lại — TPD Holding</title>
                 <style>
                     * { box-sizing: border-box; }
                     body { margin: 0; min-height: 100vh; min-height: 100dvh; display: grid;
@@ -35,7 +35,7 @@
             </body>
         </html>
     </template>
-    <template id="login_layout" inherit_id="web.login_layout" name="TANPHAT ONE authentication shell">
+    <template id="login_layout" inherit_id="web.login_layout" name="TPD Holding authentication shell">
         <xpath expr="//t[@t-set='head']" position="before">
             <t t-set="tp_auth_page" t-value="request.httprequest.path in ('/web/login', '/web/login/totp', '/web/signup', '/web/reset_password')"/>
         </xpath>
@@ -46,12 +46,12 @@
             <div t-if="tp_auth_page" class="tp-native-login">
                 <div class="tp-auth-frame">
                     <aside class="tp-auth-identity">
-                        <div class="tp-native-wordmark" aria-label="TANPHAT ONE — Vững Vàng Hội Nhập" t-translation="off">
+                        <div class="tp-native-wordmark" aria-label="TPD Holding — Vững Vàng Hội Nhập" t-translation="off">
                             <span class="tp-auth-logo" aria-hidden="true">
                                 <img src="/tp_web_home/static/img/brand/tp_logo_mark.png" alt="" width="34" height="34"/>
                             </span>
                             <div class="tp-brand-text">
-                                <strong class="tp-brand-name">TANPHAT ONE</strong>
+                                <strong class="tp-brand-name">TPD Holding</strong>
                                 <span class="tp-brand-credit">Vững Vàng Hội Nhập</span>
                             </div>
                         </div>
@@ -88,7 +88,7 @@
                                 </div>
                             </div>
                         </div>
-                        <p class="tp-auth-copyright" t-translation="off">© TANPHAT ONE · Phát triển bởi <a class="tp-auth-copyright-link" href="https://tanphatjsc.com/" target="_blank" rel="noopener noreferrer">Tadic</a></p>
+                        <p class="tp-auth-copyright" t-translation="off">© TPD Holding · Phát triển bởi <a class="tp-auth-copyright-link" href="https://tanphatjsc.com/" target="_blank" rel="noopener noreferrer">Tadic</a></p>
                     </aside>
                     <div t-attf-class="tp-auth-panel #{login_card_classes} o_database_list">
                         <div class="card-body tp-auth-content">
@@ -119,7 +119,7 @@
         </xpath>
     </template>
 
-    <template id="login_form" inherit_id="web.login" name="TANPHAT ONE password form">
+    <template id="login_form" inherit_id="web.login" name="TPD Holding password form">
         <xpath expr="//h1" position="replace"/>
         <xpath expr="//form/input[@name='csrf_token']" position="before">
             <div class="tp-auth-heading" t-translation="off">
@@ -166,7 +166,7 @@
         </xpath>
     </template>
 
-    <template id="login_oauth" inherit_id="web.login_oauth" name="TANPHAT ONE secondary auth providers" priority="40">
+    <template id="login_oauth" inherit_id="web.login_oauth" name="TPD Holding secondary auth providers" priority="40">
         <xpath expr="//em" position="replace">
             <div class="tp-auth-divider" t-translation="off"><span>Hoặc</span></div>
         </xpath>
@@ -180,7 +180,7 @@
         </xpath>
     </template>
 
-    <template id="auth_totp_form" inherit_id="auth_totp.auth_totp_form" name="TANPHAT ONE verification code">
+    <template id="auth_totp_form" inherit_id="auth_totp.auth_totp_form" name="TPD Holding verification code">
         <xpath expr="//h5" position="replace">
             <div class="tp-auth-heading" t-translation="off">
                 <h1>Nhập mã xác thực</h1>
@@ -211,7 +211,7 @@
         </xpath>
     </template>
 
-    <template id="self_service_links" inherit_id="auth_signup.login" name="TANPHAT ONE native self service labels">
+    <template id="self_service_links" inherit_id="auth_signup.login" name="TPD Holding native self service labels">
         <xpath expr="//a[@t-if='signup_enabled']" position="replace">
             <a t-if="False" class="btn btn-link btn-sm tp-auth-signup-link" t-attf-href="/web/signup?{{ keep_query() }}" t-translation="off">Tạo tài khoản</a>
         </xpath>
@@ -220,7 +220,7 @@
         </xpath>
     </template>
 
-    <template id="signup_heading" inherit_id="auth_signup.signup" name="TANPHAT ONE signup">
+    <template id="signup_heading" inherit_id="auth_signup.signup" name="TPD Holding signup">
         <xpath expr="//form/input[@name='csrf_token']" position="before">
             <div class="tp-auth-heading" t-translation="off">
                 <h1>Tạo tài khoản</h1>
@@ -238,7 +238,7 @@
         </xpath>
     </template>
 
-    <template id="self_service_password_fields" inherit_id="auth_signup.fields" name="TANPHAT ONE password labels">
+    <template id="self_service_password_fields" inherit_id="auth_signup.fields" name="TPD Holding password labels">
         <xpath expr="//label[@for='password']" position="replace">
             <label for="password" class="form-label" t-translation="off">Mật khẩu</label>
         </xpath>
@@ -252,7 +252,7 @@
         </xpath>
     </template>
 
-    <template id="reset_heading" inherit_id="auth_signup.reset_password" name="TANPHAT ONE password reset">
+    <template id="reset_heading" inherit_id="auth_signup.reset_password" name="TPD Holding password reset">
         <xpath expr="//form/input[@name='csrf_token']" position="before">
             <div class="tp-auth-heading" t-translation="off">
                 <h1>Đặt lại mật khẩu</h1>

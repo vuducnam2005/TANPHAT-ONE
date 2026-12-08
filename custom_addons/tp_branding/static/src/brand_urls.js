@@ -6,7 +6,7 @@
 
 import { parseBrandedUrl } from "./brand_routes";
 
-export const BRAND_NAME = "TANPHAT ONE";
+export const BRAND_NAME = "TPD Holding";
 export const BRAND_CREDIT = "Phát triển bởi TADIC";
 export const APP_PATH = "/app";
 export const LEGACY_APP_PATH = "/odoo";
@@ -107,11 +107,15 @@ export function brandHref(href, origin) {
     return brandUrl(href);
 }
 
-/** `"<page> | TANPHAT ONE"`, never doubled, `TANPHAT ONE` when empty. */
+/** `"<page> | TPD Holding"`, never doubled, `TPD Holding` when empty. */
 export function brandTitle(title) {
     const clean = (title || "").trim();
-    if (!clean || clean === "Odoo" || clean === BRAND_NAME) {
+    if (!clean || clean === "Odoo" || clean === BRAND_NAME || clean === "TANPHAT ONE") {
         return BRAND_NAME;
+    }
+    if (clean.endsWith("| TANPHAT ONE")) {
+        const prefix = clean.slice(0, -("| TANPHAT ONE".length)).trim();
+        return prefix ? `${prefix} | ${BRAND_NAME}` : BRAND_NAME;
     }
     if (clean.endsWith("| " + BRAND_NAME)) {
         return clean;

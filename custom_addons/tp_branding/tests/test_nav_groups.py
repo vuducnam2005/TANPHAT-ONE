@@ -29,8 +29,8 @@ class TestNavGroups(BaseCase):
 
     def test_nav_page_actions_are_static_and_routed(self):
         actions = _records('tp_web_home/views/tp_web_home_nav_actions.xml', 'ir.actions.client')
-        # 4 group hubs + 17 section pages (HR&HC 5, Văn phòng số 4, Lập KH 5, HĐQT 3).
-        self.assertEqual(len(actions), 21)
+        # 3 group hubs + 11 section pages (HR&HC 5, Văn phòng số 4, Lập KH 2).
+        self.assertEqual(len(actions), 14)
         routes = {r['action_xml_id']: r for r in ROUTE_DEFINITIONS}
         paths = set()
         for xmlid, fields in actions.items():
@@ -48,6 +48,13 @@ class TestNavGroups(BaseCase):
             self.assertTrue(route['url'].startswith('/app/ung-dung/'), route['url'])
             self.assertEqual(route['native_slug'], path)
             self.assertNotIn('action_tag', route, 'nav pages are resolved by XML ID, not by the shared tag')
+
+        # HĐQT removed completely; Planning uses 2 peer sections with legacy aliases.
+        self.assertFalse(any('hoi-dong-quan-tri' in r['url'] or 'action_nav_board' in r['action_xml_id'] for r in ROUTE_DEFINITIONS))
+        plans_route = routes['tp_web_home.action_nav_planning_plans']
+        reports_route = routes['tp_web_home.action_nav_planning_reports']
+        self.assertIn('/app/ung-dung/lap-ke-hoach-bao-cao/muc-tieu-quy', plans_route['aliases'])
+        self.assertIn('/app/ung-dung/lap-ke-hoach-bao-cao/theo-doi-duyet', reports_route['aliases'])
 
     def test_release_registry_declares_navigation_and_room_booking(self):
         spec = rr.FEATURE_BY_KEY['home.navigation_groups']

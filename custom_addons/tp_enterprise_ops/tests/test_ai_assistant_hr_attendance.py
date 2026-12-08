@@ -279,7 +279,7 @@ class TestAiAssistantHrAttendance(TransactionCase):
             # Bootstrap for regular user NEVER leaks gateway/model/key/technical flags
             boot = self.env['tp.ai.assistant'].with_user(self.user_emp_a).tp_bootstrap('attendance')
             boot_dump = json.dumps(boot, ensure_ascii=False)
-            self.assertEqual(boot['product_name'], 'Trợ lý AI TANPHAT ONE')
+            self.assertEqual(boot['product_name'], 'Trợ lý AI TPD Holding')
             self.assertFalse(boot['capabilities']['can_technical_config'])
             for forbidden in ('external_llm_enabled', 'policy_notice', '9router', 'gemini-', 'SYNTHETIC-TEST-KEY', 'example.invalid'):
                 self.assertNotIn(forbidden, boot_dump)
@@ -303,7 +303,7 @@ class TestAiAssistantHrAttendance(TransactionCase):
                     return _FakeHttpResponse(404, {'error': {'code': 'model_not_found', 'message': 'unsupported'}})
                 return _FakeHttpResponse(200, {
                     'model': 'gemini-3.6-flash',
-                    'choices': [{'finish_reason': 'stop', 'message': {'role': 'assistant', 'content': 'Tôi là Trợ lý AI TANPHAT ONE via gemini-3.6-flash.'}}],
+                    'choices': [{'finish_reason': 'stop', 'message': {'role': 'assistant', 'content': 'Tôi là Trợ lý AI TPD Holding via gemini-3.6-flash.'}}],
                     'usage': {'prompt_tokens': 10, 'completion_tokens': 5},
                 })
 

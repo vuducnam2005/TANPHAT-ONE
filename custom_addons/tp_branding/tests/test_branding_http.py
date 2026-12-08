@@ -95,13 +95,13 @@ class TestBrandingHttp(HttpCase):
     def test_not_legacy_paths_are_not_redirected(self):
         offline = self._get('/odoo/offline')
         self.assertEqual(offline.status_code, 200)
-        self.assertEqual(self._title(offline), 'Ngoại tuyến | TANPHAT ONE')
+        self.assertEqual(self._title(offline), 'Ngoại tuyến | TPD Holding')
         self.assertIn('Bạn đang ngoại tuyến', offline.text)
         self.assertNotIn('/app', _location(self._get('/odoox')))
         self.assertEqual(self._get('/web/health').status_code, 200)
         not_found = self._get('/tp-brand002-khong-ton-tai')
         self.assertEqual(not_found.status_code, 404)
-        self.assertTrue(self._title(not_found).endswith('TANPHAT ONE'), self._title(not_found))
+        self.assertTrue(self._title(not_found).endswith('TPD Holding'), self._title(not_found))
         self.assertNotIn('Powered by', not_found.text)
 
     # ------------------------------------------------------------------
@@ -110,7 +110,7 @@ class TestBrandingHttp(HttpCase):
     def test_branded_login_page_keeps_the_approved_layout(self):
         response = self._get('/dang-nhap')
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(self._title(response), 'Đăng nhập | TANPHAT ONE')
+        self.assertEqual(self._title(response), 'Đăng nhập | TPD Holding')
         document = html.fromstring(response.content)
         self.assertTrue(document.xpath("//*[contains(@class, 'tp-native-wordmark')]"))
         self.assertEqual(document.xpath("//form[contains(@class, 'oe_login_form')]/@action"), ['/dang-nhap'])
@@ -121,7 +121,7 @@ class TestBrandingHttp(HttpCase):
         self.assertNotIn('Powered by', text)
         # Link preview metadata (native: only for a webclient deep link).
         shared = html.fromstring(self._get('/dang-nhap?redirect=%2Fapp%2Ftp-home').content)
-        self.assertEqual(shared.xpath("//meta[@property='og:site_name']/@content"), ['TANPHAT ONE'])
+        self.assertEqual(shared.xpath("//meta[@property='og:site_name']/@content"), ['TPD Holding'])
         self.assertTrue(shared.xpath("//meta[@property='og:url']/@content")[0].endswith('/app/tp-home'))
         self.assertTrue(shared.xpath("//meta[@property='og:image']/@content")[0].endswith('/tp_logo_full.png'))
         self.assertFalse(shared.xpath("//meta[@name='twitter:site']"))
@@ -145,7 +145,7 @@ class TestBrandingHttp(HttpCase):
         self._assert_redirect(response, '/app/tp-home?x=1', codes=(303,))
         page = self.url_open('/app/tp-home')
         self.assertEqual(page.status_code, 200)
-        self.assertEqual(self._title(page), 'TANPHAT ONE')
+        self.assertEqual(self._title(page), 'TPD Holding')
         self.assertTrue(re.search(r'csrf_token:\s*"[^"]+"', page.text))
 
     def test_backend_bundle_ships_the_adapters(self):
@@ -199,7 +199,7 @@ class TestBrandingHttp(HttpCase):
         for path, title in (('/tao-tai-khoan', 'Tạo tài khoản'), ('/quen-mat-khau', 'Đặt lại mật khẩu')):
             page = self._get(path)
             self.assertEqual(page.status_code, 200, path)
-            self.assertEqual(self._title(page), f'{title} | TANPHAT ONE')
+            self.assertEqual(self._title(page), f'{title} | TPD Holding')
             self.assertTrue(html.fromstring(page.content).xpath("//form[@method='post']"))
 
     # ------------------------------------------------------------------
@@ -211,8 +211,8 @@ class TestBrandingHttp(HttpCase):
         self.assertEqual(manifest['scope'], '/app')
         self.assertEqual(manifest['start_url'], '/app')
         app_name = self.env['ir.config_parameter'].sudo().get_str('web.web_app_name')
-        if not app_name or app_name == 'Odoo':
-            self.assertEqual(manifest['name'], 'TANPHAT ONE')
+        if not app_name or app_name in ('Odoo', 'TANPHAT ONE'):
+            self.assertEqual(manifest['name'], 'TPD Holding')
         self.assertNotIn('Odoo', manifest['name'])
         for icon in manifest['icons']:
             self.assertTrue(icon['src'].startswith('/tp_branding/static/img/icon-'))
@@ -242,7 +242,7 @@ class TestBrandingHttp(HttpCase):
         self.authenticate(self.internal.login, self.password)
         page = self.url_open('/app/nhan-su/nhan-vien/44')
         self.assertEqual(page.status_code, 200)
-        self.assertEqual(self._title(page), 'TANPHAT ONE')
+        self.assertEqual(self._title(page), 'TPD Holding')
 
     def test_login_redirect_preserves_business_deep_link(self):
         """Login with redirect to a business route redirects directly to that business URL."""

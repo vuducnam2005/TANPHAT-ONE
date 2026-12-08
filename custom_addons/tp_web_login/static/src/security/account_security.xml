@@ -5,7 +5,7 @@
             <div class="tp-security-heading">
                 <div>
                     <h1>Tài khoản &amp; Bảo mật</h1>
-                    <p>Quản lý mật khẩu, xác thực hai bước, khóa truy cập và phiên đăng nhập của bạn trên TANPHAT ONE.</p>
+                    <p>Quản lý mật khẩu, xác thực hai bước, khóa truy cập và phiên đăng nhập của bạn trên TPD Holding.</p>
                 </div>
                 <button type="button" class="btn btn-outline-secondary" t-on-click="this.back">Quay lại</button>
             </div>

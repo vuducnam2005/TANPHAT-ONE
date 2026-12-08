@@ -24,7 +24,7 @@
                             <h2 id="tp_apps_switcher_heading"
                                 class="tp-apps-heading"
                                 tabindex="-1"
-                                t-ref="this.titleRef">Ứng dụng TANPHAT ONE</h2>
+                                t-ref="this.titleRef">Ứng dụng TPD Holding</h2>
                         </div>
 
                         <div class="tp-apps-top-actions">

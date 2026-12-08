@@ -179,7 +179,7 @@ class TpEquipmentPdf(models.AbstractModel):
         story.append(KeepTogether([signature]))
 
         generated = fields.Datetime.context_timestamp(move, fields.Datetime.now()).strftime("%d/%m/%Y %H:%M")
-        footer_text = _("In từ TANPHAT ONE – phiếu %(name)s lúc %(at)s. Hệ thống không tạo chữ ký: các bên ký trực "
+        footer_text = _("In từ TPD Holding – phiếu %(name)s lúc %(at)s. Hệ thống không tạo chữ ký: các bên ký trực "
                         "tiếp trên bản in.", name=move.name, at=generated)
 
         def on_page(canvas, doc):
@@ -192,7 +192,7 @@ class TpEquipmentPdf(models.AbstractModel):
 
         buffer = BytesIO()
         doc = SimpleDocTemplate(buffer, pagesize=A4, leftMargin=15 * mm, rightMargin=15 * mm, topMargin=14 * mm,
-                                bottomMargin=18 * mm, title=move.name, author=company.name, creator="TANPHAT ONE")
+                                bottomMargin=18 * mm, title=move.name, author=company.name, creator="TPD Holding")
         doc.build(story, onFirstPage=on_page, onLaterPages=on_page)
         return buffer.getvalue()
 
@@ -210,7 +210,7 @@ class TpEquipmentPdf(models.AbstractModel):
         qr_size = 30 * mm
         c = pdf_canvas.Canvas(buffer, pagesize=A4)
         c.setTitle(_("Nhãn QR thiết bị"))
-        c.setCreator("TANPHAT ONE")
+        c.setCreator("TPD Holding")
         company = self.env.company.name or ""
         base = equipments[:1].get_base_url() if equipments else ""
 

@@ -2,7 +2,7 @@ import { router } from "@web/core/browser/router";
 import { session } from "@web/session";
 
 /**
- * NAV-GROUPS-001 — single navigation catalog of TANPHAT ONE.
+ * NAV-GROUPS-001 — single navigation catalog of TPD Holding.
  *
  * One source for the Home tiles, the 9-dot switcher / "Tất cả ứng dụng", the grouped
  * sidebar, function search, the navbar breadcrumb and the release status of every entry.
@@ -17,6 +17,13 @@ import { session } from "@web/session";
 export const NAV_PAGE_TAG = "tp_web_home.nav_page";
 export const NAV_ROUTE_PREFIX = "/app/ung-dung";
 
+export const LEGACY_NAV_SECTION_MAP = Object.freeze({
+    "planning:quarter": "plans",
+    "planning:month": "plans",
+    "planning:week": "plans",
+    "planning:follow": "reports",
+});
+
 export const NAV_STATUS = Object.freeze({
     ACTIVE: "active",
     UNRELEASED: "unreleased",
@@ -29,8 +36,8 @@ export const NAV_STATUS_LABELS = Object.freeze({
     undeveloped: "Chưa phát triển",
 });
 
-/** Home order agreed with the user (6 business applications; "Tất cả ứng dụng" is secondary). */
-export const NAV_HOME_ORDER = ["hr_admin", "office", "planning", "board", "personal", "equipment"];
+/** Home order agreed with the user (5 business applications; "Tất cả ứng dụng" is secondary). */
+export const NAV_HOME_ORDER = ["hr_admin", "office", "planning", "personal", "equipment"];
 
 /**
  * Leaf spec kinds inside a section:
@@ -178,22 +185,23 @@ export const NAV_GROUPS = [
         key: "planning",
         label: "Lập KH và Báo cáo",
         tooltip: "Lập kế hoạch và Báo cáo",
-        description: "Mục tiêu quý → Kế hoạch tháng → Kế hoạch tuần → Báo cáo kết quả, theo phạm vi được giao.",
+        description: "Lập kế hoạch mục tiêu (Quý → Tháng → Tuần) và Báo cáo kết quả theo phạm vi được giao.",
         slug: "lap-ke-hoach-bao-cao",
         homeIcon: "bar-chart",
         icon: "monitoring",
         palette: "planning",
         kind: "group",
-        aliases: "lap ke hoach bao cao muc tieu quy ke hoach thang tuan planning reporting",
+        aliases: "lap ke hoach bao cao lap ke hoach muc tieu muc tieu quy ke hoach thang tuan planning reporting",
         sections: [
             {
-                key: "quarter",
-                label: "Mục tiêu quý",
+                key: "plans",
+                label: "Lập kế hoạch mục tiêu",
                 icon: "flag",
-                slug: "muc-tieu-quy",
-                description: "Mục tiêu theo quý.",
+                slug: "lap-ke-hoach-muc-tieu",
+                description: "Lập kế hoạch theo chuỗi phân cấp Mục tiêu quý → Kế hoạch tháng → Kế hoạch tuần.",
                 feature: "reporting.workspace",
                 leaves: [
+                    { menu: "tp_reporting.menu_plans", label: "Tổng hợp kế hoạch mục tiêu" },
                     {
                         key: "plans_quarter",
                         action: "tp_reporting.action_plans",
@@ -201,17 +209,6 @@ export const NAV_GROUPS = [
                         context: { search_default_period_type: "quarter" },
                         label: "Mục tiêu quý",
                     },
-                ],
-                aliases: "muc tieu quy",
-            },
-            {
-                key: "month",
-                label: "Kế hoạch tháng",
-                icon: "today",
-                slug: "ke-hoach-thang",
-                description: "Kế hoạch tháng triển khai từ mục tiêu quý.",
-                feature: "reporting.workspace",
-                leaves: [
                     {
                         key: "plans_month",
                         action: "tp_reporting.action_plans",
@@ -219,17 +216,6 @@ export const NAV_GROUPS = [
                         context: { search_default_period_type: "month" },
                         label: "Kế hoạch tháng",
                     },
-                ],
-                aliases: "ke hoach thang",
-            },
-            {
-                key: "week",
-                label: "Kế hoạch tuần",
-                icon: "list_alt",
-                slug: "ke-hoach-tuan",
-                description: "Kế hoạch và giao việc tuần.",
-                feature: "reporting.workspace",
-                leaves: [
                     {
                         key: "plans_week",
                         action: "tp_reporting.action_plans",
@@ -238,75 +224,24 @@ export const NAV_GROUPS = [
                         label: "Kế hoạch tuần",
                     },
                 ],
-                aliases: "ke hoach tuan giao viec tuan",
+                aliases: "lap ke hoach muc tieu quy thang tuan giao viec",
             },
             {
                 key: "reports",
                 label: "Báo cáo",
                 icon: "bar_chart",
                 slug: "bao-cao",
-                description: "Báo cáo cá nhân, phòng ban và công ty theo quyền.",
-                feature: "reporting.workspace",
-                leaves: [
-                    { menu: "tp_reporting.menu_personal" },
-                    { menu: "tp_reporting.menu_department" },
-                    { menu: "tp_reporting.menu_company" },
-                ],
-                aliases: "bao cao ket qua",
-            },
-            {
-                key: "follow",
-                label: "Theo dõi và duyệt",
-                icon: "task_alt",
-                slug: "theo-doi-duyet",
-                description: "Tổng quan, việc cần xử lý, mẫu và lịch báo cáo theo quyền.",
+                description: "Tổng quan, báo cáo cá nhân/phòng ban/công ty, theo dõi duyệt và cấu hình mẫu lịch.",
                 feature: "reporting.workspace",
                 leaves: [
                     { menu: "tp_reporting.menu_overview" },
+                    { menu: "tp_reporting.menu_personal" },
+                    { menu: "tp_reporting.menu_department" },
+                    { menu: "tp_reporting.menu_company" },
                     { menu: "tp_reporting.menu_directives" },
                     { submenu: "tp_reporting.menu_config" },
                 ],
-                aliases: "theo doi duyet viec can xu ly mau lich",
-            },
-        ],
-    },
-    {
-        key: "board",
-        label: "Hội đồng quản trị",
-        tooltip: "Hội đồng quản trị — đang chuẩn bị",
-        description:
-            "Không gian dành cho Hội đồng quản trị đang được chuẩn bị. Chưa có dữ liệu hoặc nghiệp vụ nào được mở.",
-        slug: "hoi-dong-quan-tri",
-        homeIcon: "landmark",
-        icon: "account_balance",
-        palette: "board",
-        kind: "group",
-        placeholderGroup: true,
-        aliases: "hoi dong quan tri hdqt board nghi quyet phien hop",
-        sections: [
-            {
-                key: "meetings",
-                label: "Lịch và phiên họp",
-                icon: "edit_calendar",
-                slug: "lich-phien-hop",
-                description: "Định hướng: lịch và phiên họp Hội đồng quản trị.",
-                placeholderNote: "Lịch và phiên họp Hội đồng quản trị chưa được phát triển.",
-            },
-            {
-                key: "documents",
-                label: "Tài liệu họp",
-                icon: "folder_open",
-                slug: "tai-lieu-hop",
-                description: "Định hướng: tài liệu phục vụ phiên họp.",
-                placeholderNote: "Tài liệu họp Hội đồng quản trị chưa được phát triển.",
-            },
-            {
-                key: "resolutions",
-                label: "Nghị quyết, quyết định",
-                icon: "article",
-                slug: "nghi-quyet",
-                description: "Định hướng: nghị quyết và quyết định của Hội đồng quản trị.",
-                placeholderNote: "Nghị quyết, quyết định Hội đồng quản trị chưa được phát triển.",
+                aliases: "bao cao ket qua tong quan theo doi duyet chi dao mau lich",
             },
         ],
     },
@@ -661,10 +596,8 @@ export function resolveGroup(group, menus, { release = null, debug = "" } = {}) 
         .filter(Boolean);
     // A business group appears when the user can open at least one real function in it, or when
     // its functions are announced but not yet released here. A group made only of "Chưa phát
-    // triển" entries stays hidden, except a declared placeholder group (Hội đồng quản trị).
-    const visible =
-        group.placeholderGroup ||
-        sections.some((s) => s.status === NAV_STATUS.ACTIVE || s.status === NAV_STATUS.UNRELEASED);
+    // triển" entries stays hidden.
+    const visible = sections.some((s) => s.status === NAV_STATUS.ACTIVE || s.status === NAV_STATUS.UNRELEASED);
     if (!visible) {
         return null;
     }
@@ -749,10 +682,13 @@ export function leafMatchesAction(leaf, action) {
     }
     if (leaf.navKind === "page") {
         const params = action.params || {};
+        const groupKey = params.group || "";
+        const rawSection = params.section || "";
+        const sectionKey = (rawSection && LEGACY_NAV_SECTION_MAP[`${groupKey}:${rawSection}`]) || rawSection;
         return (
             action.tag === NAV_PAGE_TAG &&
-            (params.group || "") === leaf.groupKey &&
-            (params.section || "") === leaf.sectionKey
+            groupKey === leaf.groupKey &&
+            sectionKey === leaf.sectionKey
         );
     }
     const sameAction =
@@ -804,7 +740,7 @@ function groupEntryLeaf(group) {
     return group.kind === "app" ? group.leaves[0] : group.hub;
 }
 
-/** The 6 Home tiles in the agreed order (a group the user cannot open is simply absent). */
+/** The 5 Home tiles in the agreed order (a group the user cannot open is simply absent). */
 export function buildNavHomeTiles(groups) {
     const byKey = Object.fromEntries((groups || []).map((g) => [g.key, g]));
     return NAV_HOME_ORDER.map((key) => byKey[key])

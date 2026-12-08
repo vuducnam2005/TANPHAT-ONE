@@ -9,8 +9,9 @@
     <template id="layout_brand_title" inherit_id="web.layout" priority="99">
         <xpath expr="//head/title" position="before">
             <t t-set="tp_env" t-value="env['ir.http']._tp_env_info() if env else {}"/>
+            <t t-set="tp_brand_name" t-value="env['ir.http']._tp_brand_name() if env else 'TPD Holding'"/>
             <t t-set="tp_is_dev_review" t-value="bool(tp_env.get('is_dev_review'))"/>
-            <t t-set="tp_raw_title" t-value="title or 'TANPHAT ONE'"/>
+            <t t-set="tp_raw_title" t-value="title or tp_brand_name"/>
             <t t-set="tp_final_title" t-value="('[DEV/REVIEW] ' + tp_raw_title) if (tp_is_dev_review and not str(tp_raw_title).startswith('[DEV/REVIEW]')) else tp_raw_title"/>
             <meta t-if="tp_is_dev_review" name="robots" content="noindex, nofollow, noarchive"/>
         </xpath>
@@ -45,8 +46,9 @@
             <attribute name="t-value">request.httprequest.path.rstrip('/') in ('/web/login', '/web/login/totp', '/web/signup', '/web/reset_password', '/dang-nhap', '/dang-nhap/xac-thuc', '/tao-tai-khoan', '/quen-mat-khau')</attribute>
         </xpath>
         <xpath expr="//t[@t-set='tp_auth_page']" position="after">
+            <t t-set="tp_brand_name" t-value="env['ir.http']._tp_brand_name() if env else 'TPD Holding'"/>
             <t t-set="tp_auth_title" t-value="{'/web/login': 'Đăng nhập', '/dang-nhap': 'Đăng nhập', '/web/login/totp': 'Xác thực đăng nhập', '/dang-nhap/xac-thuc': 'Xác thực đăng nhập', '/web/signup': 'Tạo tài khoản', '/tao-tai-khoan': 'Tạo tài khoản', '/web/reset_password': 'Đặt lại mật khẩu', '/quen-mat-khau': 'Đặt lại mật khẩu'}.get(request.httprequest.path.rstrip('/'))"/>
-            <t t-set="title" t-value="title or (tp_auth_title and tp_auth_title + ' | TANPHAT ONE') or 'TANPHAT ONE'"/>
+            <t t-set="title" t-value="title or (tp_auth_title and tp_auth_title + ' | ' + tp_brand_name) or tp_brand_name"/>
         </xpath>
         <xpath expr="//a[contains(@href, 'www.odoo.com')]" position="replace">
             <span t-translation="off">Phát triển bởi <strong>TADIC</strong></span>
@@ -61,13 +63,13 @@
             <attribute name="onsubmit">this.action = '/dang-nhap' + location.hash</attribute>
         </xpath>
         <xpath expr="//meta[@property='og:site_name']" position="attributes">
-            <attribute name="content">TANPHAT ONE</attribute>
+            <attribute name="content">TPD Holding</attribute>
         </xpath>
         <xpath expr="//meta[@property='og:description']" position="attributes">
-            <attribute name="content">TANPHAT ONE — không gian làm việc chung của Tấn Phát. Phát triển bởi TADIC.</attribute>
+            <attribute name="content">TPD Holding — không gian làm việc chung. Phát triển bởi TADIC.</attribute>
         </xpath>
         <xpath expr="//meta[@property='og:image:alt']" position="attributes">
-            <attribute name="content">TANPHAT ONE</attribute>
+            <attribute name="content">TPD Holding</attribute>
         </xpath>
         <xpath expr="//meta[@property='og:image:width']" position="attributes">
             <attribute name="content">900</attribute>
@@ -77,10 +79,10 @@
         </xpath>
         <xpath expr="//meta[@name='twitter:site']" position="replace"/>
         <xpath expr="//meta[@name='twitter:description']" position="attributes">
-            <attribute name="content">TANPHAT ONE — không gian làm việc chung của Tấn Phát. Phát triển bởi TADIC.</attribute>
+            <attribute name="content">TPD Holding — không gian làm việc chung. Phát triển bởi TADIC.</attribute>
         </xpath>
         <xpath expr="//meta[@name='twitter:image:alt']" position="attributes">
-            <attribute name="content">TANPHAT ONE</attribute>
+            <attribute name="content">TPD Holding</attribute>
         </xpath>
     </template>
 
@@ -141,13 +143,13 @@
         </xpath>
         <xpath expr="//t[@t-call='web.layout']" position="attributes">
             <attribute name="title.translate"/>
-            <attribute name="title">'Ngoại tuyến | TANPHAT ONE'</attribute>
+            <attribute name="title">'Ngoại tuyến | TPD Holding'</attribute>
         </xpath>
         <xpath expr="//div[hasclass('card')]" position="replace">
             <div class="card" t-translation="off">
-                <img t-attf-src="data:image/png;base64,{{odoo_icon.to_base64()}}" alt="TANPHAT ONE"/>
+                <img t-attf-src="data:image/png;base64,{{odoo_icon.to_base64()}}" alt="TPD Holding"/>
                 <h1>Bạn đang ngoại tuyến</h1>
-                <p>Vui lòng kiểm tra kết nối mạng. TANPHAT ONE sẽ tải lại ngay khi có mạng trở lại.</p>
+                <p>Vui lòng kiểm tra kết nối mạng. TPD Holding sẽ tải lại ngay khi có mạng trở lại.</p>
                 <button onclick="location.reload()">Thử lại</button>
             </div>
         </xpath>
@@ -157,10 +159,11 @@
     <template id="report_layout_brand" inherit_id="web.report_layout" priority="99">
         <xpath expr="//head/title/t" position="before">
             <t t-set="tp_rep_env" t-value="env['ir.http']._tp_env_info() if env else {}"/>
+            <t t-set="tp_rep_brand" t-value="env['ir.http']._tp_brand_name() if env else 'TPD Holding'"/>
             <t t-set="tp_rep_dev" t-value="bool(tp_rep_env.get('is_dev_review'))"/>
         </xpath>
         <xpath expr="//head/title/t" position="attributes">
-            <attribute name="t-out">('[DEV/REVIEW] ' + (title or 'TANPHAT ONE')) if tp_rep_dev else (title or 'TANPHAT ONE')</attribute>
+            <attribute name="t-out">('[DEV/REVIEW] ' + (title or tp_rep_brand)) if tp_rep_dev else (title or tp_rep_brand)</attribute>
         </xpath>
         <xpath expr="//body" position="inside">
             <t t-if="tp_rep_dev">
@@ -175,17 +178,18 @@
     <template id="report_preview_layout_brand" inherit_id="web.report_preview_layout" priority="99">
         <xpath expr="//head/title/t" position="before">
             <t t-set="tp_prev_env" t-value="env['ir.http']._tp_env_info() if env else {}"/>
+            <t t-set="tp_prev_brand" t-value="env['ir.http']._tp_brand_name() if env else 'TPD Holding'"/>
             <t t-set="tp_prev_dev" t-value="bool(tp_prev_env.get('is_dev_review'))"/>
         </xpath>
         <xpath expr="//head/title/t" position="attributes">
-            <attribute name="t-out">('[DEV/REVIEW] ' + (title or 'TANPHAT ONE')) if tp_prev_dev else (title or 'TANPHAT ONE')</attribute>
+            <attribute name="t-out">('[DEV/REVIEW] ' + (title or tp_prev_brand)) if tp_prev_dev else (title or tp_prev_brand)</attribute>
         </xpath>
     </template>
 
     <!-- Public Discuss/meeting page -->
     <template id="discuss_public_brand" inherit_id="mail.discuss_public_channel_template" priority="99">
         <xpath expr="//head/title" position="attributes">
-            <attribute name="t-out">title or 'TANPHAT ONE'</attribute>
+            <attribute name="t-out">title or (env['ir.http']._tp_brand_name() if env else 'TPD Holding')</attribute>
         </xpath>
         <xpath expr="//head/link[@rel='shortcut icon']" position="attributes">
             <attribute name="t-att-href">x_icon or '/tp_web_home/static/img/brand/favicon.ico'</attribute>
@@ -194,7 +198,7 @@
 
     <!-- Identity check dialog (tp_web_login Vietnamese form) -->
     <record id="identitycheck_brand" model="ir.ui.view">
-        <field name="name">TANPHAT ONE — liên kết quên mật khẩu</field>
+        <field name="name">TPD Holding — liên kết quên mật khẩu</field>
         <field name="model">res.users.identitycheck</field>
         <field name="inherit_id" ref="base.res_users_identitycheck_view_form"/>
         <field name="priority">99</field>

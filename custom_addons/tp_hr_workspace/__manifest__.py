@@ -1,6 +1,6 @@
 {
-    "name": "TANPHAT ONE — TP HR",
-    "version": "20.0.1.27.5",
+    "name": "TPD Holding — TP HR",
+    "version": "20.0.1.27.6",
     "license": "LGPL-3",
     "author": "Tan Phat JSC",
     "depends": ["tp_organization", "hr_skills", "hr_timesheet", "tp_web_home", "tp_web_login", "tp_kd_workspace", "calendar"],

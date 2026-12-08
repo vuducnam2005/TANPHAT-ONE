@@ -96,7 +96,7 @@ class ProtectedPasskeys(models.Model):
     @api.model
     def _start_registration(self):
         options = super()._start_registration()
-        options['rp']['name'] = 'TANPHAT ONE'
+        options['rp']['name'] = 'TPD Holding'
         return options
 
     def write(self, vals):

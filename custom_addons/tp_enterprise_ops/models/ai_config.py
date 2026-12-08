@@ -262,7 +262,7 @@ class TpAiUsageCounter(models.Model):
 
 class TpAiAssistantRoot(models.AbstractModel):
     _name = 'tp.ai.assistant'
-    _description = 'Trợ lý AI TANPHAT ONE — Tra cứu Nhân sự & Chấm công có Kiểm soát Quyền (RBAC)'
+    _description = 'Trợ lý AI TPD Holding — Tra cứu Nhân sự & Chấm công có Kiểm soát Quyền (RBAC)'
 
 
 class TpAiAssistantConfig(models.AbstractModel):

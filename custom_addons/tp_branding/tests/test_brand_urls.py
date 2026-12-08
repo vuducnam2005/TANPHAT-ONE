@@ -84,10 +84,12 @@ class TestBrandUrls(BaseCase):
         self.assertFalse(is_legacy_app_path('/odoox'))
 
     def test_title(self):
-        self.assertEqual(brand_title(''), 'TANPHAT ONE')
-        self.assertEqual(brand_title('Odoo'), 'TANPHAT ONE')
-        self.assertEqual(brand_title('Dự án'), 'Dự án | TANPHAT ONE')
-        self.assertEqual(brand_title('Dự án | TANPHAT ONE'), 'Dự án | TANPHAT ONE')
+        self.assertEqual(brand_title(''), 'TPD Holding')
+        self.assertEqual(brand_title('Odoo'), 'TPD Holding')
+        self.assertEqual(brand_title('TANPHAT ONE'), 'TPD Holding')
+        self.assertEqual(brand_title('Dự án'), 'Dự án | TPD Holding')
+        self.assertEqual(brand_title('Dự án | TPD Holding'), 'Dự án | TPD Holding')
+        self.assertEqual(brand_title('Dự án | TANPHAT ONE'), 'Dự án | TPD Holding')
 
     # ------------------------------------------------------------------
     # SYSTEM-URL-001 Route Registry Tests
@@ -258,6 +260,15 @@ class TestBrandUrls(BaseCase):
         self.assertEqual(canonical_app_path('/app/kho-thiet-bi/new'), '/app/thiet-bi/danh-sach/tao-moi')
         self.assertEqual(canonical_app_path('/app/users'), '/app/quan-tri/tai-khoan')
         self.assertEqual(canonical_app_path('/app/users/2'), '/app/quan-tri/tai-khoan/2')
+        self.assertEqual(
+            canonical_app_path('/app/ung-dung/lap-ke-hoach-bao-cao/muc-tieu-quy'),
+            '/app/ung-dung/lap-ke-hoach-bao-cao/lap-ke-hoach-muc-tieu',
+        )
+        self.assertEqual(
+            canonical_app_path('/app/ung-dung/lap-ke-hoach-bao-cao/theo-doi-duyet'),
+            '/app/ung-dung/lap-ke-hoach-bao-cao/bao-cao',
+        )
+        self.assertIsNone(get_route_by_url('/app/ung-dung/hoi-dong-quan-tri'))
         self.assertEqual(canonical_app_path('/app/unknown-custom-page'), '/app/unknown-custom-page')
 
     def test_xml_ids_integrity(self):

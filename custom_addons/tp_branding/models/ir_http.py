@@ -9,6 +9,7 @@ from odoo import api, models
 from odoo.http import request
 
 from odoo.addons.tp_branding.brand_routes import get_all_action_xml_ids
+from odoo.addons.tp_branding.brand_urls import BRAND_NAME
 from odoo.addons.tp_branding.env_info import (
     check_dev_origin_access,
     get_tp_env_payload,
@@ -31,7 +32,7 @@ def _render_dev_access_denied_html(reason):
   <meta charset="utf-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="robots" content="noindex, nofollow, noarchive"/>
-  <title>[DEV/REVIEW] Giới hạn truy cập | TANPHAT ONE</title>
+  <title>[DEV/REVIEW] Giới hạn truy cập | {BRAND_NAME}</title>
   <style>
     body {{ margin:0; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:#0f172a; color:#f8fafc; display:flex; min-height:100vh; align-items:center; justify-content:center; padding:24px; }}
     .card {{ max-width:520px; width:100%; background:#1e293b; border:1px solid #f59e0b; border-radius:14px; padding:28px; box-shadow:0 16px 40px rgba(0,0,0,0.35); }}
@@ -58,6 +59,10 @@ class IrHttp(models.AbstractModel):
     @api.model
     def _tp_env_info(self):
         return get_tp_env_payload(self.env)
+
+    @api.model
+    def _tp_brand_name(self):
+        return BRAND_NAME
 
     @api.model
     def _tp_release_payload(self):
@@ -166,4 +171,5 @@ class IrHttp(models.AbstractModel):
             res['tp_release'] = self._tp_release_payload()
         except Exception:  # noqa: BLE001
             res['tp_release'] = get_client_release_payload(None)
+        res['tp_brand_name'] = BRAND_NAME
         return res

@@ -81,7 +81,7 @@ export function tpExternalWebViewErrorHandler(env, error, originalError) {
     if (!warnedOnce) {
         warnedOnce = true;
         console.warn(
-            "TANPHAT ONE: ignored external WebView host error:",
+            "TPD Holding: ignored external WebView host error:",
             originalError?.message || error?.event?.message || error?.message
         );
     }

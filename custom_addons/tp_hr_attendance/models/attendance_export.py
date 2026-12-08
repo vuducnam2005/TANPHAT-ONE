@@ -693,7 +693,7 @@ def build_attendance_book(report):
     sheet.title = 'Report'
     totals = _report_sheet(sheet, report)
     book.properties.title = report.get('title') or 'BẢNG CÔNG THÁNG'
-    book.properties.creator = 'TANPHAT ONE'
+    book.properties.creator = 'TPD Holding'
     stream = BytesIO()
     book.save(stream)
     return stream.getvalue(), totals

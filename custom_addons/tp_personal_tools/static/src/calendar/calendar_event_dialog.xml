@@ -386,7 +386,7 @@
                                     <input type="checkbox"
                                         t-model.proxy="this.state.useDiscussVideocall"
                                         t-on-change="() => this.markDirty()"/>
-                                    <span>Tạo phòng họp TANPHAT ONE</span>
+                                    <span>Tạo phòng họp TPD Holding</span>
                                 </label>
                                 <input t-if="!this.isDiscussReleased or !this.state.useDiscussVideocall"
                                     type="url"

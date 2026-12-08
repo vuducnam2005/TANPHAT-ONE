@@ -8,12 +8,12 @@
     <t t-name="tp_web_home.NavPage">
         <t t-set="group" t-value="this.group()"/>
         <main class="tp-nav-page" t-att-data-palette="group ? group.palette : 'default'"
-              t-att-data-nav-group="this.params.group" t-att-data-nav-section="this.params.section or ''">
+              t-att-data-nav-group="this.params.group" t-att-data-nav-section="this.sectionKey">
 
             <!-- Unknown group key or group fully outside this account: honest, no detail. -->
             <section t-if="!group" class="tp-nav-status-card" role="status">
                 <h1 class="tp-nav-status-title">Không tìm thấy nhóm ứng dụng</h1>
-                <p class="tp-nav-status-text">Đường dẫn không thuộc danh mục ứng dụng của TANPHAT ONE hoặc tài khoản này chưa được cấp nhóm này.</p>
+                <p class="tp-nav-status-text">Đường dẫn không thuộc danh mục ứng dụng của TPD Holding hoặc tài khoản này chưa được cấp nhóm này.</p>
                 <div class="tp-nav-actions">
                     <a class="tp-nav-btn is-primary" href="/app/trang-chu" t-on-click="(ev) => this.goHome(ev)">Về Trang chủ</a>
                 </div>
@@ -38,11 +38,6 @@
                         <i class="oi" data-icon="chevron_forward" aria-hidden="true"/>
                     </a>
                 </header>
-
-                <div t-if="group.placeholderGroup" class="tp-nav-notice" role="status">
-                    <strong>Đang chuẩn bị.</strong>
-                    <span> Các nhóm chức năng dưới đây là định hướng hiển thị, chưa có nghiệp vụ hoặc dữ liệu nào được mở. Việc xem tài liệu Hội đồng quản trị sẽ được kiểm quyền riêng khi có chính sách được xác nhận.</span>
-                </div>
 
                 <section class="tp-nav-grid" t-att-aria-label="'Chức năng ' + group.label">
                     <article t-foreach="group.sections" t-as="section" t-key="section.key"

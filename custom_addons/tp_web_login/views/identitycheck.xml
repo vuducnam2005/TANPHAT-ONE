@@ -1,6 +1,6 @@
 <odoo>
     <record id="identitycheck_vi" model="ir.ui.view">
-        <field name="name">TANPHAT ONE — Xác nhận danh tính tiếng Việt</field>
+        <field name="name">TPD Holding — Xác nhận danh tính tiếng Việt</field>
         <field name="model">res.users.identitycheck</field>
         <field name="inherit_id" ref="base.res_users_identitycheck_view_form"/>
         <field name="arch" type="xml">
@@ -27,7 +27,7 @@
     <!-- Labels and help come from tp_admin_delegation (security_passkeys.xml); this view only
          swaps the controller so registration errors are shown in Vietnamese instead of the console. -->
     <record id="passkey_create_vi" model="ir.ui.view">
-        <field name="name">TANPHAT ONE — Tạo khóa truy cập (bộ điều khiển)</field>
+        <field name="name">TPD Holding — Tạo khóa truy cập (bộ điều khiển)</field>
         <field name="model">auth.passkey.key.create</field>
         <field name="inherit_id" ref="auth_passkey.auth_passkey_key_create_view_form"/>
         <field name="arch" type="xml">
