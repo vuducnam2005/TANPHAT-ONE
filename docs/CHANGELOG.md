@@ -1,5 +1,13 @@
 # TPD Holding — Nhật ký thay đổi
 
+## CHG-20261208-014 — 2026-12-08 — Biên nhận phát hành Production `rel-20261208-006` (`https://tpdholding.vn`) cho DATA-ADMIN-001 (`DEC-090`, `CHG-20261208-013`)
+
+- **Đóng gói:** cherry-pick `cf2c72bd` lên `main` `53fbb1fe` → `68e4d17451640efa632a3ed119b148c7b6be7cb8` + tag `rel-20261208-006`; code `custom_addons/` & `scripts/` trùng DEV đã kiểm, chỉ gồm `tp_data_admin`, `tp_env_ctl.ps1` và tài liệu.
+- **Phát hành (`USER-STANDING-20261208-TPD-AUTO`):** `release-prod ... -InstallModules tp_data_admin` → `PRODUCTION RELEASED OK`, `Registry loaded in 29.243s`. Backup trước nâng cấp `C:\TANPHAT-backups\prod-env\20261208T194349` (pause `45.15s`, dump `10.993.784` B, TOC `17.834` dòng, SHA256 `0F650E7BFB12BB0CF1C100E8E5118DACBF8DEBEF19E81B8C7E1A2DCDD35B201B`).
+- **Đối soát chỉ đọc PRE → POST:** `departments=14 employees=39 users=12 requests=21 att_days=1481 events=1 rooms=0` giữ nguyên; `corrections=19 att_logs=105 req_history=40 tasks=11 attachments=688` giữ nguyên; `access 1316→1319`, `menus 494→497`, `window_actions 526→528` (của addon mới); `tp_data_admin 20.0.1.0.0 installed`, `tp_data_trash=0`, `tp_data_admin_log=0`. Origin `x-tp-release=68e4d174`, public `/web/health` `200`, `/dang-nhap` `200`, `/app/thung-rac` ẩn danh `303` → `/dang-nhap`; log `tp-prod-odoo` `0` `ERROR|CRITICAL|Traceback`.
+- **Hạ tầng:** VM Hyper-V `admin` `Running / Operating normally` trước và sau (uptime liên tục `1.00:34:41 → 1.01:10:16`); `tp-9router` `307`, các container khác không restart.
+- **Chưa kiểm:** giao diện bằng tài khoản Admin hệ thống thật (người dùng tự đăng nhập).
+
 ## CHG-20261208-013 — 2026-12-08 — DATA-ADMIN-001 (`DEC-090`): Thùng rác, Khôi phục, Xóa vĩnh viễn cho Admin hệ thống tối cao & Admin hệ thống (`tp_data_admin 20.0.1.0.0`)
 
 - **Thay đổi:** Addon mới `custom_addons/tp_data_admin` (dịch vụ preview → execute, adapter từng model, `tp.data.trash`, `tp.data.admin.log` bất biến, wizard native, 20 hành động gắn menu Hành động chỉ cho `group_original_admin` + kiểm năng lực `system_admin` trên server, menu `Thiết lập › Quản trị dữ liệu › Thùng rác / Nhật ký quản trị dữ liệu`). Lịch sử chấm công: ẩn hiển thị, ghi chú quản trị, xóa vĩnh viễn có bản mang hiệu lực + đối chiếu dấu vân tay ngày công; xóa công ngày dùng tombstone `clear_day` sẵn có, Hoàn tác công riêng. `scripts/tp_env_ctl.ps1` thêm `-InstallModules` (cài addon mới trong deploy-dev/release-prod).
