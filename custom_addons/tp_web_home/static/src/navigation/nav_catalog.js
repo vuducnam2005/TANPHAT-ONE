@@ -165,7 +165,7 @@ export const NAV_GROUPS = [
             {
                 key: "rooms",
                 label: "Đặt phòng họp",
-                icon: "event",
+                icon: "event_available",
                 slug: "dat-phong-hop",
                 description: "Đặt phòng họp trên Lịch làm việc, hệ thống chặn trùng phòng.",
                 feature: "personal_tools.calendar",
@@ -207,7 +207,7 @@ export const NAV_GROUPS = [
             {
                 key: "month",
                 label: "Kế hoạch tháng",
-                icon: "timeline",
+                icon: "today",
                 slug: "ke-hoach-thang",
                 description: "Kế hoạch tháng triển khai từ mục tiêu quý.",
                 feature: "reporting.workspace",
@@ -287,7 +287,7 @@ export const NAV_GROUPS = [
             {
                 key: "meetings",
                 label: "Lịch và phiên họp",
-                icon: "event",
+                icon: "edit_calendar",
                 slug: "lich-phien-hop",
                 description: "Định hướng: lịch và phiên họp Hội đồng quản trị.",
                 placeholderNote: "Lịch và phiên họp Hội đồng quản trị chưa được phát triển.",

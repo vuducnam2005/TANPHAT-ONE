@@ -26,6 +26,15 @@ import {
 } from "../nav_prefs";
 import { TpHrPrefs, TpHrSidebar } from "./sidebar";
 
+// At most one filter restore per page load (F5 / deep link), so a reopen can never loop.
+let leafContextRestored = false;
+
+/** True when every key of the leaf's search context is already in the action context. */
+function leafContextApplied(leaf, actionContext) {
+    const wanted = leaf?.context || {};
+    return Object.keys(wanted).every((key) => actionContext[key] === wanted[key]);
+}
+
 /**
  * NAV-GROUPS-001 — adapters let each business addon teach the grouped sidebar about its own
  * actions (which leaf an inner action belongs to) and its real badges, without the sidebar
@@ -269,6 +278,9 @@ export class TpGroupSidebar extends TpHrSidebar {
             return; // e.g. a record opened from a list keeps the leaf the user came from
         }
         writeNavLastLeaf(group.key, pick.navKey);
+        if (this.reapplyLeafContext(current, pick)) {
+            return; // the leaf is reopened with its filter; the next UI update syncs again
+        }
         const section = group.sections.find((s) => s.key === pick.sectionKey) || null;
         this.navState.activeKey = pick.navKey;
         this.navState.activeSection = section ? section.key : "";
@@ -276,6 +288,36 @@ export class TpGroupSidebar extends TpHrSidebar {
             this.openSection(section, pick);
         }
         this.publishContext(group, section, pick);
+    }
+
+    /**
+     * Leaves that share one action differ only by their search context (plans by quarter,
+     * month, week). The URL keeps the action, not that context, so after F5 the list would
+     * lose its filter while the sidebar still names the period. Reopen the leaf once, in
+     * place of the restored action, so content and sidebar agree again.
+     */
+    reapplyLeafContext(current, leaf) {
+        if (leaf.navKind !== "action" || !leaf.context || this.pendingKey) {
+            return false;
+        }
+        if (leafContextApplied(leaf, current?.context || {})) {
+            return false;
+        }
+        const controller = this.action.currentController;
+        const stack = router.current.actionStack || [];
+        if (leafContextRestored || !controller || stack.length > 1) {
+            return false;
+        }
+        leafContextRestored = true;
+        this.pendingKey = leaf.navKey;
+        Promise.resolve(
+            openNavLeaf({ menu: this.menu, action: this.action }, leaf, {
+                stackPosition: "replaceCurrentAction",
+            })
+        ).finally(() => {
+            this.pendingKey = "";
+        });
+        return true;
     }
 
     matchLeaf(group, current) {
@@ -290,6 +332,11 @@ export class TpGroupSidebar extends TpHrSidebar {
             const withContext = matches.filter((l) => l.navKind === "action");
             if (withContext.length) {
                 matches = withContext;
+            }
+            const actionCtx = current?.context || {};
+            const sameContext = matches.filter((l) => leafContextApplied(l, actionCtx));
+            if (sameContext.length) {
+                matches = sameContext;
             }
         }
         const byXmlids = (xmlids) => {

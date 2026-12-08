@@ -100,7 +100,7 @@
                                t-att-title="this.rail() ? 'Trang nhóm' : null"
                                t-att-aria-current="this.navState.hub ? 'page' : null"
                                t-on-click="(ev) => this.onHubClick(ev)">
-                                <i class="oi o_tp_hr_sb_ico" data-icon="dashboard" aria-hidden="true"/>
+                                <i class="oi o_tp_hr_sb_ico" data-icon="apps" aria-hidden="true"/>
                                 <span class="o_tp_hr_sb_label">Trang nhóm</span>
                             </a>
                         </li>

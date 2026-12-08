@@ -6,7 +6,7 @@
  * view's leave hooks, so unsaved-form handling stays the platform's (no silent save, no
  * discarded input, no custom bypass).
  */
-export async function openNavLeaf({ menu, action }, leaf) {
+export async function openNavLeaf({ menu, action }, leaf, options = {}) {
     if (!leaf) {
         return;
     }
@@ -16,8 +16,12 @@ export async function openNavLeaf({ menu, action }, leaf) {
     }
     if (leaf.navKind === "action") {
         const app = leaf.appID ? menu.getMenu?.(leaf.appID) : null;
+        // `stackPosition: "replaceCurrentAction"` reopens a leaf in place (F5 filter restore).
+        const position = options.stackPosition
+            ? { stackPosition: options.stackPosition }
+            : { clearBreadcrumbs: true };
         await action.doAction(leaf.actionXmlid, {
-            clearBreadcrumbs: true,
+            ...position,
             additionalContext: { ...(leaf.context || {}) },
             onActionReady: () => {
                 if (app) {
