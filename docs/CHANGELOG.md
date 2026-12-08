@@ -1,5 +1,9 @@
 # TPD Holding — Nhật ký thay đổi
 
+## CHG-20261208-015 — 2026-12-08 — Sửa tài liệu biên nhận `CHG-20261208-014`
+
+- **Thay đổi:** sửa ký tự điều khiển lọt vào đường dẫn backup `prod-env61208T194349` trong CHANGELOG/PROJECT_STATUS và bổ sung uptime VM, SHA DEV vào biên nhận `rel-20261208-006`. Chỉ tài liệu; không đổi code, không triển khai.
+
 ## CHG-20261208-014 — 2026-12-08 — Biên nhận phát hành Production `rel-20261208-006` (`https://tpdholding.vn`) cho DATA-ADMIN-001 (`DEC-090`, `CHG-20261208-013`)
 
 - **Đóng gói:** cherry-pick `cf2c72bd` lên `main` `53fbb1fe` → `68e4d17451640efa632a3ed119b148c7b6be7cb8` + tag `rel-20261208-006`; code `custom_addons/` & `scripts/` trùng DEV đã kiểm, chỉ gồm `tp_data_admin`, `tp_env_ctl.ps1` và tài liệu.
