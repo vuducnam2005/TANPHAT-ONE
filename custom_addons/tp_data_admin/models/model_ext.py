@@ -10,7 +10,9 @@ Two kinds of hiding, chosen per model so business results never move:
 from odoo import api, fields, models
 from odoo.fields import Domain
 
-from .common import DATA_ADMIN, CONTEXT_KEY, data_admin, include_trashed
+from odoo.exceptions import UserError
+
+from .common import DATA_ADMIN, CONTEXT_KEY, can_manage, data_admin, include_trashed
 
 
 def _not_trashed(domain, field_name='tp_trashed'):
@@ -129,6 +131,33 @@ class RequestHistoryTrash(models.Model):
 class RequestTrash(models.Model):
     _name = 'tp.request'
     _inherit = ['tp.request', 'tp.data.admin.hidden.mixin']
+
+    @api.model
+    def tp_attendance_requests_data(self, mode='mine', params=None):
+        # "Xóa" on each row of "Yêu cầu chấm công": shown to live System Admins only; the wizard re-checks.
+        data = super().tp_attendance_requests_data(mode, params)
+        allowed = can_manage(self.env)
+        for row in data.get('rows') or []:
+            row['can_admin_delete'] = allowed
+        return data
+
+    @api.model
+    def tp_admin_open_delete(self, request_id):
+        """Open the trash wizard for one row of "Yêu cầu chấm công".
+
+        An attendance-correction request is the 1-1 projection of its correction, so it is trashed through
+        the correction (which hides both together); any other request is trashed as itself.
+        """
+        if not can_manage(self.env):
+            raise UserError(self.env._('Chỉ Admin hệ thống tối cao và Admin hệ thống được xóa đơn.'))
+        rec = self.sudo().browse(int(request_id)).exists()
+        if not rec:
+            raise UserError(self.env._('Đơn không còn tồn tại hoặc đã nằm trong thùng rác.'))
+        if rec.attendance_correction_id:
+            target = ('tp.hr.attendance.correction', rec.attendance_correction_id.id)
+        else:
+            target = ('tp.request', rec.id)
+        return self.env['tp.data.admin.wizard'].tp_open(target[0], [target[1]], 'trash')
 
 
 __all__ = ['data_admin', 'CONTEXT_KEY']

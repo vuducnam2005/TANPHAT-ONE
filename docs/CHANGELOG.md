@@ -1,5 +1,11 @@
 # TPD Holding — Nhật ký thay đổi
 
+## CHG-20261209-001 — 2026-12-09 — DATA-ADMIN-002: nút **Xóa** trên màn *Yêu cầu chấm công* cho Admin hệ thống tối cao & Admin hệ thống (`tp_data_admin 20.0.1.1.0`, `DEC-090`)
+
+- **Vấn đề:** `rel-20261208-006` chỉ gắn "Xóa (đưa vào thùng rác)" vào menu Hành động của các danh sách Odoo gốc; màn OWL *Chấm công › Yêu cầu chấm công* (`tp_request.att_requests`) không có nút xóa nên Admin tối cao/hệ thống không xóa được đơn tại đây.
+- **Thay đổi:** `tp_data_admin` kế thừa `tp.request.tp_attendance_requests_data` gắn cờ `can_admin_delete` (chỉ khi `can_manage` — năng lực `system_admin` thật), thêm RPC `tp.request.tp_admin_open_delete` mở đúng wizard Thùng rác (đơn **Điều chỉnh công** → phiếu công gốc `tp.hr.attendance.correction`, ẩn cả phiếu lẫn bản chiếu, giờ công không đổi; đơn khác → `tp.request`), patch OWL + kế thừa template thêm nút **Xóa** cạnh *Vô hiệu lực*, tải lại danh sách khi đóng wizard. Không nới quy tắc an toàn: đơn chờ duyệt phải xử lý trước; đơn khác đã duyệt phải *Vô hiệu lực* trước khi xóa.
+- **Kiểm tra:** `ruff --select F,E9`, XML parse, `git diff --check` PASS; `-i tp_data_admin --test-tags /tp_data_admin` trên `tp_tanphat_test`: **17/17 PASS** (thêm `test_17_attendance_requests_row_delete`: admin thấy nút, nhân viên/Admin nghiệp vụ không thấy và RPC bị từ chối, đơn điều chỉnh công đi qua phiếu gốc, biến mất khỏi danh sách, dấu vân tay ngày công giữ nguyên).
+
 ## CHG-20261208-015 — 2026-12-08 — Sửa tài liệu biên nhận `CHG-20261208-014`
 
 - **Thay đổi:** sửa ký tự điều khiển lọt vào đường dẫn backup `prod-env61208T194349` trong CHANGELOG/PROJECT_STATUS và bổ sung uptime VM, SHA DEV vào biên nhận `rel-20261208-006`. Chỉ tài liệu; không đổi code, không triển khai.

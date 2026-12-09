@@ -1,4 +1,4 @@
-"""DATA-ADMIN-001 — 16 mandatory scenarios (synthetic fixtures only, rolled back after each test).
+"""DATA-ADMIN-001 — 16 mandatory scenarios + row delete on "Yêu cầu chấm công" (synthetic fixtures only, rolled back after each test).
 
 Never touches real people or production data: every user, employee, company, punch and request is
 created here with a "Synthetic" name inside the test transaction.
@@ -586,3 +586,38 @@ class TestDataAdmin(AttendanceCase):
         with self.assertRaises((UserError, ValidationError)):
             purge_wiz.write({'reason': 'x', 'confirm_text': 'sai'})
             purge_wiz.action_confirm()
+
+    # ------------------------------------------------------------------ 17
+    def test_17_attendance_requests_row_delete(self):
+        """Màn "Yêu cầu chấm công": nút Xóa chỉ cho Admin hệ thống; đơn điều chỉnh công đi qua phiếu công gốc."""
+        self.seed_enti(self.emp_a, MON_DAY)
+        corr = self.env_for(self.viewer)['tp.hr.attendance.correction'].create({
+            'work_date': MON_DAY, 'requested_in': 8.25, 'requested_out': 17.25, 'reason': 'Synthetic quên chấm'})
+        corr.action_submit()
+        self.env_for(self.supreme)['tp.hr.attendance.correction'].browse(corr.id).action_approve()
+        projection = corr.sudo().tp_request_id
+        before = self.fingerprint(self.emp_a, MON_DAY)
+
+        admin_req = self.env_for(self.supreme)['tp.request']
+        rows = admin_req.tp_attendance_requests_data('company', {'page_size': 100})['rows']
+        row = next(r for r in rows if r['id'] == projection.id)
+        self.assertTrue(row['can_admin_delete'])
+        mine = self.env_for(self.viewer)['tp.request'].tp_attendance_requests_data('mine', {'page_size': 100})['rows']
+        self.assertTrue(mine)
+        self.assertFalse(any(r['can_admin_delete'] for r in mine))
+        with self.assertRaises(UserError):
+            self.env_for(self.viewer)['tp.request'].tp_admin_open_delete(projection.id)
+        with self.assertRaises(UserError):
+            self.env_for(self._reg_admin())['tp.request'].tp_admin_open_delete(projection.id)
+
+        action = admin_req.tp_admin_open_delete(projection.id)
+        wizard = self.env_for(self.supreme)['tp.data.admin.wizard'].browse(action['res_id'])
+        self.assertEqual(wizard.res_model, 'tp.hr.attendance.correction')
+        self.assertEqual(wizard.operation, 'trash')
+        self.assertFalse(wizard.blocked)
+        wizard.reason = 'Synthetic xóa từ màn Yêu cầu chấm công'
+        wizard.action_confirm()
+        rows = admin_req.tp_attendance_requests_data('company', {'page_size': 100})['rows']
+        self.assertNotIn(projection.id, [r['id'] for r in rows])
+        self.assertEqual(self.fingerprint(self.emp_a, MON_DAY), before)
+        self.assertTrue(self.entry('tp.hr.attendance.correction', corr.id, 'trashed'))
