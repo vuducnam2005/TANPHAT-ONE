@@ -314,14 +314,28 @@ export class TpGroupSidebar extends TpHrSidebar {
             // Section status page ("Đang sử dụng" overview, "Chưa phát hành", "Chưa phát triển").
             const rawSection = current.params.section || "";
             const sectionKey = (rawSection && LEGACY_NAV_SECTION_MAP[`${group.key}:${rawSection}`]) || rawSection;
-            const section = group.sections.find((s) => s.key === sectionKey) || null;
-            const leaf = section?.leaves.find((l) => l.navKind === "page") || null;
+            let section = group.sections.find((s) => s.key === sectionKey) || null;
+            let leaf =
+                section?.leaves.find(
+                    (l) => l.navKind === "page" && (!l.pageSectionKey || l.pageSectionKey === sectionKey)
+                ) || null;
+            if (!section && sectionKey) {
+                leaf =
+                    group.leaves.find(
+                        (l) => l.pageSectionKey === sectionKey || l.actionXmlid === current?.xml_id
+                    ) || null;
+                section = leaf ? group.sections.find((s) => s.key === leaf.sectionKey) || null : null;
+            }
+            if (!this.pendingKey && section && this.navState.activeSection !== section.key) {
+                this.navState.open = {};
+            }
             this.navState.activeKey = leaf ? leaf.navKey : "";
             this.navState.activeSection = section ? section.key : "";
             if (section && !section.direct) {
-                this.openSection(section);
+                this.openSection(section, leaf);
             }
-            this.publishContext(group, section, leaf);
+            const crumbSection = group.detailPages?.find((s) => s.key === sectionKey) || section;
+            this.publishContext(group, crumbSection, leaf);
             return;
         }
         const pick = this.matchLeaf(group, current);

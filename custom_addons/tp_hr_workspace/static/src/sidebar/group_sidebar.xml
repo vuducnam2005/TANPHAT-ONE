@@ -138,8 +138,8 @@
                                                    label="entry.leaf.name"
                                                    icon="''"
                                                    root="false"
-                                                   status="''"
-                                                   statusLabel="''"/>
+                                                   status="entry.leaf.status || ''"
+                                                   statusLabel="entry.leaf.statusLabel || ''"/>
                                             </li>
                                             <li t-else="" class="o_tp_nav_sb_subgroup"
                                                 t-att-class="{'is-open': this.isSubOpen(section, entry), 'has-active': this.isSubActive(entry)}">

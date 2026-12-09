@@ -7,6 +7,7 @@ from . import (
     test_request_audit_versions,
     test_request_base_parity,
     test_request_lifecycle_delegation,
+    test_request_realtime_and_concurrency,
     test_request_reports_pdf_sla,
     test_request_routing,
     test_request_step_fields_exec,

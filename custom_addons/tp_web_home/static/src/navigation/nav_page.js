@@ -1,4 +1,4 @@
-import { Component, computed, useProps } from "@odoo/owl";
+import { Component, computed, onMounted, onWillStart, onWillUnmount, proxy, useProps } from "@odoo/owl";
 import { registry } from "@web/core/registry";
 import { useService } from "@web/core/utils/hooks";
 import {
@@ -7,6 +7,7 @@ import {
     NAV_PAGE_TAG,
     NAV_STATUS,
     NAV_STATUS_LABELS,
+    findGroupSectionSpec,
     indexMenus,
     navRelease,
     resolveGroup,
@@ -17,11 +18,8 @@ const HOME_ACTION = "tp_web_home.action_home";
 const HOME_MENU_XMLID = "tp_web_home.menu_home";
 
 /**
- * NAV-GROUPS-001 — group hub ("Nhân sự và Hành chính", "Văn phòng số", …) and section status page
- * ("Chưa phát hành" / "Chưa phát triển").
- *
- * Static by design: it only reads the catalog, the server-filtered menu tree and the release
- * flags in the session. No business RPC, no sample figure, no create/approve/sign button.
+ * NAV-GROUPS-001 — group hub ("Nhân sự và Hành chính", "Văn phòng số", …) and section status page.
+ * For the HR & Admin hub, loads real role-scoped summary numbers & pending approval counts from backend.
  */
 export class TpNavPage extends Component {
     static template = "tp_web_home.NavPage";
@@ -30,6 +28,73 @@ export class TpNavPage extends Component {
     setup() {
         this.menu = useService("menu");
         this.action = useService("action");
+        this.orm = this.env.services?.orm || null;
+        this.summaryState = proxy({
+            loading: false,
+            error: "",
+            data: null,
+        });
+        this._summarySeq = 0;
+        this._refreshTimer = null;
+        this._unsubBus = [];
+        this._onVisibility = null;
+        this._onOnline = null;
+
+        onWillStart(async () => {
+            if (this.isHrAdminHub && this.hasHrSummaryBackend) {
+                await this.loadHrSummary();
+            }
+        });
+
+        onMounted(() => {
+            if (!this.isHrAdminHub || !this.hasHrSummaryBackend) {
+                return;
+            }
+            const schedule = () => {
+                if (this._refreshTimer) {
+                    clearTimeout(this._refreshTimer);
+                }
+                this._refreshTimer = setTimeout(() => {
+                    this.loadHrSummary({ silent: true });
+                }, 250);
+            };
+            const busService = this.env.services?.bus_service;
+            if (busService && typeof busService.subscribe === "function") {
+                try {
+                    const u1 = busService.subscribe("tp_request/updated", schedule);
+                    const u2 = busService.subscribe("tp_organization/work_info_updated", schedule);
+                    const u3 = busService.subscribe("tp_hr_attendance/correction_updated", schedule);
+                    this._unsubBus = [u1, u2, u3].filter((fn) => typeof fn === "function");
+                    busService.start?.();
+                } catch {
+                    this._unsubBus = [];
+                }
+            }
+            this._onVisibility = () => {
+                if (document.visibilityState === "visible") {
+                    this.loadHrSummary({ silent: true });
+                }
+            };
+            this._onOnline = () => this.loadHrSummary({ silent: true });
+            document.addEventListener("visibilitychange", this._onVisibility);
+            window.addEventListener("online", this._onOnline);
+        });
+
+        onWillUnmount(() => {
+            if (this._refreshTimer) {
+                clearTimeout(this._refreshTimer);
+            }
+            for (const unsub of this._unsubBus) {
+                unsub();
+            }
+            this._unsubBus = [];
+            if (this._onVisibility) {
+                document.removeEventListener("visibilitychange", this._onVisibility);
+            }
+            if (this._onOnline) {
+                window.removeEventListener("online", this._onOnline);
+            }
+        });
     }
 
     get params() {
@@ -39,6 +104,55 @@ export class TpNavPage extends Component {
     get sectionKey() {
         const raw = this.params.section || "";
         return (raw && LEGACY_NAV_SECTION_MAP[`${this.params.group}:${raw}`]) || raw;
+    }
+
+    get isHub() {
+        return !this.sectionKey;
+    }
+
+    get isHrAdminHub() {
+        return this.params.group === "hr_admin" && this.isHub;
+    }
+
+    get hasHrSummaryBackend() {
+        if (!this.orm) {
+            return false;
+        }
+        const allMenus = this.menu.getAll?.() || [];
+        return allMenus.some((m) => m.xmlid === "tp_hr_workspace.menu_hr");
+    }
+
+    async loadHrSummary({ silent = false } = {}) {
+        if (!this.orm || !this.hasHrSummaryBackend) {
+            return;
+        }
+        const seq = ++this._summarySeq;
+        if (!silent) {
+            this.summaryState.loading = true;
+        }
+        this.summaryState.error = "";
+        try {
+            const payload = await this.orm.silent.call(
+                "tp.hr.workspace",
+                "get_hr_admin_group_summary",
+                []
+            );
+            if (seq !== this._summarySeq) {
+                return;
+            }
+            this.summaryState.data = payload;
+        } catch (err) {
+            if (seq !== this._summarySeq) {
+                return;
+            }
+            if (!silent || !this.summaryState.data) {
+                this.summaryState.error = err?.data?.message || "Không tải được số liệu tổng hợp.";
+            }
+        } finally {
+            if (seq === this._summarySeq) {
+                this.summaryState.loading = false;
+            }
+        }
     }
 
     group = computed(() => {
@@ -52,7 +166,7 @@ export class TpNavPage extends Component {
 
     sectionSpec = computed(() => {
         const spec = NAV_GROUP_BY_KEY[this.params.group];
-        return spec?.sections?.find((s) => s.key === this.sectionKey) || null;
+        return findGroupSectionSpec(spec, this.sectionKey);
     });
 
     section = computed(() => {
@@ -60,12 +174,12 @@ export class TpNavPage extends Component {
         if (!group || !this.sectionKey) {
             return null;
         }
-        return group.sections.find((s) => s.key === this.sectionKey) || null;
+        return (
+            group.sections.find((s) => s.key === this.sectionKey) ||
+            group.detailPages?.find((s) => s.key === this.sectionKey) ||
+            null
+        );
     });
-
-    get isHub() {
-        return !this.sectionKey;
-    }
 
     get isHidden() {
         return Boolean(this.sectionKey && this.sectionSpec() && !this.section());
@@ -96,7 +210,17 @@ export class TpNavPage extends Component {
     }
 
     previewLeaves(section) {
-        return (section?.leaves || []).slice(0, 4);
+        return (section?.leaves || []).slice(0, 6);
+    }
+
+    async openMetric(metricKey) {
+        if (!this.orm || !this.hasHrSummaryBackend) {
+            return;
+        }
+        const act = await this.orm.call("tp.hr.workspace", "action_hr_admin_drilldown", [metricKey]);
+        if (act) {
+            await this.action.doAction(act);
+        }
     }
 
     async onLeafClick(ev, leaf) {

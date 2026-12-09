@@ -4,6 +4,7 @@ from odoo.tests import HttpCase, TransactionCase, new_test_user, tagged
 HOME_RECORDS = {
     ('ir.actions.client', 'action_home'),
     ('ir.actions.client', 'action_nav_hr_admin'),
+    ('ir.actions.client', 'action_nav_hr_admin_organization'),
     ('ir.actions.client', 'action_nav_hr_admin_hr'),
     ('ir.actions.client', 'action_nav_hr_admin_attendance'),
     ('ir.actions.client', 'action_nav_hr_admin_payroll'),

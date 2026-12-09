@@ -68,7 +68,8 @@ export class TpAttendanceRequests extends Component {
         this.orm = useService("orm");
         this.action = useService("action");
         this.dialog = useService("dialog");
-        this.busService = useService("bus_service");
+        this.busService = this.env.services?.bus_service || null;
+        this.liveService = this.env.services?.tp_request_live || null;
 
         const actionMode = this.props?.action?.params?.mode || "auto";
         const urlInit = this._readUrlParams(actionMode);
@@ -109,19 +110,24 @@ export class TpAttendanceRequests extends Component {
         onMounted(() => {
             this._syncUrl(false);
             window.addEventListener("popstate", this._onPopState);
-            try {
-                this._unsubBus = this.busService.subscribe("tp_request/updated", () => {
-                    browser.clearTimeout(this._busTimer);
-                    this._busTimer = browser.setTimeout(() => {
-                        this.load(true);
-                        if (this.state.selectedId) {
-                            this.loadDetail(this.state.selectedId, true);
-                        }
-                    }, 250);
-                });
-                this.busService.start();
-            } catch {
-                this._unsubBus = null;
+            const triggerSilentRefresh = () => {
+                browser.clearTimeout(this._busTimer);
+                this._busTimer = browser.setTimeout(() => {
+                    this.load(true);
+                    if (this.state.selectedId) {
+                        this.loadDetail(this.state.selectedId, true);
+                    }
+                }, 200);
+            };
+            if (this.liveService) {
+                this._unsubBus = this.liveService.onInvalidate(triggerSilentRefresh);
+            } else if (this.busService && typeof this.busService.subscribe === "function") {
+                try {
+                    this._unsubBus = this.busService.subscribe("tp_request/updated", triggerSilentRefresh);
+                    this.busService.start?.();
+                } catch {
+                    this._unsubBus = null;
+                }
             }
         });
         onWillUnmount(() => {
@@ -253,7 +259,7 @@ export class TpAttendanceRequests extends Component {
     }
 
     get counts() {
-        return this.state.data?.counts || {
+        const base = this.state.data?.counts || {
             to_approve: 0,
             mine_pending: 0,
             mine_returned: 0,
@@ -262,6 +268,16 @@ export class TpAttendanceRequests extends Component {
             can_see_processed: false,
             is_system_admin: false,
         };
+        if (this.liveService?.state?.loadedAttendance) {
+            return {
+                ...base,
+                to_approve: Math.max(0, Number(this.liveService.state.attendance.to_approve || 0)),
+                badge_count: Math.max(0, Number(this.liveService.state.attendance.badge_count || 0)),
+                mine_pending: Math.max(0, Number(this.liveService.state.attendance.mine_pending || 0)),
+                mine_returned: Math.max(0, Number(this.liveService.state.attendance.mine_returned || 0)),
+            };
+        }
+        return base;
     }
 
     get mineTabs() {
@@ -541,6 +557,7 @@ export class TpAttendanceRequests extends Component {
             initialDate,
             requestId,
             onSaved: () => {
+                this.liveService?.refreshAll?.({ event: "local_saved" }, { notify: false });
                 this.load();
                 if (this.state.selectedId) {
                     this.loadDetail(this.state.selectedId);
@@ -586,6 +603,7 @@ export class TpAttendanceRequests extends Component {
             mode,
             requireNote,
             onDone: () => {
+                this.liveService?.refreshAll?.({ event: "local_decided" }, { notify: false });
                 this.load();
                 if (this.state.selectedId) {
                     this.loadDetail(this.state.selectedId);

@@ -23,8 +23,8 @@ PRIVATE_FIELDS = (
 DIRECTORY_FIELDS = {
     'sequence', 'tp_employee_code', 'avatar_128', 'avatar_256', 'image_1920', 'name', 'department_id',
     'job_id', 'job_title', 'parent_id', 'coach_id', 'child_ids', 'work_email', 'work_phone',
-    'work_location_id', 'address_id', 'company_id', 'birthday_public_display_string',
-    'is_user',
+    'work_location_id', 'tp_company_work_address', 'tp_work_location_address', 'company_id',
+    'birthday_public_display_string', 'is_user',
 }
 FORBIDDEN_TAB_NAMES = {'tp_contract', 'tp_history', 'page_account', 'personal_information', 'tp_equipment'}
 FORBIDDEN_TAB_LABELS = ('Hợp đồng lao động', 'Lịch sử hoạt động', 'Tài khoản và phân quyền')
@@ -342,7 +342,9 @@ class TestDirectoryReadonly(TransactionCase):
 
         self.assertEqual(self.env.ref('tp_hr_workspace.action_directory').name, 'Danh sách nhân viên')
         self.assertEqual(self.env.ref('tp_hr_workspace.menu_directory').name, 'Danh sách nhân viên')
-        self.assertEqual(self.env.ref('tp_hr_workspace.menu_public_overview').name, 'Tổng quan')
+        self.assertEqual(self.env.ref('tp_hr_workspace.menu_public_overview').name, 'Tổng quan nhân sự')
+        self.assertEqual(self.env.ref('tp_hr_workspace.menu_overview').name, 'Tổng quan nhân sự')
+        self.assertEqual(self.env.ref('tp_hr_workspace.menu_hierarchy').name, 'Sơ đồ tổ chức và quản lý')
 
         def visible(user):
             return self.env['ir.ui.menu'].with_user(user)._visible_menu_ids()
@@ -351,11 +353,18 @@ class TestDirectoryReadonly(TransactionCase):
             return {self.env.ref(f'tp_hr_workspace.{xmlid}').id for xmlid in xmlids}
 
         viewer_menus = visible(self.viewer_a)
-        self.assertLessEqual(ids('menu_hr', 'menu_public_overview', 'menu_directory'), viewer_menus)
+        self.assertLessEqual(
+            ids('menu_hr', 'menu_group_organization', 'menu_hierarchy', 'menu_public_overview', 'menu_directory'),
+            viewer_menus,
+        )
         self.assertFalse(
             ids('menu_overview', 'menu_employees', 'menu_missing', 'menu_archived',
-                'menu_import', 'menu_group_organization', 'menu_group_config', 'menu_employee_audit') & viewer_menus,
+                'menu_import', 'menu_departments', 'menu_jobs', 'menu_locations',
+                'menu_group_config', 'menu_employee_audit') & viewer_menus,
         )
+        bank_menu = self.env.ref('tp_hr_bank.menu_tp_bank', raise_if_not_found=False)
+        if bank_menu:
+            self.assertNotIn(bank_menu.id, viewer_menus)
         hr_menus = visible(self.hr)
         self.assertLessEqual(ids('menu_hr', 'menu_overview', 'menu_employees'), hr_menus)
         self.assertFalse(ids('menu_directory', 'menu_public_overview') & hr_menus)

@@ -91,7 +91,8 @@ registerTableFilterProfile("hr.work.location", {
     criteria: [
         { key: "name", field: "name", label: "Địa điểm", type: "char", placeholder: "Tên địa điểm…" },
         { key: "location_type", field: "location_type", label: "Loại địa điểm", type: "selection", multi: true },
-        { key: "address_id", field: "address_id", label: "Địa chỉ", type: "many2one", allowEmpty: true },
+        { key: "tp_company_shared_address", field: "tp_company_shared_address", label: "Thông tin dùng chung", type: "char", placeholder: "Đơn vị / địa chỉ chung…" },
+        { key: "tp_specific_address", field: "tp_specific_address", label: "Địa chỉ địa điểm", type: "char", placeholder: "Địa chỉ cụ thể…" },
         { key: "active", field: "active", label: "Trạng thái", type: "boolean", positiveLabel: "Đang dùng", negativeLabel: "Đã lưu trữ" },
     ],
 });

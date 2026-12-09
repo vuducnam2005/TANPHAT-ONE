@@ -627,6 +627,22 @@ class AdminDelegation(models.Model):
         })
 
         self._invalidate_security_and_sessions()
+        if 'tp.hr.attendance.correction' in self.env:
+            self.env['tp.hr.attendance.correction'].sudo()._tp_refresh_reviewers(companies=company)
+        if 'bus.bus' in self.env:
+            bus = self.env['bus.bus'].sudo()
+            recipients = (target | actor).filtered(lambda u: u.active and not u.share and company in u.company_ids)
+            if orig_group:
+                recipients |= orig_group.sudo().user_ids.filtered(
+                    lambda u: u.active and not u.share and company in u.company_ids,
+                )
+            for u in recipients:
+                bus._sendone(u, 'tp_request/updated', {
+                    'event': 'authority_changed',
+                    'action_type': action_type,
+                    'company_id': company.id,
+                    'target_user_id': target.id,
+                })
         _logger.info(
             'DEC-076 %s (%s -> %s) executed by system_admin uid=%s on target uid=%s company=%s source=%s',
             action_type, before_level, desired_level, actor.id, target.id, company.id, source,

@@ -1,0 +1,386 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+
+    <t t-name="tp_hr_workspace.OrgNodeCard">
+        <t t-set="flags" t-value="node.flags || []"/>
+        <article class="tp-org-node-card"
+                 t-att-class="{
+                     'is-selected': this.state.selectedNode?.id === node.id,
+                     'is-chairman': node.unit_role === 'chairman',
+                     'is-exec': node.unit_role === 'executive',
+                     'is-head': node.unit_role === 'dept_head',
+                     'is-deputy': node.unit_role === 'deputy',
+                     'has-issue': flags.length > 0
+                 }"
+                 tabindex="0"
+                 role="button"
+                 t-att-aria-label="node.name + ' - ' + node.job_title"
+                 t-on-click="(ev) => this.selectNode(node, ev)"
+                 t-on-keydown="(ev) => this.onCardKeydown(node, ev)">
+            <div class="tp-org-node-top">
+                <div class="tp-org-avatar">
+                    <img t-if="node.has_avatar" t-att-src="node.avatar_url" t-att-alt="node.name" loading="lazy"/>
+                    <span t-else="" class="tp-org-initials" t-out="node.initials"/>
+                </div>
+                <div class="tp-org-node-meta">
+                    <div class="tp-org-node-name-row">
+                        <strong class="tp-org-node-name" t-out="node.name"/>
+                        <span t-if="node.is_self" class="tp-org-pill is-self">Tôi</span>
+                    </div>
+                    <div class="tp-org-node-title" t-out="node.job_title"/>
+                </div>
+            </div>
+            <div class="tp-org-node-badges">
+                <span class="tp-org-role-badge" t-att-data-role="node.unit_role" t-out="node.unit_role_label"/>
+                <span t-if="node.department_id" class="tp-org-unit-pill">
+                    <t t-out="node.department_name"/>
+                    <t t-if="node.department_kind === 'virtual'"> (Phòng ảo)</t>
+                </span>
+                <span t-if="node.is_dual_hat" class="tp-org-pill is-dual">Kiêm nhiệm</span>
+                <span t-if="node.direct_report_count > 0" class="tp-org-pill is-reports"
+                      t-out="node.direct_report_count + ' báo cáo trực tiếp'"/>
+            </div>
+            <div t-if="flags.length" class="tp-org-node-flags">
+                <span t-foreach="flags" t-as="flag" t-key="flag.code + '_' + flag_index"
+                      class="tp-org-flag-pill" t-att-data-severity="flag.severity" t-out="flag.label"/>
+            </div>
+        </article>
+    </t>
+
+    <t t-name="tp_hr_workspace.OrgTreeNode">
+        <div class="tp-org-tree-branch">
+            <div class="tp-org-tree-row">
+                <button t-if="item.children and item.children.length"
+                        type="button"
+                        class="tp-org-branch-toggle"
+                        t-att-aria-expanded="!this.isNodeCollapsed(item.node.id)"
+                        t-att-title="this.isNodeCollapsed(item.node.id) ? 'Mở nhánh cấp dưới' : 'Thu gọn nhánh cấp dưới'"
+                        t-on-click="(ev) => this.toggleNodeBranch(item.node.id, ev)">
+                    <i class="oi" t-att-data-icon="this.isNodeCollapsed(item.node.id) ? 'chevron_right' : 'expand_more'" aria-hidden="true"/>
+                </button>
+                <span t-else="" class="tp-org-branch-spacer" aria-hidden="true"/>
+                <t t-call="tp_hr_workspace.OrgNodeCard" node="item.node"/>
+            </div>
+            <div t-if="item.children and item.children.length and !this.isNodeCollapsed(item.node.id)"
+                 class="tp-org-tree-children">
+                <t t-foreach="item.children" t-as="child" t-key="child.node.id">
+                    <t t-call="tp_hr_workspace.OrgTreeNode" item="child"/>
+                </t>
+            </div>
+        </div>
+    </t>
+
+    <t t-name="tp_hr_workspace.OrgChart">
+        <div class="o_tp_hr_org_chart_page">
+            <header class="tp-org-header">
+                <div class="tp-org-header-left">
+                    <h1>Sơ đồ tổ chức và quản lý</h1>
+                    <p class="tp-org-subtitle">
+                        Thể hiện đúng cấp lãnh đạo, đơn vị phụ trách và tuyến quản lý trực tiếp từ dữ liệu HR chính thức.
+                        <span t-if="this.state.data?.company?.shared_work_address" class="tp-org-company-chip"
+                              t-out="this.state.data.company.shared_work_address"/>
+                    </p>
+                </div>
+                <div class="tp-org-header-stats" t-if="this.state.data">
+                    <div class="tp-org-stat">
+                        <strong t-out="this.state.data.summary.total_employees"/>
+                        <span>Nhân sự</span>
+                    </div>
+                    <div class="tp-org-stat">
+                        <strong t-out="this.state.data.summary.total_departments"/>
+                        <span>Đơn vị</span>
+                    </div>
+                    <button type="button"
+                            class="tp-org-stat-btn"
+                            t-att-class="{'has-alert': this.state.data.summary.anomaly_count > 0, 'is-active': this.state.showAnomalies}"
+                            t-on-click="() => this.toggleAnomaliesPanel()">
+                        <strong t-out="this.state.data.summary.anomaly_count"/>
+                        <span>Cần kiểm tra</span>
+                    </button>
+                </div>
+            </header>
+
+            <section class="tp-org-toolbar" aria-label="Công cụ sơ đồ tổ chức">
+                <div class="tp-org-filters">
+                    <label class="tp-org-search-wrap">
+                        <i class="oi" data-icon="search" aria-hidden="true"/>
+                        <input type="search"
+                               class="form-control"
+                               placeholder="Tìm nhân viên, chức danh, đơn vị..."
+                               aria-label="Tìm kiếm trong sơ đồ"
+                               t-att-value="this.state.search"
+                               t-on-input="(ev) => this.onSearchInput(ev)"/>
+                    </label>
+                    <select class="form-select tp-org-dept-select"
+                            aria-label="Lọc theo đơn vị"
+                            t-att-value="this.state.departmentId"
+                            t-on-change="(ev) => this.onDepartmentChange(ev)">
+                        <option value="">Tất cả đơn vị</option>
+                        <option t-foreach="this.state.data?.departments || []"
+                                t-as="d"
+                                t-key="d.id"
+                                t-att-value="d.id"
+                                t-out="d.is_virtual ? d.name + ' (Phòng ảo)' : d.name"/>
+                    </select>
+                    <button type="button"
+                            class="btn btn-sm"
+                            t-att-class="this.state.onlyAnomalies ? 'btn-warning' : 'btn-outline-secondary'"
+                            t-on-click="() => this.toggleOnlyAnomalies()">
+                        Chỉ mục cần kiểm tra
+                    </button>
+                    <button t-if="this.state.search or this.state.departmentId or this.state.onlyAnomalies"
+                            type="button"
+                            class="btn btn-sm btn-link"
+                            t-on-click="() => this.resetFilters()">
+                        Đặt lại
+                    </button>
+                </div>
+
+                <div class="tp-org-controls">
+                    <div class="btn-group btn-group-sm" role="group" aria-label="Chế độ hiển thị">
+                        <button type="button"
+                                class="btn"
+                                t-att-class="this.state.viewMode === 'tree' ? 'btn-primary' : 'btn-outline-secondary'"
+                                t-on-click="() => this.setViewMode('tree')">
+                            Sơ đồ cây
+                        </button>
+                        <button type="button"
+                                class="btn"
+                                t-att-class="this.state.viewMode === 'list' ? 'btn-primary' : 'btn-outline-secondary'"
+                                t-on-click="() => this.setViewMode('list')">
+                            Danh sách phân cấp
+                        </button>
+                    </div>
+                    <div class="btn-group btn-group-sm">
+                        <button type="button" class="btn btn-outline-secondary" t-on-click="() => this.expandAll()">Mở tất cả</button>
+                        <button type="button" class="btn btn-outline-secondary" t-on-click="() => this.collapseAll()">Thu gọn</button>
+                    </div>
+                    <div t-if="this.state.viewMode === 'tree'" class="btn-group btn-group-sm tp-org-zoom-group" aria-label="Phóng to thu nhỏ">
+                        <button type="button" class="btn btn-outline-secondary" title="Thu nhỏ" t-on-click="() => this.zoomOut()">−</button>
+                        <button type="button" class="btn btn-outline-secondary" t-out="this.zoomPercent + '%'" t-on-click="() => this.resetView()"/>
+                        <button type="button" class="btn btn-outline-secondary" title="Phóng to" t-on-click="() => this.zoomIn()">+</button>
+                        <button type="button" class="btn btn-outline-secondary" t-on-click="() => this.fitToFrame()">Vừa khung hình</button>
+                        <button type="button" class="btn btn-outline-secondary" t-on-click="() => this.resetView()">Mặc định</button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Diagnostics Drawer -->
+            <section t-if="this.state.showAnomalies and this.state.data" class="tp-org-anomalies-panel" role="region" aria-label="Kiểm tra tính hợp lệ sơ đồ">
+                <div class="tp-org-anomalies-head">
+                    <h2>Kiểm tra quan hệ &amp; khai báo còn thiếu (<t t-out="this.state.data.anomalies.length"/>)</h2>
+                    <button type="button" class="btn-close" aria-label="Đóng bảng kiểm tra" t-on-click="() => this.toggleAnomaliesPanel()"/>
+                </div>
+                <p t-if="!this.state.data.anomalies.length" class="text-success mb-0">
+                    Không phát hiện vòng lặp, tự quản lý hay mâu thuẫn cơ cấu trong phạm vi hiện tại.
+                </p>
+                <ul t-else="" class="tp-org-anomaly-list">
+                    <li t-foreach="this.state.data.anomalies" t-as="anom" t-key="anom.code + '_' + anom.record_id + '_' + anom_index"
+                        class="tp-org-anomaly-item" t-att-data-severity="anom.severity">
+                        <div>
+                            <strong t-out="anom.label"/>
+                            <span class="tp-org-anomaly-detail" t-out="anom.detail"/>
+                        </div>
+                        <button t-if="anom.target_model"
+                                type="button"
+                                class="btn btn-sm btn-outline-primary"
+                                t-on-click="() => this.openRecordForm(anom.target_model, anom.target_id)">
+                            Đi đến sửa
+                        </button>
+                    </li>
+                </ul>
+            </section>
+
+            <div t-if="this.state.loading" class="tp-org-state" role="status">
+                Đang tải sơ đồ tổ chức và quản lý...
+            </div>
+            <div t-elif="this.state.error" class="tp-org-state is-error" role="alert">
+                <p t-out="this.state.error"/>
+                <button type="button" class="btn btn-primary btn-sm" t-on-click="() => this.loadData()">Thử lại</button>
+            </div>
+            <div t-elif="this.state.data" class="tp-org-body">
+                <div t-ref="this.viewportRef"
+                     class="tp-org-viewport"
+                     t-att-class="{'is-tree': this.state.viewMode === 'tree', 'is-list': this.state.viewMode === 'list', 'is-panning': this.state.panning}"
+                     t-on-pointerdown="(ev) => this.onViewportPointerDown(ev)"
+                     t-on-pointermove="(ev) => this.onViewportPointerMove(ev)"
+                     t-on-pointerup="() => this.onViewportPointerUp()"
+                     t-on-pointerleave="() => this.onViewportPointerUp()">
+
+                    <div t-ref="this.canvasRef"
+                         class="tp-org-canvas"
+                         t-att-style="this.state.viewMode === 'tree' ? ('zoom: ' + this.state.zoom) : ''">
+
+                        <!-- Tier 1: Chairman (Apex) -->
+                        <div class="tp-org-tier tp-org-tier-apex">
+                            <div class="tp-org-tier-label">Cấp cao nhất</div>
+                            <div t-if="this.state.data.chairman_declared" class="tp-org-tier-row">
+                                <t t-foreach="this.state.data.chairman_nodes" t-as="chair" t-key="chair.id">
+                                    <t t-call="tp_hr_workspace.OrgNodeCard" node="chair"/>
+                                </t>
+                            </div>
+                            <div t-else="" class="tp-org-undeclared-card">
+                                <strong>Chủ tịch — Chưa được khai báo</strong>
+                                <p>Chưa có hồ sơ nhân sự khai báo chức vụ Chủ tịch. Không tự đưa tài khoản Admin vào vị trí này.</p>
+                                <button t-if="this.state.data.permissions.can_manage_org"
+                                        type="button"
+                                        class="btn btn-sm btn-outline-primary"
+                                        t-on-click="() => this.openRecordForm('hr.employee', false)">
+                                    Khai báo trong Hồ sơ nhân viên
+                                </button>
+                            </div>
+                        </div>
+
+                        <div t-if="this.state.data.executive_nodes.length or this.state.data.units.length" class="tp-org-stem"/>
+
+                        <!-- Tier 2: Executive Board -->
+                        <div t-if="this.state.data.executive_nodes.length" class="tp-org-tier tp-org-tier-exec">
+                            <div class="tp-org-tier-label">Ban Giám đốc</div>
+                            <div class="tp-org-tier-row">
+                                <t t-foreach="this.state.data.executive_nodes" t-as="execNode" t-key="execNode.id">
+                                    <t t-call="tp_hr_workspace.OrgNodeCard" node="execNode"/>
+                                </t>
+                            </div>
+                        </div>
+
+                        <div t-if="this.state.data.units.length" class="tp-org-stem is-dashed"/>
+
+                        <!-- Tier 3: Departments & Functional Units -->
+                        <div class="tp-org-units-grid">
+                            <section t-foreach="this.state.data.units" t-as="unit" t-key="unit.id" class="tp-org-unit-card">
+                                <header class="tp-org-unit-header">
+                                    <div class="tp-org-unit-title-group">
+                                        <button type="button"
+                                                class="tp-org-unit-toggle"
+                                                t-att-aria-expanded="!this.isUnitCollapsed(unit.id)"
+                                                t-on-click="() => this.toggleUnit(unit.id)">
+                                            <i class="oi" t-att-data-icon="this.isUnitCollapsed(unit.id) ? 'chevron_right' : 'expand_more'" aria-hidden="true"/>
+                                            <h3 t-out="unit.name"/>
+                                        </button>
+                                        <span t-if="unit.is_virtual" class="tp-org-pill is-virtual">Phòng ảo</span>
+                                        <span t-if="unit.parent_name" class="tp-org-parent-unit" t-out="'Thuộc: ' + unit.parent_name"/>
+                                    </div>
+                                    <div class="tp-org-unit-meta">
+                                        <span class="tp-org-count-badge" t-out="unit.member_count + ' người'"/>
+                                        <span t-foreach="unit.flags" t-as="uflag" t-key="uflag.code + '_' + uflag_index"
+                                              class="tp-org-flag-pill" t-att-data-severity="uflag.severity" t-out="uflag.label"/>
+                                    </div>
+                                </header>
+
+                                <div t-if="!this.isUnitCollapsed(unit.id)" class="tp-org-unit-body">
+                                    <div class="tp-org-unit-lead-slot">
+                                        <span class="tp-org-slot-label">Người phụ trách đơn vị:</span>
+                                        <t t-if="unit.head_node and unit.head_in_trees">
+                                            <button type="button"
+                                                    class="tp-org-unit-lead-compact"
+                                                    t-on-click="(ev) => this.selectNode(unit.head_node, ev)">
+                                                <strong t-out="unit.head_node.name"/>
+                                                <span t-out="'— ' + unit.head_node.job_title"/>
+                                            </button>
+                                        </t>
+                                        <t t-elif="unit.head_node">
+                                            <t t-call="tp_hr_workspace.OrgNodeCard" node="unit.head_node"/>
+                                            <span t-if="unit.head_is_dual_hat" class="tp-org-pill is-dual">Kiêm nhiệm từ đơn vị khác</span>
+                                        </t>
+                                        <span t-else="" class="tp-org-missing-slot">Chưa khai báo người phụ trách</span>
+                                    </div>
+
+                                    <div t-if="unit.trees.length" class="tp-org-unit-tree">
+                                        <t t-foreach="unit.trees" t-as="treeItem" t-key="treeItem.node.id">
+                                            <t t-call="tp_hr_workspace.OrgTreeNode" item="treeItem"/>
+                                        </t>
+                                    </div>
+                                    <p t-else="" class="tp-org-empty-unit">Không có nhân sự phù hợp bộ lọc trong đơn vị này.</p>
+                                </div>
+                            </section>
+                        </div>
+
+                        <!-- Unassigned personnel -->
+                        <section t-if="this.state.data.unassigned_trees.length" class="tp-org-unit-card is-unassigned">
+                            <header class="tp-org-unit-header">
+                                <div class="tp-org-unit-title-group">
+                                    <h3>Nhân sự chưa xếp phòng ban (<t t-out="this.state.data.unassigned_trees.length"/>)</h3>
+                                </div>
+                            </header>
+                            <div class="tp-org-unit-body">
+                                <t t-foreach="this.state.data.unassigned_trees" t-as="uItem" t-key="uItem.node.id">
+                                    <t t-call="tp_hr_workspace.OrgTreeNode" item="uItem"/>
+                                </t>
+                            </div>
+                        </section>
+                    </div>
+                </div>
+
+                <!-- Node Details Drawer -->
+                <aside t-if="this.state.selectedNode" class="tp-org-inspector" aria-label="Chi tiết nhân sự trên sơ đồ">
+                    <t t-set="sel" t-value="this.state.selectedNode"/>
+                    <t t-set="directReports" t-value="this.findDirectReports(sel.id)"/>
+                    <div class="tp-org-inspector-head">
+                        <h2>Chi tiết vị trí</h2>
+                        <button type="button" class="btn-close" aria-label="Đóng chi tiết" t-on-click="() => this.closeInspector()"/>
+                    </div>
+                    <div class="tp-org-inspector-identity">
+                        <div class="tp-org-avatar is-lg">
+                            <img t-if="sel.has_avatar" t-att-src="sel.avatar_url" t-att-alt="sel.name"/>
+                            <span t-else="" class="tp-org-initials" t-out="sel.initials"/>
+                        </div>
+                        <div>
+                            <h3 t-out="sel.name"/>
+                            <p class="mb-1" t-out="sel.job_title"/>
+                            <span class="tp-org-role-badge" t-att-data-role="sel.unit_role" t-out="sel.unit_role_label"/>
+                        </div>
+                    </div>
+
+                    <dl class="tp-org-inspector-dl">
+                        <dt>Đơn vị</dt>
+                        <dd t-out="sel.department_name"/>
+                        <dt>Báo cáo trực tiếp cho</dt>
+                        <dd t-out="sel.parent_name || 'Chưa khai báo'"/>
+                        <dt>Số người báo cáo trực tiếp</dt>
+                        <dd t-out="sel.direct_report_count"/>
+                        <t t-if="sel.managed_departments.length">
+                            <dt>Đơn vị phụ trách</dt>
+                            <dd>
+                                <span t-foreach="sel.managed_departments" t-as="md" t-key="md.id"
+                                      class="tp-org-unit-pill me-1 mb-1" t-out="md.name"/>
+                            </dd>
+                        </t>
+                    </dl>
+
+                    <div t-if="sel.flags?.length" class="tp-org-inspector-section">
+                        <h4>Cảnh báo / thiếu khai báo</h4>
+                        <div class="tp-org-node-flags">
+                            <span t-foreach="sel.flags" t-as="f" t-key="f.code + '_' + f_index"
+                                  class="tp-org-flag-pill" t-att-data-severity="f.severity" t-out="f.label"/>
+                        </div>
+                    </div>
+
+                    <div t-if="directReports.length" class="tp-org-inspector-section">
+                        <h4>Nhân sự báo cáo trực tiếp (<t t-out="directReports.length"/>)</h4>
+                        <ul class="tp-org-inspector-reports">
+                            <li t-foreach="directReports" t-as="rep" t-key="rep.id">
+                                <button type="button" class="btn btn-link btn-sm p-0 text-start"
+                                        t-on-click="() => this.selectNode(rep)">
+                                    <strong t-out="rep.name"/> — <span t-out="rep.job_title"/>
+                                </button>
+                            </li>
+                        </ul>
+                    </div>
+
+                    <div class="tp-org-inspector-actions">
+                        <button type="button" class="btn btn-primary btn-sm"
+                                t-on-click="() => this.openEmployeeProfile(sel.id)">
+                            Mở hồ sơ nhân viên
+                        </button>
+                        <button t-if="this.state.data.permissions.can_manage_org and sel.department_id"
+                                type="button"
+                                class="btn btn-outline-secondary btn-sm"
+                                t-on-click="() => this.openRecordForm('hr.department', sel.department_id)">
+                            Cấu hình đơn vị
+                        </button>
+                    </div>
+                </aside>
+            </div>
+        </div>
+    </t>
+</templates>

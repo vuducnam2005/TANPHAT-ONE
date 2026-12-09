@@ -1,3 +1,4 @@
+import { onMounted, onWillUnmount } from "@odoo/owl";
 import { registry } from "@web/core/registry";
 import { FormController } from "@web/views/form/form_controller";
 import { formView } from "@web/views/form/form_view";
@@ -41,6 +42,30 @@ export class HrProfileController extends FormController {
         super.setup();
         this.disableSaveOnVisibilityChange = true;
         this.rememberAccountOpener = useDialogOpener(this.rootRef);
+        this._unsubWorkBus = null;
+        onMounted(() => {
+            const busService = this.env.services?.bus_service;
+            if (
+                busService &&
+                ["hr.employee", "hr.employee.public", "hr.work.location", "res.company"].includes(this.props.resModel)
+            ) {
+                this._unsubWorkBus = busService.subscribe("tp_organization/work_info_updated", async () => {
+                    if (!this.model?.root) {
+                        return;
+                    }
+                    const dirty = (await this.model.root.isDirty()) || this.hasPendingInputChanges();
+                    if (!dirty) {
+                        await this.model.load();
+                    }
+                });
+                busService.start?.();
+            }
+        });
+        onWillUnmount(() => {
+            if (typeof this._unsubWorkBus === "function") {
+                this._unsubWorkBus();
+            }
+        });
     }
     async beforeVisibilityChange() {
         // Explicit [Lưu] / [Hủy] workflow: never silently auto-save or create draft records on tab switch.

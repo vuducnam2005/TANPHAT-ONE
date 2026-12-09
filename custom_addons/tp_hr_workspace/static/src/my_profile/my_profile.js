@@ -312,6 +312,8 @@ export class TpHrMyProfile extends Component {
             actionAttempt: 0,
         });
 
+        const busService = this.env.services?.bus_service;
+        let unsubWorkBus = null;
         const onBeforeUnload = (ev) => {
             if (this.isDirty) {
                 ev.preventDefault();
@@ -319,8 +321,30 @@ export class TpHrMyProfile extends Component {
             }
         };
         onWillStart(() => this.loadProfile());
-        onMounted(() => window.addEventListener("beforeunload", onBeforeUnload));
-        onWillUnmount(() => window.removeEventListener("beforeunload", onBeforeUnload));
+        onMounted(() => {
+            window.addEventListener("beforeunload", onBeforeUnload);
+            if (busService) {
+                unsubWorkBus = busService.subscribe("tp_organization/work_info_updated", async () => {
+                    try {
+                        const payload = await this.orm.call("res.users", "tp_get_my_profile", []);
+                        if (!this.isDirty && !this.state.editing) {
+                            this.applyProfilePayload(payload);
+                        } else if (payload?.header && this.state.data) {
+                            this.state.data = { ...this.state.data, header: payload.header };
+                        }
+                    } catch {
+                        // Keep current view state on transient errors.
+                    }
+                });
+                busService.start?.();
+            }
+        });
+        onWillUnmount(() => {
+            window.removeEventListener("beforeunload", onBeforeUnload);
+            if (typeof unsubWorkBus === "function") {
+                unsubWorkBus();
+            }
+        });
     }
 
     get isDirty() {

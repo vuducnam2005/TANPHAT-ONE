@@ -1,6 +1,6 @@
 """One permission-scoped population for HR charts, drill-down and work-directory XLSX."""
 import io
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from itertools import groupby
 from math import ceil
 
@@ -21,7 +21,9 @@ EMPLOYEE_EXPORT_COLUMNS = [
     ('tp_department_kind', 'Loại phòng ban', 18),
     ('job_title', 'Chức danh mô tả', 25), ('tp_source_title', 'Chức vụ nguồn', 25),
     ('parent_id', 'Quản lý trực tiếp', 28), ('coach_id', 'Người hướng dẫn', 28),
-    ('work_location_id', 'Nơi làm việc', 28), ('address_id', 'Địa chỉ làm việc', 30),
+    ('work_location_id', 'Nơi làm việc', 28),
+    ('tp_company_work_address', 'Thông tin dùng chung công ty', 32),
+    ('tp_work_location_address', 'Địa chỉ địa điểm', 30),
     ('resource_calendar_id', 'Lịch làm việc', 26), ('category_ids', 'Nhãn nhân viên', 28),
     ('legal_name', 'Họ tên pháp lý', 30), ('birthday', 'Ngày sinh', 15),
     ('sex', 'Giới tính', 15), ('country_id', 'Quốc tịch', 20),
@@ -159,10 +161,40 @@ class HrWorkspace(models.AbstractModel):
                     'is_virtual': record.tp_department_kind == 'virtual',
                 } for record in records]
             return [{'id': record.id, 'name': record.name} for record in records]
+        cutoff_dt = fields.Datetime.to_string(fields.Datetime.now() - timedelta(days=30))
+        base_comp_dom = [('company_id', '=', self.env.company.id)] + (
+            [] if not domain else []
+        )
+        # Preserve row scope from _population without applying status filter to global company summary counters
+        _emp_src, scope_only = self._tp_population_source()
+        scope_dom = [('company_id', '=', self.env.company.id)] + scope_only
+        company_active_total = employees.search_count(scope_dom + [('active', '=', True)])
+        company_archived_total = employees.search_count(scope_dom + [('active', '=', False)])
+        recent_hired_domain = scope_dom + [('active', '=', True), ('create_date', '>=', cutoff_dt)]
+        recent_hired_30d = employees.search_count(recent_hired_domain)
+        pending_approvals_count = 0
+        if 'tp.request' in self.env and self.env['tp.request'].sudo(False).has_access('read'):
+            Req = self.env['tp.request'].sudo(False)
+            if hasattr(Req, '_tp_live_to_approve_ids'):
+                pending_approvals_count = len(Req._tp_live_to_approve_ids(company=self.env.company))
+            else:
+                pending_approvals_count = Req.search_count([
+                    ('company_id', '=', self.env.company.id),
+                    ('approval_state', '=', 'pending'),
+                    ('current_approver_ids', 'in', [self.env.uid]),
+                    ('requester_user_id', '!=', self.env.uid),
+                ])
+
         return {
             'total': total, 'units': sum(bool(row['id']) for row in departments),
             'departments': departments, 'missing_basic': missing, 'complete_basic': total - missing,
             'linked': linked, 'pending': total - linked, 'domain': domain,
+            'company_active_total': company_active_total,
+            'company_archived_total': company_archived_total,
+            'recent_hired_30d': recent_hired_30d,
+            'recent_hired_cutoff': cutoff_dt,
+            'pending_approvals_count': pending_approvals_count,
+            'status_filter': _status,
             'jobs': jobs, 'catalog_departments': catalog('hr.department'), 'catalog_jobs': catalog('hr.job'),
             'can_create': self.env['hr.employee'].has_access('create'), 'employee_form_id': self.env.ref('tp_hr_workspace.employee_form').id,
             'missing_domain': employees._tp_missing_domain(),
@@ -176,6 +208,155 @@ class HrWorkspace(models.AbstractModel):
                 fields.Datetime.now(),
             ).strftime('%d/%m/%Y %H:%M %Z'),
         }
+
+    @api.model
+    def get_hr_admin_group_summary(self):
+        """Role-scoped real DB summary for Trang nhóm (Nhân sự và Hành chính)."""
+        user = self.env.user
+        company = self.env.company
+        if not user or not user.active or user.share:
+            raise AccessError(self.env._('Bạn không có quyền truy cập trang nhóm này.'))
+
+        is_hr = user.has_group('hr.group_hr_user')
+        can_manage_org = user.has_group('hr.group_hr_manager') or user.has_group('base.group_system')
+
+        # Organization summary (never leak internal HR anomalies/catalog counts to non-HR users beyond public scope)
+        dept_count = self.env['hr.department'].sudo(False).search_count([
+            ('company_id', 'in', [False, company.id]),
+            ('active', '=', True),
+        ])
+        org_payload = {
+            'department_count': dept_count,
+            'shared_work_address': company.tp_shared_work_address or '',
+        }
+        if is_hr:
+            org_payload['job_count'] = self.env['hr.job'].sudo(False).search_count([
+                ('company_id', 'in', [False, company.id]),
+                ('active', '=', True),
+            ])
+            org_payload['location_count'] = self.env['hr.work.location'].sudo(False).search_count([
+                ('company_id', 'in', [False, company.id]),
+                ('active', '=', True),
+            ])
+            if 'tp.hr.org.chart' in self.env:
+                chart_summary = self.env['tp.hr.org.chart'].get_org_chart_data({}).get('summary') or {}
+                org_payload['anomaly_count'] = int(chart_summary.get('anomaly_count') or 0)
+            else:
+                org_payload['anomaly_count'] = 0
+
+        # HR section summary
+        if is_hr:
+            emp_src, scope = self._tp_population_source()
+            active_dom = [('company_id', '=', company.id), ('active', '=', True)] + scope
+            archived_dom = [('company_id', '=', company.id), ('active', '=', False)] + scope
+            missing_dom = active_dom + self.env['hr.employee']._tp_missing_domain()
+            hr_payload = {
+                'active_employees': emp_src.search_count(active_dom),
+                'archived_employees': emp_src.search_count(archived_dom),
+                'missing_basic': emp_src.search_count(missing_dom),
+                'unlinked_accounts': emp_src.search_count(active_dom + [('user_id', '=', False)]),
+            }
+        else:
+            pub_src, pub_dom = self._public_population({})
+            own_emp = user._tp_main_employee() if hasattr(user, '_tp_main_employee') else False
+            hr_payload = {
+                'directory_count': pub_src.search_count(pub_dom),
+                'has_own_profile': bool(own_emp),
+            }
+
+        # Attendance & Pending Approvals summary (canonical source)
+        att_payload = {
+            'to_approve': 0,
+            'mine_pending': 0,
+            'mine_returned': 0,
+            'can_approve': False,
+        }
+        to_approve_all = 0
+        if 'tp.request' in self.env and self.env['tp.request'].sudo(False).has_access('read'):
+            Req = self.env['tp.request'].sudo(False)
+            if hasattr(Req, 'tp_attendance_request_counts'):
+                att_cnts = Req.tp_attendance_request_counts()
+                att_payload = {
+                    'to_approve': int(att_cnts.get('to_approve') or 0),
+                    'mine_pending': int(att_cnts.get('mine_pending') or 0),
+                    'mine_returned': int(att_cnts.get('mine_returned') or 0),
+                    'can_approve': bool(att_cnts.get('can_see_to_approve')),
+                }
+            if hasattr(Req, '_tp_live_to_approve_ids'):
+                to_approve_all = len(Req._tp_live_to_approve_ids(company=company))
+            else:
+                to_approve_all = Req.search_count([
+                    ('company_id', '=', company.id),
+                    ('approval_state', '=', 'pending'),
+                    ('current_approver_ids', 'in', [user.id]),
+                    ('requester_user_id', '!=', user.id),
+                ])
+
+        return {
+            'is_hr': is_hr,
+            'can_manage_org': can_manage_org,
+            'company_name': company.name,
+            'organization': org_payload,
+            'hr': hr_payload,
+            'attendance': att_payload,
+            'pending_approvals': {
+                'total': to_approve_all,
+                'attendance': att_payload['to_approve'],
+                'has_pending': to_approve_all > 0,
+                'can_approve': bool(att_payload['can_approve'] or to_approve_all > 0),
+            },
+        }
+
+    @api.model
+    def action_hr_admin_drilldown(self, metric_key):
+        """Open the exact list/screen matching a KPI metric from Trang nhóm or Tổng quan nhân sự."""
+        user = self.env.user
+        if not user or not user.active or user.share:
+            raise AccessError(self.env._('Bạn không có quyền truy cập chức năng này.'))
+        is_hr = user.has_group('hr.group_hr_user')
+
+        if metric_key == 'to_approve_att':
+            if 'tp.request' not in self.env or not self.env['tp.request'].sudo(False).has_access('read'):
+                raise AccessError(self.env._('Bạn không có quyền xem Yêu cầu chấm công.'))
+            return self.env['ir.actions.actions']._for_xml_id('tp_request.action_att_req_to_approve')
+
+        if metric_key == 'to_approve':
+            if 'tp.request' not in self.env or not self.env['tp.request'].sudo(False).has_access('read'):
+                raise AccessError(self.env._('Bạn không có quyền xem Yêu cầu phê duyệt.'))
+            Req = self.env['tp.request'].sudo(False)
+            live_all = Req._tp_live_to_approve_ids(company=self.env.company) if hasattr(Req, '_tp_live_to_approve_ids') else []
+            live_att = Req._tp_live_attendance_to_approve_ids(company=self.env.company) if hasattr(Req, '_tp_live_attendance_to_approve_ids') else []
+            if live_all and set(live_all) == set(live_att):
+                return self.env['ir.actions.actions']._for_xml_id('tp_request.action_att_req_to_approve')
+            return self.env['ir.actions.actions']._for_xml_id('tp_request.action_to_approve')
+
+        if metric_key == 'org_chart':
+            return self.env['ir.actions.actions']._for_xml_id('tp_hr_workspace.action_org_chart')
+
+        if metric_key == 'directory' and not is_hr:
+            return self.action_public_employees({}, [])
+
+        if not is_hr:
+            raise AccessError(self.env._('Chỉ nhân sự được giao mới được xem danh sách quản trị HR.'))
+
+        if metric_key == 'active_employees':
+            return self.action_employees({'status': 'active'}, [])
+        if metric_key == 'archived_employees':
+            return self.action_employees({'status': 'archived'}, [])
+        if metric_key == 'missing_basic':
+            return self.action_employees({'status': 'active'}, self.env['hr.employee']._tp_missing_domain())
+        if metric_key == 'unlinked_accounts':
+            return self.action_employees({'status': 'active'}, [('user_id', '=', False)])
+        if metric_key == 'recent_hired_30d':
+            cutoff_dt = fields.Datetime.to_string(fields.Datetime.now() - timedelta(days=30))
+            return self.action_employees({'status': 'active'}, [('create_date', '>=', cutoff_dt)])
+        if metric_key == 'departments':
+            return self.env['ir.actions.actions']._for_xml_id('tp_hr_workspace.action_departments')
+        if metric_key == 'jobs':
+            return self.env['ir.actions.actions']._for_xml_id('tp_hr_workspace.action_jobs')
+        if metric_key == 'locations':
+            return self.env['ir.actions.actions']._for_xml_id('tp_hr_workspace.action_locations')
+        raise ValidationError(self.env._('Mục điều hướng không hợp lệ.'))
 
     @api.model
     def action_employees(self, filters=None, extra_domain=None):

@@ -350,8 +350,11 @@ class ResUsersHomeDashboard(models.Model):
                     "can_open": False,
                     "drilldown": None,
                 }
-            dom = Domain(Req._tp_mode_domain("to_approve")) & Domain("company_id", "=", company.id)
-            count = Req.search_count(dom)
+            if hasattr(Req, "_tp_live_to_approve_ids"):
+                count = len(Req._tp_live_to_approve_ids(company=company))
+            else:
+                dom = Domain(Req._tp_mode_domain("to_approve")) & Domain("company_id", "=", company.id)
+                count = Req.search_count(dom)
             return {
                 "key": "requests",
                 "card_kind": "metric",

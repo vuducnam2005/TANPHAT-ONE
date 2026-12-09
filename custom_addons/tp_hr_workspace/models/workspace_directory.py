@@ -120,6 +120,7 @@ class HrWorkspaceDirectory(models.AbstractModel):
         return {
             'readonly': True,
             'total': total,
+            'company_active_total': total,
             'units': sum(bool(row['id']) for row in departments),
             'departments': departments,
             'jobs': jobs,

@@ -9,6 +9,13 @@ import { HR_MODEL_TO_LEAF_XMLIDS } from "./sidebar";
 registry.category("tp_nav_adapters").add("tp_hr_workspace", {
     appXmlid: HR_APP_XMLID,
     leafXmlids(action, controllerModel) {
+        if (
+            action?.xml_id === "tp_hr_workspace.action_org_chart" ||
+            action?.tag === "tp_hr_workspace.org_chart" ||
+            action?.xml_id === "tp_hr_workspace.action_hierarchy"
+        ) {
+            return ["tp_hr_workspace.menu_hierarchy"];
+        }
         const model = controllerModel || action?.res_model || "";
         return HR_MODEL_TO_LEAF_XMLIDS[model] || [];
     },

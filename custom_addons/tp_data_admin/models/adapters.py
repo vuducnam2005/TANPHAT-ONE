@@ -311,6 +311,21 @@ class CorrectionAdapter(_AttendanceAdapter):
                                       n=evidence))
         return out
 
+    def _push_correction_bus(self, recs, event_type):
+        if 'bus.bus' not in self.env or not recs:
+            return
+        bus = self.env['bus.bus'].sudo()
+        for rec in recs.sudo():
+            targets = (rec.reviewer_user_ids | rec.employee_id.user_id | self.env.user).filtered(
+                lambda u: u.active and not u.share and rec.company_id in u.company_ids,
+            )
+            for u in targets:
+                bus._sendone(u, 'tp_request/updated', {
+                    'event': event_type,
+                    'correction_id': rec.id,
+                    'company_id': rec.company_id.id,
+                })
+
     def do_trash(self, recs, reason):
         flag_sql(self.env, self.model, self.flag_field, recs.ids, True)
         detail = {}
@@ -319,6 +334,7 @@ class CorrectionAdapter(_AttendanceAdapter):
             if projection:
                 flag_sql(self.env, 'tp.request', 'tp_trashed', projection.ids, True)
             detail[rec.id] = {'detail': {'projection_request_ids': projection.ids}}
+        self._push_correction_bus(recs, 'trashed')
         return detail
 
     def do_restore(self, recs, entries):
@@ -330,6 +346,7 @@ class CorrectionAdapter(_AttendanceAdapter):
         # Only the 1-1 projections of these corrections, never an unrelated request.
         existing = existing.filtered(lambda r: r.attendance_correction_id in recs)
         flag_sql(self.env, 'tp.request', 'tp_trashed', existing.ids, False)
+        self._push_correction_bus(recs, 'restored')
         return {}
 
     def do_purge(self, recs, reason, options):
@@ -705,7 +722,33 @@ class RequestAdapter(BaseAdapter):
             out.append(self.env._('Xóa vĩnh viễn kèm bước duyệt, quyết định, lịch sử và tệp đính kèm của chính đơn.'))
         return out
 
+    def _push_request_bus(self, recs, event_type):
+        if 'bus.bus' not in self.env or not recs:
+            return
+        bus = self.env['bus.bus'].sudo()
+        for rec in recs.sudo():
+            targets = (rec.current_approver_ids | rec.requester_user_id | self.env.user).filtered(
+                lambda u: u.active and not u.share and rec.company_id in u.company_ids,
+            )
+            for u in targets:
+                bus._sendone(u, 'tp_request/updated', {
+                    'event': event_type,
+                    'request_id': rec.id,
+                    'company_id': rec.company_id.id,
+                })
+
+    def do_trash(self, recs, reason):
+        out = super().do_trash(recs, reason)
+        self._push_request_bus(recs, 'trashed')
+        return out
+
+    def do_restore(self, recs, entries):
+        out = super().do_restore(recs, entries)
+        self._push_request_bus(recs, 'restored')
+        return out
+
     def do_purge(self, recs, reason, options):
+        self._push_request_bus(recs, 'purged')
         purge_requests(self.env, recs)
         return {}
 

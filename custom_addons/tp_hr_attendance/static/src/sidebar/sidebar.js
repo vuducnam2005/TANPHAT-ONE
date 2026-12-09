@@ -176,7 +176,8 @@ export class TpAttendanceSidebar extends TpHrSidebar {
     setup() {
         super.setup();
         this.orm = useService("orm");
-        this.busService = useService("bus_service");
+        this.busService = this.env.services?.bus_service || null;
+        this.liveService = this.env.services?.tp_request_live || null;
         this.attBadgeState = proxy({ requestBadge: 0 });
         this._switchingApp = false;
         this._badgeTimer = null;
@@ -186,14 +187,23 @@ export class TpAttendanceSidebar extends TpHrSidebar {
         onMounted(() => {
             this.syncActive();
             this._refreshRequestBadge();
-            try {
-                this._unsubReqBus = this.busService.subscribe("tp_request/updated", () => {
-                    browser.clearTimeout(this._badgeTimer);
-                    this._badgeTimer = browser.setTimeout(() => this._refreshRequestBadge(), 300);
+            if (this.liveService) {
+                this._unsubReqBus = this.liveService.onInvalidate(() => {
+                    this.attBadgeState.requestBadge = Math.max(
+                        0,
+                        Number(this.liveService.state.attendance.badge_count || 0)
+                    );
                 });
-                this.busService.start();
-            } catch {
-                this._unsubReqBus = null;
+            } else if (this.busService && typeof this.busService.subscribe === "function") {
+                try {
+                    this._unsubReqBus = this.busService.subscribe("tp_request/updated", () => {
+                        browser.clearTimeout(this._badgeTimer);
+                        this._badgeTimer = browser.setTimeout(() => this._refreshRequestBadge(), 250);
+                    });
+                    this.busService.start?.();
+                } catch {
+                    this._unsubReqBus = null;
+                }
             }
         });
         onWillUnmount(() => {
@@ -209,8 +219,10 @@ export class TpAttendanceSidebar extends TpHrSidebar {
             return;
         }
         try {
-            const counts = await this.orm.call("tp.request", "tp_attendance_request_counts", []);
-            this.attBadgeState.requestBadge = Number(counts?.badge_count || 0);
+            const counts = this.liveService
+                ? await this.liveService.refreshAttendance()
+                : await this.orm.call("tp.request", "tp_attendance_request_counts", []);
+            this.attBadgeState.requestBadge = Math.max(0, Number(counts?.badge_count || 0));
             this._badgeLoaded = true;
         } catch {
             // tp_request may not be available or user session refreshed; keep badge quiet.
@@ -219,7 +231,10 @@ export class TpAttendanceSidebar extends TpHrSidebar {
 
     leafBadge(leaf) {
         if (leaf?.xmlid === "tp_request.menu_att_requests_hub") {
-            return this.attBadgeState?.requestBadge || 0;
+            if (this.liveService?.state?.loadedAttendance) {
+                return Math.max(0, Number(this.liveService.state.attendance.badge_count || 0));
+            }
+            return Math.max(0, Number(this.attBadgeState?.requestBadge || 0));
         }
         return 0;
     }
@@ -289,7 +304,8 @@ registry.category("tp_nav_adapters").add("tp_hr_attendance", {
     },
     setup(sidebar) {
         const orm = useService("orm");
-        const busService = useService("bus_service");
+        const busService = sidebar.env.services?.bus_service || null;
+        const liveService = sidebar.env.services?.tp_request_live || null;
         const state = proxy({ count: 0 });
         let timer = null;
         let unsubscribe = null;
@@ -300,8 +316,10 @@ registry.category("tp_nav_adapters").add("tp_hr_attendance", {
                 return;
             }
             try {
-                const counts = await orm.silent.call("tp.request", "tp_attendance_request_counts", []);
-                state.count = Number(counts?.badge_count || 0);
+                const counts = liveService
+                    ? await liveService.refreshAttendance()
+                    : await orm.silent.call("tp.request", "tp_attendance_request_counts", []);
+                state.count = Math.max(0, Number(counts?.badge_count || 0));
             } catch {
                 // keep the last known badge
             }
@@ -319,14 +337,20 @@ registry.category("tp_nav_adapters").add("tp_hr_attendance", {
         useBus(sidebar.env.bus, "MENUS:APP-CHANGED", onNav);
         onMounted(() => {
             onNav();
-            try {
-                unsubscribe = busService.subscribe("tp_request/updated", () => {
-                    browser.clearTimeout(timer);
-                    timer = browser.setTimeout(refresh, 300);
+            if (liveService) {
+                unsubscribe = liveService.onInvalidate(() => {
+                    state.count = Math.max(0, Number(liveService.state.attendance.badge_count || 0));
                 });
-                busService.start();
-            } catch {
-                unsubscribe = null;
+            } else if (busService && typeof busService.subscribe === "function") {
+                try {
+                    unsubscribe = busService.subscribe("tp_request/updated", () => {
+                        browser.clearTimeout(timer);
+                        timer = browser.setTimeout(refresh, 250);
+                    });
+                    busService.start?.();
+                } catch {
+                    unsubscribe = null;
+                }
             }
         });
         onWillUnmount(() => {
@@ -336,7 +360,15 @@ registry.category("tp_nav_adapters").add("tp_hr_attendance", {
             }
         });
         return {
-            badge: (leaf) => (leaf?.xmlid === ATT_REQUEST_LEAF ? state.count : 0),
+            badge: (leaf) => {
+                if (leaf?.xmlid !== ATT_REQUEST_LEAF) {
+                    return 0;
+                }
+                if (liveService?.state?.loadedAttendance) {
+                    return Math.max(0, Number(liveService.state.attendance.badge_count || 0));
+                }
+                return Math.max(0, Number(state.count || 0));
+            },
         };
     },
 });

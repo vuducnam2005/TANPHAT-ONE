@@ -574,6 +574,41 @@ class TpRequest(models.Model):
         if rows:
             internal(self.env['tp.request.history']).create(rows)
 
+    def _tp_push_request_bus(self, users, event_type='updated'):
+        """Queue post-commit realtime bus invalidation to relevant active company users + live delegates."""
+        if not self or 'bus.bus' not in self.env:
+            return
+        bus = self.env['bus.bus'].sudo()
+        Del = self.env['tp.request.delegation'].sudo() if 'tp.request.delegation' in self.env else None
+        now = fields.Datetime.now()
+        for rec in self:
+            raw_users = active_internal_users(users, company=rec.company_id) if users else self.env['res.users']
+            target_ids = set(raw_users.ids)
+            if Del and target_ids:
+                active_dels = Del.search([
+                    ('company_id', '=', rec.company_id.id),
+                    ('state', '=', 'active'),
+                    ('date_from', '<=', now),
+                    ('date_to', '>=', now),
+                    ('delegator_id', 'in', list(target_ids)),
+                ])
+                if active_dels:
+                    target_ids.update(
+                        active_internal_users(active_dels.mapped('delegate_id'), company=rec.company_id).ids,
+                    )
+            if not target_ids:
+                continue
+            payload = {
+                'request_id': rec.id,
+                'code': rec.code or '',
+                'event': event_type,
+                'approval_state': rec.approval_state,
+                'execution_state': rec.execution_state,
+                'company_id': rec.company_id.id,
+            }
+            for target_u in self.env['res.users'].sudo().browse(sorted(target_ids)):
+                bus._sendone(target_u, 'tp_request/updated', payload)
+
     def _tp_notify_internal(self, recipients, subject, body_text, event_type='updated'):
         """Send internal Odoo inbox notification + realtime bus ping without external email."""
         self.ensure_one()
@@ -1587,6 +1622,10 @@ class TpRequest(models.Model):
                 event_type='monitor_submitted',
                 exclude=assignees | self.requester_user_id,
             )
+        self._tp_push_request_bus(
+            assignees | self.requester_user_id | self.env.user | self._tp_system_monitors(),
+            'resubmit' if is_resubmit else 'submitted',
+        )
         return True
 
     # ------------------------------------------------------------------ Live assignee checks (REQ-ROUTE-001)
@@ -1805,6 +1844,10 @@ class TpRequest(models.Model):
                     'approve_step', state_before='pending', state_after='pending',
                     step_name=step.name, note=note_txt,
                 )
+                self._tp_push_request_bus(
+                    rem_users | step.eligible_user_ids | self.requester_user_id | self.env.user,
+                    'partial_approved',
+                )
                 return {
                     'status': 'partial_approved',
                     'remaining_count': len(rem_users),
@@ -1894,6 +1937,10 @@ class TpRequest(models.Model):
                     event_type='monitor_escalated',
                     exclude=next_receivers,
                 )
+            self._tp_push_request_bus(
+                step.eligible_user_ids | next_receivers | self.requester_user_id | self.env.user | self._tp_system_monitors(),
+                'next_step',
+            )
             return {
                 'status': 'next_step',
                 'next_label': _('Đã chấp thuận. Hồ sơ đã chuyển sang bước: %(nxt)s (%(names)s).',
@@ -1983,6 +2030,10 @@ class TpRequest(models.Model):
                   title=self.title, req=self.requester_name_snap or self.requester_user_id.sudo().name),
                 event_type='pending_execution',
             )
+        self._tp_push_request_bus(
+            step.eligible_user_ids | self.requester_user_id | self.follower_user_ids | executors | self.env.user | self._tp_system_monitors(),
+            'approved',
+        )
         return {
             'status': 'approved',
             'next_label': (
@@ -2073,6 +2124,10 @@ class TpRequest(models.Model):
                 event_type='monitor_result',
                 exclude=self.requester_user_id,
             )
+        self._tp_push_request_bus(
+            step.eligible_user_ids | self.requester_user_id | self.env.user | self._tp_system_monitors(),
+            'returned',
+        )
         return True
 
     def action_reject(self, reason, expected_version=None, intervene=False):
@@ -2158,6 +2213,10 @@ class TpRequest(models.Model):
                 event_type='monitor_result',
                 exclude=requester_side,
             )
+        self._tp_push_request_bus(
+            step.eligible_user_ids | requester_side | self.env.user | self._tp_system_monitors(),
+            'rejected',
+        )
         return True
 
     def action_escalate_to_admin(self, admin_user_ids=None, system_admin=False, note='', expected_version=None):
@@ -2260,6 +2319,10 @@ class TpRequest(models.Model):
               actor=actor.name, title=self.title, req=requester_name, names=names),
             event_type='monitor_escalated',
             exclude=receivers | self.requester_user_id,
+        )
+        self._tp_push_request_bus(
+            step.eligible_user_ids | receivers | self.requester_user_id | self.env.user | self._tp_system_monitors(),
+            'escalated',
         )
         return {
             'status': 'escalated',
@@ -2461,6 +2524,10 @@ class TpRequest(models.Model):
             event_type='monitor_escalated',
             exclude=receivers | self.requester_user_id,
         )
+        self._tp_push_request_bus(
+            step.eligible_user_ids | receivers | self.requester_user_id | self.env.user | self._tp_system_monitors(),
+            'forwarded',
+        )
         return {
             'status': 'forwarded',
             'next_label': (
@@ -2590,6 +2657,10 @@ class TpRequest(models.Model):
                       req=self.requester_name_snap or self.requester_user_id.sudo().name, title=self.title),
                     event_type='withdrawn',
                 )
+        self._tp_push_request_bus(
+            prev_approvers | self.requester_user_id | self.env.user | self._tp_system_monitors(),
+            'withdrawn',
+        )
         return True
 
     def _tp_transfer_candidate_users(self):
@@ -2677,6 +2748,10 @@ class TpRequest(models.Model):
             _('%(actor)s đã chuyển giao bước "%(step)s" của đề nghị "%(title)s" cho bạn. Lý do: %(reason)s',
               actor=self.env.user.name, step=step.name, title=self.title, reason=clean_reason),
             event_type='transferred',
+        )
+        self._tp_push_request_bus(
+            old_users | candidates | self.requester_user_id | self.env.user | self._tp_system_monitors(),
+            'transferred',
         )
         return True
 
@@ -3068,7 +3143,7 @@ class TpRequest(models.Model):
         cutoff = cutoff or (now - timedelta(hours=12))
         pending = self.sudo().search([
             ('approval_state', '=', 'pending'),
-            ('handler_kind', '!=', 'attendance_correction'),
+            ('handler_kind', 'not in', list(ATTENDANCE_BRIDGE_HANDLER_KINDS)),
             '|', ('routing_alert_at', '=', False), ('routing_alert_at', '<', cutoff),
         ], limit=200)
         for req in pending:
@@ -3090,8 +3165,74 @@ class TpRequest(models.Model):
     @api.model
     def _tp_intervention_ids(self):
         """Pending requests of the accessible scope that need the Admin hệ thống."""
-        pending = self.search([('approval_state', '=', 'pending'), ('handler_kind', '!=', 'attendance_correction')])
+        pending = self.search([
+            ('approval_state', '=', 'pending'),
+            ('handler_kind', 'not in', list(ATTENDANCE_BRIDGE_HANDLER_KINDS)),
+        ])
         return [r.id for r in pending if r._tp_intervention_reasons()]
+
+    @api.model
+    def _tp_live_to_approve_ids(self, user=None, company=None, handler_kinds=None):
+        """Canonical source of truth for IDs of requests awaiting caller's LIVE decision in company."""
+        user = user or self.env.user
+        company = company or self.env.company
+        if not user or not company or not user.active or user.share or company not in user.company_ids:
+            return []
+        if 'tp_hr_locked' in user._fields and user.tp_hr_locked:
+            return []
+
+        Req = self.sudo(False).with_user(user.id)
+        if not Req.has_access('read'):
+            return []
+
+        is_sys = is_original_admin_user(user, company=company)
+        delegated_ids = (
+            Req._tp_find_delegated_requests_for_user(user.id)
+            if hasattr(Req, '_tp_find_delegated_requests_for_user')
+            else []
+        )
+        delegated_set = set(delegated_ids)
+
+        dom = [
+            ('company_id', '=', company.id),
+            ('approval_state', '=', 'pending'),
+            ('requester_user_id', '!=', user.id),
+        ]
+        if handler_kinds:
+            dom.append(('handler_kind', 'in', list(handler_kinds)))
+        if not is_sys:
+            if delegated_set:
+                dom.extend(['|', ('current_approver_ids', 'in', [user.id]), ('id', 'in', list(delegated_set))])
+            else:
+                dom.append(('current_approver_ids', 'in', [user.id]))
+
+        candidates = Req.search(dom, order='submitted_at desc, id desc')
+        valid_ids = []
+        seen_corr_ids = set()
+        for rec in candidates:
+            corr = rec.attendance_correction_id if 'attendance_correction_id' in rec._fields else False
+            corr_id = corr.id if corr else 0
+            if corr_id and corr_id in seen_corr_ids:
+                continue
+
+            if rec.handler_kind in ATTENDANCE_BRIDGE_HANDLER_KINDS and corr:
+                step = rec.current_step_id
+                is_live = corr._tp_is_live_reviewer(user=user)
+                if not is_live and rec.id in delegated_set and step and step.state == 'pending':
+                    is_live = True
+                if is_live:
+                    valid_ids.append(rec.id)
+                    seen_corr_ids.add(corr_id)
+                continue
+
+            step = rec.current_step_id
+            if not step or step.state != 'pending':
+                continue
+            if rec._tp_user_valid_for_step(step, user, lock=False) or rec.id in delegated_set:
+                valid_ids.append(rec.id)
+                if corr_id:
+                    seen_corr_ids.add(corr_id)
+        return valid_ids
 
     # ------------------------------------------------------------------ Scope & Filtering helpers
     @api.model
@@ -3100,11 +3241,7 @@ class TpRequest(models.Model):
         if mode == 'mine':
             return [('requester_user_id', '=', uid)]
         if mode == 'to_approve':
-            return [
-                ('approval_state', '=', 'pending'),
-                ('current_approver_ids', 'in', [uid]),
-                ('requester_user_id', '!=', uid),
-            ]
+            return [('id', 'in', self._tp_live_to_approve_ids() or [0])]
         if mode == 'to_execute':
             return [
                 ('approval_state', '=', 'approved'),
@@ -3873,18 +4010,21 @@ class TpRequest(models.Model):
     # ------------------------------------------------------------------ Public RPCs for OWL UI
     @api.model
     def tp_sidebar_counts(self):
-        """Role-scoped live counts for sidebar badges and dashboard."""
+        """Role-scoped live counts for sidebar badges and dashboard (single source of truth)."""
         uid = self.env.uid
-        is_system_admin = is_original_admin_user(self.env.user, company=self.env.company)
+        company = self.env.company
+        is_system_admin = is_original_admin_user(self.env.user, company=company)
+        to_approve_ids = self._tp_live_to_approve_ids(user=self.env.user, company=company)
         return {
-            'to_approve': self.search_count(self._tp_mode_domain('to_approve')),
+            'to_approve': len(to_approve_ids),
             'to_execute': self.search_count(self._tp_mode_domain('to_execute')),
-            'mine_pending': self.search_count([('requester_user_id', '=', uid), ('approval_state', '=', 'pending')]),
-            'mine_returned': self.search_count([('requester_user_id', '=', uid), ('approval_state', '=', 'returned')]),
+            'mine_pending': self.search_count([('company_id', '=', company.id), ('requester_user_id', '=', uid), ('approval_state', '=', 'pending')]),
+            'mine_returned': self.search_count([('company_id', '=', company.id), ('requester_user_id', '=', uid), ('approval_state', '=', 'returned')]),
             'overdue': self.search_count([
+                ('company_id', '=', company.id),
                 ('is_overdue', '=', True),
                 '|', ('requester_user_id', '=', uid),
-                '|', ('current_approver_ids', 'in', [uid]),
+                '|', ('id', 'in', to_approve_ids or [0]),
                 '|', ('executor_user_ids', 'in', [uid]), ('assigned_executor_id', '=', uid),
             ]),
             'bookmarked': self.env['tp.request.bookmark'].search_count([('user_id', '=', uid)]),
@@ -5416,7 +5556,7 @@ class TpRequest(models.Model):
         route_info = {
             'status_label': rec._tp_status_label(),
             'stage': rec._tp_route_stage(),
-            'is_special': rec.handler_kind == 'attendance_correction',
+            'is_special': rec.handler_kind in ATTENDANCE_BRIDGE_HANDLER_KINDS,
             'current_handlers': [
                 {'id': u.id, 'name': u.name, 'valid': u in valid_now}
                 for u in rec.current_approver_ids.sudo()

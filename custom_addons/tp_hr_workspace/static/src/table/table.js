@@ -1,4 +1,4 @@
-import { Component, onPatched, onWillStart, onWillUnmount, proxy, useProps } from "@odoo/owl";
+import { Component, onMounted, onPatched, onWillStart, onWillUnmount, proxy, useProps } from "@odoo/owl";
 import { browser } from "@web/core/browser/browser";
 import { Dialog } from "@web/core/dialog/dialog";
 import { download } from "@web/core/network/download";
@@ -1438,6 +1438,23 @@ export class HrListController extends ListController {
         if (this.env.searchModel) {
             useBus(this.env.searchModel, "update", () => render(this));
         }
+        this._unsubWorkBus = null;
+        onMounted(() => {
+            const busService = this.env.services?.bus_service;
+            if (busService && ["hr.employee", "hr.employee.public", "hr.work.location"].includes(this.props.resModel)) {
+                this._unsubWorkBus = busService.subscribe("tp_organization/work_info_updated", async () => {
+                    if (this.model?.root && !this.model.root.editedRecord) {
+                        await this.model.load();
+                    }
+                });
+                busService.start?.();
+            }
+        });
+        onWillUnmount(() => {
+            if (typeof this._unsubWorkBus === "function") {
+                this._unsubWorkBus();
+            }
+        });
     }
 
     get showEmployeeExport() {

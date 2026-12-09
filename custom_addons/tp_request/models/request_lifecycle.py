@@ -120,8 +120,8 @@ class TpRequestLifecycle(models.Model):
         # Global original-admin system_admin supervision/intervention is NEVER delegable
         if step.approver_rule == 'system_admin':
             return False
-        # Admin-tier steps (selected_admin / admin_group / attendance correction) require live admin delegate!
-        if step.approver_rule in ADMIN_LEVEL_RULES or self.handler_kind == 'attendance_correction':
+        # Admin-tier steps (selected_admin / admin_group / attendance correction or supplement) require live admin delegate!
+        if step.approver_rule in ADMIN_LEVEL_RULES or self.handler_kind in ATTENDANCE_BRIDGE_HANDLER_KINDS:
             if not is_live_admin_user(actor_user, company=self.company_id, lock=lock):
                 return False
 
@@ -237,7 +237,7 @@ class TpRequestLifecycle(models.Model):
                     del_rec = self._tp_find_matching_delegation(step, self.env.user, lock=True)
                     if not del_rec:
                         raise AccessError(_('Ủy quyền duyệt không còn hiệu lực tại thời điểm xác nhận.'))
-                    if self.handler_kind == 'attendance_correction' and self.attendance_correction_id:
+                    if self.handler_kind in ATTENDANCE_BRIDGE_HANDLER_KINDS and self.attendance_correction_id:
                         self.attendance_correction_id.action_approve(note=note)
                         self.invalidate_recordset()
                         return {'status': 'approved', 'next_label': _('Đã duyệt và cập nhật bảng công')}
@@ -287,6 +287,10 @@ class TpRequestLifecycle(models.Model):
                     step_name=step.name, note=note_txt,
                     represented_user=seat_user, delegation_ref_id=del_rec.id,
                     actor_role_context=f'Ủy quyền thay mặt cho {seat_user.sudo().name}',
+                )
+                self._tp_push_request_bus(
+                    rem_users | step.eligible_user_ids | self.requester_user_id | delegate_user | seat_user,
+                    'partial_approved',
                 )
                 return {
                     'status': 'partial_approved',
@@ -345,6 +349,10 @@ class TpRequestLifecycle(models.Model):
                 represented_user=seat_user, delegation_ref_id=del_rec.id,
                 actor_role_context=f'Ủy quyền thay mặt cho {seat_user.sudo().name}',
             )
+            self._tp_push_request_bus(
+                step.eligible_user_ids | next_receivers | self.requester_user_id | delegate_user | seat_user | self._tp_system_monitors(),
+                'next_step',
+            )
             return {'status': 'next_step', 'next_label': _('Đã chấp thuận thay mặt %s; chuyển bước: %s.', seat_user.sudo().name, next_step.name)}
 
         exec_required = self.type_id.requires_execution
@@ -377,6 +385,10 @@ class TpRequestLifecycle(models.Model):
             represented_user=seat_user, delegation_ref_id=del_rec.id,
             actor_role_context=f'Ủy quyền thay mặt cho {seat_user.sudo().name}',
         )
+        self._tp_push_request_bus(
+            step.eligible_user_ids | self.requester_user_id | executors | delegate_user | seat_user | self._tp_system_monitors(),
+            'approved',
+        )
         return {
             'status': 'approved',
             'next_label': _('Đã phê duyệt hoàn tất thay mặt %s.', seat_user.sudo().name),
@@ -398,7 +410,7 @@ class TpRequestLifecycle(models.Model):
         clean_reason = (reason or '').strip()
         if not clean_reason:
             raise UserError(_('Bắt buộc nhập lý do trả lại để người gửi bổ sung thông tin.'))
-        if self.handler_kind == 'attendance_correction' and self.attendance_correction_id:
+        if self.handler_kind in ATTENDANCE_BRIDGE_HANDLER_KINDS and self.attendance_correction_id:
             self.attendance_correction_id.action_return(note=clean_reason)
             self.invalidate_recordset()
             return True
@@ -430,6 +442,10 @@ class TpRequestLifecycle(models.Model):
             represented_user=seat_user, delegation_ref_id=del_rec.id,
             actor_role_context=f'Ủy quyền thay mặt cho {seat_user.sudo().name}',
         )
+        self._tp_push_request_bus(
+            step.eligible_user_ids | self.requester_user_id | self.env.user | seat_user | self._tp_system_monitors(),
+            'returned',
+        )
         return True
 
     def action_reject(self, reason, expected_version=None, intervene=False):
@@ -448,8 +464,8 @@ class TpRequestLifecycle(models.Model):
         clean_reason = (reason or '').strip()
         if not clean_reason:
             raise UserError(_('Bắt buộc nhập lý do từ chối đề nghị.'))
-        if self.handler_kind == 'attendance_correction':
-            raise UserError(_('Đề nghị điều chỉnh công sử dụng thao tác "Trả lại bổ sung" thay vì từ chối.'))
+        if self.handler_kind in ATTENDANCE_BRIDGE_HANDLER_KINDS:
+            raise UserError(_('Đề nghị điều chỉnh / bổ sung công sử dụng thao tác "Trả lại bổ sung" hoặc thao tác từ chối trực tiếp tương ứng.'))
         del_rec = self._tp_find_matching_delegation(step, self.env.user, lock=True)
         if not del_rec:
             raise AccessError(_('Ủy quyền duyệt không còn hiệu lực.'))
@@ -478,6 +494,10 @@ class TpRequestLifecycle(models.Model):
             represented_user=seat_user, delegation_ref_id=del_rec.id,
             actor_role_context=f'Ủy quyền thay mặt cho {seat_user.sudo().name}',
         )
+        self._tp_push_request_bus(
+            step.eligible_user_ids | self.requester_user_id | self.env.user | seat_user | self._tp_system_monitors(),
+            'rejected',
+        )
         return True
 
     # ------------------------------------------------------------------ Missing Lifecycle Actions (§5)
@@ -493,8 +513,8 @@ class TpRequestLifecycle(models.Model):
             raise UserError(_('Loại đề nghị "%s" không bật chức năng nhân bản.', self.type_id.name))
         if not self.type_id._tp_user_can_submit(user, employee=emp):
             raise AccessError(_('Bạn không nằm trong phạm vi người được phép tạo mới loại đề nghị này.'))
-        if self.handler_kind == 'attendance_correction':
-            raise UserError(_('Đề nghị điều chỉnh công theo ngày công cụ thể; vui lòng tạo phiếu mới thay vì nhân bản.'))
+        if self.handler_kind in ATTENDANCE_BRIDGE_HANDLER_KINDS:
+            raise UserError(_('Đề nghị điều chỉnh / bổ sung công theo ngày công cụ thể; vui lòng tạo phiếu mới thay vì nhân bản.'))
 
         proj_id = False
         if self.project_id:
@@ -572,8 +592,8 @@ class TpRequestLifecycle(models.Model):
             return False, _('Chỉ người gửi mới có quyền rút về sửa khi hồ sơ đang chờ duyệt.')
         if not self.type_id.allow_recall_to_draft:
             return False, _('Loại đề nghị này không bật chức năng rút về sửa.')
-        if self.handler_kind == 'attendance_correction':
-            return False, _('Phiếu điều chỉnh công dùng chức năng Rút đề nghị (DEC-061).')
+        if self.handler_kind in ATTENDANCE_BRIDGE_HANDLER_KINDS:
+            return False, _('Phiếu điều chỉnh / bổ sung công dùng chức năng Rút đề nghị (DEC-061).')
         if (self.forward_depth or 0) > 0 or self.escalated_by_id:
             return False, _('Hồ sơ đã có chuyển tiếp hoặc chuyển lên admin nên không thể rút về sửa.')
         cur_cycle = self._tp_active_cycle_version()
@@ -630,6 +650,10 @@ class TpRequestLifecycle(models.Model):
                   req=self.requester_name_snap or self.requester_user_id.sudo().name, title=self.title),
                 event_type='withdrawn',
             )
+        self._tp_push_request_bus(
+            prev_approvers | self.requester_user_id | self.env.user | self._tp_system_monitors(),
+            'withdrawn',
+        )
         return True
 
     def _tp_invalidation_block_reason(self):
@@ -715,6 +739,10 @@ class TpRequestLifecycle(models.Model):
             )
         if self.handler_kind in ALL_ATTENDANCE_HANDLER_KINDS:
             self._tp_notify_attendance_bus()
+        self._tp_push_request_bus(
+            recipients | self.requester_user_id | self.env.user | self._tp_system_monitors(),
+            'invalidated',
+        )
         return True
 
     def _tp_is_archivable(self):
@@ -774,15 +802,7 @@ class TpRequestLifecycle(models.Model):
     # ------------------------------------------------------------------ Scope & List Extensions
     def _tp_mode_domain(self, mode):
         uid = self.env.uid
-        if mode == 'to_approve':
-            del_ids = self._tp_find_delegated_requests_for_user(uid)
-            if del_ids:
-                return [
-                    ('approval_state', '=', 'pending'),
-                    ('requester_user_id', '!=', uid),
-                    '|', ('current_approver_ids', 'in', [uid]), ('id', 'in', del_ids),
-                ]
-        elif mode == 'handled':
+        if mode == 'handled':
             dec_req_ids = self.env['tp.request.step.decision'].search([
                 ('decision', 'in', ('approved', 'returned', 'rejected')),
                 '|', ('user_id', '=', uid), ('acted_by_id', '=', uid),
@@ -894,11 +914,7 @@ class TpRequestLifecycle(models.Model):
         counts = super().tp_sidebar_counts()
         uid = self.env.uid
         del_ids = self._tp_find_delegated_requests_for_user(uid)
-        if del_ids:
-            counts['to_approve'] = self.search_count(self._tp_mode_domain('to_approve'))
-            counts['delegated_to_approve'] = len(del_ids)
-        else:
-            counts['delegated_to_approve'] = 0
+        counts['delegated_to_approve'] = len(del_ids)
         return counts
 
     # ------------------------------------------------------------------ Detail Payload Extensions
@@ -958,7 +974,7 @@ class TpRequestLifecycle(models.Model):
         can_recall, recall_reason_deny = rec._tp_can_recall_to_draft(user)
         can_duplicate = bool(
             rec.type_id.active and rec.type_id.allow_duplicate
-            and rec.handler_kind != 'attendance_correction'
+            and rec.handler_kind not in ATTENDANCE_BRIDGE_HANDLER_KINDS
             and rec.type_id._tp_user_can_submit(user, employee=emp),
         )
         inv_block = rec._tp_invalidation_block_reason() if is_orig else ''

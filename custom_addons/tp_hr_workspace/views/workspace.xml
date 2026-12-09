@@ -1,4 +1,17 @@
 <odoo>
+    <!-- Defined first: employee_form below resolves %(tp_hr_workspace.action_hierarchy)d at load time,
+         which fails on a fresh install when the action is declared later in this file. -->
+    <record id="action_hierarchy" model="ir.actions.act_window">
+        <field name="name">Sơ đồ quản lý đã khai báo</field>
+        <field name="res_model">hr.employee</field>
+        <field name="view_mode">hierarchy,list,form</field>
+        <field name="help" type="html"><p>Chỉ thể hiện quan hệ quản lý đã khai báo. Không tự suy cấp trên từ chức vụ nguồn.</p></field>
+    </record>
+    <record id="action_org_chart" model="ir.actions.client">
+        <field name="name">Sơ đồ tổ chức và quản lý</field>
+        <field name="tag">tp_hr_workspace.org_chart</field>
+        <field name="path">so-do-to-chuc</field>
+    </record>
     <!-- HR-UI-002: Employee List View with Login, Account Status, and Action Button -->
     <record id="employee_list" model="ir.ui.view">
         <field name="name">tp.hr.employee.list</field>
@@ -13,6 +26,9 @@
  <field name="tp_employment_kind" widget="tp_hr_employment" optional="show"/>
  <field name="mobile_phone" string="Số điện thoại" optional="show"/>
  <field name="tp_user_login" string="Tên đăng nhập" optional="show"/>
+ <field name="work_location_id" string="Nơi làm việc" optional="show"/>
+ <field name="tp_company_work_address" string="Thông tin dùng chung công ty" optional="hide"/>
+ <field name="tp_work_location_address" string="Địa chỉ địa điểm" optional="hide"/>
  <field name="tp_account_status" string="Tình trạng" widget="badge" decoration-success="tp_account_status == 'active'" decoration-muted="tp_account_status == 'unlinked'" decoration-danger="tp_account_status == 'disabled'"/>
  <field name="tp_missing_basic" string="Cần bổ sung" column_invisible="not context.get('tp_hr_missing')"/>
  <field name="user_id" column_invisible="True"/><field name="active" column_invisible="True"/>
@@ -33,6 +49,8 @@
                 <field name="department_id" string="Đơn vị đối chiếu"/>
                 <field name="tp_department_kind" string="Loại phòng ban"/>
                 <field name="job_id" string="Chức vụ"/>
+                <field name="work_location_id" string="Nơi làm việc"/>
+                <field name="tp_company_work_address" string="Thông tin dùng chung công ty"/>
                 <field name="tp_user_login" string="Tên đăng nhập"/>
                 <field name="tp_employment_kind"/>
                 <filter name="dept_standard" string="Phòng thông thường" domain="[('tp_department_kind', '=', 'standard')]"/>
@@ -84,7 +102,7 @@
 <xpath expr="//page[@name='work_information']" position="before">
  <page name="page_overview" string="Tổng quan">
   <div class="o_tp_hr_overview_grid">
-   <section class="o_tp_hr_card"><h2 class="o_tp_hr_card_title"><i class="oi" data-icon="work" aria-hidden="true"/>Thông tin công việc</h2><group><field name="department_id" string="Phòng ban" context="{'form_view_ref': 'tp_hr_workspace.department_form'}"/><field name="job_id" string="Chức vụ nhân sự" context="{'form_view_ref': 'tp_hr_workspace.job_form'}"/><field name="parent_id" string="Quản lý trực tiếp" widget="many2one_avatar_employee" context="{'form_view_ref': 'tp_hr_workspace.employee_form'}"/><field name="work_location_id" string="Nơi làm việc" context="{'form_view_ref': 'tp_hr_workspace.location_form'}"/><field name="company_id" groups="base.group_multi_company"/><field name="job_title" string="Chức danh hiển thị"/><div class="text-muted" invisible="parent_id" colspan="2">Chưa khai báo quản lý trực tiếp</div></group></section>
+   <section class="o_tp_hr_card"><h2 class="o_tp_hr_card_title"><i class="oi" data-icon="work" aria-hidden="true"/>Thông tin công việc</h2><group><field name="department_id" string="Phòng ban" context="{'form_view_ref': 'tp_hr_workspace.department_form'}"/><field name="job_id" string="Chức vụ nhân sự" context="{'form_view_ref': 'tp_hr_workspace.job_form'}"/><field name="parent_id" string="Quản lý trực tiếp" widget="many2one_avatar_employee" context="{'form_view_ref': 'tp_hr_workspace.employee_form'}"/><field name="work_location_id" string="Nơi làm việc" context="{'form_view_ref': 'tp_hr_workspace.location_form'}"/><field name="tp_company_work_address" string="Thông tin dùng chung công ty" readonly="1" invisible="not tp_company_work_address"/><field name="tp_work_location_address" string="Địa chỉ địa điểm" readonly="1" invisible="not tp_work_location_address"/><field name="company_id" groups="base.group_multi_company"/><field name="job_title" string="Chức danh hiển thị"/><div class="text-muted" invisible="parent_id" colspan="2">Chưa khai báo quản lý trực tiếp</div></group></section>
    <section class="o_tp_hr_card"><h2 class="o_tp_hr_card_title"><i class="oi" data-icon="phone" aria-hidden="true"/>Liên hệ công việc</h2><group><field name="work_email" widget="email"/><field name="work_phone" widget="phone"/><field name="mobile_phone" widget="phone"/></group></section>
    <div class="o_tp_hr_account_card"><div class="o_tp_hr_account_summary"><i class="oi" data-icon="person" aria-hidden="true"/><div><span class="text-muted">Tài khoản cá nhân</span><div><field name="tp_user_login" readonly="1" invisible="not user_id"/><span invisible="user_id">Chưa có tài khoản</span></div></div></div><div class="o_tp_hr_account_summary"><svg class="o_tp_hr_line_icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 10 6-10 6L2 9Z M2 13l10 6 10-6 M2 17l10 6 10-6"/></svg><div><span class="text-muted">Vai trò nghiệp vụ</span><div><field name="tp_business_role" readonly="1"/></div></div></div><button name="action_open_account_dialog" type="object" string="Quản lý tài khoản" icon="settings" class="btn btn-outline-primary" groups="base.group_system"/></div>
   </div>
@@ -271,8 +289,8 @@
 <xpath expr="//page[@name='payroll_information']" position="attributes"><attribute name="invisible">1</attribute></xpath>
 <xpath expr="//page[@name='hr_settings']" position="attributes"><attribute name="invisible">1</attribute></xpath>
 <xpath expr="//field[@name='user_id']" position="attributes"><attribute name="readonly">1</attribute></xpath>
-<xpath expr="//a[@name='%(hr.action_hr_employee_org_chart)d']" position="attributes"><attribute name="name">%(tp_hr_workspace.action_hierarchy)d</attribute></xpath>
-<xpath expr="//group[@name='work_location']/field[@name='work_location_id']" position="attributes"><attribute name="context">{'default_address_id': address_id, 'form_view_ref': 'tp_hr_workspace.location_form'}</attribute></xpath>
+<xpath expr="//a[@name='%(hr.action_hr_employee_org_chart)d']" position="attributes"><attribute name="name">%(tp_hr_workspace.action_org_chart)d</attribute></xpath>
+<xpath expr="//group[@name='work_location']/field[@name='work_location_id']" position="attributes"><attribute name="context">{'form_view_ref': 'tp_hr_workspace.location_form'}</attribute></xpath>
 <xpath expr="//group[@name='work_location']/field[@name='monday_location_id']" position="attributes"><attribute name="context">{'form_view_ref': 'tp_hr_workspace.location_form'}</attribute></xpath>
 <xpath expr="//group[@name='work_location']/field[@name='tuesday_location_id']" position="attributes"><attribute name="context">{'form_view_ref': 'tp_hr_workspace.location_form'}</attribute></xpath>
 <xpath expr="//group[@name='work_location']/field[@name='wednesday_location_id']" position="attributes"><attribute name="context">{'form_view_ref': 'tp_hr_workspace.location_form'}</attribute></xpath>
@@ -445,7 +463,7 @@
         <field name="name">tp.hr.location.list</field>
         <field name="model">hr.work.location</field>
         <field name="arch" type="xml">
-            <list string="Nơi làm việc" js_class="tp_hr_table" limit="20"><field name="name" string="Tên nơi làm việc"/><field name="address_id" string="Địa chỉ"/><field name="location_type" string="Loại địa điểm" widget="badge" optional="show"/><field name="location_number" string="Số hiệu địa điểm" optional="hide"/><field name="company_id" groups="base.group_multi_company" optional="hide"/></list></field>
+            <list string="Nơi làm việc" js_class="tp_hr_table" limit="20"><field name="name" string="Tên nơi làm việc"/><field name="location_type" string="Loại địa điểm" widget="badge" optional="show"/><field name="tp_company_shared_address" string="Thông tin dùng chung công ty" optional="show"/><field name="tp_specific_address" string="Địa chỉ cụ thể địa điểm" optional="show"/><field name="location_number" string="Số hiệu địa điểm" optional="show"/><field name="active" string="Đang sử dụng" optional="show"/><field name="company_id" groups="base.group_multi_company" optional="hide"/></list></field>
     <field name="inherit_id" eval="False"/></record>
     <record id="action_departments" model="ir.actions.act_window">
         <field name="name">Phòng ban và đơn vị</field>
@@ -470,12 +488,6 @@
         <field name="res_model">hr.work.location</field>
         <field name="view_mode">list,form</field>
         <field name="view_id" ref="location_list"/>
-    </record>
-    <record id="action_hierarchy" model="ir.actions.act_window">
-        <field name="name">Sơ đồ quản lý đã khai báo</field>
-        <field name="res_model">hr.employee</field>
-        <field name="view_mode">hierarchy,list,form</field>
-        <field name="help" type="html"><p>Chỉ thể hiện quan hệ quản lý đã khai báo. Không tự suy cấp trên từ chức vụ nguồn.</p></field>
     </record>
     <record id="import_list" model="ir.ui.view">
         <field name="name">tp.hr.import.batch.list</field>
@@ -509,18 +521,18 @@
 
     <!-- Menus -->
     <menuitem id="menu_hr" name="TP HR" sequence="30" action="action_hr_entry" groups="-hr.group_hr_user,base.group_user"/>
-    <menuitem id="menu_overview" name="Tổng quan" parent="menu_hr" action="action_overview" sequence="1" groups="hr.group_hr_user"/>
-    <menuitem id="menu_public_overview" name="Tổng quan" parent="menu_hr" action="action_public_overview" sequence="1" groups="base.group_user"/>
+    <menuitem id="menu_overview" name="Tổng quan nhân sự" parent="menu_hr" action="action_overview" sequence="1" groups="hr.group_hr_user"/>
+    <menuitem id="menu_public_overview" name="Tổng quan nhân sự" parent="menu_hr" action="action_public_overview" sequence="1" groups="base.group_user"/>
     <menuitem id="menu_group_employees" name="Nhân viên" parent="menu_hr" sequence="10"/>
     <menuitem id="menu_employees" name="Danh sách nhân viên" parent="menu_group_employees" action="action_employees" groups="hr.group_hr_user"/>
     <menuitem id="menu_directory" name="Danh sách nhân viên" parent="menu_group_employees" action="action_directory" sequence="5" groups="base.group_user"/>
     <menuitem id="menu_missing" name="Hồ sơ cần bổ sung" parent="menu_group_employees" action="action_missing" sequence="20" groups="hr.group_hr_user"/>
     <menuitem id="menu_archived" name="Lưu trữ" parent="menu_group_employees" action="action_archived" sequence="30" groups="hr.group_hr_user"/>
-    <menuitem id="menu_group_organization" name="Tổ chức" parent="menu_hr" sequence="20" groups="hr.group_hr_user"/>
-    <menuitem id="menu_departments" name="Phòng ban và đơn vị" parent="menu_group_organization" action="action_departments"/>
-    <menuitem id="menu_jobs" name="Chức vụ" parent="menu_group_organization" action="action_jobs" sequence="20"/>
-    <menuitem id="menu_locations" name="Nơi làm việc" parent="menu_group_organization" action="action_locations" sequence="30"/>
-    <menuitem id="menu_hierarchy" name="Sơ đồ quản lý đã khai báo" parent="menu_group_organization" action="action_hierarchy" sequence="40"/>
+    <menuitem id="menu_group_organization" name="Tổ chức" parent="menu_hr" sequence="20" groups="base.group_user"/>
+    <menuitem id="menu_departments" name="Phòng ban và đơn vị" parent="menu_group_organization" action="action_departments" groups="hr.group_hr_user"/>
+    <menuitem id="menu_jobs" name="Chức vụ" parent="menu_group_organization" action="action_jobs" sequence="20" groups="hr.group_hr_user"/>
+    <menuitem id="menu_locations" name="Nơi làm việc" parent="menu_group_organization" action="action_locations" sequence="30" groups="hr.group_hr_user"/>
+    <menuitem id="menu_hierarchy" name="Sơ đồ tổ chức và quản lý" parent="menu_group_organization" action="action_org_chart" sequence="40" groups="base.group_user"/>
     <menuitem id="menu_import" name="Nhập và đối chiếu" parent="menu_hr" action="action_import" sequence="40" active="False" groups="hr.group_hr_manager"/>
     <menuitem id="menu_pending" name="Chưa có tài khoản" parent="menu_group_employees" action="action_pending" sequence="40" groups="hr.group_hr_manager"/>
     <menuitem id="menu_reports" name="Báo cáo cơ cấu và Excel" parent="menu_hr" action="action_overview" sequence="50" active="False" groups="hr.group_hr_user"/>

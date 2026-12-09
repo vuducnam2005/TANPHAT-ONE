@@ -184,6 +184,9 @@ export class TpRequestDetail extends Component {
         });
 
         useBus(this.env.bus, "TP_REQUEST:LIVE_UPDATED", (ev) => {
+            if (this.isEditDirty) {
+                return;
+            }
             const rid = ev?.detail?.request_id;
             if (!rid || Number(rid) === this.state.requestId) {
                 this.load(true);

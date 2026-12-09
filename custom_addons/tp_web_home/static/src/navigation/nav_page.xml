@@ -39,7 +39,131 @@
                     </a>
                 </header>
 
-                <section class="tp-nav-grid" t-att-aria-label="'Chức năng ' + group.label">
+                <section t-if="group.key === 'hr_admin' and this.hasHrSummaryBackend" class="tp-nav-hr-status-bar">
+                    <div t-if="this.summaryState.loading and !this.summaryState.data" class="tp-nav-hr-notice is-loading" role="status">
+                        Đang đồng bộ số liệu thực tế của công ty...
+                    </div>
+                    <div t-elif="this.summaryState.error and !this.summaryState.data" class="tp-nav-hr-notice is-error" role="alert">
+                        <span t-out="this.summaryState.error"/>
+                        <button type="button" class="btn btn-sm btn-outline-primary" t-on-click="() => this.loadHrSummary()">Thử lại</button>
+                    </div>
+                    <div t-if="this.summaryState.data?.pending_approvals?.has_pending" class="tp-nav-hr-approval-banner" role="region" aria-label="Yêu cầu chờ phê duyệt">
+                        <div class="tp-nav-hr-approval-copy">
+                            <span class="tp-nav-hr-approval-count" t-out="this.summaryState.data.pending_approvals.total"/>
+                            <div>
+                                <strong>Cần tôi duyệt</strong>
+                                <span>Bạn có <t t-out="this.summaryState.data.pending_approvals.total"/> yêu cầu đang chờ bạn phê duyệt.</span>
+                            </div>
+                        </div>
+                        <button type="button" class="tp-nav-btn is-primary" t-on-click="() => this.openMetric('to_approve')">
+                            <span>Xử lý ngay</span>
+                            <i class="oi" data-icon="chevron_forward" aria-hidden="true"/>
+                        </button>
+                    </div>
+                </section>
+
+                <section t-if="group.key === 'hr_admin'" class="tp-nav-grid tp-nav-hr-pillars" t-att-aria-label="'Chức năng ' + group.label">
+                    <article t-foreach="group.sections" t-as="section" t-key="section.key"
+                             class="tp-nav-card tp-nav-hr-card" t-att-data-status="section.status" t-att-data-nav-card="section.key">
+                        <div class="tp-nav-card-intro">
+                            <span class="tp-nav-card-icon" aria-hidden="true"><i class="oi" t-att-data-icon="section.icon"/></span>
+                            <div class="tp-nav-card-head">
+                                <h2 class="tp-nav-card-title" t-out="section.label"/>
+                                <t t-call="tp_web_home.NavStatusChip" status="section.status"/>
+                            </div>
+                            <p class="tp-nav-card-text" t-out="section.description"/>
+                        </div>
+
+                        <!-- Role-scoped real database metrics per pillar -->
+                        <div t-if="this.summaryState.data" class="tp-nav-hr-metrics">
+                            <t t-if="section.key === 'organization'">
+                                <button type="button" class="tp-nav-metric-pill"
+                                        t-on-click="() => this.openMetric(this.summaryState.data.is_hr ? 'departments' : 'org_chart')">
+                                    <strong t-out="this.summaryState.data.organization.department_count"/>
+                                    <span>Phòng ban</span>
+                                </button>
+                                <button t-if="this.summaryState.data.is_hr" type="button" class="tp-nav-metric-pill"
+                                        t-on-click="() => this.openMetric('jobs')">
+                                    <strong t-out="this.summaryState.data.organization.job_count"/>
+                                    <span>Chức vụ</span>
+                                </button>
+                                <button t-if="this.summaryState.data.is_hr" type="button" class="tp-nav-metric-pill"
+                                        t-on-click="() => this.openMetric('locations')">
+                                    <strong t-out="this.summaryState.data.organization.location_count"/>
+                                    <span>Nơi làm việc</span>
+                                </button>
+                                <button t-if="this.summaryState.data.is_hr and this.summaryState.data.organization.anomaly_count > 0"
+                                        type="button" class="tp-nav-metric-pill is-warn"
+                                        t-on-click="() => this.openMetric('org_chart')">
+                                    <strong t-out="this.summaryState.data.organization.anomaly_count"/>
+                                    <span>Cần kiểm tra</span>
+                                </button>
+                            </t>
+                            <t t-elif="section.key === 'hr'">
+                                <t t-if="this.summaryState.data.is_hr">
+                                    <button type="button" class="tp-nav-metric-pill"
+                                            t-on-click="() => this.openMetric('active_employees')">
+                                        <strong t-out="this.summaryState.data.hr.active_employees"/>
+                                        <span>Đang làm việc</span>
+                                    </button>
+                                    <button type="button" class="tp-nav-metric-pill"
+                                            t-att-class="{'is-warn': this.summaryState.data.hr.missing_basic > 0}"
+                                            t-on-click="() => this.openMetric('missing_basic')">
+                                        <strong t-out="this.summaryState.data.hr.missing_basic"/>
+                                        <span>Cần bổ sung</span>
+                                    </button>
+                                    <button type="button" class="tp-nav-metric-pill"
+                                            t-on-click="() => this.openMetric('unlinked_accounts')">
+                                        <strong t-out="this.summaryState.data.hr.unlinked_accounts"/>
+                                        <span>Chưa có tài khoản</span>
+                                    </button>
+                                </t>
+                                <t t-else="">
+                                    <button type="button" class="tp-nav-metric-pill"
+                                            t-on-click="() => this.openMetric('directory')">
+                                        <strong t-out="this.summaryState.data.hr.directory_count"/>
+                                        <span>Nhân sự công ty</span>
+                                    </button>
+                                </t>
+                            </t>
+                            <t t-elif="section.key === 'attendance'">
+                                <button t-if="this.summaryState.data.attendance.can_approve or this.summaryState.data.attendance.to_approve > 0"
+                                        type="button" class="tp-nav-metric-pill"
+                                        t-att-class="{'is-highlight': this.summaryState.data.attendance.to_approve > 0}"
+                                        t-on-click="() => this.openMetric('to_approve_att')">
+                                    <strong t-out="this.summaryState.data.attendance.to_approve"/>
+                                    <span>Cần tôi duyệt</span>
+                                </button>
+                                <div class="tp-nav-metric-pill is-static">
+                                    <strong t-out="this.summaryState.data.attendance.mine_pending"/>
+                                    <span>Đơn chờ duyệt</span>
+                                </div>
+                                <div t-if="this.summaryState.data.attendance.mine_returned > 0" class="tp-nav-metric-pill is-warn">
+                                    <strong t-out="this.summaryState.data.attendance.mine_returned"/>
+                                    <span>Trả lại bổ sung</span>
+                                </div>
+                            </t>
+                        </div>
+
+                        <ul class="tp-nav-card-links">
+                            <li t-foreach="this.previewLeaves(section)" t-as="leaf" t-key="leaf.navKey">
+                                <a t-att-href="leaf.href" t-on-click="(ev) => this.onLeafClick(ev, leaf)">
+                                    <span t-out="leaf.name"/>
+                                    <span t-if="leaf.status and leaf.status !== 'active'" class="tp-nav-chip is-inline"
+                                          t-att-data-status="leaf.status" t-out="leaf.statusLabel"/>
+                                    <i t-else="" class="oi" data-icon="chevron_forward" aria-hidden="true"/>
+                                </a>
+                            </li>
+                            <li t-if="section.leaves.length > 6" class="tp-nav-card-more">
+                                <i class="oi" data-icon="stacks" aria-hidden="true"/>
+                                <span t-out="'Còn ' + (section.leaves.length - 6) + ' mục khác trên thanh bên'"/>
+                            </li>
+                        </ul>
+                    </article>
+                    <p t-if="!group.sections.length" class="tp-nav-status-text">Tài khoản này chưa có chức năng nào trong nhóm.</p>
+                </section>
+
+                <section t-else="" class="tp-nav-grid" t-att-aria-label="'Chức năng ' + group.label">
                     <article t-foreach="group.sections" t-as="section" t-key="section.key"
                              class="tp-nav-card" t-att-data-status="section.status" t-att-data-nav-card="section.key">
                         <div class="tp-nav-card-intro">
@@ -57,9 +181,9 @@
                                     <i class="oi" data-icon="chevron_forward" aria-hidden="true"/>
                                 </a>
                             </li>
-                            <li t-if="section.leaves.length > 4" class="tp-nav-card-more">
+                            <li t-if="section.leaves.length > 6" class="tp-nav-card-more">
                                 <i class="oi" data-icon="stacks" aria-hidden="true"/>
-                                <span t-out="'Còn ' + (section.leaves.length - 4) + ' mục khác trên thanh bên'"/>
+                                <span t-out="'Còn ' + (section.leaves.length - 6) + ' mục khác trên thanh bên'"/>
                             </li>
                         </ul>
                         <a t-else="" class="tp-nav-card-status-link" t-att-href="section.target.href"
