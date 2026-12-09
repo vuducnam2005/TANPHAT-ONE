@@ -1,5 +1,12 @@
 # TPD Holding — Nhật ký thay đổi
 
+## CHG-20261209-002 — 2026-12-09 — Biên nhận phát hành Production `rel-20261209-001` (`https://tpdholding.vn`) cho DATA-ADMIN-002 (`CHG-20261209-001`)
+
+- **Đóng gói:** cherry-pick `742f4c39` lên `main` `68e4d174` → `fd78be876a0c578517b98ed7eb16139df53ecbc0` + tag `rel-20261209-001`; `custom_addons/` & `scripts/` trùng `origin/dev` (diff rỗng). DEV/REVIEW đã kiểm trước: `DEV DEPLOYED OK sha=742f4c39`, `tp_data_admin 20.0.1.1.0 installed`, bundle debug chứa nút/RPC mới, log `0` lỗi.
+- **Phát hành (`USER-STANDING-20261208-TPD-AUTO`):** `release-prod ... -Modules tp_data_admin` → `PRODUCTION RELEASED OK`, `Registry loaded in 28.916s`. Backup `C:\TANPHAT-backups\prod-env\20261209T090625` (pause `45.6s`, dump `11.072.516` B, SHA256 `DBFD3EE21BF407186FF318CB85033E79A0DE01C5A10C5CFA23DFC56B6F2E6347`).
+- **Đối soát PRE = POST:** `departments=14 employees=39 users=12 requests=24 att_days=1520 events=1 rooms=0`, `access=1319 menus=497 window_actions=528`, `corrections=22 att_logs=112 req_history=44 trash=0 admin_log=0`; `tp_data_admin 20.0.1.1.0 installed`; public `/web/health` `200` (`x-tp-release=fd78be87`); log `tp-prod-odoo` `0` lỗi; VM `admin` `Running` liên tục; `9router` `307`.
+- **Chưa kiểm:** giao diện bằng tài khoản Admin hệ thống thật (người dùng tự đăng nhập).
+
 ## CHG-20261209-001 — 2026-12-09 — DATA-ADMIN-002: nút **Xóa** trên màn *Yêu cầu chấm công* cho Admin hệ thống tối cao & Admin hệ thống (`tp_data_admin 20.0.1.1.0`, `DEC-090`)
 
 - **Vấn đề:** `rel-20261208-006` chỉ gắn "Xóa (đưa vào thùng rác)" vào menu Hành động của các danh sách Odoo gốc; màn OWL *Chấm công › Yêu cầu chấm công* (`tp_request.att_requests`) không có nút xóa nên Admin tối cao/hệ thống không xóa được đơn tại đây.

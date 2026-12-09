@@ -1,13 +1,13 @@
 {
   "schema_version": 1,
   "scope_version": 1,
-  "updated_at": "2026-12-09T01:58:05.902997+00:00",
-  "last_change_id": "CHG-20261209-001",
-  "code_digest": "217db6ec7a28b5c431cae7702ed752c5fa206af71592b7d7e84dc14880ef3f3e",
+  "updated_at": "2026-12-09T02:46:19.026608+00:00",
+  "last_change_id": "CHG-20261209-002",
+  "code_digest": "93f86f8b2198c0fbfd88d2b67e59417db05e2a4f912c5d843be80dc0e471e251",
   "code_file_count": 992,
   "documentation": {
-    "docs/PROJECT_STATUS.md": "38b4eb369f243ad4eddc19615c4b4171507dafbaff3da2394eb1bba93c0ca6e9",
-    "docs/CHANGELOG.md": "6b8351d2203f8cd7ae6c8674c396db8163fd4d008363bcbc306577aadf8dba91",
+    "docs/PROJECT_STATUS.md": "15e0d003f975b393a65a70e1fbfc3d6abd8d4d2fd54cdff174b925b6c9395049",
+    "docs/CHANGELOG.md": "8bd8c79e682ed358ecaac98a1429d680c774d187b581418c1a85538026ee3f7b",
     "AGENTS.md": "a2663b4bb80336bd94814fff6af458594046b409d08ccdff70d51798c4c51c28",
     "README_TANPHAT.md": "405fa341eb32b5cfa3d590f5ba8c68dc181026c7cfc2a851dbfd37fb27bc9bf2",
     "docs/AI_CHANGE_WORKFLOW.md": "4ddfe38288530a0998e9e298d567046a8365281eb59d3c5f0cb7573d3949992d",
@@ -20,6 +20,6 @@
     "docs/architecture/TP_PRODUCT_NAMING.md": "fee6aa742efdf781e2aa78ae3110630aac25b36e179b650dbe330e0577636e5c"
   },
   "reported_checks": [
-    "tp_data_admin 17/17 PASS on tp_tanphat_test; ruff F,E9; XML parse; git diff --check"
+    "rel-20261209-001 PRODUCTION RELEASED OK; PRE=POST; health 200"
   ]
 }
