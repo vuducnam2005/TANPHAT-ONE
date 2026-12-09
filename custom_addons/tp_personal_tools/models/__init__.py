@@ -5,3 +5,4 @@ from . import operation_token
 from . import personal_calendar
 from . import personal_discuss
 from . import personal_task
+from . import room_booking

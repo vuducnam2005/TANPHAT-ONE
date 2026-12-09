@@ -16,19 +16,26 @@ Key guarantees enforced at ORM/backend level:
 
 import base64
 import html
+import logging
 from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 from markupsafe import Markup
 
-from odoo import Command, api, fields, models
+from odoo import SUPERUSER_ID, Command, api, fields, models
 from odoo.exceptions import AccessError, MissingError, ValidationError
 from odoo.fields import Domain
 from odoo.tools import SQL, html2plaintext, html_sanitize
 
 from odoo.addons.tp_branding.release_registry import is_feature_released
 
+_logger = logging.getLogger(__name__)
+
 MAX_EVENT_ATTACHMENT_BYTES = 25 * 1024 * 1024  # 25 MB
+ROOM_BUS_TYPE = "tp_personal_tools/room_booking_updated"
+ROOM_TOUCH_FIELDS = frozenset(
+    {"tp_room_id", "tp_room_booking_state", "start", "stop", "start_date", "stop_date", "allday", "active"},
+)
 
 PRIVATE_SEARCH_SENSITIVE_ROOTS = frozenset(
     {
@@ -94,6 +101,67 @@ def _parse_local_iso_to_utc(env, iso_str):
     except ValueError as exc:
         raise ValidationError(env._("Định dạng ngày giờ sự kiện chưa hợp lệ.")) from exc
     return dt_local.astimezone(ZoneInfo("UTC")).replace(tzinfo=None)
+
+
+def _booking_tz(env):
+    """Business timezone used to turn all-day room bookings into real UTC intervals."""
+    tz_name = env.company.partner_id.tz or env.user.tz or "Asia/Ho_Chi_Minh"
+    try:
+        return ZoneInfo(tz_name)
+    except (ValueError, KeyError, OSError):  # unknown / malformed tz name
+        return ZoneInfo("Asia/Ho_Chi_Minh")
+
+
+def _local_midnight_utc(day, tz):
+    return datetime.combine(day, time.min, tzinfo=tz).astimezone(ZoneInfo("UTC")).replace(tzinfo=None)
+
+
+def _local_dates_between(start_utc, stop_utc, tz, limit=62):
+    """Local calendar dates touched by [start_utc, stop_utc) (bounded for long/odd events)."""
+    if not start_utc or not stop_utc:
+        return []
+    first = start_utc.replace(tzinfo=ZoneInfo("UTC")).astimezone(tz).date()
+    last_moment = (stop_utc - timedelta(seconds=1)) if stop_utc > start_utc else stop_utc
+    last = last_moment.replace(tzinfo=ZoneInfo("UTC")).astimezone(tz).date()
+    out = []
+    day = first
+    while day <= last and len(out) < limit:
+        out.append(day.isoformat())
+        day += timedelta(days=1)
+    return out
+
+
+def _fmt_slot(start_utc, stop_utc, tz, allday=False):
+    """'09/12/2026 09:00 - 10:30' label (end date shown when the slot crosses midnight)."""
+    st = start_utc.replace(tzinfo=ZoneInfo("UTC")).astimezone(tz)
+    en = stop_utc.replace(tzinfo=ZoneInfo("UTC")).astimezone(tz)
+    if allday:
+        last = (en - timedelta(seconds=1)).date()
+        if last == st.date():
+            return f"{st.strftime('%d/%m/%Y')} (cả ngày)"
+        return f"{st.strftime('%d/%m/%Y')} – {last.strftime('%d/%m/%Y')} (cả ngày)"
+    if en.date() == st.date():
+        return f"{st.strftime('%d/%m/%Y %H:%M')} – {en.strftime('%H:%M')}"
+    return f"{st.strftime('%d/%m/%Y %H:%M')} – {en.strftime('%d/%m/%Y %H:%M')}"
+
+
+class RoomConflictError(ValidationError):
+    """Business error raised when a room slot is already taken (message safe for any viewer)."""
+
+    def __init__(self, env, room, conflict, tz):
+        self.room_id = room.id
+        self.room_name = room.name or ""
+        self.conflict = conflict
+        self.slot_label = _fmt_slot(conflict["start"], conflict["stop"], tz, conflict.get("allday"))
+        super().__init__(
+            env._(
+                "Phòng họp '%(room)s' đã có lịch xác nhận trùng giờ (%(slot)s — %(title)s). "
+                "Vui lòng chọn phòng khác hoặc đổi khung giờ.",
+                room=self.room_name,
+                slot=self.slot_label,
+                title=conflict["title"],
+            ),
+        )
 
 
 class PersonalCalendarAttendee(models.Model):
@@ -166,30 +234,163 @@ class PersonalCalendarEvent(models.Model):
         export_string_translation=False,
     )
 
+    tp_booking_start = fields.Datetime(
+        string="Bắt đầu chiếm phòng",
+        compute="_compute_tp_booking_interval",
+        store=True,
+        export_string_translation=False,
+        help="Mốc UTC thực tế phòng bị chiếm. Lịch cả ngày được quy đổi từ 00:00 theo múi giờ công ty.",
+    )
+    tp_booking_stop = fields.Datetime(
+        string="Kết thúc chiếm phòng",
+        compute="_compute_tp_booking_interval",
+        store=True,
+        export_string_translation=False,
+    )
+
+    # OFFICE-ROOM-002: the overlap query (room + interval, confirmed & active only) is the hot path of
+    # every booking write and of the day board; one partial composite index serves both.
+    _tp_room_slot_idx = models.Index(
+        "(tp_room_id, tp_booking_start, tp_booking_stop) "
+        "WHERE tp_room_booking_state = 'confirmed' AND active IS TRUE",
+    )
+
+    @api.model
+    def _get_public_fields(self):
+        """The occupied room interval is busy/free information, like start/stop.
+
+        Native calendar masks every non-public field of someone else's private event by writing
+        False into the shared record cache; the overlap guard and the board read these fields
+        (also with sudo) right after such a read, so they must stay readable. Title, notes and
+        attendees stay private.
+        """
+        return super()._get_public_fields() | {
+            "tp_booking_start",
+            "tp_booking_stop",
+            "tp_room_id",
+            "tp_room_booking_state",
+        }
+
+    @api.depends("allday", "start", "stop", "start_date", "stop_date")
+    def _compute_tp_booking_interval(self):
+        """Real occupied interval in UTC.
+
+        Native all-day events store ``start``/``stop`` as 08:00/18:00 of the *date* (not UTC), so
+        comparing them with timed bookings is wrong. All-day bookings occupy the whole local days
+        in the company timezone; timed bookings use ``start``/``stop`` unchanged.
+        """
+        tz = _booking_tz(self.env)
+        for ev in self:
+            if ev.allday:
+                d_start = ev.start_date or (ev.start and ev.start.date())
+                d_stop = ev.stop_date or (ev.stop and ev.stop.date()) or d_start
+                if not d_start:
+                    ev.tp_booking_start = ev.tp_booking_stop = False
+                    continue
+                d_stop = max(d_stop, d_start)
+                ev.tp_booking_start = _local_midnight_utc(d_start, tz)
+                ev.tp_booking_stop = _local_midnight_utc(d_stop + timedelta(days=1), tz)
+            else:
+                ev.tp_booking_start = ev.start or False
+                ev.tp_booking_stop = ev.stop or False
+
     @api.model
     def _tp_acquire_room_locks(self, room_ids):
-        """Acquire exclusive `FOR UPDATE` locks on `tp_meeting_room` in deterministic ID order.
+        """Lock the rooms (`FOR UPDATE`, ascending id) and bump their row version.
 
         Must be called BEFORE inserting/updating `calendar_event` rows so PostgreSQL never
         takes a foreign-key `FOR KEY SHARE` lock on `tp_meeting_room` first and deadlocks
         when two transactions simultaneously upgrade `FOR KEY SHARE` -> `FOR UPDATE`.
+
+        Fresh data after the lock (OFFICE-ROOM-002): Odoo runs every request in REPEATABLE READ,
+        so a booking committed by the transaction we waited for is invisible to our snapshot.
+        The no-op ``UPDATE`` gives the room row a new version inside the lock; a transaction that
+        queued on the same room then fails `FOR UPDATE` with a serialization error once we
+        commit, and Odoo retries its whole request on a new snapshot that sees our booking (the
+        overlap check then reports a normal business conflict). Same room → strictly serialized;
+        different rooms never wait for each other. Taking the same lock twice is a no-op.
         """
         clean_ids = sorted({int(r) for r in (room_ids or []) if r})
         for rid in clean_ids:
             self.env.cr.execute(
                 SQL("SELECT id FROM tp_meeting_room WHERE id = %s FOR UPDATE", rid)
             )
+            self.env.cr.execute(
+                SQL("UPDATE tp_meeting_room SET write_date = write_date WHERE id = %s", rid),
+            )
+
+    @api.model
+    def _tp_room_overlap_domain(self, room_id, start_utc, stop_utc, exclude_ids=()):
+        """existing.start < proposed.stop AND existing.stop > proposed.start (touching slots allowed)."""
+        dom = [
+            ("active", "=", True),
+            ("tp_room_id", "=", int(room_id)),
+            ("tp_room_booking_state", "=", "confirmed"),
+            ("tp_booking_start", "<", stop_utc),
+            ("tp_booking_stop", ">", start_utc),
+        ]
+        ids = [int(i) for i in (exclude_ids or ()) if i]
+        if ids:
+            dom.append(("id", "not in", ids))
+        return dom
+
+    _TP_BOOKING_READ_FIELDS = (
+        "name", "privacy", "user_id", "create_uid", "partner_ids", "calendar_id", "allday",
+        "recurrency", "write_date", "tp_room_id", "tp_booking_start", "tp_booking_stop",
+    )
+
+    def _tp_sudo_prefetch(self):
+        """Load, as superuser and in one query, every field the booking payloads and the
+        caller-side privacy checks read.
+
+        Native ``_fetch_query`` writes "Bận"/False into the transaction-wide cache when the
+        caller's env fetches events that are private to them, and its nested check can also
+        hit public events of the same prefetch batch. With these fields already cached by the
+        superuser, the caller-env checks read the cache and never fetch, so a public title is
+        never replaced by "Bận" and a private one is still hidden by the explicit check.
+        """
+        recs = self.sudo()
+        fnames = list(self._TP_BOOKING_READ_FIELDS)
+        recs.flush_recordset(fnames)
+        recs.invalidate_recordset(fnames)
+        recs.fetch(fnames)
+        return recs
+
+    def _tp_room_conflict_payload(self, caller_env):
+        """Privacy-safe description of a blocking booking (title hidden for private events)."""
+        self.ensure_one()
+        self._tp_sudo_prefetch()
+        is_priv = self.with_env(caller_env)._check_private_event_conditions()
+        return {
+            "event_id": self.id,
+            "start": self.tp_booking_start,
+            "stop": self.tp_booking_stop,
+            "allday": bool(self.allday),
+            "title": "Khung giờ bận" if is_priv else (self.name or "Cuộc họp đã xác nhận"),
+            "is_private": bool(is_priv),
+        }
+
+    @api.model
+    def _tp_find_room_conflict(self, room_id, start_utc, stop_utc, exclude_ids=()):
+        """First confirmed booking overlapping the slot, as seen by this transaction.
+
+        Under the room lock this snapshot is current: a concurrent booking of the same room
+        forces a serialization retry (see `_tp_acquire_room_locks`), so no second cursor is
+        needed — and our own uncommitted moves/deletes (recurrence rewrites) are respected.
+        """
+        dom = self._tp_room_overlap_domain(room_id, start_utc, stop_utc, exclude_ids)
+        hit = self.sudo().search(dom, order="tp_booking_start asc, id asc", limit=1)
+        return hit._tp_room_conflict_payload(self.env) if hit else None
 
     def _tp_lock_and_check_room_conflicts(self):
         """Serialize room bookings via PostgreSQL `FOR UPDATE` on `tp_meeting_room` + fresh snapshot read.
 
         Guarantees:
         1. Two simultaneous transactions booking the same room for overlapping times
-           cannot both commit; the second waits cleanly on `_tp_acquire_room_locks`, then
-           inspects both current-tx rows and latest committed rows (`registry.cursor()`)
-           to work deterministically even under Odoo's `REPEATABLE READ` isolation.
+           cannot both commit; the second waits on `_tp_acquire_room_locks`, is retried by Odoo
+           on a fresh snapshot and then sees the first booking (`_tp_find_room_conflict`).
         2. Cancelled bookings (`tp_room_booking_state != 'confirmed'`) or archived
-           events (`active = False`) immediately release the slot.
+           events (`active = False`) immediately release the slot; adjacent slots never conflict.
         3. Private event titles are masked as `'Khung giờ bận'` in conflict errors.
         """
         confirmed_events = self.filtered(
@@ -215,71 +416,60 @@ class PersonalCalendarEvent(models.Model):
                         room=room.name,
                     )
                 )
-            dom = [
-                ("active", "=", True),
-                ("tp_room_id", "=", room.id),
-                ("tp_room_booking_state", "=", "confirmed"),
-                ("id", "!=", ev.id),
-                ("start", "<", ev.stop),
-                ("stop", ">", ev.start),
-            ]
-            conflict_data = None
-            conflict_local = self.sudo().search(dom, order="start asc", limit=1)
-            if conflict_local:
-                cf_user = conflict_local.with_env(self.env)
-                conflict_data = {
-                    "allday": bool(conflict_local.allday),
-                    "start_date": conflict_local.start_date,
-                    "start": conflict_local.start,
-                    "stop": conflict_local.stop,
-                    "name": conflict_local.name,
-                    "is_priv": cf_user._check_private_event_conditions(),
-                }
-            elif not getattr(self.env.registry, "in_test_mode", lambda: False)():
-                # Fresh read-only snapshot acquired AFTER holding the `FOR UPDATE` room lock,
-                # seeing bookings committed by concurrent transactions while we waited on the lock!
-                with self.env.registry.cursor() as cr_latest:
-                    env_latest = api.Environment(cr_latest, self.env.uid, dict(self.env.context))
-                    cf_ext = (
-                        env_latest["calendar.event"]
-                        .sudo()
-                        .search(dom, order="start asc", limit=1)
-                    )
-                    if cf_ext:
-                        cf_ext_user = cf_ext.with_env(env_latest)
-                        conflict_data = {
-                            "allday": bool(cf_ext.allday),
-                            "start_date": cf_ext.start_date,
-                            "start": cf_ext.start,
-                            "stop": cf_ext.stop,
-                            "name": cf_ext.name,
-                            "is_priv": cf_ext_user._check_private_event_conditions(),
-                        }
+            start_utc, stop_utc = ev.tp_booking_start, ev.tp_booking_stop
+            if not start_utc or not stop_utc or stop_utc <= start_utc:
+                raise ValidationError(self.env._("Thời lượng họp phải lớn hơn 0."))
+            conflict = self._tp_find_room_conflict(room.id, start_utc, stop_utc, exclude_ids=[ev.id])
+            if conflict:
+                raise RoomConflictError(self.env, room, conflict, tz)
 
-            if conflict_data:
-                if conflict_data["allday"]:
-                    slot_str = (
-                        f"{conflict_data['start_date'].strftime('%d/%m/%Y')} (Cả ngày)"
-                        if conflict_data["start_date"]
-                        else "Cả ngày"
-                    )
-                else:
-                    st_loc = conflict_data["start"].replace(tzinfo=ZoneInfo("UTC")).astimezone(tz)
-                    en_loc = conflict_data["stop"].replace(tzinfo=ZoneInfo("UTC")).astimezone(tz)
-                    slot_str = f"{st_loc.strftime('%d/%m/%Y %H:%M')} – {en_loc.strftime('%H:%M')}"
-                conflict_title = (
-                    "Khung giờ bận"
-                    if conflict_data["is_priv"]
-                    else (conflict_data["name"] or "Cuộc họp đã xác nhận")
-                )
-                raise ValidationError(
-                    self.env._(
-                        "Phòng họp '%(room)s' đã có lịch xác nhận trùng giờ (%(slot)s — %(title)s). Vui lòng chọn phòng khác hoặc đổi khung giờ.",
-                        room=room.name,
-                        slot=slot_str,
-                        title=conflict_title,
-                    )
-                )
+    def _tp_room_touch_snapshot(self):
+        """(room ids, local dates) currently occupied by these events — for realtime refresh."""
+        rooms, dates = set(), set()
+        tz = _booking_tz(self.env)
+        for ev in self:
+            if not ev.tp_room_id or ev.tp_room_booking_state != "confirmed":
+                continue
+            rooms.add(ev.tp_room_id.id)
+            dates.update(_local_dates_between(ev.tp_booking_start, ev.tp_booking_stop, tz))
+        return rooms, dates
+
+    @api.model
+    def _tp_room_notify_changed(self, room_ids, dates):
+        """Tell open booking boards to refresh — only after the transaction committed.
+
+        Payload carries room ids and dates only (no title/organizer), so private bookings never leak
+        through the bus. One message per transaction to every internal user (group channel).
+        """
+        if not room_ids:
+            return
+        data = self.env.cr.postcommit.data.setdefault(
+            "tp_room_board_changes", {"rooms": set(), "dates": set(), "queued": False},
+        )
+        data["rooms"].update(int(r) for r in room_ids)
+        data["dates"].update(str(d) for d in dates)
+        if data["queued"]:
+            return
+        data["queued"] = True
+        dbname = self.env.cr.dbname
+        registry = self.env.registry
+
+        def _send():
+            payload = {
+                "room_ids": sorted(data["rooms"]),
+                "dates": sorted(data["dates"]),
+                "at": fields.Datetime.now().isoformat(),
+            }
+            try:
+                with registry.cursor() as cr:
+                    benv = api.Environment(cr, SUPERUSER_ID, {})
+                    group = benv.ref("base.group_user", raise_if_not_found=False)
+                    if group:
+                        benv["bus.bus"]._sendone(group, ROOM_BUS_TYPE, payload)
+            except Exception:
+                _logger.warning("Room board refresh not sent for %s", dbname, exc_info=True)
+
+        self.env.cr.postcommit.add(_send)
 
     @api.model_create_multi
     def create(self, vals_list):
@@ -298,6 +488,8 @@ class PersonalCalendarEvent(models.Model):
             self._tp_acquire_room_locks(lock_rids)
         events = super().create(prepared)
         events._tp_lock_and_check_room_conflicts()
+        rooms, dates = events._tp_room_touch_snapshot()
+        self._tp_room_notify_changed(rooms, dates)
         return events
 
     def _tp_is_admin_actor(self):
@@ -438,30 +630,22 @@ class PersonalCalendarEvent(models.Model):
                 write_vals.setdefault("tp_room_booking_state", "none")
             elif "tp_room_booking_state" not in write_vals:
                 write_vals["tp_room_booking_state"] = "confirmed"
+        room_touch = bool(ROOM_TOUCH_FIELDS & set(write_vals))
+        before_rooms, before_dates = self._tp_room_touch_snapshot() if room_touch else (set(), set())
+
         if write_vals.get("active") is False and "tp_room_booking_state" not in write_vals:
             # Archiving/cancelling an event releases any confirmed room slot cleanly
             booked = self.filtered(lambda e: e.tp_room_id and e.tp_room_booking_state == "confirmed")
             if booked:
                 booked_vals = dict(write_vals, tp_room_booking_state="cancelled")
                 others = self - booked
-                res = True
-                if booked:
-                    res = super(PersonalCalendarEvent, booked).write(booked_vals) and res
+                res = super(PersonalCalendarEvent, booked).write(booked_vals)
                 if others:
                     res = super(PersonalCalendarEvent, others).write(write_vals) and res
+                self._tp_room_notify_changed(before_rooms, before_dates)
                 return res
 
-        room_touch_fields = {
-            "tp_room_id",
-            "tp_room_booking_state",
-            "start",
-            "stop",
-            "start_date",
-            "stop_date",
-            "allday",
-            "active",
-        }
-        if room_touch_fields & set(write_vals):
+        if room_touch:
             pre_lock_rids = set(self.mapped("tp_room_id").ids)
             if write_vals.get("tp_room_id"):
                 pre_lock_rids.add(int(write_vals["tp_room_id"]))
@@ -469,8 +653,13 @@ class PersonalCalendarEvent(models.Model):
                 self._tp_acquire_room_locks(pre_lock_rids)
 
         res = super().write(write_vals)
-        if room_touch_fields & set(write_vals):
-            self._tp_lock_and_check_room_conflicts()
+        if room_touch:
+            # A recurrence rewrite may have replaced some of these records: check what still exists
+            # (new occurrences went through create() and were checked there).
+            alive = self.exists()
+            alive._tp_lock_and_check_room_conflicts()
+            after_rooms, after_dates = alive._tp_room_touch_snapshot()
+            self._tp_room_notify_changed(before_rooms | after_rooms, before_dates | after_dates)
         return res
 
     def unlink(self):
@@ -480,7 +669,10 @@ class PersonalCalendarEvent(models.Model):
                     raise AccessError(
                         self.env._("Chỉ người chủ trì hoặc chủ sở hữu lịch mới có quyền xóa sự kiện này.")
                     )
-        return super().unlink()
+        rooms, dates = self._tp_room_touch_snapshot()
+        res = super().unlink()
+        self._tp_room_notify_changed(rooms, dates)
+        return res
 
     @api.model
     def tp_get_calendar_bootstrap(self):
@@ -694,7 +886,7 @@ class PersonalCalendarEvent(models.Model):
 
         # sudo search ONLY to check busy intervals of invited internal colleagues,
         # then strictly mask private fields via _check_private_event_conditions()!
-        overlapping = self.sudo().search(dom, order="start asc", limit=30)
+        overlapping = self.sudo().search(dom, order="start asc", limit=30)._tp_sudo_prefetch()
         partner_names = {
             p.id: p.name for p in self.env["res.partner"].sudo().browse(pids).exists()
         }

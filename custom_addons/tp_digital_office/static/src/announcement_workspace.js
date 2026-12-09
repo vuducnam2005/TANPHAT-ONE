@@ -99,6 +99,55 @@ const LIST_SECTIONS = ["inbox", "ack", "drafts", "sent", "all"];
 const SLUG_TO_SECTION = Object.fromEntries(Object.entries(ANN_SECTIONS).map(([k, v]) => [v.slug, k]));
 const DEFAULT_TAB = { inbox: "all", ack: "pending", drafts: "all", sent: "all", all: "all", grants: "all", log: "all" };
 
+/**
+ * ANN-NAV-004 — the four pages of "Văn phòng số › Thông báo" (grouped sidebar leaves). A page
+ * groups backend sections as in-page tabs; every tab keeps its own ?muc= URL, so old links,
+ * bookmarks, bell links, F5 and Back/Forward keep working unchanged.
+ */
+export const ANN_PAGES = {
+    inbox: {
+        title: "Thông báo nhận",
+        icon: "inbox",
+        desc: "Thông báo gửi tới bạn. Mở thông báo để ghi nhận “Đã xem”; thông báo cần xác nhận phải bấm “Xác nhận đã đọc”.",
+        tabs: [
+            { section: "inbox", tab: "all", label: "Tất cả thông báo của tôi" },
+            { section: "inbox", tab: "unread", label: "Chưa đọc" },
+            { section: "ack", tab: "pending", label: "Cần xác nhận" },
+            { section: "ack", tab: "overdue", label: "Quá hạn xác nhận" },
+            { section: "ack", tab: "acked", label: "Đã xác nhận" },
+            { section: "inbox", tab: "read", label: "Đã xem" },
+        ],
+    },
+    created: {
+        title: "Thông báo đã tạo",
+        icon: "edit_note",
+        desc: "Bản nháp bạn đang soạn và thông báo bạn đã phát, kèm tình hình tiếp nhận.",
+        tabs: [
+            { section: "drafts", tab: "all", label: "Bản nháp" },
+            { section: "sent", tab: "all", label: "Đã phát" },
+            { section: "sent", tab: "active", label: "Đang hiệu lực" },
+            { section: "sent", tab: "revoked", label: "Đã thu hồi" },
+            { section: "sent", tab: "superseded", label: "Đã thay thế" },
+        ],
+    },
+    all: {
+        title: "Toàn bộ thông báo",
+        icon: "stacks",
+        desc: ANN_SECTIONS.all.desc,
+        tabs: ANN_SECTIONS.all.tabs.map(([tab, label]) => ({ section: "all", tab, label })),
+    },
+    admin: {
+        title: "Quản trị thông báo",
+        icon: "admin_panel_settings",
+        desc: "Chỉ Admin hệ thống. Cấp, gia hạn, thu hồi quyền phát thông báo và xem Nhật ký quản trị (chỉ đọc).",
+        tabs: [
+            { section: "grants", tab: "all", label: "Quyền phát thông báo" },
+            { section: "log", tab: "all", label: "Nhật ký quản trị" },
+        ],
+    },
+};
+export const ANN_PAGE_OF = { inbox: "inbox", ack: "inbox", drafts: "created", sent: "created", all: "all", grants: "admin", log: "admin" };
+
 const annPrefs = proxy({ collapsed: false });
 try {
     const raw = browser.localStorage.getItem(PREFS_STORAGE_KEY);
@@ -407,8 +456,10 @@ export class TpAnnouncementCenter extends Component {
 
         onWillStart(async () => {
             const explicit = this._resolveEntry();
+            this._syncNavPage();
             await this._loadNav();
             this._guardSection(explicit);
+            this._syncNavPage();
             const target = this._extractRouteTarget();
             if (target.mode === "compose") {
                 await this.openCompose(this._rememberedComposeDraft(), { skipRoute: true });
@@ -431,6 +482,7 @@ export class TpAnnouncementCenter extends Component {
         onPatched(() => this._syncModalFocus());
 
         onMounted(() => {
+            this._navMounted = true;
             this._busHandler = (ev) => this._onBusEvent(ev.detail || ev);
             this.busService.subscribe("tp_digital_office/announcement_updated", this._busHandler);
             if (this.state.viewMode === "list") {
@@ -613,12 +665,6 @@ export class TpAnnouncementCenter extends Component {
         return isGroupedApp(this.menuService.getCurrentApp()?.xmlid || "");
     }
 
-    tabLeaves() {
-        return this.sidebarGroups()
-            .flatMap((grp) => grp.items)
-            .filter((leaf) => leaf.key !== "home");
-    }
-
     toggleCollapse() {
         annPrefs.collapsed = !annPrefs.collapsed;
         try {
@@ -691,6 +737,90 @@ export class TpAnnouncementCenter extends Component {
                 return Boolean(n.can_view_audit);
         }
         return false;
+    }
+
+    // ------------------------------------------------------------------
+    // ANN-NAV-004: pages (grouped sidebar leaves) and their in-page tabs
+    // ------------------------------------------------------------------
+    pageKey(section = null) {
+        return ANN_PAGE_OF[section || this.state.section] || "inbox";
+    }
+
+    pageInfo() {
+        return ANN_PAGES[this.pageKey()];
+    }
+
+    pageTabs() {
+        if (this.state.forbidden) {
+            return [];
+        }
+        return this.pageInfo().tabs.filter((t) => this.sectionAllowed(t.section));
+    }
+
+    isPageTabActive(t) {
+        if (t.section !== this.state.section) {
+            return false;
+        }
+        return !ANN_SECTIONS[t.section].tabs.length || t.tab === this.state.tab;
+    }
+
+    /** Real counts only: the open section's own tab counts, else the nav badges, else none. */
+    pageTabCount(t) {
+        if (t.section === this.state.section && this.isListSection()) {
+            const counts = this.state.tabCounts || {};
+            if (t.tab in counts) {
+                return counts[t.tab] || 0;
+            }
+        }
+        const n = this.state.nav;
+        const fromNav = {
+            "inbox:unread": n.unread_count,
+            "ack:pending": n.need_ack_count,
+            "ack:overdue": n.overdue_count,
+            "drafts:all": n.draft_count,
+            "sent:all": n.sent_count,
+            "all:takeover": n.takeover_count,
+        }[`${t.section}:${t.tab}`];
+        return fromNav === undefined || !this.state.navLoaded ? null : fromNav || 0;
+    }
+
+    async selectPageTab(t) {
+        if (t.section === this.state.section && this.state.viewMode === "list" && !this.state.forbidden) {
+            await this.setTab(t.tab);
+            return;
+        }
+        await this.navigate(t.section, { tab: ANN_SECTIONS[t.section].tabs.length ? t.tab : null });
+    }
+
+    /** Arrow keys move between tabs (WAI-ARIA tabs pattern, manual activation). */
+    onPageTabKeydown(ev) {
+        if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(ev.key)) {
+            return;
+        }
+        const tabs = [...ev.currentTarget.querySelectorAll("[role=tab]")];
+        const idx = tabs.indexOf(document.activeElement);
+        if (idx < 0) {
+            return;
+        }
+        ev.preventDefault();
+        const next =
+            ev.key === "Home" ? 0 : ev.key === "End" ? tabs.length - 1 : (idx + (ev.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length;
+        tabs[next].focus();
+    }
+
+    /**
+     * Tell the grouped sidebar which page is on screen: the page travels in the action context
+     * (the sidebar matches leaves by it) and a sync is requested for in-place page changes.
+     */
+    _syncNavPage() {
+        const ctx = this.props?.action?.context;
+        const page = this.pageKey();
+        if (ctx && typeof ctx === "object" && ctx.tp_ann_page !== page) {
+            ctx.tp_ann_page = page;
+            if (this._navMounted) {
+                this.env.bus.trigger("TP_NAV:SYNC");
+            }
+        }
     }
 
     sidebarGroups() {
@@ -915,6 +1045,16 @@ export class TpAnnouncementCenter extends Component {
             return true;
         }
         const slug = this._routeState().muc;
+        const ctxPage = this.props?.action?.context?.tp_ann_page;
+        if (ctxPage && ANN_PAGES[ctxPage]) {
+            // Opened from a sidebar leaf: the page decides; inside it the URL tab, else the
+            // tab the user last used on that page, else the page's first tab.
+            const candidates = [SLUG_TO_SECTION[slug], this._memo.current];
+            const section =
+                candidates.find((c) => c && ANN_PAGE_OF[c] === ctxPage) || ANN_PAGES[ctxPage].tabs[0].section;
+            this._applyMemo(section);
+            return true;
+        }
         if (slug && SLUG_TO_SECTION[slug]) {
             this._applyMemo(SLUG_TO_SECTION[slug]);
             return true;
@@ -978,6 +1118,7 @@ export class TpAnnouncementCenter extends Component {
      * action state so the action service pushes it (also on first load) and Back/Forward/F5 reopen it.
      */
     _setRoute(resId) {
+        this._syncNavPage();
         try {
             if (this.props.updateActionState) {
                 this.props.updateActionState({ resId: resId || false, muc: this._slug() });
@@ -1063,17 +1204,18 @@ export class TpAnnouncementCenter extends Component {
         return (this.state.tabCounts || {})[tab] || 0;
     }
 
-    tabTone(tab) {
-        if (this.state.section === "inbox" && tab === "unread") {
+    tabTone(tab, section = null) {
+        section = section || this.state.section;
+        if (section === "inbox" && tab === "unread") {
             return "is-blue";
         }
-        if (this.state.section === "ack" && tab === "overdue") {
+        if (section === "ack" && tab === "overdue") {
             return "is-red";
         }
-        if (this.state.section === "ack" && tab === "pending") {
+        if (section === "ack" && tab === "pending") {
             return "is-orange";
         }
-        if (this.state.section === "all" && tab === "takeover") {
+        if (section === "all" && tab === "takeover") {
             return "is-orange";
         }
         return "";
@@ -1295,6 +1437,7 @@ export class TpAnnouncementCenter extends Component {
         if (nav) {
             Object.assign(this.state.nav, nav);
             this.state.navLoaded = true;
+            this.env.bus.trigger("TP_ANN:NAV_DATA", { ...nav });
         }
         if (authority) {
             this.state.authority = authority;

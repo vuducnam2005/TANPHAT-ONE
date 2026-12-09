@@ -82,25 +82,6 @@
             <t t-if="!this.groupedShell()" t-call="tp_digital_office.AnnouncementSidebar"/>
 
             <main class="tp-ann-main" t-ref="this.mainRef" aria-live="off">
-                <nav t-if="this.groupedShell()" class="tp-ann-tabs" aria-label="Danh mục Thông báo nội bộ">
-                    <button t-if="this.state.nav.can_publish" type="button" class="tp-ann-tab is-compose"
-                            t-att-class="{'is-active': this.state.viewMode === 'compose'}"
-                            t-att-aria-pressed="this.state.viewMode === 'compose' ? 'true' : 'false'"
-                            t-on-click="this.onComposeClick">
-                        <i class="oi" data-icon="edit_square" aria-hidden="true"/>
-                        <span>Soạn thông báo</span>
-                    </button>
-                    <a t-foreach="this.tabLeaves()" t-as="leaf" t-key="leaf.key"
-                       class="tp-ann-tab" t-att-href="leaf.href"
-                       t-att-class="{'is-active': this.isLeafActive(leaf)}"
-                       t-att-aria-current="this.isLeafActive(leaf) ? 'page' : null"
-                       t-on-click="(ev) => this.onLeafClick(ev, leaf)">
-                        <i class="oi" t-att-data-icon="leaf.icon" aria-hidden="true"/>
-                        <span t-esc="leaf.name"/>
-                        <span t-if="leaf.badge" class="tp-ann-tab-badge" t-att-class="leaf.tone"
-                              t-att-aria-label="leaf.badge + ' mục'"><t t-esc="this.badgeText(leaf.badge)"/></span>
-                    </a>
-                </nav>
                 <div t-if="this.mode() === 'mobile' and !this.groupedShell()" class="tp-ann-mobilebar">
                     <button type="button" class="tp-ann-menu-toggle" t-ref="this.menuBtnRef"
                             aria-controls="tp_ann_sidebar" t-att-aria-expanded="this.state.drawer ? 'true' : 'false'"
@@ -129,13 +110,15 @@
                     <!-- ============================ A. SECTION PAGES ============================ -->
                     <t t-if="this.state.viewMode === 'list'">
                         <t t-set="sec" t-value="this.sectionInfo()"/>
+                        <t t-set="grouped" t-value="this.groupedShell()"/>
+                        <t t-set="pg" t-value="this.pageInfo()"/>
                         <header class="tp-ann-head">
                             <div class="tp-ann-head-text">
                                 <h1 class="tp-ann-title">
-                                    <span class="tp-ann-title-ico" aria-hidden="true"><i class="oi" t-att-data-icon="sec.icon"/></span>
-                                    <span t-esc="sec.title"/>
+                                    <span class="tp-ann-title-ico" aria-hidden="true"><i class="oi" t-att-data-icon="grouped ? pg.icon : sec.icon"/></span>
+                                    <span t-esc="grouped ? pg.title : sec.title"/>
                                 </h1>
-                                <p class="tp-ann-desc" t-esc="sec.desc"/>
+                                <p class="tp-ann-desc" t-esc="grouped ? pg.desc : sec.desc"/>
                             </div>
                             <div class="tp-ann-head-actions">
                                 <button t-if="this.state.section === 'grants' and this.state.nav.can_manage_grants and !this.state.forbidden"
@@ -150,6 +133,22 @@
                                 </button>
                             </div>
                         </header>
+
+                        <!-- ANN-NAV-004: the page's sections as in-page tabs (each keeps its ?muc= URL). -->
+                        <t t-set="ptabs" t-value="grouped ? this.pageTabs() : []"/>
+                        <div t-if="ptabs.length > 1" class="tp-ann-tabs tp-ann-pagetabs" role="tablist" data-tp-hscroll=""
+                             t-att-aria-label="pg.title" t-on-keydown="this.onPageTabKeydown">
+                            <button t-foreach="ptabs" t-as="pt" t-key="pt.section + ':' + pt.tab" type="button" role="tab"
+                                    class="tp-ann-tab" t-att-class="{'is-active': this.isPageTabActive(pt)}"
+                                    t-att-aria-selected="this.isPageTabActive(pt) ? 'true' : 'false'"
+                                    t-att-aria-controls="'tp_ann_panel'"
+                                    t-att-tabindex="this.isPageTabActive(pt) ? '0' : '-1'"
+                                    t-on-click="() => this.selectPageTab(pt)">
+                                <span t-esc="pt.label"/>
+                                <t t-set="ptc" t-value="this.pageTabCount(pt)"/>
+                                <span t-if="ptc !== null" class="tp-ann-tab-count" t-att-class="this.tabTone(pt.tab, pt.section)"><t t-esc="ptc"/></span>
+                            </button>
+                        </div>
 
                         <t t-if="this.state.forbidden">
                             <t t-call="tp_digital_office.AnnouncementEmpty"
@@ -183,7 +182,7 @@
                                 </div>
                             </section>
 
-                            <div t-if="sec.tabs.length" class="tp-ann-tabs" role="tablist" t-att-aria-label="sec.title">
+                            <div t-if="!grouped and sec.tabs.length" class="tp-ann-tabs" role="tablist" t-att-aria-label="sec.title">
                                 <button t-foreach="sec.tabs" t-as="tb" t-key="tb[0]" type="button" role="tab" class="tp-ann-tab"
                                         t-att-class="{'is-active': this.state.tab === tb[0]}"
                                         t-att-aria-selected="this.state.tab === tb[0] ? 'true' : 'false'"
@@ -193,7 +192,7 @@
                                 </button>
                             </div>
 
-                            <section class="tp-ann-panel is-flush" role="tabpanel">
+                            <section id="tp_ann_panel" class="tp-ann-panel is-flush" role="tabpanel">
                                 <div class="tp-ann-filters">
                                     <div class="tp-ann-search">
                                         <i class="oi" data-icon="search" aria-hidden="true"/>

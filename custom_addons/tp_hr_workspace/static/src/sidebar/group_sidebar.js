@@ -1,6 +1,7 @@
 import { computed, proxy } from "@odoo/owl";
 import { router } from "@web/core/browser/router";
 import { registry } from "@web/core/registry";
+import { useBus } from "@web/core/utils/hooks";
 import { WebClient } from "@web/webclient/webclient";
 import {
     LEGACY_NAV_SECTION_MAP,
@@ -48,9 +49,14 @@ function leafContextApplied(leaf, actionContext) {
  *     appXmlid: "tp_request.menu_root",           // root app the adapter speaks for
  *     ownsAction(action) -> boolean,              // inner action of that app (sets current app)
  *     leafXmlids(action, controllerModel) -> [],  // candidate leaf menu XML IDs, best first
- *     setup(sidebar) -> { badge(leaf) -> number, badgeTone(leaf) -> "is-warn"|"" },
+ *     setup(sidebar) -> {
+ *         badge(leaf) -> number, badgeTone(leaf) -> "is-warn"|"",
+ *         hidden(leaf) -> boolean,   // ANN-NAV-004: page leaves the owning addon does not allow
+ *     },
  *   }
  * `setup` runs inside the sidebar's own setup, so hooks/services are allowed there.
+ * `hidden` only narrows what the server-filtered menus already allow; the business screens
+ * re-check every permission on the server.
  */
 export const navAdapters = registry.category("tp_nav_adapters");
 
@@ -105,7 +111,8 @@ export class TpGroupSidebar extends TpHrSidebar {
             return null;
         }
         const menus = indexMenus(this.menu.getMenuAsTree("root"));
-        return resolveGroup(spec, menus, { release: navRelease(), debug: odoo.debug || "" });
+        const group = resolveGroup(spec, menus, { release: navRelease(), debug: odoo.debug || "" });
+        return group ? this.withoutHiddenLeaves(group) : null;
     });
     app = computed(() => {
         const group = this.group();
@@ -182,10 +189,48 @@ export class TpGroupSidebar extends TpHrSidebar {
     setup() {
         this.navState = proxy({ groupKey: "", open: {}, activeKey: "", activeSection: "", hub: false });
         this.pendingKey = "";
+        this.adapterHandles = [];
         super.setup();
         this.adapterHandles = navAdapters
             .getAll()
             .map((adapter) => ({ adapter, handle: adapter.setup ? adapter.setup(this) || null : null }));
+        // A screen that switches its own page in place (Thông báo: inbox → created…) asks the
+        // sidebar to re-read the current action instead of waiting for the next action update.
+        useBus(this.env.bus, "TP_NAV:SYNC", () => this.syncActive());
+    }
+
+    /** Drop the leaves an adapter hides; a section keeps its accordion shape (`direct`). */
+    withoutHiddenLeaves(group) {
+        const hidden = (leaf) => this.adapterHandles.some(({ handle }) => handle?.hidden?.(leaf));
+        if (!this.adapterHandles.some(({ handle }) => handle?.hidden)) {
+            return group;
+        }
+        const sections = [];
+        for (const section of group.sections) {
+            const entries = [];
+            for (const entry of section.entries) {
+                if (entry.type === "leaf") {
+                    if (!hidden(entry.leaf)) {
+                        entries.push(entry);
+                    }
+                    continue;
+                }
+                const leaves = entry.leaves.filter((l) => !hidden(l));
+                if (leaves.length) {
+                    entries.push({ ...entry, leaves });
+                }
+            }
+            if (!entries.length) {
+                continue;
+            }
+            const leaves = entries.flatMap((e) => (e.type === "leaf" ? [e.leaf] : e.leaves));
+            sections.push({ ...section, entries, leaves, target: leaves[0] });
+        }
+        return {
+            ...group,
+            sections,
+            leaves: sections.flatMap((s) => s.leaves),
+        };
     }
 
     // ------------------------------------------------------------------

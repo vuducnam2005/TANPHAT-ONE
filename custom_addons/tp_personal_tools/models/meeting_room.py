@@ -172,12 +172,12 @@ class TpMeetingRoom(models.Model):
                 Domain("active", "=", True)
                 & Domain("tp_room_id", "in", rooms.ids)
                 & Domain("tp_room_booking_state", "=", "confirmed")
-                & Domain("start", "<", stop_utc)
-                & Domain("stop", ">", start_utc)
+                & Domain("tp_booking_start", "<", stop_utc)
+                & Domain("tp_booking_stop", ">", start_utc)
             )
             if exclude_event_id:
                 dom &= Domain("id", "!=", int(exclude_event_id))
-            overlapping = self.env["calendar.event"].sudo().search(dom, order="start asc")
+            overlapping = self.env["calendar.event"].sudo().search(dom, order="tp_booking_start asc")._tp_sudo_prefetch()
             for ev_su in overlapping:
                 rid = ev_su.tp_room_id.id
                 if rid in conflict_by_room:
@@ -187,8 +187,8 @@ class TpMeetingRoom(models.Model):
                 if ev_su.allday:
                     slot_lbl = "Cả ngày"
                 else:
-                    st_loc = ev_su.start.replace(tzinfo=ZoneInfo("UTC")).astimezone(tz)
-                    en_loc = ev_su.stop.replace(tzinfo=ZoneInfo("UTC")).astimezone(tz)
+                    st_loc = ev_su.tp_booking_start.replace(tzinfo=ZoneInfo("UTC")).astimezone(tz)
+                    en_loc = ev_su.tp_booking_stop.replace(tzinfo=ZoneInfo("UTC")).astimezone(tz)
                     slot_lbl = f"{st_loc.strftime('%H:%M')}–{en_loc.strftime('%H:%M')}"
                 org_name = ev_su.user_id.name or ""
                 title = "Khung giờ bận" if is_priv else (ev_su.name or "Đã đặt phòng")

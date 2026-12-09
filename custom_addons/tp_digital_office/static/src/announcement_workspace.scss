@@ -519,7 +519,11 @@ body:has(.tp-ann-shell) .o_main_navbar.tp-shell-navbar {
         gap: 2px;
         border-bottom: 1px solid $ann-line;
         margin-bottom: 16px;
+        // One horizontal strip. Declare both axes: `overflow-x: auto` alone turns overflow-y into
+        // `auto` too, and the tabs' -1px border overlap then makes the strip scroll 1-2px
+        // vertically — the wheel latched onto it and the page under the cursor never scrolled.
         overflow-x: auto;
+        overflow-y: hidden;
         scrollbar-width: thin;
     }
     .tp-ann-tab {
@@ -908,6 +912,7 @@ body:has(.tp-ann-shell) .o_main_navbar.tp-shell-navbar {
     .tp-ann-table-wrap {
         width: 100%;
         overflow-x: auto;
+        overflow-y: hidden; // grows with its rows; only the wide table scrolls sideways
         border-top: 1px solid $ann-line-soft;
         transition: opacity $ann-ease;
     }
@@ -2093,77 +2098,23 @@ body:has(.tp-ann-shell) .o_main_navbar.tp-shell-navbar {
     }
 }
 
-/* NAV-GROUPS-001 — inside "Văn phòng số" the grouped sidebar replaces the own sidebar; the
-   mailbox folders are a wrapping tab bar above the content. */
+/* ANN-NAV-004 — inside "Văn phòng số" the grouped sidebar is the only navigation: no own
+   sidebar and no horizontal folder bar. The page's sections are in-page tabs (.tp-ann-pagetabs)
+   and the shell is a single column whose only vertical scroller is .tp-ann-main. */
 .tp-ann-shell.is-grouped {
     grid-template-columns: minmax(0, 1fr);
 
-    .tp-ann-tabs {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 6px;
-        padding: 12px 20px 10px;
-        border-bottom: 1px solid #e2e8f0;
-        background: #ffffff;
-    }
-    .tp-ann-tab {
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        min-height: 36px;
-        padding: 6px 12px;
-        border: 1px solid #d8e0ea;
-        border-radius: 999px;
-        background: #ffffff;
-        color: #334155;
-        font-size: 13.5px;
-        font-weight: 500;
-        line-height: 1.2;
-        text-decoration: none;
-        transition: background-color 150ms, border-color 150ms, color 150ms;
-        .oi { font-size: 18px; color: #64748b; }
-        &:hover { background: #f1f5fb; border-color: #c3d0e0; color: #0f172a; }
-        &:focus-visible { outline: 2px solid #1d5fbf; outline-offset: 2px; }
-        &.is-active {
-            background: #e8f0fc;
-            border-color: #1d5fbf;
-            color: #123f86;
-            font-weight: 600;
-            .oi { color: #1d5fbf; }
-        }
-        &.is-compose {
-            background: #1d5fbf;
-            border-color: #1d5fbf;
-            color: #ffffff;
-            .oi { color: #ffffff; }
-            &:hover { background: #174f9f; }
-        }
-    }
-    .tp-ann-tab-badge {
-        min-width: 20px;
-        height: 20px;
-        padding: 0 6px;
-        border-radius: 999px;
-        background: #1d5fbf;
-        color: #ffffff;
-        font-size: 11px;
-        font-weight: 700;
-        line-height: 20px;
-        text-align: center;
-        &.is-danger { background: #dc2626; }
-        &.is-warn { background: #d97706; }
-        &.is-neutral { background: #64748b; }
+    .tp-ann-main { grid-column: 1; }
+    .tp-ann-pagetabs {
+        position: sticky;
+        top: 0;
+        z-index: 4;
+        margin: 0 0 16px;
+        padding-top: 2px;
+        background: #F4F7FB;
+        .tp-ann-tab { min-height: 44px; }
     }
     @media (max-width: 767.98px) {
-        .tp-ann-tabs {
-            flex-wrap: nowrap;
-            overflow-x: auto;
-            padding: 10px 12px;
-            scrollbar-width: thin;
-        }
-        .tp-ann-tab { flex: 0 0 auto; }
+        .tp-ann-pagetabs .tp-ann-tab { padding: 10px 12px; }
     }
-}
-@media (prefers-reduced-motion: reduce) {
-    .tp-ann-shell.is-grouped .tp-ann-tab { transition: none; }
 }
