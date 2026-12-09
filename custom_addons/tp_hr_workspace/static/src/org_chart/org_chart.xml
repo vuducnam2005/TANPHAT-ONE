@@ -71,7 +71,7 @@
     </t>
 
     <t t-name="tp_hr_workspace.OrgChart">
-        <div class="o_tp_hr_org_chart_page">
+        <div t-ref="this.pageRef" class="o_tp_hr_org_chart_page">
             <header class="tp-org-header">
                 <div class="tp-org-header-left">
                     <h1>Sơ đồ tổ chức và quản lý</h1>

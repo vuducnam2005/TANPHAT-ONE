@@ -8,6 +8,7 @@ export class TpHrOrgChart extends Component {
     setup() {
         this.orm = useService("orm");
         this.action = useService("action");
+        this.pageRef = signal(null);
         this.viewportRef = signal(null);
         this.canvasRef = signal(null);
 
@@ -246,15 +247,17 @@ export class TpHrOrgChart extends Component {
         const ratio = availWidth / Math.max(availWidth, naturalWidth);
         this.state.zoom = Math.max(0.5, Math.min(1, Number(ratio.toFixed(2))));
         vp.scrollTo({ left: 0, top: 0 });
+        this.pageRef()?.scrollTo({ top: 0 });
     }
 
     resetView() {
         this.state.zoom = 1;
         this.viewportRef()?.scrollTo({ left: 0, top: 0 });
+        this.pageRef()?.scrollTo({ top: 0 });
     }
 
     onViewportPointerDown(ev) {
-        if (this.state.viewMode !== "tree" || ev.button !== 0) {
+        if (this.state.viewMode !== "tree" || ev.button !== 0 || ev.pointerType === "touch") {
             return;
         }
         if (ev.target.closest("button, a, input, select, .tp-org-node-card")) {
@@ -264,13 +267,21 @@ export class TpHrOrgChart extends Component {
         if (!vp) {
             return;
         }
+        const pageEl = this.pageRef();
         this.state.panning = true;
         this._panOrigin = {
             x: ev.clientX,
             y: ev.clientY,
             scrollLeft: vp.scrollLeft,
             scrollTop: vp.scrollTop,
+            pageScrollTop: pageEl ? pageEl.scrollTop : 0,
+            pointerId: ev.pointerId,
         };
+        try {
+            ev.currentTarget?.setPointerCapture?.(ev.pointerId);
+        } catch {
+            // Ignore synthetic events without active pointer capture support.
+        }
     }
 
     onViewportPointerMove(ev) {
@@ -282,10 +293,25 @@ export class TpHrOrgChart extends Component {
             return;
         }
         vp.scrollLeft = this._panOrigin.scrollLeft - (ev.clientX - this._panOrigin.x);
-        vp.scrollTop = this._panOrigin.scrollTop - (ev.clientY - this._panOrigin.y);
+        const dy = ev.clientY - this._panOrigin.y;
+        if (vp.scrollHeight > vp.clientHeight + 2) {
+            vp.scrollTop = this._panOrigin.scrollTop - dy;
+        } else {
+            const pageEl = this.pageRef();
+            if (pageEl) {
+                pageEl.scrollTop = this._panOrigin.pageScrollTop - dy;
+            }
+        }
     }
 
-    onViewportPointerUp() {
+    onViewportPointerUp(ev) {
+        if (ev?.currentTarget && this._panOrigin?.pointerId !== undefined) {
+            try {
+                ev.currentTarget.releasePointerCapture?.(this._panOrigin.pointerId);
+            } catch {
+                // Ignore if pointer capture already released.
+            }
+        }
         this.state.panning = false;
         this._panOrigin = null;
     }

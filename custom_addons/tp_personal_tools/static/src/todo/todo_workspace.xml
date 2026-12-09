@@ -550,7 +550,7 @@
                                               class="tp-todo-deadline-badge"
                                               t-att-data-status="task.deadline.status">
                                             <i class="oi" t-att-data-icon="task.deadline.status === 'overdue' ? 'warning' : (task.deadline.status === 'done' ? 'check_circle' : 'schedule')" aria-hidden="true"/>
-                                            <span t-out="task.deadline.is_overdue and !String(task.deadline.label || '').includes('Quá hạn') ? ('Quá hạn · ' + task.deadline.label) : task.deadline.label"/>
+                                            <span t-out="task.deadline.is_overdue and !('' + (task.deadline.label || '')).includes('Quá hạn') ? ('Quá hạn · ' + task.deadline.label) : task.deadline.label"/>
                                         </span>
 
                                         <span t-if="task.calendar_count > 0" class="tp-todo-meta-counter" title="Lịch làm việc liên kết">
@@ -666,7 +666,7 @@
                                                 <span t-if="task.deadline.status !== 'none'"
                                                       class="tp-todo-deadline-badge"
                                                       t-att-data-status="task.deadline.status"
-                                                      t-out="task.deadline.is_overdue and !String(task.deadline.label || '').includes('Quá hạn') ? ('Quá hạn · ' + task.deadline.label) : task.deadline.label"/>
+                                                      t-out="task.deadline.is_overdue and !('' + (task.deadline.label || '')).includes('Quá hạn') ? ('Quá hạn · ' + task.deadline.label) : task.deadline.label"/>
                                                 <span t-else="" class="text-muted small">—</span>
                                             </td>
                                             <td>
