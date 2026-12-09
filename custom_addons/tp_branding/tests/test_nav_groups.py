@@ -29,8 +29,8 @@ class TestNavGroups(BaseCase):
 
     def test_nav_page_actions_are_static_and_routed(self):
         actions = _records('tp_web_home/views/tp_web_home_nav_actions.xml', 'ir.actions.client')
-        # 3 group hubs + 11 section pages (HR&HC 5, Văn phòng số 4, Lập KH 2).
-        self.assertEqual(len(actions), 14)
+        # 3 group hubs + 12 section pages (HR&HC 6, Văn phòng số 4, Lập KH 2).
+        self.assertEqual(len(actions), 15)
         routes = {r['action_xml_id']: r for r in ROUTE_DEFINITIONS}
         paths = set()
         for xmlid, fields in actions.items():

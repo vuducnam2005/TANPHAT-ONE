@@ -179,6 +179,7 @@ class AttendanceCorrectionBridge(models.Model):
                 _('Quản lý trực tiếp / Admin hệ thống duyệt điều chỉnh công')
             )
             step = req.step_ids.filtered(lambda s: s.request_version == (corr.version or 1))[:1]
+            peer_users = self.env['res.users']
             if target_state == 'pending':
                 prev_open = req.step_ids.filtered(lambda s: s.state in ('waiting', 'pending') and s != step)
                 if prev_open:
@@ -334,6 +335,11 @@ class AttendanceCorrectionBridge(models.Model):
                         event_type='rejected',
                     )
                     req._tp_notify_attendance_bus()
+            if action_event not in (None, '', 'create') or target_state != 'draft':
+                req._tp_push_request_bus(
+                    reviewers | peer_users | owner_user | self.env.user | req._tp_system_monitors(),
+                    action_event or 'updated',
+                )
 
     @api.model_create_multi
     def create(self, vals_list):

@@ -193,6 +193,14 @@ class HrEmployee(models.Model):
         return employees
 
     def write(self, vals):
+        mgr_notify_fields = set(vals) & {'parent_id', 'department_id', 'active'}
+        old_users = self.env['res.users']
+        if mgr_notify_fields and 'bus.bus' in self.env:
+            old_users = (
+                self.sudo().mapped('parent_id.user_id')
+                | self.sudo().mapped('department_id.manager_id.user_id')
+                | self.sudo().mapped('user_id')
+            )
         if set(vals) & {'name', 'department_id', 'active'}:
             for company_id in sorted(set(self.mapped('company_id').ids)):
                 self.env.cr.execute('SELECT pg_advisory_xact_lock(%s, %s)', [761101, company_id])
@@ -207,7 +215,18 @@ class HrEmployee(models.Model):
             if key in vals and not (correction and key == 'tp_employee_code'):
                 if any(employee[key] and vals[key] != employee[key] for employee in self.sudo()):
                     raise UserError(self.env._('Mã nhân viên/mã nguồn đã cấp không được sửa trực tiếp. Việc sửa mã phải qua migration có đối chiếu và nhật ký.'))
-        return super().write(vals)
+        res = super().write(vals)
+        if mgr_notify_fields and 'bus.bus' in self.env:
+            new_users = (
+                self.sudo().mapped('parent_id.user_id')
+                | self.sudo().mapped('department_id.manager_id.user_id')
+                | self.sudo().mapped('user_id')
+                | self.env.user
+            )
+            bus = self.env['bus.bus'].sudo()
+            for u in (old_users | new_users).filtered(lambda usr: usr.active and not usr.share):
+                bus._sendone(u, 'tp_request/updated', {'event': 'org_manager_changed'})
+        return res
 
     @api.constrains('tp_source_code', 'tp_employee_code')
     def _check_tp_source_code(self):

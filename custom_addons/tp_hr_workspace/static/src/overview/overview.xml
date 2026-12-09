@@ -5,6 +5,8 @@
         <div><div class="o_tp_hr_title_row"><h1>Tổng quan nhân sự</h1><span t-if="this.isReadonly" class="o_tp_hr_readonly_badge" title="Chế độ chỉ xem: hiển thị cơ cấu và số liệu công việc được phép.">Chỉ xem</span></div><small t-if="this.state.data">Cập nhật <t t-out="this.state.data.updated_at"/></small><small t-if="this.state.data?.delegated_scope" class="d-block" role="note" t-out="this.state.data.delegated_scope"/></div>
         <div class="o_tp_hr_actions">
             <button t-if="this.hasAiAssistant" type="button" class="btn btn-outline-primary o_tp_ai_trigger_btn" t-on-click="() => this.openAiAssistant()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><span>Trợ lý AI</span></button>
+            <button type="button" class="btn btn-outline-secondary" t-on-click="this.openOrgChart">Sơ đồ tổ chức</button>
+            <button t-if="!this.isReadonly" type="button" class="btn btn-outline-secondary" t-on-click="this.openOrgHub">Nhóm Tổ chức</button>
             <button t-if="!this.isReadonly and this.state.data?.can_create" class="btn btn-primary" t-on-click="this.createEmployee" t-att-disabled="!this.ready"><i class="fa fa-plus me-2"/>Thêm nhân viên</button>
             <button t-if="!this.isReadonly" class="btn btn-outline-primary" t-on-click="this.exportFile" t-att-disabled="!this.ready"><i class="fa fa-download me-2"/>Xuất Excel nhân sự</button>
             <button class="btn btn-secondary" t-on-click="this.load" t-att-disabled="this.state.loading" aria-label="Làm mới" title="Làm mới">Làm mới</button>
@@ -55,6 +57,30 @@
             </section>
             <section t-if="!this.isReadonly" class="o_tp_hr_quality"><h2>Thông tin cần bổ sung</h2><ul><li t-foreach="this.checklist" t-as="item" t-key="item.key"><button t-on-click="() => this.openEmployees(item.domain)"><span><span t-out="item.label"/><small t-if="item.note" t-out="item.note"/></span><strong t-att-class="item.count ? 'o_tp_hr_badge_warning' : ''" t-out="item.count"/></button></li></ul><p class="o_tp_hr_note">Các mục có thể trùng hồ sơ; không cộng các dòng thành số người.</p></section>
             <section t-if="!this.isReadonly" class="o_tp_hr_accounts"><div><h2>Tình trạng tài khoản</h2><p><strong><t t-out="this.state.data.linked"/> / <t t-out="this.state.data.total"/></strong> hồ sơ có tài khoản · <t t-out="this.linkPercent.toFixed(1)"/>%</p></div><div class="o_tp_hr_account_progress"><div class="o_tp_hr_bar_track" role="progressbar" aria-label="Tỷ lệ hồ sơ có tài khoản" aria-valuemin="0" aria-valuemax="100" t-att-aria-valuenow="this.linkPercent"><span t-att-style="'width:' + this.linkPercent + '%'"/></div><div class="o_tp_hr_account_actions"><button class="btn btn-link o_tp_hr_account_linked" t-on-click="() => this.openEmployees([['user_id', '!=', false]])">Có tài khoản: <t t-out="this.state.data.linked"/></button><button class="btn btn-link o_tp_hr_account_pending" t-on-click="() => this.openEmployees([['user_id', '=', false]])">Chưa có tài khoản: <t t-out="this.state.data.pending"/></button></div><div class="o_tp_hr_account_states"><button class="o_tp_hr_account_open" t-on-click="() => this.openEmployees([['tp_account_status', '=', 'active']])">Mở: <t t-out="this.state.data.linked - (this.state.data.locked || 0)"/></button><button class="o_tp_hr_account_locked" t-on-click="() => this.openEmployees([['tp_account_status', '=', 'disabled']])">Khóa: <t t-out="this.state.data.locked || 0"/></button><span>Trong số có tài khoản</span></div></div><p class="o_tp_hr_note">Chưa có tài khoản là bình thường nếu nhân viên chưa cần sử dụng hệ thống. Lưu trữ hồ sơ không tự khóa tài khoản.</p></section>
+            <section t-if="!this.isReadonly" class="o_tp_hr_shortcuts">
+                <div class="o_tp_hr_section_heading">
+                    <h2>Biến động &amp; Nghiệp vụ nhân sự</h2>
+                    <span>Lối tắt theo quyền quản trị</span>
+                </div>
+                <div class="o_tp_hr_shortcut_row">
+                    <button type="button" class="o_tp_hr_shortcut_pill" t-on-click="() => this.openMetric('active_employees')">
+                        <strong t-out="this.state.data.company_active_total"/><span>Đang làm việc</span>
+                    </button>
+                    <button type="button" class="o_tp_hr_shortcut_pill" t-on-click="() => this.openMetric('archived_employees')">
+                        <strong t-out="this.state.data.company_archived_total"/><span>Nghỉ việc / Lưu trữ</span>
+                    </button>
+                    <button type="button" class="o_tp_hr_shortcut_pill" t-on-click="() => this.openMetric('recent_hired_30d')">
+                        <strong t-out="this.state.data.recent_hired_30d"/><span>Hồ sơ mới 30 ngày</span>
+                    </button>
+                    <button t-if="this.state.data.pending_approvals_count > 0" type="button" class="o_tp_hr_shortcut_pill is-warn" t-on-click="() => this.openMetric('to_approve')">
+                        <strong t-out="this.state.data.pending_approvals_count"/><span>Cần tôi duyệt</span>
+                    </button>
+                    <button t-foreach="this.extendedModules" t-as="mod" t-key="mod.key" type="button" class="o_tp_hr_shortcut_pill is-module"
+                            t-on-click="() => this.openExtendedModule(mod)">
+                        <strong t-out="mod.label"/><span t-out="mod.note"/>
+                    </button>
+                </div>
+            </section>
         </div>
         <p class="o_tp_hr_note o_tp_hr_footnote" t-out="this.isReadonly ? 'Số liệu phản ánh nhân sự đang làm việc trong phạm vi công ty được xem.' : 'Số liệu phản ánh hiện trạng hồ sơ; chưa xác nhận tình trạng lao động, lương hoặc chuyên cần.'"/>
     </t>

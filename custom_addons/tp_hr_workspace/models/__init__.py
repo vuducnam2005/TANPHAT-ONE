@@ -13,6 +13,7 @@ from . import (
     identity,
     mail_bot_silencer,
     my_profile,
+    org_chart,
     workspace_directory,
     workspace_scope,
 )

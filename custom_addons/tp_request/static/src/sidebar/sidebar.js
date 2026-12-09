@@ -165,7 +165,8 @@ export class TpRequestSidebar extends Component {
         this.menu = useService("menu");
         this.action = useService("action");
         this.orm = useService("orm");
-        this.busService = useService("bus_service");
+        this.busService = this.env.services?.bus_service || null;
+        this.liveService = this.env.services?.tp_request_live || null;
         this.ui = usePlugin(UIPlugin);
         this.state = proxy({
             drawer: false,
@@ -188,12 +189,19 @@ export class TpRequestSidebar extends Component {
         });
         useBus(this.env.bus, "TP_REQUEST:REFRESH_COUNTS", () => this.refreshCounts());
 
-        this.busService.subscribe("tp_request/updated", () => {
-            if (this.app()) {
+        if (this.liveService) {
+            this._unsubLive = this.liveService.onInvalidate(() => {
+                if (this.app()) {
+                    Object.assign(this.state.counts, this.liveService.state.sidebar);
+                }
+            });
+        } else if (this.busService && typeof this.busService.subscribe === "function") {
+            this._unsubBus = this.busService.subscribe("tp_request/updated", () => {
                 this.refreshCounts();
                 this.env.bus.trigger("TP_REQUEST:LIVE_UPDATED");
-            }
-        });
+            });
+            this.busService.start?.();
+        }
 
         useEffect(() => this.applyBodyClasses());
         onMounted(() => {
@@ -202,12 +210,22 @@ export class TpRequestSidebar extends Component {
                 this.refreshCounts();
             }
         });
-        onWillDestroy(() => document.body.classList.remove(...BODY_CLASSES));
+        onWillDestroy(() => {
+            document.body.classList.remove(...BODY_CLASSES);
+            if (typeof this._unsubLive === "function") {
+                this._unsubLive();
+            }
+            if (typeof this._unsubBus === "function") {
+                this._unsubBus();
+            }
+        });
     }
 
     async refreshCounts() {
         try {
-            const counts = await this.orm.silent.call("tp.request", "tp_sidebar_counts", []);
+            const counts = this.liveService
+                ? await this.liveService.refreshSidebar()
+                : await this.orm.silent.call("tp.request", "tp_sidebar_counts", []);
             if (counts) {
                 Object.assign(this.state.counts, counts);
             }
@@ -217,18 +235,19 @@ export class TpRequestSidebar extends Component {
     }
 
     badgeFor(leaf) {
+        const src = this.liveService?.state?.loadedSidebar ? this.liveService.state.sidebar : this.state.counts;
         if (leaf.xmlid === "tp_request.menu_to_approve") {
-            return this.state.counts.to_approve || 0;
+            return Math.max(0, Number(src.to_approve || 0));
         }
         if (leaf.xmlid === "tp_request.menu_to_execute") {
-            return this.state.counts.to_execute || 0;
+            return Math.max(0, Number(src.to_execute || 0));
         }
         if (leaf.xmlid === "tp_request.menu_mine") {
-            return this.state.counts.mine_returned || 0;
+            return Math.max(0, Number(src.mine_returned || 0));
         }
         if (leaf.xmlid === "tp_request.menu_watching") {
             // REQ-ROUTE-001: Admin hệ thống sees how many pending requests need intervention.
-            return this.state.counts.intervene || 0;
+            return Math.max(0, Number(src.intervene || 0));
         }
         return 0;
     }
@@ -332,16 +351,18 @@ registry.category("tp_nav_adapters").add("tp_request", {
     appXmlid: REQ_APP_XMLID,
     setup(sidebar) {
         const orm = useService("orm");
-        const busService = useService("bus_service");
+        const busService = sidebar.env.services?.bus_service || null;
+        const liveService = sidebar.env.services?.tp_request_live || null;
         const counts = proxy({ to_approve: 0, to_execute: 0, mine_returned: 0, intervene: 0 });
-        const inRequests = () => sidebar.menu.getCurrentApp()?.xmlid === REQ_APP_XMLID;
         const hasLeaves = () => (sidebar.leaves?.() || []).some((l) => l.xmlid in REQ_BADGE_KEYS);
         const refresh = async () => {
             if (!hasLeaves()) {
                 return;
             }
             try {
-                const data = await orm.silent.call("tp.request", "tp_sidebar_counts", []);
+                const data = liveService
+                    ? await liveService.refreshSidebar()
+                    : await orm.silent.call("tp.request", "tp_sidebar_counts", []);
                 if (data) {
                     Object.assign(counts, data);
                 }
@@ -350,24 +371,39 @@ registry.category("tp_nav_adapters").add("tp_request", {
             }
         };
         const onNav = () => {
-            if (inRequests() || sidebar.navState?.groupKey === "office") {
+            if (hasLeaves()) {
                 refresh();
             }
         };
+        let unsub = null;
         useBus(sidebar.env.bus, "ACTION_MANAGER:UI-UPDATED", onNav);
         useBus(sidebar.env.bus, "MENUS:APP-CHANGED", onNav);
         useBus(sidebar.env.bus, "TP_REQUEST:REFRESH_COUNTS", () => refresh());
-        busService.subscribe("tp_request/updated", () => {
-            if (inRequests()) {
+        if (liveService) {
+            unsub = liveService.onInvalidate(() => {
+                Object.assign(counts, liveService.state.sidebar);
+            });
+        } else if (busService && typeof busService.subscribe === "function") {
+            unsub = busService.subscribe("tp_request/updated", () => {
                 refresh();
                 sidebar.env.bus.trigger("TP_REQUEST:LIVE_UPDATED");
+            });
+            busService.start?.();
+        }
+        onMounted(onNav);
+        onWillDestroy(() => {
+            if (typeof unsub === "function") {
+                unsub();
             }
         });
-        onMounted(onNav);
         return {
             badge: (leaf) => {
                 const spec = REQ_BADGE_KEYS[leaf?.xmlid];
-                return spec ? Number(counts[spec[0]] || 0) : 0;
+                if (!spec) {
+                    return 0;
+                }
+                const src = liveService?.state?.loadedSidebar ? liveService.state.sidebar : counts;
+                return Math.max(0, Number(src[spec[0]] || 0));
             },
             badgeTone: (leaf) => REQ_BADGE_KEYS[leaf?.xmlid]?.[1] || "",
         };

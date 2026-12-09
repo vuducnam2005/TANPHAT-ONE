@@ -1,7 +1,7 @@
 {
     'name': 'TPD Holding — Quản trị dữ liệu & Thùng rác',
     'summary': 'Thùng rác, khôi phục và xóa vĩnh viễn có kiểm soát cho Admin hệ thống (DATA-ADMIN-001)',
-    'version': '20.0.1.1.0',
+    'version': '20.0.1.2.0',
     'license': 'LGPL-3',
     'author': 'Tan Phat JSC',
     'depends': [

@@ -1,7 +1,8 @@
-import { Component, proxy, onWillStart } from "@odoo/owl";
+import { Component, proxy, onMounted, onWillStart, onWillUnmount } from "@odoo/owl";
 import { registry } from "@web/core/registry";
 import { session } from "@web/session";
 import { useService } from "@web/core/utils/hooks";
+import { isNavFeatureReleased, navRelease } from "@tp_web_home/navigation/nav_catalog";
 export const HR_COLORS = ['#287fc0','#17a99a','#8a68cc','#dc9930','#d2657b','#659a3e','#5369c3','#c47836','#3a9ebc','#a964a1','#899d34','#587f9e','#c34c69','#368c71'];
 export function departmentColor(id, catalog = []) {
     if (!id) return '#8493a5';
@@ -38,7 +39,28 @@ export class HrOverview extends Component {
         this.orm = useService("orm"); this.action = useService("action");
         this.state = proxy({loading: true, error: "", data: null, department: "", job: "", status: "active", employment: "", catalog: [], jobs: [], search: "", page: 1, pageSize: 100, highlight: null, tooltip: null});
         this.request = 0; this.loadedFilters = null;
+        this._unsubBus = [];
         onWillStart(() => this.load());
+        onMounted(() => {
+            const busService = this.env.services?.bus_service;
+            if (busService && typeof busService.subscribe === "function") {
+                try {
+                    const reload = () => this.load();
+                    const u1 = busService.subscribe("tp_organization/work_info_updated", reload);
+                    const u2 = busService.subscribe("tp_request/updated", reload);
+                    this._unsubBus = [u1, u2].filter((fn) => typeof fn === "function");
+                    busService.start?.();
+                } catch {
+                    this._unsubBus = [];
+                }
+            }
+        });
+        onWillUnmount(() => {
+            for (const fn of this._unsubBus) {
+                fn();
+            }
+            this._unsubBus = [];
+        });
     }
     get isReadonly() {
         return Boolean(
@@ -102,6 +124,51 @@ export class HrOverview extends Component {
         const method = this.isReadonly ? "action_public_employees" : "action_employees";
         const action = await this.orm.call("tp.hr.workspace", method, [{...this.loadedFilters}, extra]);
         return this.action.doAction(action);
+    }
+    async openMetric(metricKey) {
+        if (!this.ready) return;
+        const act = await this.orm.call("tp.hr.workspace", "action_hr_admin_drilldown", [metricKey]);
+        if (act) return this.action.doAction(act);
+    }
+    openOrgChart() {
+        return this.action.doAction("tp_hr_workspace.action_org_chart");
+    }
+    openOrgHub() {
+        return this.action.doAction("tp_web_home.action_nav_hr_admin_organization");
+    }
+    get extendedModules() {
+        if (this.isReadonly) return [];
+        const rel = navRelease();
+        return [
+            {
+                key: "payroll",
+                label: "Lương",
+                actionXmlid: isNavFeatureReleased(rel, "enterprise_ops.payroll_reconcile")
+                    ? "tp_enterprise_ops.action_payroll_reconcile"
+                    : "tp_web_home.action_nav_hr_admin_payroll",
+                released: isNavFeatureReleased(rel, "enterprise_ops.payroll_reconcile"),
+                note: isNavFeatureReleased(rel, "enterprise_ops.payroll_reconcile") ? "Đối soát dữ liệu lương" : "Chưa phát hành",
+            },
+            {
+                key: "recruitment",
+                label: "Tuyển dụng",
+                actionXmlid: isNavFeatureReleased(rel, "enterprise_ops.recruitment")
+                    ? "tp_enterprise_ops.action_recruitment"
+                    : "tp_web_home.action_nav_hr_admin_recruitment",
+                released: isNavFeatureReleased(rel, "enterprise_ops.recruitment"),
+                note: isNavFeatureReleased(rel, "enterprise_ops.recruitment") ? "Hồ sơ ứng viên" : "Chưa phát hành",
+            },
+            {
+                key: "evaluation",
+                label: "Đánh giá",
+                actionXmlid: "tp_web_home.action_nav_hr_admin_evaluation",
+                released: false,
+                note: "Chưa phát triển",
+            },
+        ];
+    }
+    openExtendedModule(mod) {
+        return this.action.doAction(mod.actionXmlid);
     }
     onSliceKey(ev, row) { if (['Enter', ' '].includes(ev.key)) { ev.preventDefault(); return this.openDepartment(row); } }
     highlight(ev, row, kind) {

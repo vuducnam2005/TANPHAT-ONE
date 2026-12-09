@@ -2,6 +2,7 @@
 from datetime import UTC, datetime
 from zoneinfo import ZoneInfo
 
+from odoo import fields
 from odoo.exceptions import AccessError, ValidationError
 
 from .attendance_parser import fold
@@ -258,6 +259,33 @@ def resolve_direct_manager_att(env, employee, company=None):
                            'Vui lòng lưu nháp và liên hệ Nhân sự / Admin hệ thống.',
             }
         return {'user': head_u, 'employee': head_emp, 'state': 'ok', 'source': 'department_manager', 'message': ''}
+
+    if dept and 'tp.kd.department.role' in env:
+        Role = env['tp.kd.department.role'].sudo()
+        today = fields.Date.context_today(Role)
+        kd_roles = Role.search([
+            ('company_id', '=', company.id),
+            ('department_id', '=', dept.id),
+            ('active', '=', True),
+        ], order='id asc').filtered(
+            lambda r: (not r.date_start or r.date_start <= today) and (not r.date_end or r.date_end >= today)
+        )
+        for kd_role in kd_roles:
+            kd_u = _valid_internal(kd_role.user_id)
+            if not kd_u:
+                continue
+            if req_uid and kd_u.id == req_uid:
+                return {
+                    'user': Users, 'employee': Emps, 'state': 'missing', 'source': 'missing',
+                    'message': 'Người gửi đang là Trưởng phòng nhưng chưa khai báo Quản lý trực tiếp cấp trên. '
+                               'Vui lòng lưu nháp và liên hệ Nhân sự / Admin hệ thống để cập nhật.',
+                }
+            kd_emp = env['hr.employee'].sudo().search([
+                ('user_id', '=', kd_u.id),
+                ('company_id', '=', company.id),
+                ('active', '=', True),
+            ], limit=1)
+            return {'user': kd_u, 'employee': kd_emp or Emps, 'state': 'ok', 'source': 'department_manager', 'message': ''}
 
     return {
         'user': Users, 'employee': Emps, 'state': 'missing', 'source': 'missing',

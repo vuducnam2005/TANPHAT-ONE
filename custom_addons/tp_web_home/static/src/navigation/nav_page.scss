@@ -395,6 +395,100 @@
         --tp-card-icon-start: #48b9fc;
         --tp-card-icon-end: #1475ee;
     }
+    .tp-nav-card[data-nav-card="organization"] {
+        --tp-card-accent: #1d4ed8;
+        --tp-card-icon-start: #3b82f6;
+        --tp-card-icon-end: #1d4ed8;
+    }
+    .tp-nav-card[data-nav-card="hr"] {
+        --tp-card-accent: #008a95;
+        --tp-card-icon-start: #0cc9c7;
+        --tp-card-icon-end: #00949f;
+    }
+    .tp-nav-card[data-nav-card="attendance"] {
+        --tp-card-accent: #126fe3;
+        --tp-card-icon-start: #48b9fc;
+        --tp-card-icon-end: #1475ee;
+    }
+    .tp-nav-hr-status-bar {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        margin-bottom: 16px;
+    }
+    .tp-nav-hr-notice {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 10px 14px;
+        border-radius: 12px;
+        border: 1px solid #dbe4ef;
+        background: #fff;
+        font-size: 13.5px;
+        &.is-loading { color: #52677d; }
+        &.is-error { border-color: #fecaca; background: #fef2f2; color: #991b1b; }
+    }
+    .tp-nav-hr-approval-banner {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 14px;
+        padding: 14px 18px;
+        border-radius: 14px;
+        border: 1px solid #bfdbfe;
+        background: linear-gradient(110deg, #eff6ff 0%, #fff 100%);
+    }
+    .tp-nav-hr-approval-copy {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        strong { display: block; color: #0f172a; font-size: 15px; }
+        span { color: #475569; font-size: 13px; }
+    }
+    .tp-nav-hr-approval-count {
+        min-width: 42px;
+        height: 42px;
+        padding: 0 10px;
+        border-radius: 12px;
+        background: #1d4ed8;
+        color: #fff;
+        font-weight: 800;
+        font-size: 18px;
+        display: grid;
+        place-items: center;
+        font-variant-numeric: tabular-nums;
+    }
+    .tp-nav-hr-pillars {
+        grid-template-columns: repeat(auto-fit, minmax(#{"min(100%, 300px)"}, 1fr));
+    }
+    .tp-nav-hr-metrics {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        padding-bottom: 6px;
+        border-bottom: 1px dashed #e2e8f0;
+    }
+    .tp-nav-metric-pill {
+        display: inline-flex;
+        align-items: baseline;
+        gap: 6px;
+        padding: 6px 10px;
+        border-radius: 8px;
+        border: 1px solid #dbe4ef;
+        background: #f8fafc;
+        color: #1e293b;
+        font-size: 12.5px;
+        cursor: pointer;
+        transition: border-color 140ms, background-color 140ms;
+        &:hover:not(.is-static) { border-color: var(--tp-card-accent); background: #f0f9ff; }
+        &.is-static { cursor: default; }
+        &.is-warn { border-color: #fde68a; background: #fffbeb; color: #92400e; }
+        &.is-highlight { border-color: #93c5fd; background: #eff6ff; color: #1d4ed8; }
+        strong { font-size: 15px; font-weight: 750; font-variant-numeric: tabular-nums; }
+    }
+    .tp-nav-chip.is-inline { font-size: 11px; padding: 2px 8px; }
     .tp-nav-card[data-nav-card="payroll"] {
         --tp-card-accent: #5745e4;
         --tp-card-icon-start: #b97cf1;

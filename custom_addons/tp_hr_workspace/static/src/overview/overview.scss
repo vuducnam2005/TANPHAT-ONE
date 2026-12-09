@@ -119,6 +119,9 @@
     .o_tp_hr_account_states button {border:0;border-radius:4px;padding:7px 10px;min-height:40px;font-weight:600;}
     .o_tp_hr_account_open {color:#187348;background:#e9f6ee;}
     .o_tp_hr_account_locked {color:#b42336;background:#fff0f1;}
+    .o_tp_hr_shortcuts {grid-column:1/-1;}
+    .o_tp_hr_shortcut_row {display:flex;flex-wrap:wrap;gap:10px;}
+    .o_tp_hr_shortcut_pill {display:inline-flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:138px;padding:10px 14px;border:1px solid var(--hr-line);border-radius:8px;background:var(--hr-bg);color:var(--hr-text);text-align:left; strong{font-size:18px;color:var(--hr-navy);font-variant-numeric:tabular-nums;} span{font-size:12.5px;color:var(--hr-muted);} &.is-warn{border-color:#fde68a;background:#fffbeb; strong{color:#92400e;}} &.is-module{background:#fff;border-style:dashed; strong{font-size:15px;color:var(--hr-teal);}} }
     .o_tp_hr_chart_tooltip {position:fixed;z-index:1070;width:288px;max-width:calc(100vw - 24px);padding:12px 14px;border:1px solid #aec6d6;border-radius:7px;background:#fff;color:var(--hr-text);box-shadow:0 4px 16px rgba(30,41,59,.14);pointer-events:none;font-size:14px;line-height:1.5;strong,span {display:block;}span {color:var(--hr-muted);}}
     .o_tp_hr_job_bars:focus-visible {outline:3px solid var(--hr-teal);outline-offset:2px;}
     @media(min-width:701px) and (max-width:1399px) {.o_tp_hr_structure_content {min-height:320px;}.o_tp_hr_donut {flex:0 0 300px;}.o_tp_hr_legend {max-width:540px;}}

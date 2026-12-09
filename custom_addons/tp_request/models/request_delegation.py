@@ -93,6 +93,24 @@ class TpRequestDelegation(models.Model):
                 if not valid_cats:
                     raise ValidationError(_('Vui lòng chọn ít nhất một nhóm danh mục áp dụng cho phạm vi ủy quyền.'))
 
+    def _tp_push_delegation_bus(self, event_type='delegation_updated'):
+        if 'bus.bus' not in self.env or not self:
+            return
+        bus = self.env['bus.bus'].sudo()
+        for rec in self.sudo():
+            users = active_internal_users(
+                rec.delegator_id | rec.delegate_id | self.env.user,
+                company=rec.company_id,
+            )
+            payload = {
+                'delegation_id': rec.id,
+                'event': event_type,
+                'state': rec.state,
+                'company_id': rec.company_id.id,
+            }
+            for u in users:
+                bus._sendone(u, 'tp_request/updated', payload)
+
     @api.model_create_multi
     def create(self, vals_list):
         if not self.env.su:
@@ -102,7 +120,9 @@ class TpRequestDelegation(models.Model):
                 is_orig = is_original_admin_user(self.env.user, company=comp, lock=True)
                 if target_del != self.env.user and not is_orig:
                     raise AccessError(_('Bạn chỉ được tạo ủy quyền cho chính mình.'))
-        return super().create(vals_list)
+        records = super().create(vals_list)
+        records._tp_push_delegation_bus('delegation_created')
+        return records
 
     def write(self, vals):
         if not self.env.su and not self.env.context.get('_tp_delegation_internal'):
@@ -113,7 +133,10 @@ class TpRequestDelegation(models.Model):
             forbidden = set(vals) & {'delegator_id', 'delegate_id', 'company_id'}
             if forbidden:
                 raise AccessError(_('Không được thay đổi người ủy quyền, người nhận hoặc công ty trên ủy quyền đã tạo; hãy thu hồi và tạo mới.'))
-        return super().write(vals)
+        res = super().write(vals)
+        if set(vals) & {'state', 'date_from', 'date_to', 'scope_mode'}:
+            self._tp_push_delegation_bus('delegation_updated')
+        return res
 
     def unlink(self):
         raise AccessError(_('Ủy quyền phê duyệt không được xóa vật lý để giữ dấu vết kiểm toán; hãy dùng thao tác Thu hồi.'))
@@ -136,6 +159,7 @@ class TpRequestDelegation(models.Model):
             'revoked_by_id': self.env.uid,
             'revoke_reason': clean,
         })
+        self._tp_push_delegation_bus('delegation_revoked')
         return True
 
     # ------------------------------------------------------------------ Runtime Matching Engine

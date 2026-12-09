@@ -63,7 +63,14 @@ class HrDepartment(models.Model):
     def write(self, vals):
         if set(vals) & _DEPARTMENT_ORG_FIELDS:
             self._tp_check_department_manage_access()
-        return super().write(vals)
+        old_mgr_users = self.sudo().mapped('manager_id.user_id') if ('manager_id' in vals and 'bus.bus' in self.env) else self.env['res.users']
+        res = super().write(vals)
+        if 'manager_id' in vals and 'bus.bus' in self.env:
+            new_mgr_users = self.sudo().mapped('manager_id.user_id') | self.env.user
+            bus = self.env['bus.bus'].sudo()
+            for u in (old_mgr_users | new_mgr_users).filtered(lambda usr: usr.active and not usr.share):
+                bus._sendone(u, 'tp_request/updated', {'event': 'org_manager_changed'})
+        return res
 
     def unlink(self):
         self._tp_check_department_manage_access()

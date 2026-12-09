@@ -469,9 +469,6 @@ export class HomeLauncher extends Component {
 
     _attachRealtimeBus() {
         const bus = this.env.services?.bus_service;
-        if (!bus || typeof bus.subscribe !== "function") {
-            return;
-        }
         const scheduleRefresh = () => {
             if (this.destroyed || document.hidden) {
                 return;
@@ -483,20 +480,48 @@ export class HomeLauncher extends Component {
                 if (!this.destroyed) {
                     this.loadDashboard({ silent: true });
                 }
-            }, 900);
+            }, 350);
         };
-        const unsub1 = bus.subscribe("tp_request/updated", scheduleRefresh);
-        const unsub2 = bus.subscribe("tp_hr_attendance/correction_updated", scheduleRefresh);
-        const unsub3 = bus.subscribe("tp_digital_office/announcement_updated", scheduleRefresh);
+        const unsubs = [];
+        if (bus && typeof bus.subscribe === "function") {
+            for (const ch of [
+                "tp_request/updated",
+                "tp_hr_attendance/correction_updated",
+                "tp_digital_office/announcement_updated",
+                "tp_organization/work_info_updated",
+            ]) {
+                const fn = bus.subscribe(ch, scheduleRefresh);
+                if (typeof fn === "function") {
+                    unsubs.push(fn);
+                }
+            }
+            if (typeof bus.addEventListener === "function") {
+                bus.addEventListener("connect", scheduleRefresh);
+                bus.addEventListener("reconnect", scheduleRefresh);
+            }
+            try {
+                bus.start?.();
+            } catch {
+                // ignore if mocked bus service lacks start
+            }
+        }
+        const onVisible = () => {
+            if (document.visibilityState === "visible") {
+                scheduleRefresh();
+            }
+        };
+        const onOnline = () => scheduleRefresh();
+        if (typeof document !== "undefined" && typeof window !== "undefined") {
+            document.addEventListener("visibilitychange", onVisible);
+            window.addEventListener("online", onOnline);
+        }
         this._unsubscribeBus = () => {
-            if (typeof unsub1 === "function") {
-                unsub1();
+            for (const fn of unsubs) {
+                fn();
             }
-            if (typeof unsub2 === "function") {
-                unsub2();
-            }
-            if (typeof unsub3 === "function") {
-                unsub3();
+            if (typeof document !== "undefined" && typeof window !== "undefined") {
+                document.removeEventListener("visibilitychange", onVisible);
+                window.removeEventListener("online", onOnline);
             }
         };
     }

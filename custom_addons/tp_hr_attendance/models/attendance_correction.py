@@ -582,12 +582,20 @@ class AttendanceCorrection(models.Model):
                 'đơn bổ sung / điều chỉnh công này. Admin nghiệp vụ không có quyền duyệt nếu không phải Quản lý trực tiếp.',
             ))
 
+    def _tp_already_decided_message(self):
+        self.ensure_one()
+        state_lbl = dict(STATES).get(self.state, self.state)
+        actor = self.reviewer_id.sudo().name if self.reviewer_id else ''
+        if actor and self.state in ('approved', 'returned', 'rejected'):
+            return self.env._('Phiếu đã được %(actor)s xử lý (%(state)s) trước thao tác này.', actor=actor, state=state_lbl)
+        return self.env._('Phiếu không còn chờ duyệt (trạng thái hiện tại: %s).', state_lbl)
+
     def action_reject(self, note=None):
         self.ensure_one()
         self.check_access('read')
         self._tp_lock_rows()
         if self.state != 'submitted':
-            raise UserError(self.env._('Phiếu không còn chờ duyệt (đã được xử lý trước đó).'))
+            raise UserError(self._tp_already_decided_message())
         self._tp_check_reviewer()
         if not (note or '').strip():
             raise UserError(self.env._('Nhập lý do từ chối trước khi xác nhận.'))
@@ -667,7 +675,7 @@ class AttendanceCorrection(models.Model):
         self.check_access('read')
         self._tp_lock_rows()
         if self.state != 'submitted':
-            raise UserError(self.env._('Phiếu không còn chờ duyệt (đã được xử lý trước đó).'))
+            raise UserError(self._tp_already_decided_message())
         self._tp_check_reviewer()
         if not (note or '').strip():
             raise UserError(self.env._('Nhập lý do trả lại để người đề nghị bổ sung.'))
@@ -691,7 +699,7 @@ class AttendanceCorrection(models.Model):
         self.check_access('read')
         self._tp_lock_rows()
         if self.state != 'submitted':
-            raise UserError(self.env._('Phiếu không còn chờ duyệt (đã được xử lý trước đó).'))
+            raise UserError(self._tp_already_decided_message())
         self._tp_check_reviewer()
         self._tp_validate()
         self.env.cr.execute('SELECT pg_advisory_xact_lock(%s, %s)', [ADVISORY_KEY, self.company_id.id])

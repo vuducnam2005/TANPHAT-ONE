@@ -75,14 +75,50 @@ export const NAV_GROUPS = [
         aliases: "nhan su hanh chinh hr cham cong luong tuyen dung danh gia nhan vien phong ban",
         sections: [
             {
+                key: "organization",
+                label: "Tổ chức",
+                icon: "account_tree",
+                slug: "to-chuc",
+                description: "Phòng ban và đơn vị, chức vụ, nơi làm việc, sơ đồ tổ chức và danh mục ngân hàng.",
+                feature: "hr.workspace",
+                app: "tp_hr_workspace.menu_hr",
+                submenuRoot: "tp_hr_workspace.menu_group_organization",
+                alwaysCollapsible: true,
+                aliases: "to chuc phong ban phong ao chuc vu noi lam viec so do to chuc ngan hang",
+            },
+            {
                 key: "hr",
                 label: "Nhân sự",
                 icon: "badge",
                 slug: "nhan-su",
-                description: "Nhân viên, phòng ban, phòng ảo, hồ sơ và danh mục nhân sự hiện hành.",
+                description: "Tổng quan nhân sự, hồ sơ nhân viên, lương, tuyển dụng và đánh giá.",
                 feature: "hr.workspace",
                 app: "tp_hr_workspace.menu_hr",
-                aliases: "nhan vien phong ban phong ao ho so to chuc",
+                exclude: ["tp_hr_workspace.menu_group_organization"],
+                alwaysCollapsible: true,
+                extraLeaves: [
+                    {
+                        key: "payroll",
+                        pageSectionKey: "payroll",
+                        label: "Lương",
+                        feature: "enterprise_ops.payroll_reconcile",
+                        menu: "tp_enterprise_ops.menu_payroll_reconcile",
+                    },
+                    {
+                        key: "recruitment",
+                        pageSectionKey: "recruitment",
+                        label: "Tuyển dụng",
+                        feature: "enterprise_ops.recruitment",
+                        menu: "tp_enterprise_ops.menu_recruitment_pipeline",
+                    },
+                    {
+                        key: "evaluation",
+                        pageSectionKey: "evaluation",
+                        label: "Đánh giá",
+                        undeveloped: true,
+                    },
+                ],
+                aliases: "nhan vien ho so tong quan nhan su luong tuyen dung danh gia",
             },
             {
                 key: "attendance",
@@ -100,8 +136,11 @@ export const NAV_GROUPS = [
                     "tp_request.menu_att_requests_hub",
                 ],
                 labels: { "tp_request.menu_att_requests_hub": "Yêu cầu chấm công" },
+                alwaysCollapsible: true,
                 aliases: "cham cong bang cong cong cua toi enti yeu cau cham cong",
             },
+        ],
+        detailPages: [
             {
                 key: "payroll",
                 label: "Lương",
@@ -308,12 +347,23 @@ export function navPageXmlid(groupKey, sectionKey = "") {
         : `tp_web_home.action_nav_${groupKey}`;
 }
 
+export function findGroupSectionSpec(group, sectionKey) {
+    if (!group || !sectionKey) {
+        return null;
+    }
+    return (
+        group.sections?.find((s) => s.key === sectionKey) ||
+        group.detailPages?.find((s) => s.key === sectionKey) ||
+        null
+    );
+}
+
 export function navPageUrl(groupKey, sectionKey = "") {
     const group = NAV_GROUP_BY_KEY[groupKey];
     if (!group?.slug) {
         return "";
     }
-    const section = sectionKey ? group.sections?.find((s) => s.key === sectionKey) : null;
+    const section = findGroupSectionSpec(group, sectionKey);
     return section ? `${NAV_ROUTE_PREFIX}/${group.slug}/${section.slug}` : `${NAV_ROUTE_PREFIX}/${group.slug}`;
 }
 
@@ -325,7 +375,7 @@ export function navPageDefinitions() {
             continue;
         }
         pages.push({ group: group.key, section: "", xmlid: navPageXmlid(group.key), url: navPageUrl(group.key) });
-        for (const section of group.sections || []) {
+        for (const section of [...(group.sections || []), ...(group.detailPages || [])]) {
             pages.push({
                 group: group.key,
                 section: section.key,
@@ -426,18 +476,23 @@ function actionLeaf(spec, menu, { sectionKey = "", debug = "" } = {}) {
     };
 }
 
-export function pageLeaf(groupKey, section, status) {
+export function pageLeaf(groupKey, section, status, extra = {}) {
+    const pageSectionKey = section?.key || "";
+    const label = extra.label || (section ? section.label : NAV_GROUP_BY_KEY[groupKey]?.label || "");
+    const effStatus = status || NAV_STATUS.ACTIVE;
     return {
-        id: `page:${groupKey}.${section ? section.key : ""}`,
-        xmlid: navPageXmlid(groupKey, section?.key || ""),
-        name: section ? section.label : NAV_GROUP_BY_KEY[groupKey]?.label || "",
+        id: `page:${groupKey}.${pageSectionKey}`,
+        xmlid: navPageXmlid(groupKey, pageSectionKey),
+        name: label,
         navKind: "page",
-        navKey: `page:${groupKey}.${section ? section.key : ""}`,
-        actionXmlid: navPageXmlid(groupKey, section?.key || ""),
+        navKey: `page:${groupKey}.${pageSectionKey}`,
+        actionXmlid: navPageXmlid(groupKey, pageSectionKey),
         groupKey,
-        sectionKey: section?.key || "",
-        status: status || NAV_STATUS.ACTIVE,
-        href: navPageUrl(groupKey, section?.key || ""),
+        sectionKey: extra.sectionKey || pageSectionKey,
+        pageSectionKey,
+        status: effStatus,
+        statusLabel: extra.statusLabel || NAV_STATUS_LABELS[effStatus] || "",
+        href: navPageUrl(groupKey, pageSectionKey),
     };
 }
 
@@ -455,20 +510,39 @@ function orderLeaves(leaves, order) {
         .map((x) => x.leaf);
 }
 
-function appEntries(section, app, release, debug) {
+function appEntries(section, app, menus, group, release, debug) {
     const labels = section.labels || {};
     const inline = new Set(section.inline || []);
+    const exclude = new Set(section.exclude || []);
     const entries = [];
+    if (section.submenuRoot) {
+        const subRoot = menus.get(section.submenuRoot);
+        if (!subRoot || isMenuBlocked(release, section.submenuRoot)) {
+            return [];
+        }
+        const subChildren = subRoot.childrenTree || [];
+        for (const node of subChildren) {
+            if (isMenuBlocked(release, node.xmlid) || exclude.has(node.xmlid)) {
+                continue;
+            }
+            if (node.actionID) {
+                entries.push({ type: "leaf", leaf: menuLeaf(node, { label: labels[node.xmlid], sectionKey: section.key, debug }) });
+            }
+        }
+        return entries;
+    }
     const children = app.childrenTree || [];
     if (!children.length && app.actionID) {
         return [{ type: "leaf", leaf: menuLeaf(app, { label: labels[app.xmlid] || section.label, sectionKey: section.key, debug }) }];
     }
     const inlined = [];
     for (const node of children) {
-        if (isMenuBlocked(release, node.xmlid)) {
+        if (isMenuBlocked(release, node.xmlid) || exclude.has(node.xmlid)) {
             continue;
         }
-        const leaves = (node.childrenTree || []).filter((c) => c.actionID && !isMenuBlocked(release, c.xmlid));
+        const leaves = (node.childrenTree || []).filter(
+            (c) => c.actionID && !isMenuBlocked(release, c.xmlid) && !exclude.has(c.xmlid)
+        );
         if (leaves.length) {
             const mapped = leaves.map((l) => menuLeaf(l, { label: labels[l.xmlid], sectionKey: section.key, debug }));
             if (inline.has(node.xmlid)) {
@@ -481,7 +555,36 @@ function appEntries(section, app, release, debug) {
         }
     }
     const firstLeaves = orderLeaves(inlined, section.order).map((leaf) => ({ type: "leaf", leaf }));
-    return [...firstLeaves, ...entries];
+    const extraLeaves = [];
+    for (const spec of section.extraLeaves || []) {
+        const secKey = spec.pageSectionKey || spec.key;
+        if (spec.feature) {
+            if (!isNavFeatureReleased(release, spec.feature)) {
+                extraLeaves.push({
+                    type: "leaf",
+                    leaf: pageLeaf(group.key, { key: secKey, label: spec.label }, NAV_STATUS.UNRELEASED, {
+                        sectionKey: section.key,
+                    }),
+                });
+            } else if (spec.menu) {
+                const menuNode = menus.get(spec.menu);
+                if (menuNode && menuNode.actionID && !isMenuBlocked(release, spec.menu)) {
+                    extraLeaves.push({
+                        type: "leaf",
+                        leaf: menuLeaf(menuNode, { label: spec.label, sectionKey: section.key, debug }),
+                    });
+                }
+            }
+        } else if (spec.undeveloped) {
+            extraLeaves.push({
+                type: "leaf",
+                leaf: pageLeaf(group.key, { key: secKey, label: spec.label }, NAV_STATUS.UNDEVELOPED, {
+                    sectionKey: section.key,
+                }),
+            });
+        }
+    }
+    return [...firstLeaves, ...entries, ...extraLeaves];
 }
 
 function explicitEntries(section, menus, release, debug) {
@@ -539,7 +642,7 @@ export function resolveSection(group, section, menus, { release = null, debug = 
     if (section.app) {
         const app = menus.get(section.app);
         if (app && !isMenuBlocked(release, section.app)) {
-            entries = appEntries(section, app, release, debug);
+            entries = appEntries(section, app, menus, group, release, debug);
         }
     } else {
         entries = explicitEntries(section, menus, release, debug);
@@ -548,9 +651,10 @@ export function resolveSection(group, section, menus, { release = null, debug = 
         return null;
     }
     const leaves = entries.flatMap((e) => (e.type === "leaf" ? [e.leaf] : e.leaves));
-    const direct = entries.length === 1 && entries[0].type === "leaf";
+    const direct = section.alwaysCollapsible ? false : (entries.length === 1 && entries[0].type === "leaf");
     return {
         ...base,
+        alwaysCollapsible: Boolean(section.alwaysCollapsible),
         status: NAV_STATUS.ACTIVE,
         statusLabel: NAV_STATUS_LABELS.active,
         direct,
@@ -625,15 +729,19 @@ export function resolveGroup(group, menus, { release = null, debug = "" } = {}) 
     if (!visible) {
         return null;
     }
+    const detailPages = (group.detailPages || [])
+        .map((section) => resolveSection(group, section, menus, { release, debug }))
+        .filter(Boolean);
     const hub = pageLeaf(group.key, null, NAV_STATUS.ACTIVE);
     return {
         ...group,
         sections,
+        detailPages,
         leaves: sections.flatMap((s) => s.leaves),
         hub,
         href: hub.href,
         hubXmlid: hub.actionXmlid,
-        appXmlids: [...new Set(sections.flatMap((s) => s.appXmlids))],
+        appXmlids: [...new Set([...sections, ...detailPages].flatMap((s) => s.appXmlids))],
     };
 }
 
@@ -869,7 +977,7 @@ export function buildNavSearchItems(groups) {
             const sItem = sectionItem(group, section);
             items.push({ ...sItem, categoryLabel: group.label });
             for (const leaf of section.leaves) {
-                if (leaf.navKind === "page" || leaf === section.target) {
+                if ((leaf.navKind === "page" && !leaf.pageSectionKey) || leaf === section.target) {
                     continue;
                 }
                 items.push({

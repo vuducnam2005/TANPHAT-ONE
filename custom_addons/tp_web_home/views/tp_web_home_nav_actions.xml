@@ -8,6 +8,12 @@
         <field name="path">ung-dung-nhan-su-hanh-chinh</field>
         <field name="params" eval="{'group': 'hr_admin', 'section': ''}"/>
     </record>
+    <record id="action_nav_hr_admin_organization" model="ir.actions.client">
+        <field name="name">Tổ chức · Nhân sự và Hành chính</field>
+        <field name="tag">tp_web_home.nav_page</field>
+        <field name="path">ung-dung-nhan-su-hanh-chinh-to-chuc</field>
+        <field name="params" eval="{'group': 'hr_admin', 'section': 'organization'}"/>
+    </record>
     <record id="action_nav_hr_admin_hr" model="ir.actions.client">
         <field name="name">Nhân sự · Nhân sự và Hành chính</field>
         <field name="tag">tp_web_home.nav_page</field>

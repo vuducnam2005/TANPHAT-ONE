@@ -614,22 +614,9 @@ class TpRequestAttendanceLeaveLate(models.Model):
         return f'{prefix}{req_name} · {kind_lbl} · {time_lbl} · {tail}.'
 
     def _tp_push_decision_bus_to_peers(self, peer_users, event_type):
-        """Wake remaining approvers' browsers so badges & lists update immediately without duplicate inbox alerts."""
+        """Wake active users' browsers so badges & lists update immediately without duplicate inbox alerts."""
         self.ensure_one()
-        peers = active_internal_users(peer_users, company=self.company_id)
-        if not peers or 'bus.bus' not in self.env:
-            return
-        payload = {
-            'request_id': self.id,
-            'code': self.code,
-            'event': event_type,
-            'approval_state': self.approval_state,
-            'execution_state': self.execution_state,
-            'decided_summary': self._tp_decided_summary(),
-        }
-        Bus = self.env['bus.bus'].sudo()
-        for u in peers:
-            Bus._sendone(u, 'tp_request/updated', payload)
+        return self._tp_push_request_bus(peer_users, event_type)
 
     def _tp_notify_attendance_bus(self):
         """Notify Attendance views (Công của tôi, Bảng chấm công, Tổng quan) to refresh live for ALL affected dates."""
@@ -1299,30 +1286,11 @@ class TpRequestAttendanceLeaveLate(models.Model):
     @api.model
     def _tp_live_attendance_to_approve_ids(self, user=None, company=None):
         """Return IDs of pending attendance requests caller is LIVE-authorized to decide right now (all 8 types)."""
-        user = user or self.env.user
-        company = company or self.env.company
-        is_sys = is_original_admin_user(user, company=company)
-        base_dom = [
-            ('company_id', '=', company.id),
-            ('handler_kind', 'in', ATTENDANCE_HANDLER_KINDS),
-            ('approval_state', '=', 'pending'),
-            ('requester_user_id', '!=', user.id),
-        ]
-        if not is_sys:
-            base_dom.append(('current_approver_ids', 'in', [user.id]))
-        candidates = self.search(base_dom, order='submitted_at desc, id desc')
-        valid_ids = []
-        for rec in candidates:
-            if rec.handler_kind in ATTENDANCE_BRIDGE_HANDLER_KINDS and rec.attendance_correction_id:
-                if rec.attendance_correction_id._tp_is_live_reviewer(user=user):
-                    valid_ids.append(rec.id)
-                continue
-            step = rec.current_step_id
-            if not step or step.state != 'pending':
-                continue
-            if rec._tp_user_valid_for_step(step, user, lock=False):
-                valid_ids.append(rec.id)
-        return valid_ids
+        return self._tp_live_to_approve_ids(
+            user=user,
+            company=company,
+            handler_kinds=ATTENDANCE_HANDLER_KINDS,
+        )
 
     @api.model
     def tp_attendance_request_counts(self):
@@ -1343,7 +1311,7 @@ class TpRequestAttendanceLeaveLate(models.Model):
             ('approval_state', '=', 'returned'),
         ])
         to_approve_cnt = len(caps['pending_to_approve_ids'])
-        badge_count = to_approve_cnt + mine_returned
+        badge_count = to_approve_cnt
         return {
             'to_approve': to_approve_cnt,
             'mine_pending': mine_pending,

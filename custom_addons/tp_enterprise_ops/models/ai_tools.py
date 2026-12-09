@@ -2138,32 +2138,33 @@ class TpAiTools(models.AbstractModel):
                 }
                 for r in own_recs
             ]
-            if profile['is_admin']:
-                rev_recs = Correction.search([
-                    ('company_id', '=', company.id),
-                    ('state', '=', 'submitted'),
-                    ('employee_id.user_id', '!=', user.id),
-                ], limit=limit, order='submitted_at asc, id asc')
-                for r in rev_recs:
-                    alias = alias_registry.register(r.employee_id.id, r.employee_name or r.employee_id.name, r.employee_code or '')
-                    review_corrs.append({
-                        'name': r.name,
-                        'person': alias,
-                        'work_date': r.work_date.strftime('%d/%m/%Y') if r.work_date else '',
-                        'requested_in': clock_label(r.requested_in),
-                        'requested_out': out_label(r.requested_out),
-                    })
 
         summary_counts = {}
         records_out = []
         if 'tp.request' in self.env and self.env['tp.request'].has_access('read'):
             Req = self.env['tp.request'].sudo(False)
+            live_to_approve_ids = (
+                Req._tp_live_to_approve_ids(user=user, company=company)
+                if hasattr(Req, '_tp_live_to_approve_ids')
+                else Req.search(Req._tp_mode_domain('to_approve')).ids
+            )
             summary_counts = {
-                'to_approve': Req.search_count(Req._tp_mode_domain('to_approve')),
+                'to_approve': len(live_to_approve_ids),
                 'to_execute': Req.search_count(Req._tp_mode_domain('to_execute')),
                 'mine': Req.search_count(Req._tp_mode_domain('mine')),
                 'watching': Req.search_count(Req._tp_mode_domain('watching')),
             }
+            for r in Req.browse(live_to_approve_ids[:limit]):
+                if r.attendance_correction_id:
+                    corr = r.attendance_correction_id
+                    alias = alias_registry.register(corr.employee_id.id, corr.employee_name or corr.employee_id.name, corr.employee_code or '')
+                    review_corrs.append({
+                        'name': corr.name,
+                        'person': alias,
+                        'work_date': corr.work_date.strftime('%d/%m/%Y') if corr.work_date else '',
+                        'requested_in': clock_label(corr.requested_in),
+                        'requested_out': out_label(corr.requested_out),
+                    })
             if profile.get('can_requests_all') or profile.get('is_admin'):
                 summary_counts['company_pending'] = Req.search_count([('company_id', '=', company.id), ('approval_state', '=', 'pending')])
 

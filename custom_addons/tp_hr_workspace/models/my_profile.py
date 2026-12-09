@@ -220,6 +220,8 @@ class ResUsersSelfProfile(models.Model):
                 'company_name': emp.company_id.name or self.env.company.name,
                 'parent_name': emp.parent_id.name or 'Chưa khai báo',
                 'work_location_name': emp.work_location_id.name or 'Chưa khai báo',
+                'company_work_address': emp.tp_company_work_address or 'Chưa khai báo',
+                'work_location_address': emp.tp_work_location_address or '',
                 'employment_kind': emp.tp_employment_kind or '',
                 'employment_kind_label': _selection_label(emp, 'tp_employment_kind', 'Chưa khai báo'),
             },
