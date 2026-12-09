@@ -20,6 +20,13 @@ Dành cho **Admin hệ thống tối cao** và **Admin hệ thống**. Các cấ
 4. Nhập **Lý do** → **Xác nhận**. Nếu dữ liệu vừa bị người khác thay đổi, hệ thống báo xung đột và
    yêu cầu **Xem trước lại**; lựa chọn và lý do đã nhập được giữ nguyên.
 
+**Trên màn *Chấm công › Yêu cầu chấm công*** (`tp_data_admin 20.0.1.1.0`): mỗi dòng có thêm nút **Xóa**
+(chỉ Admin hệ thống tối cao / Admin hệ thống thấy). Nút mở cùng hộp thoại *Xem trước* ở trên:
+- Đơn **Điều chỉnh công** được xóa qua phiếu công gốc (ẩn cả phiếu lẫn đơn, giờ công không đổi).
+  Đơn đang **chờ duyệt** phải duyệt/trả lại/thu hồi trước.
+- Đơn khác (nghỉ phép, đi muộn/về sớm…) **đã duyệt** đang có hiệu lực: bấm **Vô hiệu lực** trước rồi
+  mới **Xóa**, để công/phép không bị lệch.
+
 ## 3. Thùng rác
 
 *Thiết lập › Quản trị dữ liệu › Thùng rác* (`/odoo/thung-rac`). Cột: loại, mã/tên, công ty, người

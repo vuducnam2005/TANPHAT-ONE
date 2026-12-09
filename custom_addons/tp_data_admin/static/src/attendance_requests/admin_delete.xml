@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+    <t t-name="tp_data_admin.AttendanceRequestsAdminDelete" t-inherit="tp_request.AttendanceRequests" t-inherit-mode="extension">
+        <xpath expr="//button[@t-if='row.can_invalidate']" position="after">
+            <button t-if="row.can_admin_delete" type="button" class="btn btn-sm btn-outline-danger"
+                    title="Đưa đơn vào thùng rác (Admin hệ thống)"
+                    t-on-click="() => this.openAdminDelete(row)">
+                Xóa
+            </button>
+        </xpath>
+    </t>
+</templates>

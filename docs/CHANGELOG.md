@@ -1,5 +1,23 @@
 # TPD Holding — Nhật ký thay đổi
 
+## CHG-20261209-001 — 2026-12-09 — DATA-ADMIN-002: nút **Xóa** trên màn *Yêu cầu chấm công* cho Admin hệ thống tối cao & Admin hệ thống (`tp_data_admin 20.0.1.1.0`, `DEC-090`)
+
+- **Vấn đề:** `rel-20261208-006` chỉ gắn "Xóa (đưa vào thùng rác)" vào menu Hành động của các danh sách Odoo gốc; màn OWL *Chấm công › Yêu cầu chấm công* (`tp_request.att_requests`) không có nút xóa nên Admin tối cao/hệ thống không xóa được đơn tại đây.
+- **Thay đổi:** `tp_data_admin` kế thừa `tp.request.tp_attendance_requests_data` gắn cờ `can_admin_delete` (chỉ khi `can_manage` — năng lực `system_admin` thật), thêm RPC `tp.request.tp_admin_open_delete` mở đúng wizard Thùng rác (đơn **Điều chỉnh công** → phiếu công gốc `tp.hr.attendance.correction`, ẩn cả phiếu lẫn bản chiếu, giờ công không đổi; đơn khác → `tp.request`), patch OWL + kế thừa template thêm nút **Xóa** cạnh *Vô hiệu lực*, tải lại danh sách khi đóng wizard. Không nới quy tắc an toàn: đơn chờ duyệt phải xử lý trước; đơn khác đã duyệt phải *Vô hiệu lực* trước khi xóa.
+- **Kiểm tra:** `ruff --select F,E9`, XML parse, `git diff --check` PASS; `-i tp_data_admin --test-tags /tp_data_admin` trên `tp_tanphat_test`: **17/17 PASS** (thêm `test_17_attendance_requests_row_delete`: admin thấy nút, nhân viên/Admin nghiệp vụ không thấy và RPC bị từ chối, đơn điều chỉnh công đi qua phiếu gốc, biến mất khỏi danh sách, dấu vân tay ngày công giữ nguyên).
+
+## CHG-20261208-015 — 2026-12-08 — Sửa tài liệu biên nhận `CHG-20261208-014`
+
+- **Thay đổi:** sửa ký tự điều khiển lọt vào đường dẫn backup `prod-env61208T194349` trong CHANGELOG/PROJECT_STATUS và bổ sung uptime VM, SHA DEV vào biên nhận `rel-20261208-006`. Chỉ tài liệu; không đổi code, không triển khai.
+
+## CHG-20261208-014 — 2026-12-08 — Biên nhận phát hành Production `rel-20261208-006` (`https://tpdholding.vn`) cho DATA-ADMIN-001 (`DEC-090`, `CHG-20261208-013`)
+
+- **Đóng gói:** cherry-pick `cf2c72bd` lên `main` `53fbb1fe` → `68e4d17451640efa632a3ed119b148c7b6be7cb8` + tag `rel-20261208-006`; code `custom_addons/` & `scripts/` trùng DEV đã kiểm, chỉ gồm `tp_data_admin`, `tp_env_ctl.ps1` và tài liệu.
+- **Phát hành (`USER-STANDING-20261208-TPD-AUTO`):** `release-prod ... -InstallModules tp_data_admin` → `PRODUCTION RELEASED OK`, `Registry loaded in 29.243s`. Backup trước nâng cấp `C:\TANPHAT-backups\prod-env\20261208T194349` (pause `45.15s`, dump `10.993.784` B, TOC `17.834` dòng, SHA256 `0F650E7BFB12BB0CF1C100E8E5118DACBF8DEBEF19E81B8C7E1A2DCDD35B201B`).
+- **Đối soát chỉ đọc PRE → POST:** `departments=14 employees=39 users=12 requests=21 att_days=1481 events=1 rooms=0` giữ nguyên; `corrections=19 att_logs=105 req_history=40 tasks=11 attachments=688` giữ nguyên; `access 1316→1319`, `menus 494→497`, `window_actions 526→528` (của addon mới); `tp_data_admin 20.0.1.0.0 installed`, `tp_data_trash=0`, `tp_data_admin_log=0`. Origin `x-tp-release=68e4d174`, public `/web/health` `200`, `/dang-nhap` `200`, `/app/thung-rac` ẩn danh `303` → `/dang-nhap`; log `tp-prod-odoo` `0` `ERROR|CRITICAL|Traceback`.
+- **Hạ tầng:** VM Hyper-V `admin` `Running / Operating normally` trước và sau (uptime liên tục `1.00:34:41 → 1.01:10:16`); `tp-9router` `307`, các container khác không restart.
+- **Chưa kiểm:** giao diện bằng tài khoản Admin hệ thống thật (người dùng tự đăng nhập).
+
 ## CHG-20261208-013 — 2026-12-08 — DATA-ADMIN-001 (`DEC-090`): Thùng rác, Khôi phục, Xóa vĩnh viễn cho Admin hệ thống tối cao & Admin hệ thống (`tp_data_admin 20.0.1.0.0`)
 
 - **Thay đổi:** Addon mới `custom_addons/tp_data_admin` (dịch vụ preview → execute, adapter từng model, `tp.data.trash`, `tp.data.admin.log` bất biến, wizard native, 20 hành động gắn menu Hành động chỉ cho `group_original_admin` + kiểm năng lực `system_admin` trên server, menu `Thiết lập › Quản trị dữ liệu › Thùng rác / Nhật ký quản trị dữ liệu`). Lịch sử chấm công: ẩn hiển thị, ghi chú quản trị, xóa vĩnh viễn có bản mang hiệu lực + đối chiếu dấu vân tay ngày công; xóa công ngày dùng tombstone `clear_day` sẵn có, Hoàn tác công riêng. `scripts/tp_env_ctl.ps1` thêm `-InstallModules` (cài addon mới trong deploy-dev/release-prod).
