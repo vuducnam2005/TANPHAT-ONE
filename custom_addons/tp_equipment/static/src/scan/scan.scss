@@ -1,5 +1,8 @@
 .o_tp_eq_scan {
+    height: 100%;
+    min-height: 0;
     overflow: auto;
+    overscroll-behavior-y: contain;
     padding: 24px 16px;
     background: var(--tp-eq-bg, #f4f6f9);
 

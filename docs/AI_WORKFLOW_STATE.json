@@ -1,13 +1,13 @@
 {
   "schema_version": 1,
   "scope_version": 1,
-  "updated_at": "2026-12-09T10:36:04.933241+00:00",
-  "last_change_id": "CHG-20261209-007",
-  "code_digest": "5c0588eabc127a61e572774a60c45d1c9728fb80f23a7978abe103fc363cf521",
+  "updated_at": "2026-12-09T12:26:54.301119+00:00",
+  "last_change_id": "CHG-20261209-009",
+  "code_digest": "70f558b24d70ff707c32c54dd801cf602fa1731d2e9383b8a9672de99a12d192",
   "code_file_count": 1008,
   "documentation": {
-    "docs/PROJECT_STATUS.md": "7bce13e3a332ac0710b22165c20356ef4a89e73c4267abfb41dd0ce87a93a2bb",
-    "docs/CHANGELOG.md": "5971410a6cefc1891d2f7cd2d203f332769939a3aa1c183388bb6cac771314ea",
+    "docs/PROJECT_STATUS.md": "c8e9c8a5cccf8454642be47b0dd0f455a82904875ac8352625738d513199a47d",
+    "docs/CHANGELOG.md": "82ee43ac4c831f4acaefc7c71311ca999ff797326d44e9ac6fe643d14b1a630e",
     "AGENTS.md": "a2663b4bb80336bd94814fff6af458594046b409d08ccdff70d51798c4c51c28",
     "README_TANPHAT.md": "405fa341eb32b5cfa3d590f5ba8c68dc181026c7cfc2a851dbfd37fb27bc9bf2",
     "docs/AI_CHANGE_WORKFLOW.md": "4ddfe38288530a0998e9e298d567046a8365281eb59d3c5f0cb7573d3949992d",
@@ -20,6 +20,6 @@
     "docs/architecture/TP_PRODUCT_NAMING.md": "fee6aa742efdf781e2aa78ae3110630aac25b36e179b650dbe330e0577636e5c"
   },
   "reported_checks": [
-    "Odoo tests: 13/13 PASS (tp_work_location_sync,tp_org_chart,tp_hr_nav_overview,tp_request_realtime_concurrency) + 26/26 PASS (TestRequestManagementRoute,TestHrUi); py_compile 31 + XML parse 10 + node --check 18 PASS; Playwright Chromium E2E test_tpd_hr_suite_e2e.cjs: TPD_HR_SUITE_E2E_OK across 360/390/768/1366/1920px (0 console/page errors, live WS badge 1134ms/1182ms/723ms)"
+    "libsass 29958B; -u 7 modules tp_tanphat_test exit 0; Chromium 34 routes x 2 (68 visits) scrollLocked=0 is404=0 hOverflow=0 errTotal=0; node scripts/tests/test_tpd_hr_suite_e2e.cjs TPD_HR_SUITE_E2E_OK; E2E_CLEANUP_OK"
   ]
 }

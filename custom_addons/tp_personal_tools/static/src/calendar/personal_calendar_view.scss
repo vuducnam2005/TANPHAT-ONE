@@ -6,6 +6,13 @@
     color: var(--tp-pt-text);
     overflow: hidden;
 
+    .tp-cal-body,
+    .tp-cal-main,
+    .tp-cal-agenda-stage,
+    .tp-cal-fc-stage {
+        min-height: 0;
+    }
+
     .tp-cal-topbar {
         display: flex;
         flex-wrap: wrap;
@@ -1056,6 +1063,67 @@
 
 @media (max-width: 767.98px) {
     .o_tp_personal_calendar {
+        height: 100%;
+        overflow-y: auto !important;
+        overflow-x: hidden !important;
+        -webkit-overflow-scrolling: touch;
+        overscroll-behavior-y: contain;
+
+        .tp-cal-body {
+            flex-direction: column;
+            flex: 1 0 auto !important;
+            width: 100%;
+            max-width: 100%;
+            min-width: 0;
+            overflow: visible !important;
+            min-height: 0;
+        }
+
+        .tp-cal-main {
+            flex: 1 0 auto !important;
+            width: 100%;
+            max-width: 100%;
+            min-width: 0;
+            overflow: visible !important;
+            min-height: 0;
+        }
+
+        .tp-cal-agenda-stage {
+            flex: 1 0 auto !important;
+            max-width: 100%;
+            min-width: 0;
+            overflow: visible !important;
+        }
+
+        .tp-cal-agenda-scroll {
+            flex: 1 0 auto !important;
+            overflow: visible !important;
+            min-height: 180px;
+        }
+
+        .tp-cal-mobile-backdrop {
+            position: fixed;
+            inset: 0;
+            z-index: 1045;
+        }
+
+        .tp-cal-sidebar {
+            position: fixed;
+            top: 0;
+            bottom: 0;
+            left: 0;
+            max-width: unquote("min(300px, 86vw)");
+            z-index: 1050;
+            visibility: hidden;
+            pointer-events: none;
+
+            &.is-open-mobile {
+                visibility: visible;
+                pointer-events: auto;
+                transform: translateX(0);
+            }
+        }
+
         .tp-cal-topbar {
             padding: 10px 12px;
             gap: 8px;
@@ -1084,6 +1152,14 @@
                     padding: 8px 6px;
                 }
             }
+        }
+
+        .tp-cal-fc-stage {
+            flex: 1 0 auto !important;
+            height: 560px;
+            min-height: 500px;
+            max-width: 100%;
+            min-width: 0;
         }
 
         .tp-cal-fc-stage,
