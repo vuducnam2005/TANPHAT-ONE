@@ -1,13 +1,13 @@
 {
   "schema_version": 1,
   "scope_version": 1,
-  "updated_at": "2026-12-09T10:36:04.933241+00:00",
-  "last_change_id": "CHG-20261209-007",
+  "updated_at": "2026-12-09T11:10:28.449479+00:00",
+  "last_change_id": "CHG-20261209-008",
   "code_digest": "5c0588eabc127a61e572774a60c45d1c9728fb80f23a7978abe103fc363cf521",
   "code_file_count": 1008,
   "documentation": {
-    "docs/PROJECT_STATUS.md": "7bce13e3a332ac0710b22165c20356ef4a89e73c4267abfb41dd0ce87a93a2bb",
-    "docs/CHANGELOG.md": "5971410a6cefc1891d2f7cd2d203f332769939a3aa1c183388bb6cac771314ea",
+    "docs/PROJECT_STATUS.md": "0715e0896e3b8a1273e33ef81a2b95c0d712080b392024a585db17c8a2b4ae14",
+    "docs/CHANGELOG.md": "ce73d663cc5313100caa4ab844dd9178e84457d72d242a62c408f6e696145b42",
     "AGENTS.md": "a2663b4bb80336bd94814fff6af458594046b409d08ccdff70d51798c4c51c28",
     "README_TANPHAT.md": "405fa341eb32b5cfa3d590f5ba8c68dc181026c7cfc2a851dbfd37fb27bc9bf2",
     "docs/AI_CHANGE_WORKFLOW.md": "4ddfe38288530a0998e9e298d567046a8365281eb59d3c5f0cb7573d3949992d",
@@ -20,6 +20,6 @@
     "docs/architecture/TP_PRODUCT_NAMING.md": "fee6aa742efdf781e2aa78ae3110630aac25b36e179b650dbe330e0577636e5c"
   },
   "reported_checks": [
-    "Odoo tests: 13/13 PASS (tp_work_location_sync,tp_org_chart,tp_hr_nav_overview,tp_request_realtime_concurrency) + 26/26 PASS (TestRequestManagementRoute,TestHrUi); py_compile 31 + XML parse 10 + node --check 18 PASS; Playwright Chromium E2E test_tpd_hr_suite_e2e.cjs: TPD_HR_SUITE_E2E_OK across 360/390/768/1366/1920px (0 console/page errors, live WS badge 1134ms/1182ms/723ms)"
+    "Production rel-20261209-004 (fb324b2a): RELEASED OK; backup C:\\TANPHAT-backups\\prod-env\\20261209T175210; PRE/POST DB verified (+1 view, +2 client_actions); 9/9 modules installed; health 200; /websocket 101; public assets 200; log 0 errors after 11:08Z; VM admin Running"
   ]
 }
