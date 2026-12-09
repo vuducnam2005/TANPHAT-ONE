@@ -1,5 +1,11 @@
 # TPD Holding — Nhật ký thay đổi
 
+## CHG-20261209-003 — 2026-12-09 — ATT-REQ-RESPONSIVE-001: Hiển thị full khung hình đa thiết bị trên màn *Yêu cầu chấm công* (`tp_request 20.0.2.8.2`)
+
+- **Nguyên nhân:** Class chung chưa scoped đụng [attendance.scss](custom_addons/tp_hr_attendance/static/src/attendance.scss) (`max-height` tạo cuộn dọc lồng nhau, xung đột `th`/mobile card), `max-width: 1440px` không phủ màn rộng, và bảng `table-layout: auto` + `nowrap` làm tràn ngang & cắt nút cột `THAO TÁC` (`Vô hiệu lực`/`Xóa`/`Chi tiết`) ở màn laptop kèm sidebar.
+- **Thay đổi:** Scope SCSS dưới `.o_tp_att_req_page` (`width: 100%; max-width: none; height: 100%; container: tpattreq / inline-size;`) & `.o_tp_att_modal`; thêm `<colgroup>` tỷ lệ cột 8/7 cột (`table-layout: fixed`), bọc nút thao tác bằng `.o_tp_att_row_actions_inner` (giữ `display: table-cell` cho `<td>` và nguyên XPath nút `Vô hiệu lực` cho `tp_data_admin`), chia breakpoint `@container tpattreq` (`1120px`..`559.98px`) sang card 2 cột/1 cột sạch; nâng `tp_request` lên `20.0.2.8.2` và mở rộng E2E responsive 10 viewport + hồi quy `tp_hr_attendance`.
+- **Kiểm tra:** `ET.parse`, `py_compile`, `node --check`, `git diff --check` PASS; `-u tp_request` + `odoo-bin --test-tags att_request_hub,att_request_hub_ui` trên `tp_tanphat_test`: **7/7 PASS** (`0 failed, 0 error(s)`, `2560×1440` → `360×800`, 0px tràn ngang, kiểm trực quan 7 ảnh chụp).
+
 ## CHG-20261209-002 — 2026-12-09 — Biên nhận phát hành Production `rel-20261209-001` (`https://tpdholding.vn`) cho DATA-ADMIN-002 (`CHG-20261209-001`)
 
 - **Đóng gói:** cherry-pick `742f4c39` lên `main` `68e4d174` → `fd78be876a0c578517b98ed7eb16139df53ecbc0` + tag `rel-20261209-001`; `custom_addons/` & `scripts/` trùng `origin/dev` (diff rỗng). DEV/REVIEW đã kiểm trước: `DEV DEPLOYED OK sha=742f4c39`, `tp_data_admin 20.0.1.1.0 installed`, bundle debug chứa nút/RPC mới, log `0` lỗi.

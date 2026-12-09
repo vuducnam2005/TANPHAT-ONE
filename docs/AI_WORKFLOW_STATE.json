@@ -1,13 +1,13 @@
 {
   "schema_version": 1,
   "scope_version": 1,
-  "updated_at": "2026-12-09T02:46:19.026608+00:00",
-  "last_change_id": "CHG-20261209-002",
+  "updated_at": "2026-12-09T02:47:54.915102+00:00",
+  "last_change_id": "CHG-20261209-003",
   "code_digest": "93f86f8b2198c0fbfd88d2b67e59417db05e2a4f912c5d843be80dc0e471e251",
   "code_file_count": 992,
   "documentation": {
-    "docs/PROJECT_STATUS.md": "15e0d003f975b393a65a70e1fbfc3d6abd8d4d2fd54cdff174b925b6c9395049",
-    "docs/CHANGELOG.md": "8bd8c79e682ed358ecaac98a1429d680c774d187b581418c1a85538026ee3f7b",
+    "docs/PROJECT_STATUS.md": "0031b6de6fc1ae1216e8a40808d15405f17a23fcdbe933ced440666f41fe544e",
+    "docs/CHANGELOG.md": "d543fc502e56ea5fee0830b3cf7f8532eff07a34cb6c3baaebdc68092f5a11a4",
     "AGENTS.md": "a2663b4bb80336bd94814fff6af458594046b409d08ccdff70d51798c4c51c28",
     "README_TANPHAT.md": "405fa341eb32b5cfa3d590f5ba8c68dc181026c7cfc2a851dbfd37fb27bc9bf2",
     "docs/AI_CHANGE_WORKFLOW.md": "4ddfe38288530a0998e9e298d567046a8365281eb59d3c5f0cb7573d3949992d",
@@ -20,6 +20,6 @@
     "docs/architecture/TP_PRODUCT_NAMING.md": "fee6aa742efdf781e2aa78ae3110630aac25b36e179b650dbe330e0577636e5c"
   },
   "reported_checks": [
-    "rel-20261209-001 PRODUCTION RELEASED OK; PRE=POST; health 200"
+    "ET.parse/py_compile/node --check/git diff --check PASS; tp_tanphat_test -u tp_request PASS; odoo-bin --test-tags att_request_hub,att_request_hub_ui 7/7 PASS (10 viewports 360px-2560px + tp_hr_attendance regression + 7 screenshots inspected)"
   ]
 }
