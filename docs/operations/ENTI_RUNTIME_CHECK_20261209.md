@@ -1,5 +1,7 @@
 # ENTI — Kiểm tra runtime trên PAC-PC ngày 09/12/2026
 
+> **Bổ sung sau khi người dùng làm rõ:** lượt kiểm tra dưới đây chỉ xác minh tầng TPD/Odoo trong Docker, chưa bao phủ ứng dụng ENTI Windows. Sau đó phát hiện `D:\enti.vn\Enti.exe` cần chạy riêng và đã cấu hình tự khởi động S4U; xem [biên bản 17:24–17:35](ENTI_WINDOWS_AUTOSTART_20261209.md). Giới hạn khởi động Docker trước đăng nhập vẫn còn riêng biệt.
+
 Phạm vi: kiểm tra chỉ đọc lúc **17:16–17:19 giờ Việt Nam**. Không thay đổi cấu hình, credential, dữ liệu nghiệp vụ, container hoặc dịch vụ host. Không reboot để thử tự khởi động.
 
 ## Kết quả thực tế

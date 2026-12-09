@@ -1,5 +1,10 @@
 # TPD Holding — Nhật ký thay đổi
 
+## OPS-ENTI-AUTOSTART-20261209 — 2026-12-09 — Tự khởi động ứng dụng ENTI trên PAC-PC
+
+- Cài tác vụ S4U `TPD-ENTI-Autostart` cho watchdog chính hãng `D:\enti.vn\ServerWatchdog.exe`: boot +30 giây, thử lại mỗi phút, `IgnoreNew`, không lưu mật khẩu/không giới hạn thời gian. Bổ sung cho kiểm tra trước chỉ xác minh tầng Odoo, chưa kiểm tra ENTI Windows.
+- Backup cấu hình/Firebird offline; chạy Session 0 khỏe sau 4,42 giây, watchdog tự phục hồi sau 6,27 giây, không chạy trùng, health ENTI/TPD `200`, cron tiếp tục thành công. Không đổi code/vendor config/DB, không restart Docker/host, VPS `admin` Running trước/sau; chưa reboot thực tế. [Chi tiết](operations/ENTI_WINDOWS_AUTOSTART_20261209.md).
+
 ## CHG-20261209-007 — 2026-12-09 — WORK-LOC-001 + ORG-CHART-001 + HR-NAV-002 + REQ-REALTIME-001: Nơi làm việc văn bản & đồng bộ công ty, Sơ đồ tổ chức và quản lý, Sidebar Nhân sự & Hành chính và Đếm chờ duyệt Realtime (`tp_organization 20.0.2.5.0`, `tp_hr_workspace 20.0.1.28.0`, `tp_web_home 20.0.3.3.0`, `tp_branding 20.0.2.10.0`, `tp_request 20.0.2.9.0`, `tp_hr_attendance 20.0.4.3.0`, `tp_admin_delegation 20.0.3.1.0`, `tp_data_admin 20.0.1.2.0`, `tp_enterprise_ops 20.0.1.2.0`)
 
 - **Nơi làm việc & đồng bộ công ty (`tp_organization`, `tp_hr_workspace`, `docs/ui/TP_TABLE_FILTER_INVENTORY.md`):** tách rõ nguồn dùng chung công ty (`res.company.tp_shared_work_address`) và địa chỉ riêng từng cơ sở (`tp_specific_address`), nhập văn bản tiếng Việt thay cho dropdown `res.partner` `address_id` (giữ tương thích field core, không xóa liên hệ hay tạo contact rác); đồng bộ ra toàn bộ hồ sơ nhân sự/danh sách/tìm kiếm/Xuất Excel (`_build_xlsx`) và đẩy bus `tp_organization/work_info_updated`; kiểm quyền ghi chặt ở backend (`_tp_can_edit_shared_work_address`) và migration `20.0.2.5.0` idempotent tự gắn cờ rà soát các địa điểm cũ từng trỏ tới cá nhân mà không tự đoán.
