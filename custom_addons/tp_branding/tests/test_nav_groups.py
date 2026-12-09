@@ -70,12 +70,18 @@ class TestNavGroups(BaseCase):
 
     def test_room_booking_reuses_calendar_events(self):
         actions = _records('tp_personal_tools/views/personal_menus_and_views.xml', 'ir.actions.act_window')
-        booking = actions['action_meeting_room_booking']
-        self.assertEqual(booking['res_model'], 'calendar.event')
-        self.assertEqual(booking['path'], 'dat-phong-hop')
-        self.assertIn('tp_room_booking', booking['context'])
+        legacy = actions['action_meeting_room_booking']
+        self.assertEqual(legacy['res_model'], 'calendar.event')
+        self.assertIn('tp_room_booking', legacy['context'])
+        # OFFICE-ROOM-002: the canonical path moved to the room board client action.
+        clients = _records('tp_personal_tools/views/personal_menus_and_views.xml', 'ir.actions.client')
+        board = clients['action_room_booking_board']
+        self.assertEqual(board['tag'], 'tp_personal_tools.room_booking')
+        self.assertEqual(board['path'], 'dat-phong-hop')
         menus = _records('tp_personal_tools/views/personal_menus_and_views.xml', 'ir.ui.menu')
         menu = menus['menu_meeting_room_booking']
         self.assertEqual(menu['parent_id'], 'calendar.mail_menu_calendar')
-        route = next(r for r in ROUTE_DEFINITIONS if r['action_xml_id'] == 'tp_personal_tools.action_meeting_room_booking')
+        self.assertEqual(menu['action'], 'tp_personal_tools.action_room_booking_board')
+        route = next(r for r in ROUTE_DEFINITIONS if r['action_xml_id'] == 'tp_personal_tools.action_room_booking_board')
         self.assertEqual(route['native_slug'], 'dat-phong-hop')
+        self.assertIn('tp_personal_tools.action_meeting_room_booking', route['extra_action_xml_ids'])

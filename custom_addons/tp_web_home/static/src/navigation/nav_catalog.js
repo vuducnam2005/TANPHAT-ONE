@@ -48,6 +48,18 @@ export const NAV_HOME_ORDER = ["hr_admin", "office", "planning", "personal", "eq
  * A section without any source is "Chưa phát triển"; a section whose `feature` is not released
  * in the current environment is "Chưa phát hành". Both open the static status page.
  */
+/** ANN-NAV-004 — one "Thông báo" page leaf (same client action, page in the context). */
+function annLeaf(page, label, muc) {
+    return {
+        action: "tp_digital_office.action_announcements",
+        requireMenu: "tp_digital_office.menu_digital_office_announcements",
+        context: { tp_ann_page: page },
+        key: `ann_${page}`,
+        label,
+        href: `/app/van-phong-so/thong-bao?muc=${muc}`,
+    };
+}
+
 export const NAV_GROUPS = [
     {
         key: "hr_admin",
@@ -139,15 +151,23 @@ export const NAV_GROUPS = [
         aliases: "van phong so thong bao phe duyet de xuat yeu cau lich phong hop",
         sections: [
             {
+                // ANN-NAV-004: the announcement workspace has no own left/horizontal menu any more;
+                // its pages are these four leaves (one action, the page travels in the context and
+                // the URL keeps ?muc= so bookmarks, bell links, F5 and Back/Forward still work).
+                // Which leaves a user sees is decided by the workspace's own nav data (adapter).
                 key: "announcements",
-                label: "Thông báo nội bộ",
+                label: "Thông báo",
                 icon: "campaign",
                 slug: "thong-bao-noi-bo",
-                description: "Hộp thư thông báo, thông báo đã phát, xác nhận đã đọc và tệp đính kèm.",
+                description: "Thông báo nhận, cần xác nhận, thông báo đã tạo và quản trị thông báo.",
                 feature: "digital_office.announcements",
-                app: "tp_digital_office.menu_digital_office_root",
-                labels: { "tp_digital_office.menu_digital_office_announcements": "Thông báo nội bộ" },
-                aliases: "thong bao noi bo announcement",
+                leaves: [
+                    annLeaf("inbox", "Thông báo nhận", "nhan"),
+                    annLeaf("created", "Thông báo đã tạo", "ban-nhap"),
+                    annLeaf("all", "Toàn bộ thông báo", "toan-bo"),
+                    annLeaf("admin", "Quản trị thông báo", "quyen-phat"),
+                ],
+                aliases: "thong bao noi bo announcement can xac nhan ban nhap da phat quyen phat nhat ky",
             },
             {
                 key: "requests",
@@ -166,8 +186,12 @@ export const NAV_GROUPS = [
                 slug: "lich-lam-viec",
                 description: "Lịch cá nhân, nhóm và phòng ban; lời mời, nhắc lịch và liên kết việc.",
                 feature: "personal_tools.calendar",
-                leaves: [{ menu: "calendar.mail_menu_calendar", label: "Lịch làm việc" }],
-                aliases: "lich lam viec calendar lich hop",
+                leaves: [
+                    { menu: "calendar.mail_menu_calendar", label: "Lịch làm việc" },
+                    // Hidden wherever "Biên bản họp" is not released (release-blocked menu).
+                    { menu: "tp_digital_office.menu_digital_office_minutes", label: "Biên bản họp" },
+                ],
+                aliases: "lich lam viec calendar lich hop bien ban hop",
             },
             {
                 key: "rooms",
@@ -398,7 +422,7 @@ function actionLeaf(spec, menu, { sectionKey = "", debug = "" } = {}) {
         appID: menu?.appID,
         context: { ...(spec.context || {}) },
         sectionKey,
-        href: menuHref(menu, debug),
+        href: spec.href ? (debug ? `${spec.href}&debug=${encodeURIComponent(debug)}` : spec.href) : menuHref(menu, debug),
     };
 }
 
@@ -668,6 +692,7 @@ export function isGroupedApp(appXmlid) {
 /** Static app → group for grouped apps whose sections use explicit leaves (calendar). */
 const EXTRA_APP_GROUP = {
     "calendar.mail_menu_calendar": "office",
+    "tp_digital_office.menu_digital_office_root": "office",
     "tp_reporting.menu_root": "planning",
 };
 

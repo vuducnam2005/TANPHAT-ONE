@@ -1422,7 +1422,9 @@ ROUTE_DEFINITIONS = [
     },
     {
         "url": "/app/van-phong-so/dat-phong-hop",
-        "action_xml_id": "tp_personal_tools.action_meeting_room_booking",
+        "action_xml_id": "tp_personal_tools.action_room_booking_board",
+        "action_tag": "tp_personal_tools.room_booking",
+        "extra_action_xml_ids": ["tp_personal_tools.action_meeting_room_booking"],
         "native_slug": "dat-phong-hop",
         "name": "Đặt phòng họp",
         "module": "tp_personal_tools",
