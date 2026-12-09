@@ -33,12 +33,120 @@ function attachErrorListeners(page, label, errors) {
     });
 }
 
+async function inspectResponsiveLayout(page, expectCardMode, label) {
+    return page.evaluate(({ expectCardMode: cardExpected, label: tag }) => {
+        const pageEl = document.querySelector('.o_tp_att_req_page');
+        const wrap = document.querySelector('.o_tp_att_table_wrap');
+        const table = document.querySelector('.o_tp_att_table');
+        const thead = table ? table.querySelector('thead') : null;
+        const firstRow = table ? table.querySelector('tbody tr.o_tp_att_row') : null;
+        const docOverflow = document.documentElement.scrollWidth - window.innerWidth;
+        const pageOverflow = pageEl ? pageEl.scrollWidth - pageEl.clientWidth : 0;
+        const wrapHOverflow = wrap ? wrap.scrollWidth - wrap.clientWidth : 0;
+        const wrapVOverflow = wrap ? wrap.scrollHeight - wrap.clientHeight : 0;
+        const pageRect = pageEl ? pageEl.getBoundingClientRect() : null;
+        const wrapRect = wrap ? wrap.getBoundingClientRect() : null;
+        const theadDisplay = thead ? getComputedStyle(thead).display : '';
+        const rowDisplay = firstRow ? getComputedStyle(firstRow).display : '';
+        const actionCell = firstRow ? firstRow.querySelector('td.o_tp_att_row_actions') : null;
+        const actionCellDisplay = actionCell ? getComputedStyle(actionCell).display : '';
+
+        const clippedItems = [];
+        if (wrapRect) {
+            if (!cardExpected && thead) {
+                for (const th of thead.querySelectorAll('th')) {
+                    const r = th.getBoundingClientRect();
+                    if (r.width === 0 && r.height === 0) continue;
+                    if (r.right > wrapRect.right + 1.5 || r.left < wrapRect.left - 1.5) {
+                        clippedItems.push(`th(${th.innerText.trim()}): [${r.left.toFixed(1)}, ${r.right.toFixed(1)}] vs wrap [${wrapRect.left.toFixed(1)}, ${wrapRect.right.toFixed(1)}]`);
+                    }
+                }
+            }
+            for (const btn of document.querySelectorAll('.o_tp_att_row_actions_inner button')) {
+                const r = btn.getBoundingClientRect();
+                if (r.width === 0 || r.height === 0) {
+                    clippedItems.push(`btn-zero(${btn.innerText.trim()})`);
+                    continue;
+                }
+                if (r.right > wrapRect.right + 1.5 || r.left < wrapRect.left - 1.5) {
+                    clippedItems.push(`btn(${btn.innerText.trim()}): [${r.left.toFixed(1)}, ${r.right.toFixed(1)}] vs wrap [${wrapRect.left.toFixed(1)}, ${wrapRect.right.toFixed(1)}]`);
+                }
+            }
+        }
+        return {
+            tag,
+            innerWidth: window.innerWidth,
+            innerHeight: window.innerHeight,
+            pageWidth: pageRect ? Math.round(pageRect.width) : 0,
+            docOverflow,
+            pageOverflow,
+            wrapHOverflow,
+            wrapVOverflow,
+            theadDisplay,
+            rowDisplay,
+            actionCellDisplay,
+            clippedItems,
+        };
+    }, { expectCardMode, label });
+}
+
+function assertResponsiveMetrics(m, { expectCardMode, expectRowDisplay, minPageWidth = 0 }) {
+    assert.ok(m.docOverflow <= 1, `${m.tag}: document overflowed horizontally by ${m.docOverflow}px`);
+    assert.ok(m.pageOverflow <= 1, `${m.tag}: .o_tp_att_req_page overflowed horizontally by ${m.pageOverflow}px`);
+    assert.ok(m.wrapHOverflow <= 1, `${m.tag}: .o_tp_att_table_wrap overflowed horizontally by ${m.wrapHOverflow}px`);
+    if (expectCardMode) {
+        assert.equal(m.theadDisplay, 'none', `${m.tag}: expected card mode with hidden thead, got ${m.theadDisplay}`);
+        if (expectRowDisplay) {
+            assert.equal(m.rowDisplay, expectRowDisplay, `${m.tag}: expected row display ${expectRowDisplay}, got ${m.rowDisplay}`);
+        }
+    } else {
+        assert.notEqual(m.theadDisplay, 'none', `${m.tag}: expected full desktop table thead, got display:none`);
+        assert.equal(m.actionCellDisplay, 'table-cell', `${m.tag}: expected td.o_tp_att_row_actions display:table-cell, got ${m.actionCellDisplay}`);
+        assert.ok(m.wrapVOverflow <= 2, `${m.tag}: unexpected nested vertical scrollbar on .o_tp_att_table_wrap (${m.wrapVOverflow}px)`);
+    }
+    if (minPageWidth > 0) {
+        assert.ok(m.pageWidth >= minPageWidth, `${m.tag}: expected full-frame width >= ${minPageWidth}px, got ${m.pageWidth}px`);
+    }
+    assert.deepEqual(m.clippedItems, [], `${m.tag}: clipped headers/buttons detected: ${m.clippedItems.join('; ')}`);
+}
+
+function resolveChromiumLaunchOptions() {
+    const defaultExe = chromium.executablePath();
+    if (defaultExe && fs.existsSync(defaultExe)) {
+        return { headless: true };
+    }
+    const baseDir = process.env.PLAYWRIGHT_BROWSERS_PATH
+        || (process.platform === 'win32'
+            ? path.join(process.env.LOCALAPPDATA || '', 'ms-playwright')
+            : path.join(process.env.HOME || '', '.cache', 'ms-playwright'));
+    if (baseDir && fs.existsSync(baseDir)) {
+        const dirs = fs.readdirSync(baseDir)
+            .filter((name) => /^chromium(_headless_shell)?-\d+/.test(name))
+            .sort()
+            .reverse();
+        for (const dir of dirs) {
+            for (const rel of [
+                path.join('chrome-headless-shell-win64', 'chrome-headless-shell.exe'),
+                path.join('chrome-win64', 'chrome.exe'),
+                path.join('chrome-linux', 'chrome'),
+                path.join('chrome-headless-shell-linux64', 'chrome-headless-shell'),
+            ]) {
+                const candidate = path.join(baseDir, dir, rel);
+                if (fs.existsSync(candidate)) {
+                    return { headless: true, executablePath: candidate };
+                }
+            }
+        }
+    }
+    return process.platform === 'win32' ? { headless: true, channel: 'msedge' } : { headless: true };
+}
+
 async function run() {
     const f = JSON.parse(fs.readFileSync(process.env.TP_ATT_HUB_FIXTURE, 'utf8'));
     assert.equal(new URL(f.base).port, '18079');
     fs.mkdirSync(f.output, { recursive: true });
 
-    const browser = await chromium.launch({ headless: true });
+    const browser = await chromium.launch(resolveChromiumLaunchOptions());
     const errors = [];
     const checks = [];
     let earlyCode = '';
@@ -283,6 +391,19 @@ async function run() {
             `Single-level ANY/OR violated: ${f.namCode} approved by Thuận still appears in System Admin queue!`,
         );
 
+        // Check 8-column "Cần tôi duyệt" (with 4 action buttons) at compact laptop widths before approving
+        for (const vp of [
+            { width: 1200, height: 720, tag: 'to_approve-1200x720' },
+            { width: 1280, height: 720, tag: 'to_approve-1280x720' },
+        ]) {
+            await sysPage.setViewportSize({ width: vp.width, height: vp.height });
+            await sysPage.waitForTimeout(150);
+            const m = await inspectResponsiveLayout(sysPage, false, vp.tag);
+            assertResponsiveMetrics(m, { expectCardMode: false });
+        }
+        await sysPage.setViewportSize({ width: 1440, height: 900 });
+        await sysPage.waitForTimeout(150);
+
         // Approve Early Leave directly from table row
         const sysEarlyRow = sysPage.locator(`.o_tp_att_row:has-text("${earlyCode}")`).first();
         await sysEarlyRow.locator('button:has-text("Duyệt")').click();
@@ -299,7 +420,66 @@ async function run() {
         await sysPage.locator(`.o_tp_att_row:has-text("${f.namCode}")`).first().waitFor({ timeout: 15000 });
         await sysPage.locator(`.o_tp_att_row:has-text("${earlyCode}")`).first().waitFor({ timeout: 15000 });
         await sysPage.screenshot({ path: path.join(f.output, '06-desktop-sysadmin-monitor.png') });
-        checks.push('System Admin verified single-level ANY/OR, approved Early Leave, and verified Company Monitor');
+
+        // Multi-viewport & multi-aspect-ratio responsive verification on "Đã xử lý" (8 cols + Vô hiệu lực + Chi tiết)
+        const processedViewports = [
+            { width: 2560, height: 1440, card: false, minPageWidth: 2200, tag: 'processed-2560x1440' },
+            { width: 1920, height: 1080, card: false, minPageWidth: 1550, shot: 'resp-1920x1080-processed.png', tag: 'processed-1920x1080' },
+            { width: 1440, height: 900, card: false, tag: 'processed-1440x900' },
+            { width: 1366, height: 768, card: false, shot: 'resp-1366x768-processed.png', tag: 'processed-1366x768' },
+            { width: 1280, height: 720, card: false, shot: 'resp-1280x720-processed.png', tag: 'processed-1280x720' },
+            { width: 1200, height: 720, card: false, shot: 'resp-1200x720-processed.png', tag: 'processed-1200x720' },
+            { width: 1024, height: 768, card: false, shot: 'resp-1024x768-processed.png', tag: 'processed-1024x768' },
+            { width: 768, height: 1024, card: true, rowDisplay: 'grid', shot: 'resp-768x1024-tablet.png', tag: 'processed-768x1024' },
+            { width: 360, height: 800, card: true, rowDisplay: 'block', shot: 'resp-360x800-mobile.png', tag: 'processed-360x800' },
+        ];
+        for (const vp of processedViewports) {
+            await sysPage.setViewportSize({ width: vp.width, height: vp.height });
+            await sysPage.waitForTimeout(180);
+            const m = await inspectResponsiveLayout(sysPage, vp.card, vp.tag);
+            assertResponsiveMetrics(m, {
+                expectCardMode: vp.card,
+                expectRowDisplay: vp.rowDisplay,
+                minPageWidth: vp.minPageWidth || 0,
+            });
+            if (vp.shot) {
+                await sysPage.screenshot({ path: path.join(f.output, vp.shot) });
+            }
+        }
+
+        // Verify sidebar collapsed rail mode at 1280x720 + 7-col "Đơn của tôi" mode
+        await sysPage.setViewportSize({ width: 1280, height: 720 });
+        await sysPage.waitForTimeout(150);
+        const collapseBtn = sysPage.locator('.o_tp_hr_sb_collapse').first();
+        if (await collapseBtn.count()) {
+            await collapseBtn.click();
+            await sysPage.waitForTimeout(250);
+            const mRail = await inspectResponsiveLayout(sysPage, false, 'processed-1280x720-rail');
+            assertResponsiveMetrics(mRail, { expectCardMode: false, minPageWidth: 1180 });
+            await sysPage.locator('.o_tp_hr_sb_collapse').first().click();
+            await sysPage.waitForTimeout(250);
+        }
+        await sysPage.locator('.o_tp_att_primary_tabs button:has-text("Đơn của tôi")').click();
+        await sysPage.locator(`.o_tp_att_row:has-text("${f.namCode}")`).first().waitFor({ timeout: 15000 });
+        const mMine = await inspectResponsiveLayout(sysPage, false, 'mine-1280x720');
+        assertResponsiveMetrics(mMine, { expectCardMode: false });
+
+        // Regression check: tp_hr_attendance screens must stay intact after scoping attendance_requests.scss
+        await sysPage.goto(`${f.base}/app/cham-cong/tong-quan`, { waitUntil: 'domcontentloaded' });
+        await sysPage.locator('.o_tp_att_ov').waitFor({ timeout: 25000 });
+        const ovOverflow = await sysPage.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+        assert.ok(ovOverflow <= 2, `tp_hr_attendance Overview overflowed horizontally: ${ovOverflow}px`);
+
+        await sysPage.goto(`${f.base}/app/cham-cong/cua-toi`, { waitUntil: 'domcontentloaded' });
+        await sysPage.locator('.o_tp_att_mine').waitFor({ timeout: 25000 });
+        const mineDeskOverflow = await sysPage.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+        assert.ok(mineDeskOverflow <= 2, `tp_hr_attendance Mine desktop overflowed horizontally: ${mineDeskOverflow}px`);
+        await sysPage.setViewportSize({ width: 390, height: 844 });
+        await sysPage.waitForTimeout(180);
+        const mineMobOverflow = await sysPage.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+        assert.ok(mineMobOverflow <= 2, `tp_hr_attendance Mine mobile overflowed horizontally: ${mineMobOverflow}px`);
+
+        checks.push('System Admin verified single-level ANY/OR, approved Early Leave, Company Monitor, full-frame responsive layout across 360px-2560px (0 clipping/nested scroll), and tp_hr_attendance regression');
         await sysCtx.close();
 
         // =========================================================================

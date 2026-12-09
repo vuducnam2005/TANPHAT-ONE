@@ -489,7 +489,17 @@
 
                 <!-- Data Table (Desktop) / Card List (Mobile) -->
                 <div t-elif="this.state.data" class="o_tp_att_table_wrap">
-                    <table class="o_tp_att_table">
+                    <table class="o_tp_att_table" t-att-class="{'is-mine': this.effectiveMode === 'mine'}">
+                        <colgroup>
+                            <col class="o_tp_att_col_code"/>
+                            <col t-if="this.effectiveMode !== 'mine'" class="o_tp_att_col_sender"/>
+                            <col class="o_tp_att_col_time"/>
+                            <col class="o_tp_att_col_summary"/>
+                            <col class="o_tp_att_col_processor"/>
+                            <col class="o_tp_att_col_status"/>
+                            <col class="o_tp_att_col_date"/>
+                            <col class="o_tp_att_col_actions"/>
+                        </colgroup>
                         <thead>
                             <tr>
                                 <th>Mã &amp; Loại đơn</th>
@@ -506,22 +516,23 @@
                             <tr t-foreach="this.state.data.rows" t-as="row" t-key="row.id"
                                 class="o_tp_att_row"
                                 t-on-click="() => this.openInContextDetail(row.id)">
-                                <td data-label="Mã &amp; Loại đơn">
+                                <td class="o_tp_att_cell_code" data-label="Mã &amp; Loại đơn">
                                     <div class="o_tp_att_code" t-out="row.code"/>
                                     <span class="o_tp_att_type_tag" t-out="row.type_name"/>
                                 </td>
-                                <td t-if="this.effectiveMode !== 'mine'" data-label="Người gửi">
+                                <td t-if="this.effectiveMode !== 'mine'" class="o_tp_att_cell_sender" data-label="Người gửi">
                                     <div class="fw-semibold" t-out="row.requester_name"/>
                                     <div class="text-muted small" t-out="row.department_name || '—'"/>
                                 </td>
-                                <td data-label="Thời gian">
+                                <td class="o_tp_att_cell_time" data-label="Thời gian">
                                     <div class="fw-medium" t-out="row.time_summary || '—'"/>
                                 </td>
-                                <td data-label="Tóm tắt">
-                                    <div class="o_tp_att_title_cell" t-out="row.title"/>
-                                    <div t-if="row.summary_preview" class="o_tp_att_preview_cell" t-out="row.summary_preview"/>
+                                <td class="o_tp_att_cell_summary" data-label="Tóm tắt">
+                                    <div class="o_tp_att_title_cell" t-att-title="row.title" t-out="row.title"/>
+                                    <div t-if="row.summary_preview" class="o_tp_att_preview_cell"
+                                         t-att-title="row.summary_preview" t-out="row.summary_preview"/>
                                 </td>
-                                <td data-label="Quản lý / Xử lý">
+                                <td class="o_tp_att_cell_processor" data-label="Quản lý / Xử lý">
                                     <div t-if="row.decided_summary" class="small" t-out="row.decided_summary"/>
                                     <div t-elif="row.current_approvers?.length" class="small">
                                         <span t-out="row.current_approvers.slice(0, 2).join(', ')"/>
@@ -532,44 +543,46 @@
                                          t-out="'QL: ' + row.direct_manager_name"/>
                                     <div t-else="" class="small text-muted">—</div>
                                 </td>
-                                <td data-label="Trạng thái">
+                                <td class="o_tp_att_cell_status" data-label="Trạng thái">
                                     <span t-att-class="'o_tp_att_status is-' + this.statusTone(row.approval_state)"
                                           t-out="row.approval_state_label"/>
                                 </td>
-                                <td data-label="Ngày gửi">
+                                <td class="o_tp_att_cell_date" data-label="Ngày gửi">
                                     <span class="small text-muted" t-out="row.submitted_at || row.created_at || '—'"/>
                                 </td>
                                 <td class="o_tp_att_row_actions" data-label="Thao tác" t-on-click.stop="() => this.noop()">
-                                    <t t-if="row.can_approve">
-                                        <button type="button" class="btn btn-sm btn-success"
-                                                t-on-click="() => this.openDecision(row, 'approve')">
-                                            Duyệt
+                                    <div class="o_tp_att_row_actions_inner">
+                                        <t t-if="row.can_approve">
+                                            <button type="button" class="btn btn-sm btn-success"
+                                                    t-on-click="() => this.openDecision(row, 'approve')">
+                                                Duyệt
+                                            </button>
+                                            <button type="button" class="btn btn-sm btn-outline-warning"
+                                                    t-on-click="() => this.openDecision(row, 'return')">
+                                                Bổ sung
+                                            </button>
+                                            <button type="button" class="btn btn-sm btn-outline-danger"
+                                                    t-on-click="() => this.openDecision(row, 'reject')">
+                                                Từ chối
+                                            </button>
+                                        </t>
+                                        <button t-if="row.can_edit" type="button" class="btn btn-sm btn-outline-primary"
+                                                t-on-click="() => this.openEditDialog(row)">
+                                            Sửa
                                         </button>
-                                        <button type="button" class="btn btn-sm btn-outline-warning"
-                                                t-on-click="() => this.openDecision(row, 'return')">
-                                            Bổ sung
+                                        <button t-if="row.can_withdraw" type="button" class="btn btn-sm btn-outline-secondary"
+                                                t-on-click="() => this.openDecision(row, 'withdraw')">
+                                            Thu hồi
                                         </button>
-                                        <button type="button" class="btn btn-sm btn-outline-danger"
-                                                t-on-click="() => this.openDecision(row, 'reject')">
-                                            Từ chối
+                                        <button t-if="row.can_invalidate" type="button" class="btn btn-sm btn-outline-danger"
+                                                t-on-click="() => this.openDecision(row, 'invalidate')">
+                                            Vô hiệu lực
                                         </button>
-                                    </t>
-                                    <button t-if="row.can_edit" type="button" class="btn btn-sm btn-outline-primary"
-                                            t-on-click="() => this.openEditDialog(row)">
-                                        Sửa
-                                    </button>
-                                    <button t-if="row.can_withdraw" type="button" class="btn btn-sm btn-outline-secondary"
-                                            t-on-click="() => this.openDecision(row, 'withdraw')">
-                                        Thu hồi
-                                    </button>
-                                    <button t-if="row.can_invalidate" type="button" class="btn btn-sm btn-outline-danger"
-                                            t-on-click="() => this.openDecision(row, 'invalidate')">
-                                        Vô hiệu lực
-                                    </button>
-                                    <button type="button" class="btn btn-sm btn-light"
-                                            t-on-click="() => this.openInContextDetail(row.id)">
-                                        Chi tiết
-                                    </button>
+                                        <button type="button" class="btn btn-sm btn-light"
+                                                t-on-click="() => this.openInContextDetail(row.id)">
+                                            Chi tiết
+                                        </button>
+                                    </div>
                                 </td>
                             </tr>
                         </tbody>
