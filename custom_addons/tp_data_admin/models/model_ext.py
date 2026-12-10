@@ -59,7 +59,7 @@ class AttendanceCorrectionTrash(models.Model):
 
     tp_history_hidden = fields.Boolean(
         'Đã ẩn khỏi lịch sử (thùng rác)', default=False, readonly=True, copy=False, index=True,
-        help='Chỉ ẩn dòng lịch sử hiển thị; phiếu vẫn là nguồn hiệu lực nếu đã duyệt (giờ công, chống ENTI khôi phục).',
+        help='Chỉ ẩn dòng lịch sử hiển thị; phiếu vẫn là nguồn hiệu lực nếu đã duyệt (giờ công, ngày đã xóa công không bị khôi phục).',
     )
     tp_admin_note = fields.Text('Ghi chú quản trị', readonly=True, copy=False,
                                 help='Ghi chú của Admin hệ thống; không thay đổi giờ công.')
@@ -89,8 +89,8 @@ class AttendanceDayTrash(models.Model):
     _inherit = 'tp.hr.attendance.day'
 
     @api.model
-    def tp_my_attendance(self, params=None):
-        res = super().tp_my_attendance(params)
+    def tp_mine(self, params=None):
+        res = super().tp_mine(params)
         rows = res.get('rows') if isinstance(res, dict) else None
         if not rows or include_trashed(self.env):
             return res
@@ -102,24 +102,6 @@ class AttendanceDayTrash(models.Model):
                 for row in rows:
                     row['requests'] = [item for item in row.get('requests') or [] if item.get('id') not in hidden]
         return res
-
-
-class AttendanceLogTrash(models.Model):
-    _name = 'tp.hr.attendance.log'
-    _inherit = ['tp.hr.attendance.log', 'tp.data.admin.hidden.mixin']
-
-
-class AttendanceResolutionTrash(models.Model):
-    _name = 'tp.hr.attendance.resolution'
-    _inherit = ['tp.hr.attendance.resolution', 'tp.data.admin.hidden.mixin']
-
-
-class AttendanceBatchTrash(models.Model):
-    _name = 'tp.hr.attendance.batch'
-    _inherit = ['tp.hr.attendance.batch', 'tp.data.admin.display.mixin']
-
-    tp_trashed = fields.Boolean('Trong thùng rác', default=False, readonly=True, copy=False, index=True,
-                                help='Chỉ ẩn khỏi "Lịch sử nhập Excel"; độ phủ nguồn và phiên công không đổi.')
 
 
 # ----------------------------------------------------------------- requests

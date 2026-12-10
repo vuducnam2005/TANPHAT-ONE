@@ -3,13 +3,14 @@
 Every submitted request, from any department, goes to the company's admins as resolved by
 tp_admin_delegation: the Original Admin(s) (CHG-20261119-005) and, since CHG-20261119-012, delegated
 Full Admins with a live grant in that company (full admin rights except granting/revoking admin
-rights). HR managers, department heads and attendance assignments never approve by themselves.
+rights). HR managers and department heads never approve by themselves.
 Reason, evidence and review notes are private: only the requester, the admins and HR managers
 (read-only, after submission) can read them. Every transition is a backend action that locks the row
 first, so a retried or concurrent approval never applies twice.
 """
 import hashlib
 import json
+import logging
 import math
 import re
 from datetime import time
@@ -20,22 +21,22 @@ from odoo import api, fields, models
 from odoo.exceptions import AccessError, ConcurrencyError, UserError, ValidationError
 
 from .attendance_common import (
+    ADVISORY_KEY,
     DEFAULT_TZ,
-    can,
     internal,
     is_internal,
     is_original_admin,
     local_to_utc,
     local_today,
     normalize_location,
-    require,
     require_original_admin,
     resolve_direct_manager_att,
     system_admin_users,
     utc_to_local,
 )
-from .attendance_import import ADVISORY_KEY
 from .attendance_logic import WEEKDAY_FULL_LABELS
+
+_logger = logging.getLogger(__name__)
 
 STATES = [
     ('draft', 'Nháp'), ('submitted', 'Chờ duyệt'), ('withdrawn', 'Đã thu hồi'),
@@ -53,10 +54,10 @@ SUPPLEMENT_KINDS = [
     ('missing_both', 'Thiếu cả vào và ra'),
 ]
 SOURCE_KIND_LABELS = {
-    'enti': 'API chấm công ENTI',
+    'enti': 'Đồng bộ máy chấm công',
     'correction': 'Điều chỉnh / sửa công đã duyệt',
-    'excel': 'Excel máy chấm công',
-    'api': 'API máy chấm công',
+    'excel': 'Tổng hợp phiên vào-ra',
+    'api': 'Máy chấm công',
 }
 CORRECTION_BUS_TYPE = 'tp_hr_attendance/correction_updated'
 OWNER_FIELDS = {'work_date', 'requested_in', 'requested_out', 'supplement_kind', 'reason', 'evidence_file', 'evidence_name'}
@@ -168,8 +169,6 @@ class AttendanceCorrection(models.Model):
     invalidated_by_id = fields.Many2one('res.users', 'Người vô hiệu lực', readonly=True, copy=False)
     invalidated_at = fields.Datetime('Vô hiệu lực lúc', readonly=True, copy=False)
     invalidate_reason = fields.Text('Lý do vô hiệu lực', readonly=True, copy=False)
-    is_amendment = fields.Boolean('Đính chính kỳ đã chốt', readonly=True, copy=False)
-    period_id = fields.Many2one('tp.hr.attendance.period', 'Kỳ đã đính chính', readonly=True, copy=False)
     day_id = fields.Many2one('tp.hr.attendance.day', 'Ngày công tổng hợp', readonly=True, copy=False, ondelete='set null')
     session_id = fields.Many2one('tp.hr.attendance.session', 'Phiên ghi nhận sau duyệt', readonly=True, copy=False, ondelete='set null')
     replaced_times = fields.Char('Giờ gốc được thay', readonly=True, copy=False)
@@ -185,26 +184,21 @@ class AttendanceCorrection(models.Model):
     tp_is_owner = fields.Boolean(compute='_compute_tp_flags')
     tp_can_review = fields.Boolean(compute='_compute_tp_flags')
     tp_can_withdraw = fields.Boolean(compute='_compute_tp_flags')
-    tp_period_locked = fields.Boolean('Ngày thuộc kỳ đã chốt', compute='_compute_tp_flags')
     tp_has_reviewer = fields.Boolean(compute='_compute_tp_flags')
 
     @api.depends('state', 'work_date', 'employee_id', 'department_id', 'company_id')
     @api.depends_context('uid')
     def _compute_tp_flags(self):
-        Period = self.env['tp.hr.attendance.period']
         for record in self:
             company = record.company_id
             emp = record.sudo().employee_id
             owner = emp.user_id if emp else self.env.user
-            locked = bool(record.work_date and company and Period._tp_is_locked(company.id, record.work_date))
             record.tp_is_owner = owner == self.env.user
-            record.tp_period_locked = locked
             is_live_rev = record._tp_is_live_reviewer(user=self.env.user) if record.state == 'submitted' else False
             record.tp_can_review = bool(
                 record.state == 'submitted' and owner != self.env.user
-                and company in self.env.companies and is_live_rev
-                and (not locked or (is_original_admin(self.env, company) and can(self.env, 'lock', company))))
-            record.tp_can_withdraw = bool(owner == self.env.user and record.state == 'submitted' and not locked)
+                and company in self.env.companies and is_live_rev)
+            record.tp_can_withdraw = bool(owner == self.env.user and record.state == 'submitted')
             mgr_info = resolve_direct_manager_att(self.env, emp, company) if (emp and company) else {'state': 'missing'}
             record.tp_has_reviewer = bool(mgr_info['state'] == 'ok')
 
@@ -322,24 +316,16 @@ class AttendanceCorrection(models.Model):
                 raise ValidationError(self.env._('Giờ ra phải sau giờ vào trong cùng ngày công.'))
 
     def _tp_log(self, action, **detail):
-        # For employee self-requests: times and actors only (reason/evidence stay private on the request).
-        # For admin direct edit/delete: explicit audit detail is passed by caller in **detail.
-        Log = self.env['tp.hr.attendance.log']
+        """Technical trace in the rotated server log (ATT-PRUNE-001 removed the dedicated log table).
+
+        The business history stays on the record itself (state, reviewer, times, before/after values);
+        reasons, evidence and personal details are never written to the server log.
+        """
         for record in self:
-            is_clear = record.operation_kind == 'clear_day'
-            payload = {
-                'request': record.name,
-                'employee_id': record.employee_id.id,
-                'employee_code': record.employee_code or '',
-                'work_date': record.work_date,
-                'operation_kind': record.operation_kind,
-                'requested_in': '' if is_clear else clock_label(record.requested_in),
-                'requested_out': '' if is_clear else out_label(record.requested_out),
-                'state': record.state,
-                'version': record.version,
-            }
-            payload.update(detail)
-            Log._tp_log(record, action, payload)
+            _logger.info(
+                'Attendance correction %s (id=%s) %s: state=%s version=%s by uid=%s',
+                record.name, record.id, action, record.state, record.version, self.env.uid,
+            )
 
     def _tp_notify_bus(self, event):
         """Notify owner and company admins via bus without leaking private reason/evidence."""
@@ -524,17 +510,14 @@ class AttendanceCorrection(models.Model):
         return True
 
     def action_withdraw(self, reason=None):
-        """Owner withdraws a submitted request before admin review; never allowed if approved or period locked."""
+        """Owner withdraws a submitted request before admin review; never allowed once approved."""
         self.check_access('read')
         self._tp_check_owner()
         self._tp_lock_rows()
-        Period = self.env['tp.hr.attendance.period'].sudo()
         clean_reason = (reason or '').strip()
         for record in self:
             if record.state != 'submitted':
                 raise UserError(self.env._('Chỉ thu hồi được phiếu %(name)s khi đang chờ admin duyệt.', name=record.name))
-            if record.work_date and Period._tp_is_locked(record.company_id.id, record.work_date):
-                raise UserError(self.env._('Không thể thu hồi đề nghị vì kỳ công đã chốt.'))
             internal(record).write({
                 'state': 'withdrawn',
                 'withdrawn_by_id': self.env.user.id,
@@ -625,17 +608,6 @@ class AttendanceCorrection(models.Model):
         if not clean_reason:
             raise UserError(self.env._('Bắt buộc nhập lý do vô hiệu lực.'))
         self.env.cr.execute('SELECT pg_advisory_xact_lock(%s, %s)', [ADVISORY_KEY, self.company_id.id])
-        period = self.env['tp.hr.attendance.period'].sudo().search([
-            ('company_id', '=', self.company_id.id), ('state', '=', 'locked'),
-            ('date_from', '<=', self.work_date), ('date_to', '>=', self.work_date)], limit=1)
-        if period:
-            require(self.env, 'lock', self.company_id)
-            internal(period).write({'version': period.version + 1})
-            self.env['tp.hr.attendance.log']._tp_log(period, 'period_amend', {
-                'request': self.name, 'operation_kind': 'invalidate',
-                'employee_id': self.employee_id.id, 'work_date': self.work_date,
-                'version': period.version, 'reason': clean_reason,
-            })
         # Check if a newer clear_day tombstone exists on this date (NEVER revive deleted punches!)
         has_clear_day = bool(self.sudo().search_count([
             ('company_id', '=', self.company_id.id),
@@ -663,10 +635,8 @@ class AttendanceCorrection(models.Model):
             'invalidate_reason': clean_reason,
             'version': self.version + 1,
         })
-        self.env['tp.hr.attendance.day']._tp_refresh(
-            self.company_id, {(self.employee_id.id, self.work_date)}, allow_locked=bool(period),
-        )
-        self._tp_log('correction_invalidate', reason=clean_reason, amendment=bool(period))
+        self.env['tp.hr.attendance.day']._tp_refresh(self.company_id, {(self.employee_id.id, self.work_date)})
+        self._tp_log('correction_invalidate')
         self._tp_notify_bus('invalidate')
         return True
 
@@ -731,23 +701,12 @@ class AttendanceCorrection(models.Model):
     def _tp_apply_requested_times(self, note, log_action, **log_detail):
         """Make the requested in/out the day's active session (shared by approval and the admin direct edit).
 
-        Caller has checked the right to act. Takes the company import lock, supersedes the other sessions
-        of that day (kept inactive, linked to this record), closes open issues, refreshes the day summary
-        and records the old times. A day inside a locked period needs the lock right and a note.
+        Caller has checked the right to act. Takes the company attendance lock, supersedes the other sessions
+        of that day (kept inactive, linked to this record), refreshes the day summary and records the old times.
         """
         self.ensure_one()
         self.env.cr.execute('SELECT pg_advisory_xact_lock(%s, %s)', [ADVISORY_KEY, self.company_id.id])
-        period = self.env['tp.hr.attendance.period'].sudo().search([
-            ('company_id', '=', self.company_id.id), ('state', '=', 'locked'),
-            ('date_from', '<=', self.work_date), ('date_to', '>=', self.work_date)], limit=1)
         note = (note or '').strip()
-        if period:
-            if not is_original_admin(self.env, self.company_id, lock=True) or not can(self.env, 'lock', self.company_id):
-                raise AccessError(self.env._(
-                    'Ngày công thuộc kỳ đã chốt; chỉ Admin hệ thống có quyền chốt kỳ mới được phê duyệt đính chính kèm lý do.',
-                ))
-            if not note:
-                raise UserError(self.env._('Ngày thuộc kỳ đã chốt: nhập lý do đính chính trước khi duyệt.'))
         check_in = local_to_utc(self.work_date, float_clock(self.requested_in), DEFAULT_TZ)
         # An empty out (admin edit only) makes no session: a session needs both times. The day then shows the in
         # alone (like a half-punched machine day) until the machine gives an out (enti.day._tp_fill_open_correction).
@@ -777,11 +736,7 @@ class AttendanceCorrection(models.Model):
             })
         else:
             session = Session.browse()
-        issues = self.env['tp.hr.attendance.line'].sudo().search([
-            ('employee_id', '=', self.employee_id.id), ('work_date', '=', self.work_date), ('issue_open', '=', True)])
-        internal(issues).write({'issue_open': False,
-                                'resolution': self.env._('Đã xử lý theo đề nghị điều chỉnh %(name)s.', name=self.name)})
-        day = self.env['tp.hr.attendance.day']._tp_refresh(self.company_id, {(self.employee_id.id, self.work_date)}, allow_locked=bool(period))
+        day = self.env['tp.hr.attendance.day']._tp_refresh(self.company_id, {(self.employee_id.id, self.work_date)})
         old_location = ''
         if day:
             target_day = day[:1]
@@ -819,28 +774,9 @@ class AttendanceCorrection(models.Model):
             'replaced_location': old_location or False,
             'after_snapshot': after_snapshot,
         }
-        if period:
-            internal(period).write({'version': period.version + 1})
-            vals.update(is_amendment=True, period_id=period.id)
-            self.env['tp.hr.attendance.log']._tp_log(period, 'period_amend', {
-                'request': self.name, 'operation_kind': 'adjust',
-                'employee_id': self.employee_id.id, 'work_date': self.work_date,
-                'version': period.version, 'original': original,
-                'new': {'in': clock_label(self.requested_in), 'out': out_label(self.requested_out)}})
         internal(self).write(vals)
         self._tp_sync_reviewers()
-        extra = dict(log_detail)
-        if self.admin_edit:
-            extra.update({
-                'employee_name': self.employee_name or '',
-                'reason': self.reason or '',
-                'before': self.before_snapshot or {},
-                'after': after_snapshot,
-                'source_ref': self.source_ref or '',
-                'period_name': period.name if period else '',
-                'acted_at': acted_at.isoformat(),
-            })
-        self._tp_log(log_action, original=original, issues_closed=len(issues), amendment=bool(period), **extra)
+        self._tp_log(log_action)
         return True
 
     # ------------------------------------------------ admin direct edit & delete
@@ -878,7 +814,7 @@ class AttendanceCorrection(models.Model):
 
     @api.model
     def _tp_day_state_snapshot(self, company, employee, day_date):
-        """Inspect canonical, source and lock state for one employee-day; computes optimistic-lock digest."""
+        """Inspect canonical and source state for one employee-day; computes optimistic-lock digest."""
         today = local_today(DEFAULT_TZ)
         Day = self.env['tp.hr.attendance.day']
         cell = {}
@@ -889,16 +825,13 @@ class AttendanceCorrection(models.Model):
         sessions = self.env['tp.hr.attendance.session'].sudo().search([
             ('employee_id', '=', employee.id), ('work_date', '=', day_date), ('active', '=', True),
         ], order='check_in, id')
-        issues = self.env['tp.hr.attendance.line'].sudo().search([
-            ('employee_id', '=', employee.id), ('work_date', '=', day_date), ('issue_open', '=', True),
-        ], order='id')
         events = self.env['tp.hr.attendance.event'].sudo().search([
             ('company_id', '=', company.id), ('employee_id', '=', employee.id),
             ('state', '=', 'mapped'), ('local_date', '=', day_date),
         ], order='timestamp, id')
         enti_days = self.env['tp.hr.attendance.enti.day'].sudo().search([
             ('company_id', '=', company.id), ('employee_id', '=', employee.id), ('work_date', '=', day_date),
-            ('state', 'in', ('applied', 'locked_period', 'superseded_correction')),
+            ('state', 'in', ('applied', 'superseded_correction')),
         ], order='id')
         latest_approved = self.sudo().search([
             ('company_id', '=', company.id), ('employee_id', '=', employee.id),
@@ -907,16 +840,12 @@ class AttendanceCorrection(models.Model):
         pending = self.sudo().search([
             ('employee_id', '=', employee.id), ('work_date', '=', day_date), ('state', '=', 'submitted'),
         ], limit=1)
-        period = self.env['tp.hr.attendance.period'].sudo().search([
-            ('company_id', '=', company.id), ('state', '=', 'locked'),
-            ('date_from', '<=', day_date), ('date_to', '>=', day_date),
-        ], limit=1)
 
         is_cleared = bool(latest_approved and latest_approved.operation_kind == 'clear_day')
         has_punched_day = bool(day and (day.in_time or day.out_time or day.source_kind != 'enti'))
         has_deletable_data = bool(
             day_date <= today and not is_cleared and (
-                cell.get('in') or cell.get('out') or sessions or issues or has_punched_day
+                cell.get('in') or cell.get('out') or sessions or has_punched_day
                 or events or (latest_approved and latest_approved.operation_kind != 'clear_day')
             ),
         )
@@ -933,8 +862,6 @@ class AttendanceCorrection(models.Model):
             source_parts.append('enti:' + ','.join(str(r.id) for r in enti_days))
         if events:
             source_parts.append('events:' + ','.join(str(e.id) for e in events))
-        if issues:
-            source_parts.append('issues:' + ','.join(str(i.id) for i in issues))
         if latest_approved:
             source_parts.append(f'corr:{latest_approved.name}')
         source_ref = ' | '.join(source_parts)
@@ -958,10 +885,6 @@ class AttendanceCorrection(models.Model):
                 {'id': s.id, 'in': dt_clock(s.check_in), 'out': dt_clock(s.check_out), 'source': s.source}
                 for s in sessions
             ],
-            'issues': [
-                {'id': i.id, 'kind': i.kind, 'raw_in': i.raw_in or '', 'raw_out': i.raw_out or ''}
-                for i in issues
-            ],
             'events': [
                 {'id': e.id, 'at': dt_clock(e.timestamp), 'direction': e.direction}
                 for e in events
@@ -972,24 +895,21 @@ class AttendanceCorrection(models.Model):
                 'name': latest_approved.name,
                 'operation_kind': latest_approved.operation_kind,
             } if latest_approved else False,
-            'locked': bool(period),
         }
         digest_payload = {
             'c': company.id, 'e': employee.id, 'd': day_date.isoformat(),
             'day': [day.id, day.version, day.in_time or '', day.out_time or '', day.source_kind or '', day.data_state or ''] if day else None,
             'sessions': [(s.id, s.check_in.isoformat(), s.check_out.isoformat(), s.source) for s in sessions],
-            'issues': [(i.id, i.kind, i.raw_in or '', i.raw_out or '') for i in issues],
             'events': [(e.id, e.timestamp.isoformat(), e.direction) for e in events],
             'enti': [(r.id, r.vao_dau or '', r.ra_cuoi or '', r.state) for r in enti_days],
             'corr': [latest_approved.id, latest_approved.version, latest_approved.operation_kind] if latest_approved else None,
             'pending': pending.id if pending else 0,
-            'locked': period.id if period else 0,
         }
         state_digest = hashlib.sha256(json.dumps(digest_payload, sort_keys=True).encode()).hexdigest()[:24]
         return {
-            'today': today, 'cell': cell, 'day': day, 'sessions': sessions, 'issues': issues,
+            'today': today, 'cell': cell, 'day': day, 'sessions': sessions,
             'events': events, 'enti_days': enti_days, 'latest_approved': latest_approved,
-            'pending': pending, 'period': period, 'is_cleared': is_cleared,
+            'pending': pending, 'is_cleared': is_cleared,
             'has_deletable_data': has_deletable_data, 'in_exact': in_exact, 'out_exact': out_exact,
             'source_kind': source_kind, 'source_label': source_label, 'source_ref': source_ref,
             'before_snapshot': before_snapshot, 'state_digest': state_digest,
@@ -1032,7 +952,6 @@ class AttendanceCorrection(models.Model):
                 'out': '' if is_clear else out_label(rec.requested_out),
                 'replaced_times': rec.replaced_times or '',
                 'reason': rec.reason or '',
-                'is_amendment': bool(rec.is_amendment),
             })
         latest_approved = snap['latest_approved']
         return {
@@ -1060,8 +979,6 @@ class AttendanceCorrection(models.Model):
             'has_deletable_data': snap['has_deletable_data'],
             'state_digest': snap['state_digest'],
             'pending': snap['pending'].name or '',
-            'locked': bool(snap['period']),
-            'period_name': snap['period'].name or '',
             'history': history,
         }
 
@@ -1074,8 +991,7 @@ class AttendanceCorrection(models.Model):
 
         Stored as an approved correction flagged ``admin_edit`` (author = reviewer = the admin), so the
         existing guarantees hold: ENTI sync never overwrites the times set here, the old times stay as
-        inactive sessions, a locked period needs a note (the reason) and the employee sees the record and
-        reason. The out may be left empty (``False``/``None``/``''``): the day shows the in alone (today:
+        inactive sessions and the employee sees the record and reason. The out may be left empty (``False``/``None``/``''``): the day shows the in alone (today:
         still working) and the machine's out completes it when it arrives. Empty in+out NEVER simulates
         deletion; use ``tp_admin_delete_day`` explicitly.
         """
@@ -1117,7 +1033,7 @@ class AttendanceCorrection(models.Model):
         reason = (reason or '').strip()
         if not reason:
             raise UserError(self.env._('Nhập lý do sửa công; lý do được lưu cùng lịch sử và nhân viên xem được.'))
-        # Serialize with ENTI sync, period locks, approvals and concurrent admin edits/deletes.
+        # Serialize with the automatic sync, approvals and concurrent admin edits/deletes.
         self.env.cr.execute('SELECT pg_advisory_xact_lock(%s, %s)', [ADVISORY_KEY, company.id])
         apply_all = bool(apply_location_all)
         default_location = self.env['tp.hr.attendance.source']._tp_default_location(company)
@@ -1204,7 +1120,7 @@ class AttendanceCorrection(models.Model):
             'in': '' if record.operation_kind == 'clear_day' else clock_label(record.requested_in),
             'out': '' if record.operation_kind == 'clear_day' else out_label(record.requested_out),
             'location': record.location or '',
-            'replaced_times': record.replaced_times or '', 'amendment': bool(record.is_amendment),
+            'replaced_times': record.replaced_times or '',
         }
 
     @api.model
@@ -1214,7 +1130,7 @@ class AttendanceCorrection(models.Model):
         Creates an approved ``clear_day`` tombstone in ``tp.hr.attendance.correction``:
         - Deactivates active sessions (kept inactive with ``superseded_by_id``; never physically deleted).
         - Marks ENTI day records as ``superseded_correction`` (raw ENTI evidence preserved; ENTI never restores).
-        - Closes open Excel issues and drops the canonical ``tp.hr.attendance.day`` summary.
+        - Drops the canonical ``tp.hr.attendance.day`` summary.
         - Suppresses raw device events in ``_tp_presence`` without deleting immutable event history.
         - Never invents leave/rest; post-delete state follows existing schedule rules (``no_punch_state``).
         - Subsequent authorized ``tp_admin_edit_day`` creates a newer ``adjust`` record and cleanly takes over.
@@ -1253,8 +1169,6 @@ class AttendanceCorrection(models.Model):
                 'Ngày này đang có đề nghị %(name)s chờ duyệt; duyệt hoặc trả lại phiếu đó trước khi xóa công trực tiếp.',
                 name=snap['pending'].name,
             ))
-        if snap['period']:
-            require(self.env, 'lock', company)
         if snap['is_cleared']:
             raise UserError(self.env._('Công ngày %(day)s đã được xóa trước đó.', day=day_date.strftime('%d/%m/%Y')))
         if not snap['has_deletable_data']:
@@ -1295,11 +1209,8 @@ class AttendanceCorrection(models.Model):
     def _tp_apply_clear_day(self, reason, snap):
         """Apply explicit day-deletion tombstone inside the active transaction & advisory lock."""
         self.ensure_one()
-        period = snap['period']
         sessions = snap['sessions']
-        issues = snap['issues']
         enti_days = snap['enti_days']
-        events = snap['events']
         Session = self.env['tp.hr.attendance.session']
         sources = dict(Session._fields['source'].selection)
         original = [
@@ -1312,18 +1223,13 @@ class AttendanceCorrection(models.Model):
                 'superseded_by_id': self.id,
                 'superseded_reason': self.env._('Admin hệ thống xóa công ngày (%(name)s)', name=self.name),
             })
-        if issues:
-            internal(issues).write({
-                'issue_open': False,
-                'resolution': self.env._('Đã đóng do Admin hệ thống xóa công ngày (%(name)s).', name=self.name),
-            })
         if enti_days:
             internal(enti_days).write({'state': 'superseded_correction'})
         Day = self.env['tp.hr.attendance.day']
         old_location = ''
         if snap['day']:
             old_location = (snap['day'].location_name or '').strip()
-        Day._tp_refresh(self.company_id, {(self.employee_id.id, self.work_date)}, allow_locked=bool(period))
+        Day._tp_refresh(self.company_id, {(self.employee_id.id, self.work_date)})
         today = local_today(DEFAULT_TZ)
         after_cells, _leave = Day._tp_presence(self.company_id, [self.employee_id.id], self.work_date, self.work_date, today)
         after_cell = after_cells.get((self.employee_id.id, self.work_date)) or {}
@@ -1364,38 +1270,9 @@ class AttendanceCorrection(models.Model):
             'replaced_location': old_location or False,
             'after_snapshot': after_snapshot,
         }
-        if period:
-            internal(period).write({'version': period.version + 1})
-            vals.update(is_amendment=True, period_id=period.id)
-            self.env['tp.hr.attendance.log']._tp_log(period, 'period_amend', {
-                'request': self.name,
-                'operation_kind': 'clear_day',
-                'employee_id': self.employee_id.id,
-                'work_date': self.work_date,
-                'version': period.version,
-                'reason': reason,
-                'before': snap['before_snapshot'],
-                'after': after_snapshot,
-                'source_ref': snap['source_ref'],
-            })
         internal(self).write(vals)
         self._tp_sync_reviewers()
-        self._tp_log(
-            'correction_admin_delete',
-            admin_edit=True,
-            employee_name=self.employee_name or '',
-            reason=reason,
-            before=snap['before_snapshot'],
-            after=after_snapshot,
-            original=original,
-            issues_closed=len(issues),
-            enti_superseded=len(enti_days),
-            events_suppressed=len(events),
-            source_ref=snap['source_ref'],
-            amendment=bool(period),
-            period_name=period.name if period else '',
-            acted_at=acted_at.isoformat(),
-        )
+        self._tp_log('correction_admin_delete')
         return True
 
     def _tp_admin_delete_result(self):
@@ -1414,7 +1291,6 @@ class AttendanceCorrection(models.Model):
             'after_state': after.get('state') or '',
             'after_state_label': after.get('state_label') or '',
             'replaced_times': record.replaced_times or '',
-            'amendment': bool(record.is_amendment),
         }
 
     # ------------------------------------------------------------ dialogs
@@ -1469,7 +1345,6 @@ class AttendanceReviewWizard(models.TransientModel):
     correction_id = fields.Many2one('tp.hr.attendance.correction', 'Phiếu', required=True, readonly=True, ondelete='cascade')
     decision = fields.Selection([('approve', 'Duyệt'), ('return', 'Trả lại')], 'Quyết định', required=True, readonly=True)
     note = fields.Text('Ý kiến / lý do')
-    period_locked = fields.Boolean(related='correction_id.tp_period_locked')
     employee_name = fields.Char(related='correction_id.employee_name', string='Người đề nghị')
     work_date = fields.Date(related='correction_id.work_date', string='Ngày công')
     current_in = fields.Char(related='correction_id.current_in', string='Giờ vào đang ghi')
@@ -1490,40 +1365,6 @@ class AttendanceReviewWizard(models.TransientModel):
         return {
             'type': 'ir.actions.client', 'tag': 'display_notification',
             'params': {'type': 'success', 'message': message, 'sticky': False, 'next': {'type': 'ir.actions.act_window_close'}},
-        }
-
-
-class AttendancePeriodWizard(models.TransientModel):
-    _name = 'tp.hr.attendance.period.wizard'
-    _description = 'Chốt / mở kỳ công'
-
-    period_id = fields.Many2one('tp.hr.attendance.period', 'Kỳ công', required=True, readonly=True, ondelete='cascade')
-    operation = fields.Selection([('lock', 'Chốt kỳ'), ('unlock', 'Mở lại kỳ')], 'Thao tác', required=True, readonly=True)
-    reason = fields.Text('Lý do / ghi chú')
-    day_count = fields.Integer(related='period_id.day_count')
-    ok_count = fields.Integer(related='period_id.ok_count')
-    missing_count = fields.Integer(related='period_id.missing_count')
-    review_count = fields.Integer(related='period_id.review_count')
-    pending_count = fields.Integer(related='period_id.pending_count')
-
-    def action_confirm(self):
-        self.ensure_one()
-        period_name = self.period_id.name
-        if self.operation == 'lock':
-            self.period_id._tp_lock(self.reason)
-            message = self.env._('Đã chốt kỳ công %(name)s.', name=period_name)
-        else:
-            self.period_id._tp_unlock(self.reason)
-            message = self.env._('Đã mở lại kỳ công %(name)s.', name=period_name)
-        return {
-            'type': 'ir.actions.client',
-            'tag': 'display_notification',
-            'params': {
-                'type': 'success',
-                'message': message,
-                'sticky': False,
-                'next': {'type': 'ir.actions.act_window_close'},
-            },
         }
 
 

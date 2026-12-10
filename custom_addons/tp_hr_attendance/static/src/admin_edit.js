@@ -26,7 +26,6 @@ export class AdminDeleteDayDialog extends Component {
             info: this.props.info || null,
             loadingInfo: !this.props.info,
             reason: "",
-            confirmLocked: false,
             busy: false,
             attempt: 0,
             serverError: null,
@@ -98,13 +97,6 @@ export class AdminDeleteDayDialog extends Component {
                 message: "Nhập lý do xóa công; lý do được lưu vào nhật ký kiểm toán và nhân viên xem được.",
             });
         }
-        if (this.state.info?.locked && !this.state.confirmLocked) {
-            errors.push({
-                id: "tp_att_admin_delete_confirm_locked",
-                label: "Xác nhận kỳ đã chốt",
-                message: "Xác nhận xóa công thuộc kỳ đã chốt để ghi nhận đính chính kỳ.",
-            });
-        }
         return errors;
     }
 
@@ -130,9 +122,8 @@ export class AdminDeleteDayDialog extends Component {
                 this.operationToken,
                 this.state.info?.state_digest || false,
             ]);
-            const amendNote = res.amendment ? " (đã ghi đính chính kỳ chốt)" : "";
             this.notification.add(
-                `Đã xóa công ${this.employee.name} ngày ${formatDate(res.work_date)}${amendNote}.`,
+                `Đã xóa công ${this.employee.name} ngày ${formatDate(res.work_date)}.`,
                 { type: "success" },
             );
             this.props.onDeleted?.(res);

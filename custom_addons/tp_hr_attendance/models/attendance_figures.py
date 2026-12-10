@@ -3,7 +3,7 @@
 Pure functions over the per person/day cells built by ``tp.hr.attendance.day._tp_presence`` (no ORM), so every
 number can be unit-tested without a database:
 
-* late — ENTI ``diMuon`` minutes of the day the board shows (count = days with minutes > 0, minutes = sum);
+* late — máy chấm công ``diMuon`` minutes of the day the board shows (count = days with minutes > 0, minutes = sum);
   a day without a known ENTI value is *unknown*, never 0, and a range total is exact only when every finished
   employed day of the range is known;
 * absence — a whole scheduled working day with no punch at all, finished (past, or today after the end of

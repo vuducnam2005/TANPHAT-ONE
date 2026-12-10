@@ -1300,11 +1300,6 @@
                                 </span>
                             </div>
 
-                            <div class="tp_req_alert is-warning" t-if="d.handler_kind === 'attendance_correction' and d.attendance.period_locked">
-                                <i class="oi" data-icon="lock" aria-hidden="true"/>
-                                <span>Kỳ công chứa ngày này đã chốt. Chỉ Admin có thẩm quyền điều chỉnh sau chốt mới có thể phê duyệt.</span>
-                            </div>
-
                             <InlineErrors t-if="this.state.decisionServerError" errors="[]" server="this.state.decisionServerError" attempt="1"/>
                             <div class="tp_req_alert is-danger" t-if="this.state.decisionError and !this.state.decisionServerError">
                                 <i class="oi" data-icon="error" aria-hidden="true"/>

@@ -14,7 +14,6 @@ import hashlib
 import json
 import logging
 import os
-import statistics
 import time
 from datetime import date, timedelta
 
@@ -97,7 +96,7 @@ def _same(old, new):
 def _error_text(exc):
     if isinstance(exc, EntiError):
         return str(exc)
-    return f"Lỗi xử lý dữ liệu ENTI ({type(exc).__name__}); giữ nguyên dữ liệu cũ."
+    return f"Lỗi xử lý dữ liệu máy chấm công ({type(exc).__name__}); giữ nguyên dữ liệu cũ."
 
 
 def _enti_secrets_file_path():
@@ -178,7 +177,7 @@ def _get_enti_credentials(env):
 def _save_enti_credentials(env, phone, password, app_key=None):
     """Update non-secret ENTI phone parameter first, then write local secrets file and purge DB secrets."""
     if _is_enti_neutralized(env):
-        raise UserError(env._("Môi trường DEV/REVIEW đã khóa đồng bộ ENTI thật để bảo vệ dữ liệu chính thức."))
+        raise UserError(env._("Môi trường DEV/REVIEW đã khóa đồng bộ chấm công thật để bảo vệ dữ liệu chính thức."))
     Param = env["ir.config_parameter"].sudo()
     set_val = getattr(Param, "set_str", None) or getattr(Param, "set_param", None)
     if set_val:
@@ -218,56 +217,6 @@ def _save_enti_credentials(env, phone, password, app_key=None):
                 set_val("tp_hr_attendance.enti_app_key", effective_app_key)
 
 
-class AttendanceEntiSyncLog(models.Model):
-    _name = "tp.hr.attendance.enti.sync.log"
-    _description = "Nhật ký đồng bộ ENTI"
-    _order = "synced_at desc, id desc"
-    _check_company_auto = True
-
-    source_id = fields.Many2one(
-        "tp.hr.attendance.source",
-        "Nguồn dữ liệu",
-        required=True,
-        ondelete="cascade",
-        index=True,
-    )
-    company_id = fields.Many2one(
-        related="source_id.company_id",
-        store=True,
-        string="Công ty",
-        index=True,
-    )
-    start_date = fields.Date("Từ ngày", required=True)
-    end_date = fields.Date("Đến ngày", required=True)
-    synced_at = fields.Datetime("Thời điểm đồng bộ", default=fields.Datetime.now, required=True)
-    duration_seconds = fields.Float("Thời gian thực hiện (giây)", digits=(6, 2))
-    origin = fields.Selection([("cron", "Tự động"), ("manual", "Thủ công")], "Kích hoạt", default="cron")
-    scope = fields.Selection([("window", "Khoảng gần đây"), ("today", "Hôm nay"), ("range", "Khoảng chọn")], "Phạm vi")
-
-    employee_count = fields.Integer("Số nhân viên ENTI trả về")
-    mapped_count = fields.Integer("Số nhân viên đã khớp Odoo")
-    unmapped_count = fields.Integer("Số nhân viên chưa đối chiếu")
-    days_received = fields.Integer("Số bản ghi ngày nhận được")
-    days_applied = fields.Integer("Số ngày công cập nhật vào bảng công")
-    changed_count = fields.Integer("Số ngày ENTI thay đổi")
-    kept_count = fields.Integer("Số ngày giữ giờ cũ",
-                                help="ENTI trả ngày trống cho ngày đang có giờ chấm; Odoo giữ giờ cũ để không mất dữ liệu.")
-    polls = fields.Integer("Số lượt hỏi ENTI thành công từ lần ghi trước")
-    latency_max_seconds = fields.Float("Độ trễ giờ chấm → Odoo lớn nhất (giây)", digits=(8, 1))
-    latency_median_seconds = fields.Float("Độ trễ giờ chấm → Odoo trung vị (giây)", digits=(8, 1))
-
-    state = fields.Selection([("success", "Thành công"), ("error", "Lỗi")], "Kết quả", required=True)
-    message = fields.Text("Thông báo / Ghi chú")
-
-    @api.autovacuum
-    def _gc_quiet_logs(self):
-        """Unchanged successful reads older than 30 days carry no history; changes and errors are kept."""
-        limit = fields.Datetime.now() - timedelta(days=30)
-        self.sudo().search([
-            ("synced_at", "<", limit), ("state", "=", "success"), ("changed_count", "=", 0), ("kept_count", "=", 0),
-        ]).unlink()
-
-
 class AttendanceSourceEnti(models.Model):
     _inherit = "tp.hr.attendance.source"
 
@@ -288,6 +237,26 @@ class AttendanceSourceEnti(models.Model):
         self.invalidate_recordset()
         return True
 
+    def _tp_code_employees(self):
+        """External key -> active employee, only from codes HR declared on this source (never by name)."""
+        self.ensure_one()
+        return {code.external_code: code.employee_id for code in self.sudo().code_ids if code.employee_id.active}
+
+    def _tp_remap(self):
+        """A newly declared code also attaches attendance days that arrived before anyone was identified."""
+        super()._tp_remap()
+        EntiDay = self.env["tp.hr.attendance.enti.day"].sudo()
+        for source in self.filtered(lambda s: s.kind == "enti_api"):
+            codes = source._tp_code_employees()
+            waiting = EntiDay.search([
+                ("source_id", "=", source.id), ("employee_id", "=", False), ("key_nv", "in", list(codes)),
+            ])
+            changed = EntiDay
+            for key in set(waiting.mapped("key_nv")):
+                changed |= EntiDay._tp_project_for_code(source, key, codes[key])
+            if changed:
+                source._tp_enti_notify(dates=set(changed.mapped("work_date")))
+
     def _tp_pace(self):
         return _PACE.setdefault((self.env.cr.dbname, self.id), {
             "poll": None, "window": None, "heartbeat": None, "error_log": None, "polls": 0, "fails": 0,
@@ -303,11 +272,11 @@ class AttendanceSourceEnti(models.Model):
     def _tp_enti_entry(self):
         """Cached client entry for this source; a credential change starts a fresh client (fresh login)."""
         if _is_enti_neutralized(self.env):
-            msg = "Đồng bộ ENTI thật đã bị vô hiệu hóa trên môi trường DEV/REVIEW."
+            msg = "Đồng bộ chấm công thật đã bị vô hiệu hóa trên môi trường DEV/REVIEW."
             raise EntiNotConfigured(msg)
         phone, password, app_key = _get_enti_credentials(self.env)
         if not phone or not password:
-            msg = "Chưa cấu hình tài khoản ENTI trên máy chủ (tệp bí mật, biến môi trường hoặc tham số hệ thống)."
+            msg = "Chưa cấu hình tài khoản kết nối chấm công trên máy chủ (tệp bí mật, biến môi trường hoặc tham số hệ thống)."
             raise EntiNotConfigured(msg)
         key = (self.env.cr.dbname, self.id)
         fingerprint = hashlib.sha256("\x00".join((phone, password, app_key or "")).encode()).hexdigest()
@@ -330,8 +299,8 @@ class AttendanceSourceEnti(models.Model):
                 app = client.find_app_for_company(self.company_id.name)
                 if not app:
                     msg = (
-                        "Không xác định được duy nhất ứng dụng công ty Tấn Phát trên tài khoản ENTI; "
-                        "cần khai báo app_key trong Cấu hình kết nối ENTI."
+                        "Không xác định được duy nhất ứng dụng công ty Tấn Phát trên tài khoản kết nối chấm công; "
+                        "cần khai báo app_key trong Kết nối chấm công."
                     )
                     raise EntiError(msg)
                 chosen = app.get("app_key") or app.get("key") or app.get("id")
@@ -348,7 +317,7 @@ class AttendanceSourceEnti(models.Model):
             phone, password, _ = _get_enti_credentials(self.env)
             if phone and password:
                 source = internal(self).create({
-                    "name": "API máy chấm công ENTI",
+                    "name": "API máy chấm công",
                     "namespace": "enti-tanphat",
                     "kind": "enti_api",
                     "company_id": company.id,
@@ -357,7 +326,7 @@ class AttendanceSourceEnti(models.Model):
                     "live_enabled": True,
                 })
             else:
-                raise UserError(self.env._("Chưa cấu hình tài khoản ENTI. Vui lòng vào Cấu hình kết nối ENTI trước."))
+                raise UserError(self.env._("Chưa cấu hình tài khoản kết nối chấm công. Vui lòng vào Kết nối chấm công trước."))
         return source
 
     def action_sync_enti_now(self, start_date=None, end_date=None):
@@ -400,7 +369,7 @@ class AttendanceSourceEnti(models.Model):
 
     @api.model
     def action_toggle_prefer_manual_image(self, enabled=None):
-        """Toggle or set 'Ưu tiên ảnh thủ công' on the company ENTI source."""
+        """Toggle or set 'Ưu tiên ảnh thủ công' on the company máy chấm công source."""
         check_enti_image_access(self.env, self.env.company)
         source = self._tp_ensure_enti_source()
         new_val = (not source.prefer_manual_image) if enabled is None else bool(enabled)
@@ -502,7 +471,7 @@ class AttendanceSourceEnti(models.Model):
         if wait:
             self._lock_enti_sync()
         elif not self._tp_try_lock_enti():
-            return {"success": False, "skipped": True, "message": "Đang có lượt đồng bộ ENTI khác chạy."}
+            return {"success": False, "skipped": True, "message": "Đang có lượt đồng bộ chấm công khác chạy."}
 
         try:
             entry, phone, password, app_key = self._tp_enti_entry()
@@ -512,11 +481,11 @@ class AttendanceSourceEnti(models.Model):
             return self._tp_enti_failed(exc, start_date, end_date, scope, origin, started, now)
 
         if not entry["lock"].acquire(timeout=90):
-            return {"success": False, "skipped": True, "message": "Phiên ENTI đang bận; thử lại lượt sau."}
+            return {"success": False, "skipped": True, "message": "Phiên kết nối chấm công đang bận; thử lại lượt sau."}
         try:
             with self.env.cr.savepoint():
                 client = self._tp_enti_ready(entry, phone, password, app_key)
-                stats = self._tp_enti_apply(client, start_date, end_date, with_directory=scope != "today")
+                stats = self._tp_enti_apply(client, start_date, end_date)
             result = self._tp_enti_succeeded(stats, start_date, end_date, scope, origin, started, now)
             # Step 2 (time-bounded, isolated from attendance transaction so image errors never rollback attendance)
             if scope != "today" and self._tp_image_sync_due() and hasattr(client, "get_employee_profiles"):
@@ -561,38 +530,19 @@ class AttendanceSourceEnti(models.Model):
             "ky_hieu": day_obj.get("kyHieu") or "",
         }
 
-    def _tp_enti_apply(self, client, start_date, end_date, *, with_directory):
+    def _tp_enti_apply(self, client, start_date, end_date):
         """Read the ENTI board for the range and store what changed. Raises on any ENTI error (caller rolls back)."""
         self.ensure_one()
-        Mapping = self.env["tp.hr.attendance.enti.mapping"].sudo()
         EntiDay = self.env["tp.hr.attendance.enti.day"].sudo()
         tz = self.timezone or DEFAULT_TZ
         now = fields.Datetime.now()
-        index = None
-
-        def _get_name_index():
-            nonlocal index
-            if index is None:
-                index = Mapping._tp_name_index(self.company_id)
-            return index
-
-        mappings = {m.key_nv: m for m in Mapping.search([("source_id", "=", self.id)])}
-
-        if with_directory:
-            try:
-                directory = client.get_employees()
-            except EntiError as exc:
-                _logger.warning("ENTI employee directory unavailable (%s); mapping from the board only", exc)
-                directory = []
-            for info in directory:
-                key = (info.get("keyNV") or "").strip()
-                if key:
-                    mappings[key] = Mapping.tp_suggest_mapping(self, info, index=_get_name_index(), existing=mappings.get(key))
+        # Identity comes only from codes HR declared on this source; unknown people stay unassigned.
+        codes = self._tp_code_employees()
 
         board = client.get_attendance(start_date, end_date)
         rows = board.get("data") or []
         if not rows:
-            raise EntiError(f"ENTI không trả nhân viên nào cho {start_date:%d/%m}–{end_date:%d/%m}; giữ nguyên dữ liệu cũ.")
+            raise EntiError(f"Máy chấm công không trả nhân viên nào cho {start_date:%d/%m}–{end_date:%d/%m}; giữ nguyên dữ liệu cũ.")
 
         stored = {
             (day.key_nv, day.work_date): day
@@ -601,17 +551,16 @@ class AttendanceSourceEnti(models.Model):
             ])
         }
         stats = {"employees": len(rows), "pages": board.get("pages") or 1, "received": 0, "changed": 0,
-                 "applied": 0, "kept": 0, "latencies": [], "dates": set()}
+                 "applied": 0, "kept": 0, "latencies": [], "dates": set(),
+                 "known": set(), "unknown": set()}
 
         for row in rows:
             key_nv = (row.get("keyNV") or "").strip()
             if not key_nv:
                 continue
-            existing_mapping = mappings.get(key_nv)
-            name_idx = None if (existing_mapping and existing_mapping.state == "mapped" and existing_mapping.employee_id) else _get_name_index()
-            mapping = Mapping.tp_suggest_mapping(self, row, index=name_idx, existing=existing_mapping)
-            mappings[key_nv] = mapping
-            employee_id = mapping.employee_id.id if mapping.state == "mapped" and mapping.employee_id else False
+            employee = codes.get(key_nv)
+            employee_id = employee.id if employee else False
+            stats["unknown" if not employee_id else "known"].add(key_nv)
 
             for slot in range(1, 33):
                 day_obj = row.get(f"day{slot}")
@@ -627,8 +576,8 @@ class AttendanceSourceEnti(models.Model):
                 stats["received"] += 1
                 self._tp_enti_store_day(stored, key_nv, work_date, day_obj, employee_id, tz, now, stats)
 
-        stats["mapped"] = Mapping.search_count([("source_id", "=", self.id), ("state", "=", "mapped")])
-        stats["unmapped"] = Mapping.search_count([("source_id", "=", self.id), ("state", "!=", "mapped")])
+        stats["mapped"] = len(stats.pop("known"))
+        stats["unmapped"] = len(stats.pop("unknown"))
         return stats
 
     def _tp_enti_store_day(self, stored, key_nv, work_date, day_obj, employee_id, tz, now, stats):
@@ -705,34 +654,15 @@ class AttendanceSourceEnti(models.Model):
         latencies = stats["latencies"]
         heartbeat_due = pace["heartbeat"] is None or moment - pace["heartbeat"] >= HEARTBEAT_EVERY
         if origin == "manual" or changed or (scope == "window" and heartbeat_due):
-            parts = [f"{stats['employees']} nhân viên ENTI ({stats['pages']} trang)",
-                     f"{stats['changed']} ngày ENTI thay đổi",
+            parts = [f"{stats['employees']} nhân viên trên máy chấm công ({stats['pages']} trang)",
+                     f"{stats['changed']} ngày từ máy chấm công thay đổi",
                      f"{stats['applied']} ngày công cập nhật"]
             if stats["kept"]:
-                parts.append(f"{stats['kept']} ngày ENTI trả trống nên giữ giờ cũ, cần kiểm tra trên ENTI")
+                parts.append(f"{stats['kept']} ngày từ máy chấm công trả trống nên giữ giờ cũ, cần kiểm tra trên máy chấm công")
             if latencies:
-                parts.append(f"độ trễ giờ chấm → Odoo tối đa {max(latencies):.0f} giây (gồm máy → ENTI)")
-            self.env["tp.hr.attendance.enti.sync.log"].sudo().create({
-                "source_id": self.id,
-                "start_date": start_date,
-                "end_date": end_date,
-                "synced_at": now,
-                "duration_seconds": duration,
-                "origin": origin,
-                "scope": scope,
-                "employee_count": stats["employees"],
-                "mapped_count": stats["mapped"],
-                "unmapped_count": stats["unmapped"],
-                "days_received": stats["received"],
-                "days_applied": stats["applied"],
-                "changed_count": stats["changed"],
-                "kept_count": stats["kept"],
-                "polls": pace["polls"],
-                "latency_max_seconds": max(latencies) if latencies else 0.0,
-                "latency_median_seconds": statistics.median(latencies) if latencies else 0.0,
-                "state": "success",
-                "message": "Đồng bộ thành công: " + "; ".join(parts) + ".",
-            })
+                parts.append(f"độ trễ giờ chấm → Odoo tối đa {max(latencies):.0f} giây (gồm máy → hệ thống chấm công)")
+            _logger.info("Attendance sync source %s %s..%s (%s, %ss): %s", self.id, start_date, end_date, origin,
+                         duration, "; ".join(parts))
             pace["heartbeat"] = moment
             pace["polls"] = 0
 
@@ -748,7 +678,7 @@ class AttendanceSourceEnti(models.Model):
             "changed": stats["changed"],
             "kept": stats["kept"],
             "duration": duration,
-            "message": f"Đồng bộ ENTI thành công: {stats['employees']} nhân viên, {stats['applied']} ngày công cập nhật.",
+            "message": f"Đồng bộ chấm công thành công: {stats['employees']} nhân viên, {stats['applied']} ngày công cập nhật.",
         }
 
     def _tp_enti_failed(self, exc, start_date, end_date, scope, origin, started, now):
@@ -761,20 +691,9 @@ class AttendanceSourceEnti(models.Model):
         log_due = pace["error_log"] is None or moment - pace["error_log"] >= ERROR_LOG_EVERY
         internal(self).write({"last_error_at": now, "last_error": message[:240]})
         if origin == "manual" or not repeated or log_due:
-            self.env["tp.hr.attendance.enti.sync.log"].sudo().create({
-                "source_id": self.id,
-                "start_date": start_date,
-                "end_date": end_date,
-                "synced_at": now,
-                "duration_seconds": round(moment - started, 2),
-                "origin": origin,
-                "scope": scope,
-                "polls": pace["polls"],
-                "state": "error",
-                "message": message,
-            })
+            _logger.warning("Attendance sync failed for source %s %s..%s (%s): %s", self.id, start_date, end_date,
+                            scope, message)
             pace["error_log"] = moment
-        _logger.warning("ENTI sync failed for source %s: %s", self.id, message)
         if pace["healthy"] is not False:
             self._tp_enti_notify(health="error")
         pace["healthy"] = False
@@ -808,7 +727,7 @@ class AttendanceSourceEnti(models.Model):
         if wait:
             self._lock_enti_sync()
         elif not self._tp_try_lock_enti():
-            return {"success": False, "skipped": True, "message": "Đang có lượt đồng bộ ENTI khác chạy."}
+            return {"success": False, "skipped": True, "message": "Đang có lượt đồng bộ chấm công khác chạy."}
 
         try:
             entry, phone, password, app_key = self._tp_enti_entry()
@@ -822,7 +741,7 @@ class AttendanceSourceEnti(models.Model):
             return {"success": False, "message": msg}
 
         if not entry["lock"].acquire(timeout=90):
-            return {"success": False, "skipped": True, "message": "Phiên ENTI đang bận; thử lại lượt sau."}
+            return {"success": False, "skipped": True, "message": "Phiên kết nối chấm công đang bận; thử lại lượt sau."}
         try:
             client = self._tp_enti_ready(entry, phone, password, app_key)
             return self._tp_sync_enti_images(
@@ -891,7 +810,7 @@ class AttendanceSourceEnti(models.Model):
                 }
 
         if not profiles:
-            msg = "ENTI không trả danh sách hồ sơ nhân viên; giữ nguyên ảnh hiện có."
+            msg = "Máy chấm công không trả danh sách hồ sơ nhân viên; giữ nguyên ảnh hiện có."
             internal(self).write({
                 "last_image_sync_at": now,
                 "last_image_sync_state": "error",
@@ -917,28 +836,17 @@ class AttendanceSourceEnti(models.Model):
         extra_hosts_raw = Param.get_str(PARAM_ALLOWED_IMAGE_HOSTS) or ""
         allowed_hosts = [h.strip() for h in extra_hosts_raw.split(",") if h.strip()] or None
 
-        Mapping = self.env["tp.hr.attendance.enti.mapping"].sudo()
         ImageModel = self.env["tp.hr.attendance.enti.employee.image"].sudo()
-        name_index = None
-
-        def _get_name_index():
-            nonlocal name_index
-            if name_index is None:
-                name_index = Mapping._tp_name_index(self.company_id)
-            return name_index
-
-        mappings = {m.key_nv: m for m in Mapping.search([("source_id", "=", self.id)])}
+        codes = self._tp_code_employees()
         existing_images = {img.key_nv: img for img in ImageModel.search([("source_id", "=", self.id)])}
-
-        # Pre-seed claimed_employees from existing mapped records to guarantee 1 keyNV <-> 1 hr.employee
+        # One external key <-> one employee: an employee declared under two keys gets no photo from either.
         claimed_employees = {}
         duplicate_employees = set()
-        for key, m in mappings.items():
-            if m.state == "mapped" and m.employee_id:
-                if m.employee_id.id in claimed_employees and claimed_employees[m.employee_id.id] != key:
-                    duplicate_employees.add(m.employee_id.id)
-                else:
-                    claimed_employees[m.employee_id.id] = key
+        for key, employee in codes.items():
+            if employee.id in claimed_employees and claimed_employees[employee.id] != key:
+                duplicate_employees.add(employee.id)
+            else:
+                claimed_employees[employee.id] = key
 
         counts = {
             "total": len(profiles),
@@ -971,9 +879,8 @@ class AttendanceSourceEnti(models.Model):
                     outcome, img_rec = self._tp_sync_one_employee_image(
                         client=client,
                         info=info,
-                        mapping=mappings.get(key_nv),
+                        employee=codes.get(key_nv) or self.env["hr.employee"],
                         existing_img=existing_img,
-                        get_name_index=_get_name_index,
                         max_bytes=max_bytes,
                         prefer_manual=prefer_manual,
                         allowed_hosts=allowed_hosts,
@@ -984,8 +891,6 @@ class AttendanceSourceEnti(models.Model):
                     )
                     if img_rec:
                         existing_images[key_nv] = img_rec
-                        if img_rec.mapping_id:
-                            mappings[key_nv] = img_rec.mapping_id
                     if outcome in counts:
                         counts[outcome] += 1
             except Exception as exc:  # noqa: BLE001 - safeguard if savepoint block itself fails
@@ -1002,7 +907,7 @@ class AttendanceSourceEnti(models.Model):
             ("state", "in", ("downloaded", "unchanged")),
         ])
         total_no_image = ImageModel.search_count([("source_id", "=", self.id), ("state", "=", "no_image")])
-        total_unmapped = Mapping.search_count([("source_id", "=", self.id), ("state", "!=", "mapped")])
+        total_unmapped = ImageModel.search_count([("source_id", "=", self.id), ("mapping_state", "!=", "mapped")])
 
         sync_state = "partial" if total_failed > 0 else "success"
         summary = (
@@ -1038,9 +943,8 @@ class AttendanceSourceEnti(models.Model):
         *,
         client,
         info,
-        mapping,
+        employee,
         existing_img,
-        get_name_index,
         max_bytes,
         prefer_manual,
         allowed_hosts,
@@ -1050,30 +954,14 @@ class AttendanceSourceEnti(models.Model):
         duplicate_employees,
     ):
         """Process one ENTI employee profile photo. Returns ``(outcome_key, image_record)``."""
-        Mapping = self.env["tp.hr.attendance.enti.mapping"].sudo()
         ImageModel = self.env["tp.hr.attendance.enti.employee.image"].sudo()
 
         key_nv = (info.get("keyNV") or "").strip()
         ma_nv = (info.get("maNV") or "").strip()
         ten_nv = (info.get("tenNV") or info.get("hoVaTen") or "").strip()
         ten_bp = (info.get("tenBP") or info.get("tenBoPhan") or "").strip()
-
-        if not mapping or mapping.state != "mapped" or not mapping.employee_id:
-            mapping = Mapping.tp_suggest_mapping(self, info, index=get_name_index(), existing=mapping)
-        else:
-            meta_updates = {}
-            if ma_nv and ma_nv != (mapping.ma_nv or ""):
-                meta_updates["ma_nv"] = ma_nv
-            if ten_nv and ten_nv != (mapping.ten_nv or ""):
-                meta_updates["ten_nv"] = ten_nv
-            if ten_bp and ten_bp != (mapping.ten_bp or ""):
-                meta_updates["ten_bp"] = ten_bp
-            if meta_updates:
-                mapping.sudo().write(meta_updates)
-
-        mapping_state = mapping.state if mapping else "unmapped"
-        is_mapped = bool(mapping and mapping.state == "mapped" and mapping.employee_id)
-        employee = mapping.employee_id if is_mapped else self.env["hr.employee"]
+        is_mapped = bool(employee)
+        mapping_state = "mapped" if is_mapped else "unmapped"
 
         field_name, raw_image_val = extract_employee_image_field(info)
 
@@ -1081,10 +969,9 @@ class AttendanceSourceEnti(models.Model):
             if vals.get("image_url"):
                 vals = dict(vals, image_url=redact_image_url(vals["image_url"]))
             base_vals = {
-                "mapping_id": mapping.id if mapping else False,
-                "ma_nv": ma_nv or (mapping.ma_nv if mapping else ""),
-                "ten_nv": ten_nv or (mapping.ten_nv if mapping else ""),
-                "ten_bp": ten_bp or (mapping.ten_bp if mapping else ""),
+                "ma_nv": ma_nv or (existing_img.ma_nv if existing_img else ""),
+                "ten_nv": ten_nv or (existing_img.ten_nv if existing_img else ""),
+                "ten_bp": ten_bp or (existing_img.ten_bp if existing_img else ""),
                 "mapping_state": mapping_state,
                 "last_seen_at": now,
             }
@@ -1109,7 +996,7 @@ class AttendanceSourceEnti(models.Model):
             if employee.id in duplicate_employees or (other_key and other_key != key_nv) or other_img:
                 conflict_code = (other_img.ma_nv or other_img.key_nv) if other_img else other_key
                 err = (
-                    f"Xung đột đối chiếu: nhân viên {employee.name} đã gắn với khóa ENTI khác ({conflict_code}); "
+                    f"Xung đột đối chiếu: nhân viên {employee.name} đã gắn với khóa trên máy chấm công khác ({conflict_code}); "
                     "không cập nhật ảnh để tránh gắn nhầm."
                 )
                 rec = _upsert_image_record({
@@ -1141,7 +1028,7 @@ class AttendanceSourceEnti(models.Model):
                 rec = _upsert_image_record({
                     "employee_id": employee.id if is_mapped else False,
                     "state": "unchanged" if is_mapped else "pending",
-                    "error_message": "ENTI không trả ảnh trong lượt này; giữ nguyên ảnh đã đồng bộ trước đó.",
+                    "error_message": "Máy chấm công không trả ảnh trong lượt này; giữ nguyên ảnh đã đồng bộ trước đó.",
                     "raw_metadata_json": safe_meta,
                 })
                 return ("unchanged" if is_mapped else "unmapped"), rec
@@ -1153,9 +1040,9 @@ class AttendanceSourceEnti(models.Model):
                 "image_url": False,
                 "state": "no_image" if is_mapped else "pending",
                 "error_message": (
-                    "Nhân viên chưa có ảnh hồ sơ trên ENTI."
+                    "Nhân viên chưa có ảnh hồ sơ trên máy chấm công."
                     if is_mapped
-                    else "Nhân viên chưa đối chiếu và chưa có ảnh trên ENTI."
+                    else "Nhân viên chưa đối chiếu và chưa có ảnh trên máy chấm công."
                 ),
                 "raw_metadata_json": safe_meta,
             })
@@ -1165,7 +1052,7 @@ class AttendanceSourceEnti(models.Model):
         def _download_or_decode():
             if source_kind == "url":
                 if not client or not hasattr(client, "download_image"):
-                    msg = "Client ENTI chưa hỗ trợ tải ảnh từ URL."
+                    msg = "Kết nối chấm công chưa hỗ trợ tải ảnh từ URL."
                     raise EntiError(msg)
                 return client.download_image(
                     ref_label,
@@ -1177,7 +1064,7 @@ class AttendanceSourceEnti(models.Model):
         try:
             raw_bytes, declared_mime = _download_or_decode()
         except Exception as exc:  # noqa: BLE001
-            err_msg = str(exc) if isinstance(exc, EntiError) else f"Lỗi tải ảnh từ ENTI ({type(exc).__name__})."
+            err_msg = str(exc) if isinstance(exc, EntiError) else f"Lỗi tải ảnh từ máy chấm công ({type(exc).__name__})."
             rec = _upsert_image_record({
                 "employee_id": employee.id if is_mapped else False,
                 "image_field": field_name,
@@ -1213,7 +1100,7 @@ class AttendanceSourceEnti(models.Model):
                 rec = _upsert_image_record({
                     "employee_id": False,
                     "state": "pending",
-                    "error_message": "Chờ đối chiếu nhân viên Odoo trước khi cập nhật ảnh hồ sơ.",
+                    "error_message": "Chưa khai báo mã nhân viên trên máy cho người này; ảnh hồ sơ chưa được cập nhật.",
                     "raw_metadata_json": safe_meta,
                 })
                 return "unmapped", rec
@@ -1278,7 +1165,7 @@ class AttendanceSourceEnti(models.Model):
                 "image_size": norm["size"],
                 "enti_image_1920": norm["normalized_b64"],
                 "state": "pending",
-                "error_message": "Chờ đối chiếu nhân viên Odoo trước khi cập nhật ảnh hồ sơ.",
+                "error_message": "Chưa khai báo mã nhân viên trên máy cho người này; ảnh hồ sơ chưa được cập nhật.",
                 "raw_metadata_json": safe_meta,
             })
             return "unmapped", rec

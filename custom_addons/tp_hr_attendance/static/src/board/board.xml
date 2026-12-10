@@ -79,11 +79,6 @@
     </div>
     <p t-if="!this.data and !this.state.serverError" role="status" class="o_tp_att_loading">Đang tải bảng chấm công…</p>
     <t t-elif="this.data">
-        <div t-if="this.dayPeriods.length or this.overlapPeriods.length" class="o_tp_att_note_row">
-            <button t-foreach="this.dayPeriods" t-as="item" t-key="item.from + item.to" type="button" class="btn btn-link btn-sm" t-on-click="() => this.openLate(item)">Xem tổng kỳ <t t-out="item.label"/></button>
-            <button t-foreach="this.overlapPeriods" t-as="item" t-key="item.from + item.to" type="button" class="btn btn-link btn-sm" t-on-click="() => this.openFilePeriod(item)">Kỳ nguồn <t t-out="item.label"/></button>
-        </div>
-
         <div t-att-class="this.state.mobileView === 'cards' ? 'o_tp_att_mobile_cards d-md-none' : 'd-none'" aria-label="Danh sách nhân viên trên điện thoại">
             <p t-if="!this.data.rows.length" class="o_tp_att_empty_box">Không có nhân viên trong phạm vi lọc.</p>
             <article t-foreach="this.data.rows" t-as="row" t-key="'m-' + row.id" class="o_tp_att_mcard"
@@ -123,7 +118,7 @@
                         <th rowspan="2" scope="col" class="o_sticky_col o_col_stt">STT</th>
                         <th rowspan="2" scope="col" class="o_sticky_col o_col_code">Mã nhân viên</th>
                         <th rowspan="2" scope="col" class="o_sticky_col o_col_name">Tên nhân viên</th>
-                        <th rowspan="2" scope="col" class="o_col_machine" title="ID máy chấm công đã đối chiếu với hồ sơ HR">ID</th>
+                        <th rowspan="2" scope="col" class="o_col_machine" title="Mã nhân viên trên máy chấm công">ID</th>
                         <th rowspan="2" scope="col" class="o_col_title">Chức vụ</th>
                         <th rowspan="2" scope="col" class="o_col_io"><span class="visually-hidden">Vào/Ra</span></th>
                         <th t-foreach="this.data.day_columns" t-as="day" t-key="day.date" scope="col" class="o_col_day" t-att-class="{'o_weekend': day.weekend}" t-att-title="this.formatDate(day.date)" t-out="day.label"/>

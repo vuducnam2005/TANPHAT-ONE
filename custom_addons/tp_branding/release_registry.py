@@ -115,11 +115,11 @@ RELEASE_FEATURES = (
     ),
     _feature(
         'hr.attendance',
-        label='Chấm công & Đồng bộ ENTI',
+        label='Chấm công & Đồng bộ tự động',
         addon='tp_hr_attendance',
         production=True,
         release_version='20.0.4.0.17',
-        basis='Live 1,442 ngày công, đồng bộ ENTI thực tế, DEC-080/082',
+        basis='Live 1,442 ngày công, đồng bộ chấm công thực tế, DEC-080/082',
         menu_xmlids=('tp_hr_attendance.menu_root',),
     ),
     _feature(

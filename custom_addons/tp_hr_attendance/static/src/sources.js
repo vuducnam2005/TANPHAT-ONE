@@ -8,9 +8,8 @@ import { downloadBase64 } from "./common";
 import { useAttendanceLive } from "./live";
 
 /**
- * "Nguồn dữ liệu chấm công" (HR/admin area, ENTI-LIVE-001, ENTI-ATTENDANCE-002). ENTI is the only live source:
- * connector health, last successful sync, mapping progress with the unmapped people and their reasons, and a
- * manual sync. Excel file import is closed; earlier import batches stay readable as history.
+ * "Nguồn dữ liệu chấm công" (HR/admin area, ENTI-LIVE-001, ENTI-ATTENDANCE-002). The attendance device is the only
+ * live source: connector health, last successful sync, people not yet linked to an employee code, and a manual sync.
  */
 export class AttendanceSources extends Component {
     static template = "tp_hr_attendance.Sources";
@@ -243,7 +242,7 @@ export class AttendanceSources extends Component {
                 };
                 this.state.attempt++;
             } else {
-                this.state.notice = res?.message || "Đã đồng bộ ảnh hồ sơ nhân viên từ ENTI.";
+                this.state.notice = res?.message || "Đã đồng bộ ảnh hồ sơ nhân viên từ máy chấm công.";
             }
         } catch (error) {
             this.state.serverError = saveError(error, { verb: "đồng bộ ảnh hồ sơ" });
@@ -292,7 +291,7 @@ export class AttendanceSources extends Component {
         }
         return this.action.doAction({
             type: "ir.actions.act_window",
-            name: "Xem trước & Đối chiếu ảnh hồ sơ ENTI",
+            name: "Ảnh hồ sơ",
             res_model: "tp.hr.attendance.enti.employee.image",
             res_id: row.id,
             views: [[false, "form"]],
@@ -374,10 +373,18 @@ export class AttendanceSources extends Component {
     }
 
     open(xmlid, filters = {}) {
-        if (xmlid === "tp_hr_attendance.action_enti_mapping" && Object.keys(filters).length) {
-            filters = { search_default_state_suggested: 0, search_default_state_unmapped: 0, ...filters };
-        }
         return this.action.doAction(xmlid, { additionalContext: filters });
+    }
+
+    /** People are linked only through the employee codes HR declares on the source (never by name). */
+    openSourceCodes() {
+        return this.action.doAction({
+            type: "ir.actions.act_window",
+            res_model: "tp.hr.attendance.source",
+            res_id: this.enti.source_id,
+            views: [[false, "form"]],
+            target: "current",
+        });
     }
 }
 

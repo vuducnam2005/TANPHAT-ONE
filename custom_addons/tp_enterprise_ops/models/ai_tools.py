@@ -8,10 +8,14 @@ from datetime import date, datetime, timedelta
 from odoo import api, fields, models
 from odoo.exceptions import AccessError
 
+from odoo.addons.tp_branding.release_registry import (
+    find_unreleased_feature_for_action,
+    find_unreleased_feature_for_model,
+    is_feature_released,
+)
 from odoo.addons.tp_hr_attendance.models.attendance_common import (
     DEFAULT_TZ,
     HR_MANAGER,
-    OFFICER,
     local_today,
 )
 from odoo.addons.tp_hr_attendance.models.attendance_correction import (
@@ -30,11 +34,6 @@ from odoo.addons.tp_hr_attendance.models.attendance_logic import (
     week_range,
 )
 from odoo.addons.tp_hr_attendance.models.attendance_overview import LABELS as ATT_LABELS
-from odoo.addons.tp_branding.release_registry import (
-    find_unreleased_feature_for_action,
-    find_unreleased_feature_for_model,
-    is_feature_released,
-)
 from odoo.addons.tp_request.models.request_common import (
     is_live_admin_user,
     resolve_department_head,
@@ -47,7 +46,6 @@ ALLOWED_CITATION_ACTIONS = frozenset({
     'tp_hr_attendance.action_dashboard',
     'tp_hr_attendance.action_board',
     'tp_hr_attendance.action_review',
-    'tp_hr_attendance.action_enti_mapping',
     'tp_hr_attendance.action_sources',
     'tp_hr_workspace.action_employees',
     'tp_hr_workspace.action_directory',
@@ -112,7 +110,6 @@ SAFE_DIRECT_OPEN_MODELS = frozenset({
     'hr.employee.public',
     'hr.department',
     'tp.hr.attendance.correction',
-    'tp.hr.attendance.enti.mapping',
     'tp.hr.contract.document',
     'tp.request',
     'tp.project.dossier',
@@ -277,7 +274,6 @@ class TpAiTools(models.AbstractModel):
         ], limit=1)
         is_hr = bool(user.has_group('hr.group_hr_user') or user.has_group(HR_MANAGER))
         is_hr_manager = bool(user.has_group(HR_MANAGER))
-        is_att_officer = bool(user.has_group(OFFICER))
         is_orig_admin = bool(self._tp_is_original_admin(user))
         if hasattr(user, '_tp_is_granted_admin'):
             is_delegated_admin = bool(
@@ -287,7 +283,7 @@ class TpAiTools(models.AbstractModel):
             is_delegated_admin = bool(not is_orig_admin and is_live_admin_user(user, company=company))
         is_admin = bool(is_orig_admin or is_delegated_admin)
 
-        can_att_all = bool(is_hr_manager or is_att_officer or is_admin)
+        can_att_all = bool(is_hr_manager or is_admin)
         can_hr_all = bool(is_hr or is_admin)
         can_equip_all = bool(is_admin and user.has_group('base.group_system'))
         can_proj_all = bool(is_admin or user.has_group('tp_core.group_manager'))
@@ -327,7 +323,7 @@ class TpAiTools(models.AbstractModel):
             role_label = 'Toàn quyền quản trị (Admin gốc)'
         elif is_admin:
             role_label = 'Toàn quyền quản trị'
-        elif is_hr_manager or is_att_officer:
+        elif is_hr_manager:
             role_label = 'Quản lý nhân sự & chấm công'
         elif is_hr:
             role_label = 'Nhân sự'
@@ -352,7 +348,6 @@ class TpAiTools(models.AbstractModel):
             'employee': emp,
             'is_hr': is_hr,
             'is_hr_manager': is_hr_manager,
-            'is_attendance_officer': is_att_officer,
             'is_admin': is_admin,
             'is_original_admin': is_orig_admin,
             'is_delegated_admin': is_delegated_admin,
@@ -415,7 +410,6 @@ class TpAiTools(models.AbstractModel):
             return bool(profile.get('can_attendance_all') or profile.get('managed_department_ids'))
         if action_xmlid in (
             'tp_hr_attendance.action_review',
-            'tp_hr_attendance.action_enti_mapping',
             'tp_hr_attendance.action_sources',
         ):
             return bool(profile.get('can_attendance_all'))
@@ -902,7 +896,7 @@ class TpAiTools(models.AbstractModel):
                     'name': 'get_my_attendance',
                     'description': (
                         'Tra cứu chấm công cá nhân của CHÍNH người dùng đang đăng nhập từ dữ liệu thật backend '
-                        '(ngày công, giờ vào/ra, số lần và phút đi muộn theo nguồn máy/ENTI, ngày cần kiểm tra, trạng thái kỳ khóa, '
+                        '(ngày công, giờ vào/ra, số lần và phút đi muộn theo máy chấm công, ngày cần kiểm tra, '
                         'cập nhật nguồn). Không tự tính đi muộn theo 08:30; ngày thiếu một lần chấm hoặc chưa đồng bộ nguồn KHÔNG phải vắng.'
                     ),
                     'parameters': {
@@ -1064,7 +1058,7 @@ class TpAiTools(models.AbstractModel):
                         'name': 'get_attendance_issues',
                         'description': (
                             'Tổng hợp chấm công cần kiểm tra: ngày thiếu giờ, dữ liệu cần kiểm tra, đề nghị điều chỉnh chờ xử lý, '
-                            'hồ sơ ENTI chưa ghép và trạng thái đồng bộ nguồn.'
+                            'người máy chấm công ghi nhận nhưng chưa xác định nhân viên và trạng thái đồng bộ nguồn.'
                         ),
                         'parameters': {
                             'type': 'object',
@@ -1254,7 +1248,6 @@ class TpAiTools(models.AbstractModel):
                 'status': row['status_label'],
                 'state_code': row['state'],
                 'late_minutes': row['late'],
-                'lock_state': 'Đã chốt' if row['lock_state'] == 'locked' else 'Đang mở',
                 'updated_at': row['updated_at'] or '',
                 'note': row['conflict_note'] or row['leave_note'] or '',
                 'requests': [
@@ -1377,32 +1370,28 @@ class TpAiTools(models.AbstractModel):
             corr_domain.append(('department_id', '=', dept_id))
         pending_corrs = Correction.search(corr_domain, limit=25, order='submitted_at asc, id asc') if Correction.has_access('read') else Correction.browse()
 
-        # ENTI unmapped & sync interruption details (Processor / HR_MANAGER / Admin only)
+        # People the device reports without a declared employee code, and sync interruptions (HR manager / Admin only)
         unmapped_count = 0
-        suggested_count = 0
         unmapped_samples = []
-        Mapping = self.env['tp.hr.attendance.enti.mapping']
-        if Mapping.has_access('read'):
-            unmapped_count = Mapping.search_count([('company_id', '=', company.id), ('state', '=', 'unmapped')])
-            suggested_count = Mapping.search_count([('company_id', '=', company.id), ('state', '=', 'suggested')])
-            for m in Mapping.search([('company_id', '=', company.id), ('state', 'in', ('unmapped', 'suggested'))], limit=15):
+        Source = self.env['tp.hr.attendance.source']
+        if Source.has_access('read'):
+            people = Source.sudo()._tp_unidentified_people(company, limit=15)
+            unmapped_count = len(people)
+            for person in people:
                 unmapped_samples.append({
-                    'id': m.id,
-                    'machine_code': m.ma_nv or '',
-                    'machine_name': m.ten_nv or '',
-                    'state': 'Chờ xác nhận ghép' if m.state == 'suggested' else 'Chưa ghép nhân viên',
-                    'reason': m.match_reason or 'Chưa có căn cứ ghép rõ ràng',
+                    'id': person['id'],
+                    'machine_code': person['code'],
+                    'machine_name': person['name'],
+                    'state': person['state_label'],
+                    'reason': person['reason'],
                 })
 
         sync_interruptions = []
-        SyncLog = self.env['tp.hr.attendance.enti.sync.log']
-        if SyncLog.has_access('read'):
-            errs = SyncLog.search([('company_id', '=', company.id), ('state', '=', 'error')], limit=5, order='id desc')
-            for log in errs:
-                sync_interruptions.append({
-                    'time': fields.Datetime.context_timestamp(self.with_context(tz=DEFAULT_TZ), log.create_date).strftime('%d/%m/%Y %H:%M') if log.create_date else '',
-                    'message': str(log.message or 'Đồng bộ bị gián đoạn')[:180],
-                })
+        if Source.has_access('read') and source_strip.get('health') == 'error':
+            sync_interruptions.append({
+                'time': source_strip.get('error_at') or '',
+                'message': str(source_strip.get('error') or 'Đồng bộ bị gián đoạn')[:180],
+            })
 
         # Anonymize employee names into P001.. before returning multi-person rows to LLM
         issue_items = []
@@ -1434,8 +1423,8 @@ class TpAiTools(models.AbstractModel):
         for cit in (
             self._tp_make_citation('tp_hr_attendance.action_board', 'Mở Bảng chấm công', subtitle=ov.get('period_label') or ''),
             self._tp_make_citation('tp_hr_attendance.action_review', 'Mở Duyệt điều chỉnh công', subtitle=f'{len(pending_corrs)} phiếu chờ' if pending_corrs else ''),
-            self._tp_make_citation('tp_hr_attendance.action_enti_mapping', 'Mở Đối chiếu hồ sơ máy chấm công') if (unmapped_count or suggested_count) else None,
-            self._tp_make_citation('tp_hr_attendance.action_sources', 'Kiểm tra Nguồn chấm công & đồng bộ') if (sync_interruptions or source_strip.get('health') != 'ok') else None,
+            self._tp_make_citation('tp_hr_attendance.action_sources', 'Kiểm tra Nguồn chấm công & đồng bộ') if (
+                unmapped_count or sync_interruptions or source_strip.get('health') != 'ok') else None,
         ):
             if cit:
                 citations_bag.append(cit)
@@ -1452,7 +1441,6 @@ class TpAiTools(models.AbstractModel):
                 'no_source': int(kpis.get('no_source') or 0),
                 'pending_corrections': len(pending_corrs),
                 'unmapped_profiles': unmapped_count,
-                'suggested_profiles': suggested_count,
             },
             'department_breakdown': dept_breakdown,
             'sample_issues': issue_items,
@@ -1489,7 +1477,6 @@ class TpAiTools(models.AbstractModel):
         current_in = ''
         current_out = ''
         current_status = ''
-        period_locked = False
         existing_reqs = []
         if work_date:
             ds = Day._tp_mine_dataset(company, employee, {'mode': 'range', 'from': work_date.isoformat(), 'to': work_date.isoformat()})
@@ -1497,7 +1484,6 @@ class TpAiTools(models.AbstractModel):
             current_in = row.get('in') or ''
             current_out = row.get('out') or ''
             current_status = row.get('status_label') or ''
-            period_locked = row.get('lock_state') == 'locked'
             existing_reqs = row.get('requests') or []
 
             # Only reuse existing recorded punch if user confirmed/needs reference, NEVER fabricate new punch!
@@ -1543,7 +1529,6 @@ class TpAiTools(models.AbstractModel):
             'requested_in': eff_in,
             'requested_out': eff_out,
             'reason': reason,
-            'period_locked': period_locked,
             'existing_requests': [
                 f"{r['name']} ({r['state_label']})" for r in existing_reqs
             ],

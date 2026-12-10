@@ -42,66 +42,6 @@
         <field name="state">code</field>
         <field name="code">action = env['tp.data.admin.wizard'].tp_open(model._name, records.ids, 'trash')</field>
     </record>
-    <record id="action_bind_att_log_trash" model="ir.actions.server">
-        <field name="name">Xóa (đưa vào thùng rác)</field>
-        <field name="model_id" ref="tp_hr_attendance.model_tp_hr_attendance_log"/>
-        <field name="binding_model_id" ref="tp_hr_attendance.model_tp_hr_attendance_log"/>
-        <field name="binding_view_types">list,form</field>
-        <field name="sequence">90</field>
-        <field name="group_ids" eval="[(6, 0, [ref('tp_admin_delegation.group_original_admin')])]"/>
-        <field name="state">code</field>
-        <field name="code">action = env['tp.data.admin.wizard'].tp_open(model._name, records.ids, 'trash')</field>
-    </record>
-    <record id="action_bind_att_log_purge" model="ir.actions.server">
-        <field name="name">Xóa vĩnh viễn</field>
-        <field name="model_id" ref="tp_hr_attendance.model_tp_hr_attendance_log"/>
-        <field name="binding_model_id" ref="tp_hr_attendance.model_tp_hr_attendance_log"/>
-        <field name="binding_view_types">list,form</field>
-        <field name="sequence">91</field>
-        <field name="group_ids" eval="[(6, 0, [ref('tp_admin_delegation.group_original_admin')])]"/>
-        <field name="state">code</field>
-        <field name="code">action = env['tp.data.admin.wizard'].tp_open(model._name, records.ids, 'purge')</field>
-    </record>
-    <record id="action_bind_att_resolution_trash" model="ir.actions.server">
-        <field name="name">Xóa (đưa vào thùng rác)</field>
-        <field name="model_id" ref="tp_hr_attendance.model_tp_hr_attendance_resolution"/>
-        <field name="binding_model_id" ref="tp_hr_attendance.model_tp_hr_attendance_resolution"/>
-        <field name="binding_view_types">list,form</field>
-        <field name="sequence">90</field>
-        <field name="group_ids" eval="[(6, 0, [ref('tp_admin_delegation.group_original_admin')])]"/>
-        <field name="state">code</field>
-        <field name="code">action = env['tp.data.admin.wizard'].tp_open(model._name, records.ids, 'trash')</field>
-    </record>
-    <record id="action_bind_att_resolution_purge" model="ir.actions.server">
-        <field name="name">Xóa vĩnh viễn</field>
-        <field name="model_id" ref="tp_hr_attendance.model_tp_hr_attendance_resolution"/>
-        <field name="binding_model_id" ref="tp_hr_attendance.model_tp_hr_attendance_resolution"/>
-        <field name="binding_view_types">list,form</field>
-        <field name="sequence">91</field>
-        <field name="group_ids" eval="[(6, 0, [ref('tp_admin_delegation.group_original_admin')])]"/>
-        <field name="state">code</field>
-        <field name="code">action = env['tp.data.admin.wizard'].tp_open(model._name, records.ids, 'purge')</field>
-    </record>
-    <record id="action_bind_att_batch_trash" model="ir.actions.server">
-        <field name="name">Xóa (đưa vào thùng rác)</field>
-        <field name="model_id" ref="tp_hr_attendance.model_tp_hr_attendance_batch"/>
-        <field name="binding_model_id" ref="tp_hr_attendance.model_tp_hr_attendance_batch"/>
-        <field name="binding_view_types">list,form</field>
-        <field name="sequence">90</field>
-        <field name="group_ids" eval="[(6, 0, [ref('tp_admin_delegation.group_original_admin')])]"/>
-        <field name="state">code</field>
-        <field name="code">action = env['tp.data.admin.wizard'].tp_open(model._name, records.ids, 'trash')</field>
-    </record>
-    <record id="action_bind_att_batch_purge" model="ir.actions.server">
-        <field name="name">Xóa vĩnh viễn</field>
-        <field name="model_id" ref="tp_hr_attendance.model_tp_hr_attendance_batch"/>
-        <field name="binding_model_id" ref="tp_hr_attendance.model_tp_hr_attendance_batch"/>
-        <field name="binding_view_types">list,form</field>
-        <field name="sequence">91</field>
-        <field name="group_ids" eval="[(6, 0, [ref('tp_admin_delegation.group_original_admin')])]"/>
-        <field name="state">code</field>
-        <field name="code">action = env['tp.data.admin.wizard'].tp_open(model._name, records.ids, 'purge')</field>
-    </record>
     <record id="action_bind_request_trash" model="ir.actions.server">
         <field name="name">Xóa (đưa vào thùng rác)</field>
         <field name="model_id" ref="tp_request.model_tp_request"/>

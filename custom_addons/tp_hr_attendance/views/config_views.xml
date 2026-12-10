@@ -1,41 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- HR-ATTENDANCE-001: HR manager configuration (rules, machine codes, assignments, audit log). -->
+<!-- HR-ATTENDANCE-001: HR manager configuration (attendance rules). -->
 <odoo>
-    <record id="code_list" model="ir.ui.view">
-        <field name="name">tp.hr.attendance.code.list</field>
-        <field name="model">tp.hr.attendance.code</field>
-        <field name="arch" type="xml">
-            <list string="Mã máy chấm công" js_class="tp_hr_table" editable="bottom" limit="20" import="0">
-                <field name="machine_code"/>
-                <field name="employee_id" options="{'no_create': True, 'no_create_edit': True}" context="{'form_view_ref': 'tp_hr_workspace.employee_form'}"/>
-                <field name="source" readonly="1"/>
-                <field name="note"/>
-                <field name="company_id" groups="base.group_multi_company" optional="hide"/>
-            </list>
-        </field>
-    </record>
 
-    <record id="code_search" model="ir.ui.view">
-        <field name="name">tp.hr.attendance.code.search</field>
-        <field name="model">tp.hr.attendance.code</field>
-        <field name="arch" type="xml">
-            <search>
-                <field name="machine_code"/>
-                <field name="employee_id"/>
-                <field name="source"/>
-            </search>
-        </field>
-    </record>
 
-    <record id="action_codes" model="ir.actions.act_window">
-        <field name="name">Mã máy chấm công</field>
-        <field name="res_model">tp.hr.attendance.code</field>
-        <field name="view_mode">list</field>
-        <field name="view_id" ref="code_list"/>
-        <field name="search_view_id" ref="code_search"/>
-        <field name="context">{'tp_filter_profile': 'codes'}</field>
-        <field name="help" type="html"><p>Mã máy được tự đối chiếu khi nhập lô (mã nguồn trùng và họ tên khớp). HR khai báo thêm khi máy dùng mã khác hồ sơ.</p></field>
-    </record>
 
     <record id="rule_list" model="ir.ui.view">
         <field name="name">tp.hr.attendance.rule.list</field>
@@ -121,98 +88,9 @@
         <field name="help" type="html"><p>Chưa có quy tắc công. Bảng công hiển thị "Chưa xác nhận" cho đến khi HR khai báo và xác nhận quy tắc theo căn cứ đã duyệt.</p></field>
     </record>
 
-    <record id="assignment_list" model="ir.ui.view">
-        <field name="name">tp.hr.attendance.assignment.list</field>
-        <field name="model">tp.hr.attendance.assignment</field>
-        <field name="arch" type="xml">
-            <list string="Phân công xử lý công" js_class="tp_hr_table" limit="20" import="0">
-                <field name="user_id"/>
-                <field name="department_ids" widget="many2many_tags"/>
-                <field name="can_import"/>
-                <field name="can_review"/>
-                <field name="can_lock"/>
-                <field name="note"/>
-                <field name="active" column_invisible="True"/>
-                <field name="company_id" groups="base.group_multi_company" optional="hide"/>
-            </list>
-        </field>
-    </record>
 
-    <record id="assignment_form" model="ir.ui.view">
-        <field name="name">tp.hr.attendance.assignment.form</field>
-        <field name="model">tp.hr.attendance.assignment</field>
-        <field name="arch" type="xml">
-            <form string="Phân công xử lý công">
-                <sheet>
-                    <div class="alert alert-info" role="status">
-                        Quyền nhập dữ liệu, xuất bảng công phạm vi và chốt kỳ chỉ đến từ phân công này; không suy ra từ chức danh hay trưởng phòng.
-                        Duyệt / trả đề nghị điều chỉnh công do admin (admin gốc hoặc admin được ủy quyền) thực hiện, không theo phân công.
-                    </div>
-                    <group>
-                        <group>
-                            <field name="user_id" options="{'no_create': True}"/>
-                            <field name="department_ids" widget="many2many_tags" options="{'no_create': True}"/>
-                            <field name="company_id" groups="base.group_multi_company"/>
-                            <field name="active" widget="boolean_toggle"/>
-                        </group>
-                        <group string="Được làm">
-                            <field name="can_import"/>
-                            <field name="can_review"/>
-                            <field name="can_lock"/>
-                        </group>
-                    </group>
-                    <group><field name="note" placeholder="Văn bản/quyết định phân công"/></group>
-                </sheet>
-            </form>
-        </field>
-    </record>
 
-    <record id="action_assignments" model="ir.actions.act_window">
-        <field name="name">Phân công xử lý công</field>
-        <field name="res_model">tp.hr.attendance.assignment</field>
-        <field name="view_mode">list,form</field>
-        <field name="view_ids" eval="[(5, 0, 0),
-            (0, 0, {'view_mode': 'list', 'view_id': ref('assignment_list')}),
-            (0, 0, {'view_mode': 'form', 'view_id': ref('assignment_form')})]"/>
-        <field name="context">{'tp_filter_profile': 'assignments', 'active_test': False}</field>
-        <field name="help" type="html"><p>Chưa phân công ai xử lý công. HR manager vẫn nhập được dữ liệu; duyệt điều chỉnh và chốt kỳ cần phân công rõ.</p></field>
-    </record>
 
-    <record id="log_list" model="ir.ui.view">
-        <field name="name">tp.hr.attendance.log.list</field>
-        <field name="model">tp.hr.attendance.log</field>
-        <field name="arch" type="xml">
-            <list string="Nhật ký chấm công" js_class="tp_hr_table" create="0" edit="0" delete="0" import="0" limit="50">
-                <field name="create_date" string="Thời điểm"/>
-                <field name="actor_id"/>
-                <field name="action"/>
-                <field name="model"/>
-                <field name="res_id"/>
-                <field name="detail"/>
-                <field name="company_id" groups="base.group_multi_company" optional="hide"/>
-            </list>
-        </field>
-    </record>
 
-    <record id="log_search" model="ir.ui.view">
-        <field name="name">tp.hr.attendance.log.search</field>
-        <field name="model">tp.hr.attendance.log</field>
-        <field name="arch" type="xml">
-            <search>
-                <field name="action"/>
-                <field name="actor_id"/>
-                <field name="model"/>
-                <field name="create_date"/>
-            </search>
-        </field>
-    </record>
 
-    <record id="action_logs" model="ir.actions.act_window">
-        <field name="name">Nhật ký chấm công</field>
-        <field name="res_model">tp.hr.attendance.log</field>
-        <field name="view_mode">list</field>
-        <field name="view_id" ref="log_list"/>
-        <field name="search_view_id" ref="log_search"/>
-        <field name="context">{'tp_filter_profile': 'logs'}</field>
-    </record>
 </odoo>

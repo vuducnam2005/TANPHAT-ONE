@@ -1,49 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- HR-ATTENDANCE-SIMPLE-002: machine late totals, API-ready device sources and raw events (HR/admin area only). -->
 <odoo>
-    <record id="late_list" model="ir.ui.view">
-        <field name="name">tp.hr.attendance.late.list</field>
-        <field name="model">tp.hr.attendance.late</field>
-        <field name="arch" type="xml">
-            <list string="Tổng đi muộn theo kỳ" create="0" edit="0" delete="0" import="0" export_xlsx="0" limit="40">
-                <field name="employee_id"/>
-                <field name="machine_code" optional="show"/>
-                <field name="date_from"/>
-                <field name="date_to"/>
-                <field name="late_count"/>
-                <field name="late_minutes"/>
-                <field name="state" widget="badge" decoration-success="state == 'applied'" decoration-muted="state in ('duplicate', 'cancelled', 'preview')" decoration-warning="state in ('review', 'conflict', 'name_conflict', 'unmapped', 'locked')" decoration-danger="state == 'missing'"/>
-                <field name="batch_id" optional="show"/>
-                <field name="cell_ref" optional="hide"/>
-                <field name="message" optional="show"/>
-                <field name="company_id" groups="base.group_multi_company" optional="hide"/>
-            </list>
-        </field>
-    </record>
 
-    <record id="late_search" model="ir.ui.view">
-        <field name="name">tp.hr.attendance.late.search</field>
-        <field name="model">tp.hr.attendance.late</field>
-        <field name="arch" type="xml">
-            <search>
-                <field name="employee_id"/>
-                <field name="machine_code"/>
-                <field name="batch_id"/>
-                <field name="date_from"/>
-                <filter name="applied" string="Đã ghi nhận" domain="[('state', '=', 'applied')]"/>
-                <filter name="attention" string="Cần xử lý" domain="[('state', 'in', ('conflict', 'missing', 'review', 'unmapped', 'name_conflict'))]"/>
-            </search>
-        </field>
-    </record>
 
-    <record id="action_late" model="ir.actions.act_window">
-        <field name="name">Tổng đi muộn theo kỳ</field>
-        <field name="res_model">tp.hr.attendance.late</field>
-        <field name="view_mode">list</field>
-        <field name="search_view_id" ref="late_search"/>
-        <field name="context">{'search_default_applied': 1}</field>
-        <field name="help" type="html"><p>Chưa có tổng đi muộn. Số Lần/Phút được lấy nguyên từ nhóm "Đi muộn" của tệp Excel máy khi nhập.</p></field>
-    </record>
 
     <record id="source_list" model="ir.ui.view">
         <field name="name">tp.hr.attendance.source.list</field>

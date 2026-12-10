@@ -595,13 +595,10 @@ export class TpAttendanceRequests extends Component {
     }
 
     openDecision(rec, mode) {
-        const requireNote = Boolean(
-            mode === "approve" && rec?.attendance?.period_locked
-        );
         this.dialog.add(TpAttDecisionDialog, {
             record: rec,
             mode,
-            requireNote,
+            requireNote: false,
             onDone: () => {
                 this.liveService?.refreshAll?.({ event: "local_decided" }, { notify: false });
                 this.load();

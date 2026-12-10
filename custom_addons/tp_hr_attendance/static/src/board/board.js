@@ -6,7 +6,7 @@ import { saveError } from "@tp_web_home/validation/validation";
 import { AdminEditDayDialog } from "../admin_edit";
 import { cellNote, downloadBase64, formatDate, lateText, readStore, stepPeriod, writeStore } from "../common";
 import { useAttendanceLive } from "../live";
-import { AttPager, LateDialog, PersonDialog } from "../parts";
+import { AttPager, PersonDialog } from "../parts";
 
 const STORE_KEY = "tp_hr_attendance.sheet";
 const MODES = [["day", "Ngày"], ["week", "Tuần"], ["month", "Tháng"]];
@@ -159,19 +159,6 @@ export class AttendanceBoard extends Component {
     get isDay() {
         return (this.data ? this.data.mode : this.state.mode) === "day";
     }
-    /** File periods that contain the viewed day (the source of its machine late total). */
-    get dayPeriods() {
-        const data = this.data;
-        return data && this.isDay ? data.file_periods.filter((item) => item.has_late && item.from <= data.start && data.start <= item.to) : [];
-    }
-    /** File periods overlapping a non-matching range: offered as exact views instead of a guessed total. */
-    get overlapPeriods() {
-        const data = this.data;
-        if (!data || this.isDay || data.is_file_period) {
-            return [];
-        }
-        return data.file_periods.filter((item) => item.from <= data.end && item.to >= data.start).slice(0, 4);
-    }
     get title() {
         const data = this.data;
         if (!data) {
@@ -180,7 +167,7 @@ export class AttendanceBoard extends Component {
         if (this.isDay) {
             return data.start === data.today ? `Hôm nay · ${data.period_label}` : data.period_label;
         }
-        return data.is_file_period ? `Kỳ nguồn Excel (lịch sử) ${data.period_label}` : data.period_label;
+        return data.period_label;
     }
 
     params() {
@@ -273,9 +260,6 @@ export class AttendanceBoard extends Component {
         const from = this.data?.start || this.state.date;
         return this.reset({ mode: "range", from, to: this.data?.end || from });
     }
-    openFilePeriod(item) {
-        return this.reset({ mode: "range", from: item.from, to: item.to });
-    }
     applyFilters() {
         return this.reset({
             department: this.state.draftDepartment,
@@ -327,11 +311,6 @@ export class AttendanceBoard extends Component {
             ? { employee_id: row.id, mode: "day", date: this.data.start }
             : { employee_id: row.id, mode: "range", from: this.data.start, to: this.data.end };
         this.dialog.add(PersonDialog, { params, onChanged: () => this.load({ silent: true }) });
-    }
-    openLate(item) {
-        this.dialog.add(LateDialog, {
-            label: item.label, params: { from: item.from, to: item.to, department_id: Number(this.state.department) || 0, search: this.state.search },
-        });
     }
     get hasAiAssistant() {
         return Boolean(this.env.services?.tp_ai_assistant);

@@ -21,7 +21,6 @@
                             <field name="department_id" options="{'no_open': True}" groups="!hr.group_hr_user,!base.group_system"/>
                             <field name="department_id" options="{'no_create': True, 'no_create_edit': True}" context="{'form_view_ref': 'tp_hr_workspace.department_form'}" groups="hr.group_hr_user,base.group_system"/>
                             <field name="data_state" widget="badge" decoration-success="data_state == 'ok'" decoration-danger="data_state == 'missing'" decoration-warning="data_state == 'review'"/>
-                            <field name="lock_state" widget="badge" decoration-info="lock_state == 'locked'"/>
                         </group>
                         <group string="Giờ ghi nhận">
                             <field name="in_time"/>
@@ -47,21 +46,6 @@
                             <field name="source"/>
                         </list>
                     </field>
-                    <div groups="hr.group_hr_manager,tp_hr_attendance.group_attendance_officer">
-                        <h3 class="mt-3">Dòng nguồn cần xử lý</h3>
-                        <field name="issue_ids" readonly="1">
-                            <list create="0" edit="0" delete="0">
-                                <field name="batch_id"/>
-                                <field name="sheet_name"/>
-                                <field name="cell_ref"/>
-                                <field name="raw_in"/>
-                                <field name="raw_out"/>
-                                <field name="kind"/>
-                                <field name="state" widget="badge"/>
-                                <field name="message"/>
-                            </list>
-                        </field>
-                    </div>
                     <p class="text-muted small mt-3">Cập nhật nguồn <field name="source_updated_at" class="d-inline"/> · phiên bản <field name="version" class="d-inline"/></p>
                 </sheet>
             </form>
@@ -83,7 +67,6 @@
                 <field name="recorded_hours" widget="float_time" sum="Tổng"/>
                 <field name="units_display"/>
                 <field name="data_state" widget="badge" decoration-success="data_state == 'ok'" decoration-danger="data_state == 'missing'" decoration-warning="data_state == 'review'"/>
-                <field name="lock_state" optional="hide"/>
             </list>
         </field>
     </record>
@@ -97,7 +80,6 @@
                 <field name="department_id" operator="child_of"/>
                 <field name="work_date"/>
                 <field name="data_state"/>
-                <field name="lock_state"/>
                 <filter name="state_missing" string="Thiếu giờ vào/ra" domain="[('data_state', '=', 'missing')]"/>
                 <filter name="state_review" string="Cần kiểm tra" domain="[('data_state', '=', 'review')]"/>
                 <group>

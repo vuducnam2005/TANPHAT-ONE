@@ -454,7 +454,7 @@ class TestTpRequestWorkflow(TransactionCase):
             )
 
     # ------------------------------------------------------------------ 10: Attendance Correction 1-1 Bridge & Period Lock
-    def test_10_attendance_correction_single_source_of_truth_and_period_lock(self):
+    def test_10_attendance_correction_single_source_of_truth(self):
         work_day = date.today() - timedelta(days=2)
         type_att = self.env.ref('tp_request.type_attendance_correction')
 

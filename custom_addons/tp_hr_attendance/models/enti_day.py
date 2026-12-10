@@ -1,10 +1,9 @@
 """Raw daily aggregated attendance data from ENTI and canonical projection (ENTI-LIVE-001).
 
-Records each employee-day returned by ENTI, preserving raw values, and projects
-mapped records into the canonical day summary and sessions per business rules:
-1) Approved corrections win over ENTI.
-2) ENTI wins over Excel.
-3) Incomplete days (in-only, out-only) update day status without creating invalid sessions.
+Records each employee-day returned by ENTI, preserving raw values, and projects the records of
+identified employees into the canonical day summary and sessions per business rules:
+1) Approved corrections (including a deleted day) win over the sync.
+2) Incomplete days (in-only, out-only) update day status without creating invalid sessions.
 ENTI-ATTENDANCE-002: a record is rewritten only when ENTI values changed (``raw_hash``) and the canonical day
 is written only when its values differ, so an unchanged poll never bumps versions or wakes browsers.
 """
@@ -15,6 +14,7 @@ from zoneinfo import ZoneInfo
 from odoo import api, fields, models
 
 from .attendance_common import (
+    ADVISORY_KEY,
     DEFAULT_TZ,
     deny_direct,
     internal,
@@ -22,15 +22,13 @@ from .attendance_common import (
     local_to_utc,
 )
 from .attendance_correction import float_clock
-from .attendance_import import ADVISORY_KEY
 
 _logger = logging.getLogger(__name__)
 
 ENTI_DAY_STATES = [
     ("applied", "Đã áp dụng vào bảng công"),
-    ("pending_map", "Chờ đối chiếu nhân viên"),
+    ("pending_map", "Chưa xác định nhân viên"),
     ("superseded_correction", "Giữ điều chỉnh đã duyệt"),
-    ("locked_period", "Kỳ đã chốt"),
     ("ignored", "Bỏ qua"),
 ]
 
@@ -78,7 +76,7 @@ def _parse_time_str(time_val, work_date, tz_name=DEFAULT_TZ):
 
 class AttendanceEntiDay(models.Model):
     _name = "tp.hr.attendance.enti.day"
-    _description = "Dữ liệu chấm công theo ngày ENTI"
+    _description = "Dữ liệu chấm công theo ngày từ máy chấm công"
     _order = "work_date desc, id desc"
     _check_company_auto = True
 
@@ -95,7 +93,7 @@ class AttendanceEntiDay(models.Model):
         string="Công ty",
         index=True,
     )
-    key_nv = fields.Char("Khóa nhân viên ENTI", required=True, index=True)
+    key_nv = fields.Char("Khóa nhân viên trên máy chấm công", required=True, index=True)
     work_date = fields.Date("Ngày công", required=True, index=True)
     employee_id = fields.Many2one(
         "hr.employee",
@@ -117,7 +115,7 @@ class AttendanceEntiDay(models.Model):
     ve_som = fields.Integer("Về sớm (phút)")
     lam_chinh = fields.Float("Làm chính (phút)")
     lam_them = fields.Float("Làm thêm (phút)")
-    cong_lam = fields.Float("Công làm ENTI ghi nhận")
+    cong_lam = fields.Float("Công làm máy chấm công ghi nhận")
     ky_hieu = fields.Char("Ký hiệu")
 
     state = fields.Selection(
@@ -129,14 +127,14 @@ class AttendanceEntiDay(models.Model):
     )
     raw_json = fields.Text("Dữ liệu thô JSON", groups="base.group_no_one")
     received_at = fields.Datetime("Thời điểm nhận", default=fields.Datetime.now)
-    raw_hash = fields.Char("Dấu dữ liệu ENTI", readonly=True,
-                           help="Dấu của các giá trị ENTI đã lưu; lượt đồng bộ chỉ ghi lại khi dấu thay đổi.")
+    raw_hash = fields.Char("Dấu dữ liệu máy chấm công", readonly=True,
+                           help="Dấu của các giá trị máy chấm công đã lưu; lượt đồng bộ chỉ ghi lại khi dấu thay đổi.")
     changed_at = fields.Datetime("Thay đổi lần cuối", readonly=True, index=True,
-                                 help="Lúc Odoo phát hiện giá trị ENTI của ngày này thay đổi.")
+                                 help="Lúc Odoo phát hiện giá trị máy chấm công của ngày này thay đổi.")
 
     _day_unique = models.Constraint(
         "UNIQUE(source_id, key_nv, work_date)",
-        "Bản ghi ngày công ENTI đã tồn tại cho nhân viên và ngày này.",
+        "Bản ghi ngày công máy chấm công đã tồn tại cho nhân viên và ngày này.",
     )
 
     def _check_direct_guard(self):
@@ -157,16 +155,13 @@ class AttendanceEntiDay(models.Model):
         return super().unlink()
 
     @api.model
-    def _tp_project_for_mapping(self, mapping):
-        """Retroactively project all stored days for this employee after mapping confirmation."""
-        days = self.sudo().search([
-            ("source_id", "=", mapping.source_id.id),
-            ("key_nv", "=", mapping.key_nv),
-        ])
+    def _tp_project_for_code(self, source, external_code, employee):
+        """Attach every stored day of one source identity to ``employee`` and project them (a new code line)."""
+        days = self.sudo().search([("source_id", "=", source.id), ("key_nv", "=", external_code)])
         changed = self.browse()
         for day in days:
-            if day.employee_id != mapping.employee_id:
-                internal(day).write({"employee_id": mapping.employee_id.id})
+            if day.employee_id != employee:
+                internal(day).write({"employee_id": employee.id})
             if day._tp_project_to_canonical():
                 changed |= day
         return changed
@@ -176,11 +171,10 @@ class AttendanceEntiDay(models.Model):
 
         Enforces rules:
         1. Approved correction exists -> Do NOT overwrite. Keep correction!
-        2. Date is in a locked period -> Do NOT overwrite. Record locked!
-        3. Valid employee -> Update canonical tp.hr.attendance.day.
+        2. Valid employee -> Update canonical tp.hr.attendance.day.
            If both in and out valid -> create/update active session, data_state = 'ok'.
            If only in or only out -> data_state = 'missing', NO invalid session created.
-        4. Disable any old Excel sessions for this employee & day (no double counting).
+        3. Disable any other non-correction session of the employee & day (no double counting).
 
         Returns True when the canonical day or its session actually changed.
         """
@@ -193,7 +187,7 @@ class AttendanceEntiDay(models.Model):
         employee = self.employee_id
         work_date = self.work_date
 
-        # Serialize with concurrent Admin edit/delete, correction approvals, imports and period locks.
+        # Serialize with concurrent Admin edit/delete and correction approvals.
         self.env.cr.execute("SELECT pg_advisory_xact_lock(%s, %s)", [ADVISORY_KEY, company.id])
 
         # Check rule 1: Approved correction / Admin delete protection
@@ -218,13 +212,6 @@ class AttendanceEntiDay(models.Model):
             self._tp_set_state("superseded_correction")
             return False
 
-        # Check rule 2: Locked period protection
-        Period = self.env["tp.hr.attendance.period"].sudo()
-        locked_ranges = Period._tp_locked_ranges([company.id])
-        if Period._tp_is_locked(company.id, work_date, locked_ranges):
-            self._tp_set_state("locked_period")
-            return False
-
         Day = internal(self.env["tp.hr.attendance.day"].sudo())
         Session = internal(self.env["tp.hr.attendance.session"].sudo())
         changed = False
@@ -238,7 +225,7 @@ class AttendanceEntiDay(models.Model):
         has_out = bool(self.check_out_dt and self.ra_cuoi)
         full_pair = has_in and has_out and (self.check_out_dt > self.check_in_dt)
 
-        # Active non-correction sessions of the day (Excel or ENTI); they never stay active beside ENTI.
+        # Active non-correction sessions of the day; they never stay active beside the synced pair.
         old_sessions = Session.search([
             ("employee_id", "=", employee.id),
             ("work_date", "=", work_date),
@@ -273,7 +260,7 @@ class AttendanceEntiDay(models.Model):
             if stale:
                 internal(stale).write({
                     "active": False,
-                    "superseded_reason": "Thay thế bằng dữ liệu chấm công ENTI",
+                    "superseded_reason": "Thay thế bằng dữ liệu đồng bộ máy chấm công",
                 })
                 changed = True
             data_state = "ok"
@@ -282,7 +269,7 @@ class AttendanceEntiDay(models.Model):
             if old_sessions:
                 internal(old_sessions).write({
                     "active": False,
-                    "superseded_reason": "Thay thế bằng dữ liệu chấm công ENTI (thiếu giờ)",
+                    "superseded_reason": "Thay thế bằng dữ liệu đồng bộ máy chấm công (thiếu giờ)",
                 })
                 changed = True
             data_state = "missing"
@@ -339,16 +326,13 @@ class AttendanceEntiDay(models.Model):
 
         Returns ``None`` when ENTI has no out after the corrected in (the correction stays as it is), else whether a
         session changed. The pair is one ``correction`` session linked to that correction, updated when ENTI's last
-        out moves; a locked period is never touched.
+        out moves.
         """
         company, employee, work_date = self.company_id, self.employee_id, self.work_date
         check_in = local_to_utc(work_date, float_clock(correction.requested_in), DEFAULT_TZ)
         check_out = self.check_out_dt
         if not (check_out and self.ra_cuoi) or check_out <= check_in:
             return None
-        if self.env["tp.hr.attendance.period"].sudo()._tp_is_locked(company.id, work_date):
-            self._tp_set_state("locked_period")
-            return False
         Session = internal(self.env["tp.hr.attendance.session"].sudo()).with_context(active_test=False)
         # An identical punch is reused (one session per employee/in/out), else the one this correction completed before.
         session = Session.search([

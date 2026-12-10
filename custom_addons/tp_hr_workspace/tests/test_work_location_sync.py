@@ -152,9 +152,9 @@ class TestWorkLocationSync(TransactionCase):
         wb = load_workbook(BytesIO(xlsx_bytes), data_only=True)
         ws = wb['Dữ liệu chi tiết']
         headers = [ws.cell(row=6, column=c).value for c in range(1, ws.max_column + 1)]
-        self.assertIn('Thông tin dùng chung công ty', headers)
+        self.assertIn('Địa chỉ dùng chung công ty', headers)
         self.assertIn('Địa chỉ địa điểm', headers)
-        shared_col = headers.index('Thông tin dùng chung công ty') + 1
+        shared_col = headers.index('Địa chỉ dùng chung công ty') + 1
         shared_vals = {ws.cell(row=r, column=shared_col).value for r in range(7, ws.max_row + 1)}
         self.assertIn('Cổ phần Tấn Phát', shared_vals)
 

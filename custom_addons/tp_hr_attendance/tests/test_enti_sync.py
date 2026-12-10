@@ -4,7 +4,7 @@ Covers the real ``tp.hr.attendance.enti.day`` API (synthetic people and hours on
 - ``_parse_time_str``: local clock → (HH:MM, naive UTC) and empty values → ("", False).
 - A full in/out pair gives one active ENTI session and an "ok" day; in-only / out-only days are "missing" and never
   get an invented session or a 17:00 out time.
-- Priority: approved correction > ENTI > Excel; a locked period is never rewritten.
+- Priority: approved correction > device day.
 - Re-projecting unchanged values writes nothing (no version bump, no duplicate session).
 The HTTP client and the full sync pass are covered with fakes in ``test_enti_attendance_002``.
 """
@@ -14,7 +14,7 @@ from odoo import fields
 from odoo.tests import tagged
 from odoo.tests.common import BaseCase
 
-from .common import AttendanceCase, report
+from .common import AttendanceCase
 from odoo.addons.tp_hr_attendance.models.attendance_common import DEFAULT_TZ, internal
 from odoo.addons.tp_hr_attendance.models.enti_day import _parse_time_str
 
@@ -96,21 +96,8 @@ class TestEntiProjection(AttendanceCase):
         self.assertEqual((first.out_time, first.data_state, first.session_count), ('17:10', 'ok', 1))
         self.assertEqual(len(self.sessions(self.emp_a, in_only)), 1)
 
-    def test_enti_replaces_excel_session_without_double_counting(self):
-        self.run_batch(report([{'code': '991', 'name': 'Synthetic Người Một', 'times': [('07:37', '17:05')]}], MONDAY, 1))
-        excel = self.sessions(self.emp_a, MONDAY)
-        self.assertEqual(excel.source, 'import')
-        self.enti_day(self.emp_a, MONDAY, '07:40', '17:06')._tp_project_to_canonical()
-        active = self.sessions(self.emp_a, MONDAY)
-        self.assertEqual((len(active), active.source), (1, 'enti'))
-        excel.invalidate_recordset()
-        self.assertFalse(excel.active)
-        self.assertIn('ENTI', excel.superseded_reason)
-        day = self.day(self.emp_a, MONDAY)
-        self.assertEqual((day.source_kind, day.in_time, day.out_time), ('enti', '07:40', '17:06'))
-
-    def test_approved_correction_and_locked_period_win_over_enti(self):
-        corrected, locked = date(2026, 11, 12), date(2026, 11, 13)
+    def test_approved_correction_wins_over_enti(self):
+        corrected = date(2026, 11, 12)
         correction = self.env_for(self.viewer)['tp.hr.attendance.correction'].create({
             'work_date': corrected, 'requested_in': 8.0, 'requested_out': 17.0, 'reason': 'Synthetic reason'})
         # The approval itself is covered in test_correction; here only its outcome matters.
@@ -119,15 +106,6 @@ class TestEntiProjection(AttendanceCase):
         self.assertFalse(record._tp_project_to_canonical())
         self.assertEqual(record.state, 'superseded_correction')
         self.assertFalse(self.sessions(self.emp_a, corrected).filtered(lambda s: s.source == 'enti'))
-
-        period = self.env['tp.hr.attendance.period'].sudo().create({
-            'name': 'Synthetic locked', 'company_id': self.company.id, 'date_from': locked, 'date_to': locked})
-        internal(period).write({'state': 'locked'})
-        record = self.enti_day(self.emp_a, locked, '08:00', '17:00')
-        self.assertFalse(record._tp_project_to_canonical())
-        self.assertEqual(record.state, 'locked_period')
-        self.assertFalse(self.day(self.emp_a, locked))
-        self.assertFalse(self.sessions(self.emp_a, locked))
 
     def test_admin_edit_without_out_takes_the_out_from_enti(self):
         """DEC-068: an admin edit that set the in only keeps that in; ENTI's out completes the day and follows it."""

@@ -32,7 +32,6 @@ from .enti_client import (
     DEFAULT_MAX_IMAGE_BYTES,
     EntiError,
 )
-from .enti_mapping import MAPPING_STATES
 from odoo.addons.tp_hr_workspace.models.identity import _IDENTITY, image_kind
 
 __all__ = [
@@ -66,8 +65,12 @@ FORBIDDEN_META_KEYS = frozenset({
     "auth",
 })
 
+MAPPING_STATES = [
+    ("mapped", "Đã xác định nhân viên"),
+    ("unmapped", "Chưa xác định nhân viên"),
+]
 IMAGE_STATES = [
-    ("pending", "Chờ đồng bộ / Chưa đối chiếu"),
+    ("pending", "Chờ đồng bộ / Chưa xác định nhân viên"),
     ("downloaded", "Đã đồng bộ"),
     ("unchanged", "Không thay đổi"),
     ("failed", "Lỗi tải ảnh"),
@@ -76,8 +79,8 @@ IMAGE_STATES = [
 
 IMAGE_SOURCES = [
     ("none", "Chưa có ảnh"),
-    ("base64", "Base64 (API ENTI)"),
-    ("url", "URL (API ENTI)"),
+    ("base64", "Base64 (API máy chấm công)"),
+    ("url", "URL (API máy chấm công)"),
 ]
 
 
@@ -285,7 +288,7 @@ def _raw_image_bytes(val):
 
 class AttendanceEntiEmployeeImage(models.Model):
     _name = "tp.hr.attendance.enti.employee.image"
-    _description = "Đồng bộ ảnh hồ sơ nhân viên ENTI"
+    _description = "Đồng bộ ảnh hồ sơ nhân viên"
     _order = "state asc, ten_nv asc, id asc"
     _check_company_auto = True
 
@@ -302,16 +305,10 @@ class AttendanceEntiEmployeeImage(models.Model):
         string="Công ty",
         index=True,
     )
-    mapping_id = fields.Many2one(
-        "tp.hr.attendance.enti.mapping",
-        "Bản ghi đối chiếu",
-        ondelete="set null",
-        index=True,
-    )
-    key_nv = fields.Char("Khóa nhân viên ENTI", required=True, index=True)
-    ma_nv = fields.Char("Mã NV bên ENTI", index=True)
-    ten_nv = fields.Char("Họ tên bên ENTI", index=True)
-    ten_bp = fields.Char("Bộ phận bên ENTI")
+    key_nv = fields.Char("Khóa nhân viên trên máy chấm công", required=True, index=True)
+    ma_nv = fields.Char("Mã NV trên máy chấm công", index=True)
+    ten_nv = fields.Char("Họ tên trên máy chấm công", index=True)
+    ten_bp = fields.Char("Bộ phận trên máy chấm công")
 
     employee_id = fields.Many2one(
         "hr.employee",
@@ -334,10 +331,10 @@ class AttendanceEntiEmployeeImage(models.Model):
         index=True,
     )
 
-    image_field = fields.Char("Trường ảnh ENTI", readonly=True)
+    image_field = fields.Char("Trường ảnh từ máy chấm công", readonly=True)
     image_source = fields.Selection(IMAGE_SOURCES, "Loại nguồn ảnh", default="none", readonly=True)
     image_url = fields.Char(
-        "URL / Nguồn ảnh ENTI",
+        "URL / Nguồn ảnh từ máy chấm công",
         readonly=True,
         groups="base.group_no_one",
         help="Chỉ dành cho chẩn đoán kỹ thuật nội bộ; đã cắt bỏ tham số truy vấn/token.",
@@ -347,8 +344,8 @@ class AttendanceEntiEmployeeImage(models.Model):
     image_mime = fields.Char("Định dạng MIME", readonly=True)
     image_size = fields.Integer("Dung lượng (bytes)", readonly=True)
 
-    enti_image_1920 = fields.Image("Ảnh ENTI", max_width=1920, max_height=1920, attachment=True, readonly=True)
-    enti_image_128 = fields.Image("Ảnh ENTI (nhỏ)", related="enti_image_1920", max_width=128, max_height=128, readonly=True)
+    enti_image_1920 = fields.Image("Ảnh từ máy chấm công", max_width=1920, max_height=1920, attachment=True, readonly=True)
+    enti_image_128 = fields.Image("Ảnh từ máy chấm công (nhỏ)", related="enti_image_1920", max_width=128, max_height=128, readonly=True)
     odoo_image_1920 = fields.Image("Ảnh hiện tại trong Odoo", related="employee_id.image_1920", readonly=True)
     odoo_image_128 = fields.Image("Ảnh Odoo (nhỏ)", related="employee_id.image_128", readonly=True)
 
@@ -371,18 +368,18 @@ class AttendanceEntiEmployeeImage(models.Model):
     status_label = fields.Char("Trạng thái hiển thị", compute="_compute_status_label")
     error_message = fields.Text("Chi tiết / Thông báo lỗi", readonly=True)
     raw_metadata_json = fields.Text(
-        "Metadata hồ sơ ENTI (JSON)",
+        "Metadata hồ sơ máy chấm công (JSON)",
         readonly=True,
         groups="base.group_no_one",
     )
 
     _source_key_unique = models.Constraint(
         "UNIQUE(source_id, key_nv)",
-        "Mỗi khóa nhân viên ENTI chỉ có một bản ghi đồng bộ ảnh trong cùng nguồn.",
+        "Mỗi khóa nhân viên trên máy chấm công chỉ có một bản ghi đồng bộ ảnh trong cùng nguồn.",
     )
     _source_employee_unique = models.UniqueIndex(
         "(source_id, employee_id) WHERE employee_id IS NOT NULL",
-        "Một nhân viên Odoo chỉ được gắn với một khóa nhân viên ENTI trong cùng nguồn.",
+        "Một nhân viên Odoo chỉ được gắn với một khóa nhân viên trên máy chấm công trong cùng nguồn.",
     )
 
     @api.depends("state", "mapping_state", "employee_id")
@@ -396,7 +393,7 @@ class AttendanceEntiEmployeeImage(models.Model):
         }
         for rec in self:
             if rec.mapping_state != "mapped" or not rec.employee_id:
-                rec.status_label = "Chưa đối chiếu"
+                rec.status_label = "Chưa xác định nhân viên"
             else:
                 rec.status_label = state_labels.get(rec.state, rec.state or "")
 
@@ -432,7 +429,7 @@ class AttendanceEntiEmployeeImage(models.Model):
         if kind == "photo" and current_hash == normalized_hash:
             # Ensure linked partner avatar also matches
             self._tp_sync_partner_avatar(emp, normalized_b64, normalized_hash)
-            return False, "unchanged", "Ảnh hồ sơ trong Odoo đã khớp với ảnh ENTI."
+            return False, "unchanged", "Ảnh hồ sơ trong Odoo đã khớp với ảnh từ máy chấm công."
 
         is_manual_photo = (
             kind == "photo"
@@ -445,7 +442,7 @@ class AttendanceEntiEmployeeImage(models.Model):
 
         # Write to hr.employee and sync linked partner avatar
         self._tp_write_employee_and_partner_image(emp, normalized_b64, normalized_hash)
-        return True, "downloaded", "Đã cập nhật ảnh hồ sơ nhân viên từ ENTI."
+        return True, "downloaded", "Đã cập nhật ảnh hồ sơ nhân viên từ máy chấm công."
 
     def _tp_write_employee_and_partner_image(self, emp_sudo, normalized_b64, normalized_hash):
         """Safely write ``image_1920`` to ``hr.employee`` and linked account ``res.partner``."""
@@ -476,37 +473,33 @@ class AttendanceEntiEmployeeImage(models.Model):
         """Manual action for HR/Admin to apply the stored ENTI image of a mapped employee to Odoo."""
         self.ensure_one()
         check_enti_image_access(self.env, self.company_id)
-        mapping = self.mapping_id or self.env["tp.hr.attendance.enti.mapping"].sudo().search([
-            ("source_id", "=", self.source_id.id),
-            ("key_nv", "=", self.key_nv),
-        ], limit=1)
-        if not mapping or mapping.state != "mapped" or not mapping.employee_id:
-            raise UserError(self.env._("Chỉ cho phép cập nhật ảnh sau khi nhân viên đã được đối chiếu chính xác."))
+        employee = self.source_id._tp_code_employees().get(self.key_nv)
+        if not employee:
+            raise UserError(self.env._("Chỉ cho phép cập nhật ảnh sau khi đã xác định đúng nhân viên."))
         b64_img = self.with_context(bin_size=False).enti_image_1920
         if not b64_img:
-            raise UserError(self.env._("Nhân viên này chưa có ảnh hợp lệ từ ENTI để cập nhật."))
+            raise UserError(self.env._("Nhân viên này chưa có ảnh hợp lệ từ máy chấm công để cập nhật."))
         raw = _raw_image_bytes(b64_img)
         norm = validate_and_normalize_image(raw)
         clash = self.sudo().search([
             ("source_id", "=", self.source_id.id),
-            ("employee_id", "=", mapping.employee_id.id),
+            ("employee_id", "=", employee.id),
             ("id", "!=", self.id),
         ], limit=1)
         if clash:
             raise UserError(self.env._(
-                "Nhân viên %(emp)s đã gắn với khóa ảnh ENTI khác (%(code)s).",
-                emp=mapping.employee_id.name,
+                "Nhân viên %(emp)s đã gắn với khóa ảnh từ máy chấm công khác (%(code)s).",
+                emp=employee.name,
                 code=clash.ma_nv or clash.key_nv,
             ))
         self._tp_write_employee_and_partner_image(
-            mapping.employee_id.sudo().with_context(bin_size=False),
+            employee.sudo().with_context(bin_size=False),
             norm["normalized_b64"],
             norm["normalized_hash"],
         )
         now = fields.Datetime.now()
         internal(self.sudo()).write({
-            "mapping_id": mapping.id,
-            "employee_id": mapping.employee_id.id,
+            "employee_id": employee.id,
             "mapping_state": "mapped",
             "state": "downloaded",
             "applied_odoo_hash": norm["normalized_hash"],
@@ -518,71 +511,8 @@ class AttendanceEntiEmployeeImage(models.Model):
             "tag": "display_notification",
             "params": {
                 "title": "Đã cập nhật ảnh hồ sơ",
-                "message": f"Đã cập nhật ảnh ENTI cho nhân viên {mapping.employee_id.name}.",
+                "message": f"Đã cập nhật ảnh từ máy chấm công cho nhân viên {employee.name}.",
                 "type": "success",
                 "sticky": False,
             },
         }
-
-    @api.model
-    def _tp_on_mapping_changed(self, mapping, *, apply_if_pending=False):
-        """Synchronize linked image record when an ENTI mapping changes state or employee."""
-        if not mapping:
-            return
-        for rec in mapping:
-            img_rec = self.sudo().search([
-                ("source_id", "=", rec.source_id.id),
-                ("key_nv", "=", rec.key_nv),
-            ], limit=1)
-            if not img_rec:
-                continue
-            is_mapped = rec.state == "mapped" and bool(rec.employee_id)
-            target_emp_id = rec.employee_id.id if is_mapped else False
-            if target_emp_id:
-                clash = self.sudo().search([
-                    ("source_id", "=", rec.source_id.id),
-                    ("employee_id", "=", target_emp_id),
-                    ("id", "!=", img_rec.id),
-                ], limit=1)
-                if clash:
-                    internal(img_rec).write({
-                        "mapping_id": rec.id,
-                        "employee_id": False,
-                        "mapping_state": rec.state,
-                        "state": "failed",
-                        "error_message": (
-                            f"Xung đột đối chiếu: nhân viên {rec.employee_id.name} đã gắn với khóa ENTI khác "
-                            f"({clash.ma_nv or clash.key_nv})."
-                        ),
-                    })
-                    continue
-            vals = {
-                "mapping_id": rec.id,
-                "employee_id": target_emp_id,
-                "mapping_state": rec.state,
-            }
-            if not is_mapped and img_rec.state in ("downloaded", "unchanged"):
-                vals["state"] = "pending" if img_rec.with_context(bin_size=True).enti_image_1920 else "no_image"
-            if is_mapped and apply_if_pending and img_rec.state == "pending":
-                b64_img = img_rec.with_context(bin_size=False).enti_image_1920
-                if b64_img:
-                    try:
-                        with self.env.cr.savepoint():
-                            raw = _raw_image_bytes(b64_img)
-                            norm = validate_and_normalize_image(raw)
-                            prefer_manual = bool(getattr(rec.source_id, "prefer_manual_image", False))
-                            applied, new_state, note = img_rec._tp_apply_image_to_employee(
-                                rec.employee_id,
-                                norm["normalized_b64"],
-                                norm["normalized_hash"],
-                                prefer_manual=prefer_manual,
-                            )
-                            vals["state"] = new_state
-                            vals["error_message"] = False if applied else note
-                            if applied:
-                                vals["applied_odoo_hash"] = norm["normalized_hash"]
-                                vals["downloaded_at"] = fields.Datetime.now()
-                    except Exception as exc:  # noqa: BLE001
-                        vals["state"] = "failed"
-                        vals["error_message"] = str(exc)[:240]
-            internal(img_rec).write(vals)

@@ -14,42 +14,22 @@
 
     <!-- Admin hệ thống (Original Admin) sees every management and configuration entry on the sidebar; attendance_menu.py hides Admin-only entries from other roles. -->
     <menuitem id="menu_group_attendance_admin" name="Quản trị chấm công" parent="menu_root" sequence="85"
-              groups="hr.group_hr_manager,tp_hr_attendance.group_attendance_officer,base.group_system"/>
+              groups="hr.group_hr_manager,base.group_system"/>
     <menuitem id="menu_sources" name="Tổng quan quản trị" parent="menu_group_attendance_admin" action="action_sources" sequence="10"
-              groups="hr.group_hr_manager,tp_hr_attendance.group_attendance_officer,base.group_system"/>
+              groups="hr.group_hr_manager,base.group_system"/>
     <menuitem id="menu_review" name="Xử lý điều chỉnh" parent="menu_group_attendance_admin" action="action_review" sequence="20"
-              groups="hr.group_hr_manager,tp_hr_attendance.group_attendance_officer,base.group_system"/>
-    <menuitem id="menu_periods" name="Chốt kỳ" parent="menu_group_attendance_admin" action="action_periods" sequence="30"
-              groups="hr.group_hr_manager,tp_hr_attendance.group_attendance_officer,base.group_system"/>
-    <menuitem id="menu_enti_logs" name="Nhật ký đồng bộ ENTI" parent="menu_group_attendance_admin" action="action_enti_logs" sequence="40"
-              groups="hr.group_hr_manager,tp_hr_attendance.group_attendance_officer,base.group_system"/>
-    <menuitem id="menu_admin_enti_images" name="Ảnh hồ sơ ENTI" parent="menu_group_attendance_admin" action="action_enti_employee_images" sequence="50"
-              groups="hr.group_hr_manager,tp_hr_attendance.group_attendance_officer,base.group_system"/>
+              groups="hr.group_hr_manager,base.group_system"/>
+    <menuitem id="menu_admin_enti_images" name="Ảnh hồ sơ" parent="menu_group_attendance_admin" action="action_enti_employee_images" sequence="50"
+              groups="hr.group_hr_manager,base.group_system"/>
     <menuitem id="menu_admin_events" name="Sự kiện thô máy chấm công" parent="menu_group_attendance_admin" action="action_events" sequence="60"
-              groups="hr.group_hr_manager,tp_hr_attendance.group_attendance_officer,base.group_system"/>
-    <menuitem id="menu_admin_logs" name="Nhật ký chấm công" parent="menu_group_attendance_admin" action="action_logs" sequence="70"
-              groups="hr.group_hr_manager,tp_hr_attendance.group_attendance_officer,base.group_system"/>
-    <menuitem id="menu_import" name="Lịch sử nhập Excel" parent="menu_group_attendance_admin" action="action_import" sequence="80"
-              groups="hr.group_hr_manager,tp_hr_attendance.group_attendance_officer,base.group_system"/>
-    <menuitem id="menu_admin_import_lines" name="Dòng nhập dữ liệu công" parent="menu_group_attendance_admin" action="action_import_lines" sequence="85"
-              groups="hr.group_hr_manager,tp_hr_attendance.group_attendance_officer,base.group_system"/>
-    <menuitem id="menu_admin_late" name="Tổng đi muộn theo kỳ" parent="menu_group_attendance_admin" action="action_late" sequence="90"
-              groups="hr.group_hr_manager,tp_hr_attendance.group_attendance_officer,base.group_system"/>
-    <menuitem id="menu_admin_file_matrix" name="Bảng dữ liệu theo file" parent="menu_group_attendance_admin" action="action_file_matrix" sequence="95"
-              groups="hr.group_hr_manager,tp_hr_attendance.group_attendance_officer,base.group_system"/>
+              groups="hr.group_hr_manager,base.group_system"/>
 
     <menuitem id="menu_group_attendance_config" name="Cấu hình chấm công" parent="menu_root" sequence="95"
-              groups="hr.group_hr_manager,tp_hr_attendance.group_attendance_officer,base.group_system"/>
-    <menuitem id="menu_enti_config" name="Cấu hình kết nối ENTI" parent="menu_group_attendance_config" action="action_enti_config" sequence="10"
               groups="hr.group_hr_manager,base.group_system"/>
-    <menuitem id="menu_enti_mapping" name="Đối chiếu nhân viên ENTI" parent="menu_group_attendance_config" action="action_enti_mapping" sequence="20"
-              groups="hr.group_hr_manager,tp_hr_attendance.group_attendance_officer,base.group_system"/>
+    <menuitem id="menu_enti_config" name="Kết nối chấm công" parent="menu_group_attendance_config" action="action_enti_config" sequence="10"
+              groups="hr.group_hr_manager,base.group_system"/>
     <menuitem id="menu_admin_source_records" name="Nguồn API máy chấm công" parent="menu_group_attendance_config" action="action_source_records" sequence="30"
-              groups="hr.group_hr_manager,tp_hr_attendance.group_attendance_officer,base.group_system"/>
-    <menuitem id="menu_admin_rules" name="Quy tắc công" parent="menu_group_attendance_config" action="action_rules" sequence="40"
               groups="hr.group_hr_manager,base.group_system"/>
-    <menuitem id="menu_admin_codes" name="Mã máy chấm công" parent="menu_group_attendance_config" action="action_codes" sequence="50"
-              groups="hr.group_hr_manager,tp_hr_attendance.group_attendance_officer,base.group_system"/>
-    <menuitem id="menu_admin_assignments" name="Phân công xử lý công" parent="menu_group_attendance_config" action="action_assignments" sequence="60"
+    <menuitem id="menu_admin_rules" name="Quy tắc công" parent="menu_group_attendance_config" action="action_rules" sequence="40"
               groups="hr.group_hr_manager,base.group_system"/>
 </odoo>

@@ -42,7 +42,7 @@
                 <field name="work_phone" string="Điện thoại công việc" widget="phone" optional="show"/>
                 <field name="parent_id" string="Quản lý trực tiếp" optional="show"/>
                 <field name="work_location_id" string="Nơi làm việc" optional="show"/>
-                <field name="tp_company_work_address" string="Thông tin dùng chung công ty" optional="show"/>
+                <field name="tp_company_work_address" string="Địa chỉ dùng chung công ty" optional="show"/>
                 <field name="tp_work_location_address" string="Địa chỉ địa điểm" optional="hide"/>
                 <field name="job_title" string="Chức danh mô tả" optional="hide"/>
                 <field name="company_id" groups="base.group_multi_company" optional="hide"/>
@@ -148,7 +148,7 @@
                                         <field name="job_id" string="Chức vụ nhân sự" readonly="1" options="{'no_open': True}"/>
                                         <field name="parent_id" string="Quản lý trực tiếp" widget="many2one_avatar_employee" readonly="1" options="{'no_open': True}"/>
                                         <field name="work_location_id" string="Nơi làm việc" readonly="1" options="{'no_open': True}"/>
-                                        <field name="tp_company_work_address" string="Thông tin dùng chung công ty" readonly="1" invisible="not tp_company_work_address"/>
+                                        <field name="tp_company_work_address" string="Địa chỉ dùng chung công ty" readonly="1" invisible="not tp_company_work_address"/>
                                         <field name="tp_work_location_address" string="Địa chỉ địa điểm" readonly="1" invisible="not tp_work_location_address"/>
                                         <field name="company_id" string="Đơn vị" readonly="1" options="{'no_open': True}" groups="base.group_multi_company"/>
                                         <field name="job_title" string="Chức danh hiển thị" readonly="1"/>

@@ -83,7 +83,7 @@
             <search string="Địa điểm làm việc">
                 <field name="name" string="Tên địa điểm"/>
                 <field name="location_type" string="Loại địa điểm"/>
-                <field name="tp_company_shared_address" string="Thông tin dùng chung công ty"/>
+                <field name="tp_company_shared_address" string="Địa chỉ dùng chung công ty"/>
                 <field name="tp_specific_address" string="Địa chỉ cụ thể địa điểm"/>
                 <field name="location_number" string="Mã / số địa điểm"/>
                 <field name="company_id" string="Công ty" groups="base.group_multi_company"/>

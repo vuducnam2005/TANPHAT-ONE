@@ -22,7 +22,7 @@ EMPLOYEE_EXPORT_COLUMNS = [
     ('job_title', 'Chức danh mô tả', 25), ('tp_source_title', 'Chức vụ nguồn', 25),
     ('parent_id', 'Quản lý trực tiếp', 28), ('coach_id', 'Người hướng dẫn', 28),
     ('work_location_id', 'Nơi làm việc', 28),
-    ('tp_company_work_address', 'Thông tin dùng chung công ty', 32),
+    ('tp_company_work_address', 'Địa chỉ dùng chung công ty', 32),
     ('tp_work_location_address', 'Địa chỉ địa điểm', 30),
     ('resource_calendar_id', 'Lịch làm việc', 26), ('category_ids', 'Nhãn nhân viên', 28),
     ('legal_name', 'Họ tên pháp lý', 30), ('birthday', 'Ngày sinh', 15),

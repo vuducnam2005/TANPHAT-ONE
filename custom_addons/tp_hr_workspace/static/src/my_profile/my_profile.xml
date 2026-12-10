@@ -138,7 +138,7 @@
                                                     <div class="o_wrap_label"><span class="o_form_label">Nơi làm việc</span></div>
                                                     <div class="o_wrap_input"><TpProfileValue text="this.state.data.header.work_location_name"/></div>
 
-                                                    <div class="o_wrap_label"><span class="o_form_label">Thông tin dùng chung công ty</span></div>
+                                                    <div class="o_wrap_label"><span class="o_form_label">Địa chỉ dùng chung công ty</span></div>
                                                     <div class="o_wrap_input"><TpProfileValue text="this.state.data.header.company_work_address"/></div>
 
                                                     <t t-if="this.state.data.header.work_location_address">

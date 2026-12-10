@@ -452,15 +452,7 @@ class TestAttendanceApprovedNotesExcel(TransactionCase):
         self.assertTrue(str(cell_val.value).startswith("'="))
         wb.close()
 
-        # Locked period guard: locking Nov 2026 blocks non-amendment / invalidation without supreme reason
-        Period = self.env['tp.hr.attendance.period'].with_user(self.supreme).with_context(
-            allowed_company_ids=[self.company.id],
-        )
-        period = Period.create({
-            'name': 'Kỳ khóa tháng 11/2026', 'company_id': self.company.id,
-            'date_from': date(2026, 11, 1), 'date_to': date(2026, 11, 30),
-        })
-        period._tp_lock('Chốt kỳ kiểm thử DEC-083')
+        # Invalidation always needs a written reason (ATT-PRUNE-001: no period lock any more).
         with self.assertRaises(UserError):
             rec_late_2.with_user(self.supreme).with_context(allowed_company_ids=[self.company.id]).action_invalidate(
                 '   ', expected_version=rec_late_2.version,

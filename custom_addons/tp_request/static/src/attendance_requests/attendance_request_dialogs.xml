@@ -123,7 +123,6 @@
                             </t>
                             <div t-elif="this.state.preview.calculation?.error" class="calc_err" t-out="this.state.preview.calculation.error"/>
                             <div t-if="this.state.preview.overlap_error" class="calc_err" t-out="this.state.preview.overlap_error"/>
-                            <div t-if="this.state.preview.period_lock_error" class="calc_err" t-out="this.state.preview.period_lock_error"/>
                         </div>
                         <div class="o_tp_att_hint" t-out="this.state.bootstrap.policy_notes.leave_balance"/>
                     </t>
@@ -158,7 +157,6 @@
                             </t>
                             <div t-elif="this.state.preview.calculation?.error" class="calc_err" t-out="this.state.preview.calculation.error"/>
                             <div t-if="this.state.preview.overlap_error" class="calc_err" t-out="this.state.preview.overlap_error"/>
-                            <div t-if="this.state.preview.period_lock_error" class="calc_err" t-out="this.state.preview.period_lock_error"/>
                         </div>
                         <div class="o_tp_att_hint">
                             Giờ dự kiến có mặt chỉ là hạn mức được phép đi muộn; hệ thống giữ nguyên giờ chấm máy thực tế và không tự tạo giờ vào giả.
@@ -195,7 +193,6 @@
                             </t>
                             <div t-elif="this.state.preview.calculation?.error" class="calc_err" t-out="this.state.preview.calculation.error"/>
                             <div t-if="this.state.preview.overlap_error" class="calc_err" t-out="this.state.preview.overlap_error"/>
-                            <div t-if="this.state.preview.period_lock_error" class="calc_err" t-out="this.state.preview.period_lock_error"/>
                         </div>
                         <div class="o_tp_att_hint">
                             Hệ thống giữ nguyên giờ chấm máy gốc và tách rõ phần về sớm được cho phép với phần vượt phạm vi; chưa chấm ra sẽ không tự coi đã về.
@@ -247,7 +244,6 @@
                             </div>
                             <div t-if="this.state.preview.calculation?.error" class="calc_err" t-out="this.state.preview.calculation.error"/>
                             <div t-if="this.state.preview.overlap_error" class="calc_err" t-out="this.state.preview.overlap_error"/>
-                            <div t-if="this.state.preview.period_lock_warning" class="calc_sub text-warning" t-out="this.state.preview.period_lock_warning"/>
                         </div>
                     </t>
 
@@ -287,7 +283,6 @@
                             </div>
                             <div t-if="this.state.preview.calculation?.error" class="calc_err" t-out="this.state.preview.calculation.error"/>
                             <div t-if="this.state.preview.overlap_error" class="calc_err" t-out="this.state.preview.overlap_error"/>
-                            <div t-if="this.state.preview.period_lock_warning" class="calc_sub text-warning" t-out="this.state.preview.period_lock_warning"/>
                         </div>
                     </t>
 
@@ -334,7 +329,6 @@
                             </t>
                             <div t-elif="this.state.preview.calculation?.error" class="calc_err" t-out="this.state.preview.calculation.error"/>
                             <div t-if="this.state.preview.overlap_error" class="calc_err" t-out="this.state.preview.overlap_error"/>
-                            <div t-if="this.state.preview.period_lock_error" class="calc_err" t-out="this.state.preview.period_lock_error"/>
                         </div>
                         <div class="o_tp_att_hint" t-out="this.state.bootstrap.policy_notes.business_trip"/>
                     </t>
@@ -383,7 +377,6 @@
                             </t>
                             <div t-elif="this.state.preview.calculation?.error" class="calc_err" t-out="this.state.preview.calculation.error"/>
                             <div t-if="this.state.preview.overlap_error" class="calc_err" t-out="this.state.preview.overlap_error"/>
-                            <div t-if="this.state.preview.period_lock_error" class="calc_err" t-out="this.state.preview.period_lock_error"/>
                         </div>
                         <div class="o_tp_att_hint" t-out="this.state.bootstrap.policy_notes.overtime_pay"/>
                     </t>
@@ -445,7 +438,6 @@
                             </t>
                             <div t-elif="this.state.preview.calculation?.error" class="calc_err" t-out="this.state.preview.calculation.error"/>
                             <div t-if="this.state.preview.overlap_error" class="calc_err" t-out="this.state.preview.overlap_error"/>
-                            <div t-if="this.state.preview.period_lock_error" class="calc_err" t-out="this.state.preview.period_lock_error"/>
                         </div>
                     </t>
 

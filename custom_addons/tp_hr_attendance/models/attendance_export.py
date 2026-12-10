@@ -44,7 +44,7 @@ NOTE_WIDTH = 38
 NOTE_MAX_WIDTH = 56
 DAYS_PER_PAGE = 16
 NON_WORKED_STATES = ('future', 'off', 'rest', 'leave', 'absent', 'no_punch', 'no_source')
-SOURCE_NAMES = {'enti': 'ENTI', 'excel': 'Excel máy (lịch sử)', 'correction': 'Điều chỉnh đã duyệt',
+SOURCE_NAMES = {'enti': 'Máy chấm công', 'excel': 'Tổng hợp phiên vào-ra', 'correction': 'Điều chỉnh đã duyệt',
                 'api': 'Máy chấm công'}
 NOTE_DATES = 8
 
@@ -113,7 +113,7 @@ def export_late_totals(cells, view=None, start_hour=8.5, today=None):
     for scheduled non-Sunday working days that have a check-in clock.
     """
     view = view or {}
-    if view.get('state') == 'exact' and view.get('source') not in ('', 'ENTI', None):
+    if view.get('state') == 'exact' and view.get('source') not in ('', 'device', None):
         return max(0, round(view.get('count') or 0)), max(0, round(view.get('minutes') or 0))
 
     ref_minutes = round(start_hour * 60)

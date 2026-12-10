@@ -700,8 +700,6 @@ class TpRequestLifecycle(models.Model):
                 self.attendance_correction_id.action_invalidate(reason=clean_reason)
                 self.invalidate_recordset()
             return True
-        if self.handler_kind in ALL_ATTENDANCE_HANDLER_KINDS:
-            self._tp_assert_attendance_period_amendment(action_label='vô hiệu lực đơn', reason=clean_reason)
 
         now = fields.Datetime.now()
         old_exec = self.execution_state
