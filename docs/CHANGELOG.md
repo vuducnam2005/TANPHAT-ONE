@@ -1,5 +1,11 @@
 # TPD Holding — Nhật ký thay đổi
 
+## CHG-20261210-004 — 2026-12-10 — Cho migration ảnh đại diện của CHG-20261210-002 chạy được trên Production (`tp_hr_workspace 20.0.1.32.0`)
+
+- Production đã ở `tp_hr_workspace 20.0.1.31.0` sau `rel-20261210-001`, nên `migrations/20.0.1.30.0` (gán `tp_avatar_seq`/`tp_avatar_version` cho nhân viên và đối tác chưa có) sẽ bị Odoo bỏ qua. Chuyển thư mục sang `migrations/20.0.1.32.0`, nâng manifest lên `20.0.1.32.0`; nội dung migration giữ nguyên (chỉ sửa nhãn log), chỉ ghi bản ghi còn trống nên chạy lại an toàn trên DEV.
+- Kiểm local: nâng `20.0.1.31.0 → 20.0.1.32.0` trên `tp_tanphat_test` `rc=0`, 83 nhân viên + 43 đối tác được gán, còn trống `0`. Test `TestAvatarSyncAndOrgMenu` không chạy được trên DB test vì mã TP901 đang bị hồ sơ QA của CHG-20261210-002 giữ (dữ liệu DB test, không do thay đổi này).
+- Trong lúc chưa phát hành, code vẫn chạy nhờ dự phòng theo `write_date` khi token trống.
+
 ## CHG-20261210-003 — 2026-12-10 — Biên nhận phát hành Production `rel-20261210-001` (`https://tpdholding.vn`) cho CHG-20261210-001
 
 - `main` `77e25565` (chỉ CHG-20261210-001), 7 module, backup `C:\TANPHAT-backups\prod-env\20261210T150250` đã kiểm (dump SHA-256 `E4A13365…`, filestore `9B8AFCF4…`), health `200`, `X-TP-Release: 77e25565`; DEV `d7e8d02a`.
