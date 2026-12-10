@@ -1,5 +1,12 @@
 # TPD Holding — Nhật ký thay đổi
 
+## CHG-20261210-003 — 2026-12-10 — Biên nhận phát hành Production `rel-20261210-001` (`https://tpdholding.vn`) cho CHG-20261210-001
+
+- `main` `77e25565` (chỉ CHG-20261210-001), 7 module, backup `C:\TANPHAT-backups\prod-env\20261210T150250` đã kiểm (dump SHA-256 `E4A13365…`, filestore `9B8AFCF4…`), health `200`, `X-TP-Release: 77e25565`; DEV `d7e8d02a`.
+- Đối soát ngày < 10/12 giống hệt trên cả hai môi trường; 39 mã máy chuyển sang `source.code`; bảng/model cũ và metadata mồ côi `0`; tên công ty Production `Công ty cổ phần Tấn Phát` (id 1 giữ nguyên); đồng bộ tự động chạy lại bình thường.
+- CSDL 114 → 107 MB, bảng chấm công 30 → 14 (11,1 → 4,7 MB), chỉ mục 2 267 → 2 187. Chi tiết: [nghiệm thu](demo/ATT_PRUNE_001_ACCEPTANCE.md).
+- Rollback: schema đã đổi nên chỉ khôi phục backup trên + `TP_RELEASE_TAG=rel-20261209-005`; CHG-20261210-002 vẫn chỉ ở DEV.
+
 ## CHG-20261210-001 — 2026-12-10 — ATT-PRUNE-001 + TPD-COMPANY-NAME-001: Gỡ hẳn 10 tính năng chấm công cũ, bỏ tên nhà cung cấp khỏi giao diện, tên công ty một nguồn sửa từ Tổ chức (`tp_hr_attendance 20.0.5.2.0`, `tp_organization 20.0.2.6.0`, `tp_hr_workspace 20.0.1.31.0`, `tp_branding 20.0.2.10.2`, `tp_request 20.0.2.9.3`, `tp_data_admin 20.0.1.3.0`, `tp_enterprise_ops 20.0.1.2.2`)
 
 - **Gỡ hoàn toàn (code + dữ liệu + URL):** Chốt kỳ, Nhật ký đồng bộ, Nhật ký chấm công, Lịch sử nhập Excel, Dòng nhập công, Tổng đi muộn theo kỳ, Bảng dữ liệu theo file, Đối chiếu nhân viên theo tên, Mã máy chấm công, Phân công xử lý công — 13 model, 18 bảng, 6 field (5 cột lưu DB), menu/action/nhóm `group_attendance_officer`; 25 URL cũ về `/app/cham-cong/tong-quan`. Migration `20.0.5.2.0` (pre/post/end) chuyển mã đã ghép sang `tp.hr.attendance.source.code` (định danh duy nhất theo nguồn, không ghép theo tên), xoá phiên Excel cũ vô hiệu, `DROP COLUMN`/`DROP TABLE` từng bảng không `CASCADE`, dừng nếu bảng giữ lại còn FK. Phân công → năng lực sẵn có (Quản lý nhân sự/Admin, duyệt QLTT), không cấp quyền mới.

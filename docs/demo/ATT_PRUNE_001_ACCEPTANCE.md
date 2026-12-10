@@ -73,3 +73,60 @@ chốt" đã bỏ cùng tính năng chốt kỳ. Giữ nguyên định danh kỹ
   6 test `TestEmployeeCorrection`/`TestHrRoster` hỏng do trạng thái DB test (dải mã TP001–TP999 đã cạn, mã đã thu hồi).
 - 3 test cũ phụ thuộc ngày thật đã sửa: ngày tương lai dùng `local_today()+1`; người nộp cần QLTT hợp lệ (DEC-081);
   đồng bộ máy hoàn tất giờ ra cho lần sửa chỉ có giờ vào (DEC-068).
+- Sau khi rebase lên `CHG-20261210-002` (đã nằm trên `dev`): nâng phiên bản lên `tp_hr_attendance 20.0.5.2.0`,
+  `tp_hr_workspace 20.0.1.31.0`, `tp_request 20.0.2.9.3` để migration chạy trên cả DEV (đã ở 5.1.0) và Production
+  (4.3.0). Chạy lại: 140/141 đạt; 1 lỗi `setUpClass` do DB test (mã TP901 đã thu hồi). Migration 5.2.0 chạy lại trên DB
+  đã gỡ: không đổi gì (idempotent).
+- Giao diện (localhost:18079, người dùng HR tổng hợp): đổi *Tên công ty* ở Nơi làm việc → thanh chọn công ty đổi ngay,
+  không tải lại, không lỗi console (đã sửa lỗi `this.render is not a function` của OWL 3 bằng `render(this)`). URL cũ
+  `/app/cham-cong/chot-ky` chuyển về `/app/cham-cong/tong-quan`.
+
+## 5. DEV/REVIEW (`tpone.tadic.vn`, `tp_tanphat_review`)
+
+- `deploy-dev` `d7e8d02a` (dev = CHG-20261210-002 + CHG-20261210-001), 7 module, health `200`, log `0` ERROR.
+- Đối soát trước/sau (ngày < 10/12): **giống hệt** — 1326 ngày / 824 vào / 678 ra / 5749,22 giờ (md5 không đổi),
+  đi muộn 402 ngày / 30 738 phút, phiên đang dùng 678, điều chỉnh 16/15/0, đơn 19, ảnh 39/39, trùng `0`.
+- `source.code` 39 (39 cặp nguồn+mã duy nhất); bảng/model cũ còn `0`; `ir_model_relation` mồ côi `0`.
+- DEV chưa khai *Địa chỉ dùng chung* nên tên công ty giữ nguyên (đúng thiết kế: chỉ lấy giá trị đã khai trong Tổ chức).
+
+## 6. Production `rel-20261210-001` (`https://tpdholding.vn`, `tp_tanphat_dev`)
+
+- Gói: `main` = `77e25565` (chỉ CHG-20261210-001 trên `rel-20261209-005`; **không** kèm CHG-20261210-002), tag
+  `rel-20261210-001`, phê duyệt `USER-STANDING-20261208-TPD-AUTO`, chỉ nâng 7 module, chỉ khởi động lại `tp-prod-odoo`.
+- Trước phát hành: không chờ khởi động lại (RebootRequired/RebootPending `False`, 0 sự kiện 1074/12 giờ), VM admin
+  Running / Operating normally, Docker + `vmms` chạy, Enti + ServerWatchdog + `TPD-ENTI-Autostart` chạy.
+- Backup đã kiểm: `C:\TANPHAT-backups\prod-env\20261210T150250` — dump 11 163 589 B (SHA-256 `E4A13365…73F8FF`,
+  TOC 17 973 dòng), filestore SHA-256 `9B8AFCF4…739E245`, cấu hình; image rollback `tanphat-one-prod:rel-20261209-005` giữ nguyên.
+- Nâng cấp: `0` ERROR; 39 mã máy chuyển sang `source.code`; 384 phiên Excel cũ **không hoạt động** gỡ; 18 bảng + 5 cột gỡ;
+  *Company name taken from Tổ chức for companies [1]*. Health `200`, `X-TP-Env: production`, `X-TP-Release: 77e25565`.
+- Đối soát trước/sau (ngày < 10/12): **giống hệt** — 1520 ngày / 932 vào / 771 ra / 6560,44 giờ (md5 `24eac432…`),
+  đi muộn 445 ngày / 34 535 phút (md5 `5a07f738…`), phiên đang dùng 771, điều chỉnh 27/24/1, đơn 31 (md5 `3fcb84d1…`),
+  ảnh 39/39, chưa định danh `0`, trùng `0`; nhân viên 45 (tăng từ 39 do nhân sự thêm hồ sơ trong ngày, không liên quan).
+- Công ty id `1`, đối tác id `1` giữ nguyên; tên `Tan Phat Development` → **`Công ty cổ phần Tấn Phát`**; ô địa chỉ
+  dùng chung trước đó chứa tên công ty được làm trống; giá trị cũ lưu ở `tp_organization.company_name_migration`.
+  MST trên đối tác vốn để trống (không mất dữ liệu).
+- Đồng bộ tự động chạy lại sau khởi động (`Đồng bộ chấm công tự động`, 39 nhân viên/trang), nguồn `ready`, không lỗi mới.
+- Kiểm công khai: `/web/health` 200, `/dang-nhap` 200 (không còn tên nhà cung cấp), URL cũ (`chot-ky`, `nhat-ky-dong-bo`,
+  `di-muon`, `nhap-cong`, `ma-may`) → đăng nhập → Tổng quan; CSS/JS 200.
+- Sau phát hành: VM admin Running / Operating normally, không chờ khởi động lại, 9router `localhost:20128` phản hồi.
+
+### Kích thước trước → sau (Production)
+
+| Hạng mục | Trước | Sau |
+|---|---|---|
+| CSDL | 119 017 955 B (114 MB) | 112 644 579 B (107 MB) |
+| Bảng `tp_hr_att*` | 30 bảng, 11 116 544 B | 14 bảng, 4 718 592 B |
+| Chỉ mục bảng `tp_hr_att*` | 4 456 448 B | 2 162 688 B |
+| Số chỉ mục toàn DB | 2 267 | 2 187 |
+| Tệp đính kèm có filestore | 747 / 65 465 966 B | 742 / 65 313 602 B (5 file nhập Excel; file vật lý do GC Odoo dọn) |
+| Mã nguồn `tp_hr_attendance` | 99 file / 1 734 490 B | 81 file / 1 164 690 B |
+| Static 7 module phát hành | 150 file / 2 521 075 B | 146 file / 2 397 547 B |
+| Đĩa C: PAC-PC còn trống | 22,15 GB | 18,30 GB (image mới; không prune, giữ image rollback) |
+
+Không chạy VACUUM FULL/CLUSTER; dung lượng bảng đã xoá được trả ngay, phần còn lại tự thu hồi qua autovacuum.
+
+## 7. Rollback
+
+Schema đã đổi (bảng/cột gỡ) nên **không** rollback chỉ ứng dụng. Nếu cần: dừng `tp-prod-odoo`, khôi phục dump + filestore
+từ `C:\TANPHAT-backups\prod-env\20261210T150250`, đặt `TP_RELEASE_TAG=rel-20261209-005` và khởi động lại (theo
+`TP_ENVIRONMENT_SPLIT_AND_RELEASE_RUNBOOK.md` mục 5). Dữ liệu phát sinh sau 15:03 ngày 10/12 sẽ mất nếu khôi phục.
