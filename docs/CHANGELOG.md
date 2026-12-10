@@ -1,5 +1,10 @@
 # TPD Holding — Nhật ký thay đổi
 
+## CHG-20261211-002 — 2026-12-11 — ASYNC-LIFECYCLE-001: kiểm đúng DEV 3047176b và chuẩn bị gói Production cô lập
+
+- Browser DEV origin riêng 8079: 21 module/role cases, 2 QA contexts, 20 điều hướng/context, 0 lỗi ứng dụng; 2 resource error do offline chủ động tách riêng. Lượt đầu timeout 45 s do cold app/assets, retry script riêng timeout 180 s/DOMContentLoaded đạt; không sửa runtime thêm.
+- Public asset f87ad9d đúng thông tin lỗi còn chứa callback dùng chung. Gói main có runtime source trùng 3047176b, không foreign diff; tái ghi checker theo tài liệu hiện có của từng nhánh. Chuẩn bị rel-20261211-001, chưa báo phát hành khi chưa có biên nhận.
+
 ## CHG-20261211-001 — 2026-12-11 — ASYNC-LIFECYCLE-001: dừng callback/RPC của view đã đóng, gỡ đúng bus listener và chống phản hồi cũ
 
 - Nguồn yêu cầu: văn bản đính kèm 10/12/2026, người dùng xác nhận trực tiếp cho Codex sửa và triển khai. Không chạm foreign diff; 5 addon chỉ thay JS/XML báo lỗi tải và version, không đổi backend/quyền/schema/API.
