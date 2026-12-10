@@ -38,7 +38,7 @@
                             <div t-if="this.state.detailCard.organizer?.name" class="tp-cal-ro-row">
                                 <span class="tp-cal-ro-label">Chủ trì:</span>
                                 <span class="d-inline-flex align-items-center gap-2">
-                                    <img t-if="this.state.detailCard.organizer.avatar_url" class="tp-cal-avatar-xs" t-att-src="this.state.detailCard.organizer.avatar_url" alt=""/>
+                                    <img t-if="this.state.detailCard.organizer.avatar_url" class="tp-cal-avatar-xs" t-att-src="this.avatarUrl(this.state.detailCard.organizer.avatar_url)" alt=""/>
                                     <strong t-out="this.state.detailCard.organizer.name"/>
                                 </span>
                             </div>
@@ -69,7 +69,7 @@
                                 <div class="tp-pt-label mb-2">Người tham gia (<t t-out="this.state.detailCard.attendees.length"/>)</div>
                                 <div class="tp-cal-attendee-list">
                                     <div t-foreach="this.state.detailCard.attendees" t-as="att" t-key="att.attendee_id" class="tp-cal-attendee-item">
-                                        <img class="tp-cal-avatar-xs" t-att-src="att.avatar_url" alt=""/>
+                                        <img class="tp-cal-avatar-xs" t-att-src="this.avatarUrl(att.avatar_url)" alt=""/>
                                         <span class="tp-cal-att-name" t-out="att.name"/>
                                         <span t-attf-class="tp-cal-att-badge is-{{att.state}}" t-out="att.state_label"/>
                                     </div>
@@ -297,8 +297,16 @@
 
                         <!-- Participants -->
                         <div class="tp-pt-field">
-                            <label class="tp-pt-label">Mời đồng nghiệp tham gia</label>
+                            <label class="tp-pt-label">Người tham dự cuộc họp</label>
+                            <TpMeetingParticipantPicker
+                                t-if="(+this.state.roomId || 0) &gt; 0"
+                                roomId="(+this.state.roomId || 0)"
+                                selection="this.state.participantSelection"
+                                summary="this.state.participantSummary"
+                                disabled="this.state.busy"
+                                onChange="(payload) => this.onParticipantSelectionChange(payload)"/>
                             <TpColleaguePicker
+                                t-else=""
                                 selected="this.state.invitedColleagues"
                                 keyField="'partner_id'"
                                 includeSelf="false"

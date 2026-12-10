@@ -19,8 +19,8 @@ export class TpIdentityAvatar extends Component {
         this.identity = useService("tp_identity");
     }
 
-    onError() {
-        this.identity.markAvatarFailed();
+    onError(ev) {
+        this.identity.markAvatarFailed(ev);
     }
 }
 

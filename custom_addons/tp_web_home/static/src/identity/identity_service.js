@@ -24,10 +24,57 @@ export function computeInitials(name) {
     return (parts[0].slice(0, 1) + parts[parts.length - 1].slice(0, 1)).toUpperCase();
 }
 
+const AVATAR_MODELS = new Set(["res.partner", "res.users", "hr.employee", "hr.employee.public"]);
+const AVATAR_FIELDS = new Set(["image_1920", "image_1024", "image_512", "image_256", "image_128", "avatar_1920", "avatar_1024", "avatar_512", "avatar_256", "avatar_128"]);
+
+export function parseAvatarUrlInfo(rawUrl) {
+    const text = String(rawUrl || "").trim();
+    if (!text) {
+        return null;
+    }
+    let urlObj;
+    try {
+        urlObj = new URL(text, "http://localhost");
+    } catch {
+        return null;
+    }
+    const path = urlObj.pathname || "";
+    let model = "";
+    let id = 0;
+    let field = "avatar_128";
+    const pathMatch = path.match(/^\/web\/image\/([a-zA-Z0-9_.]+)\/(\d+)\/([a-zA-Z0-9_]+)/);
+    if (pathMatch) {
+        model = pathMatch[1];
+        id = Number(pathMatch[2]) || 0;
+        field = pathMatch[3] || "avatar_128";
+    } else if (path === "/web/image") {
+        model = String(urlObj.searchParams.get("model") || "");
+        id = Number(urlObj.searchParams.get("id") || 0) || 0;
+        field = String(urlObj.searchParams.get("field") || "avatar_128");
+    }
+    if (!AVATAR_MODELS.has(model) || !id || !AVATAR_FIELDS.has(field)) {
+        return null;
+    }
+    return { model, id, field, urlObj };
+}
+
+function parseVersionSeq(version) {
+    const raw = String(version || "").trim();
+    const dash = raw.indexOf("-");
+    if (dash <= 0) {
+        return -1;
+    }
+    const n = Number(raw.slice(0, dash));
+    return Number.isFinite(n) && n >= 0 ? n : -1;
+}
+
 /**
- * Convert an Odoo write_date string or numeric token into a stable cache-busting query token.
+ * Convert an Odoo write_date string or server version token into a stable cache-busting query token.
  */
-function cacheBuster(writeDate, revision) {
+function cacheBuster(writeDate, revision, serverVersion) {
+    if (serverVersion) {
+        return String(serverVersion);
+    }
     if (writeDate && revision) {
         return `${writeDate}-${revision}`;
     }
@@ -35,6 +82,19 @@ function cacheBuster(writeDate, revision) {
         return String(writeDate);
     }
     return revision ? String(revision) : undefined;
+}
+
+function bucketForModel(model) {
+    if (model === "res.partner") {
+        return "partner";
+    }
+    if (model === "res.users") {
+        return "user";
+    }
+    if (model === "hr.employee" || model === "hr.employee.public") {
+        return "employee";
+    }
+    return "";
 }
 
 /**
@@ -93,16 +153,141 @@ export async function openPersonalProfileAction(env) {
 }
 
 export const tpIdentityService = {
-    dependencies: [],
-    start(env) {
+    dependencies: ["bus_service", "orm"],
+    start(env, deps) {
         const state = proxy({
             overridePartnerId: null,
             overrideName: "",
             overrideWriteDate: "",
+            overrideVersion: "",
             revision: 0,
             avatarFailed: false,
+            failedVersion: "",
             loggingOut: false,
+            versions: { partner: {}, user: {}, employee: {} },
+            failedUrls: {},
+            versionSeq: 0,
         });
+
+        const busService = deps?.bus_service || env.services?.bus_service;
+        const orm = deps?.orm || env.services?.orm;
+        const trackedIds = { partner: new Set(), user: new Set(), employee: new Set() };
+        const seededKeys = new Set();
+        const pendingSeed = { partner: new Set(), user: new Set(), employee: new Set() };
+        const changeListeners = new Set();
+        let activeSyncSeq = 0;
+        let lastSyncTs = 0;
+        let syncPromise = null;
+        let seedTimer = null;
+        let destroyed = false;
+
+        const notifyListeners = (items) => {
+            for (const listener of [...changeListeners]) {
+                try {
+                    listener(items);
+                } catch {
+                    // Isolate UI listener errors
+                }
+            }
+        };
+
+        const syncMailStoreRecords = (item) => {
+            try {
+                const store = env.services?.["mail.store"];
+                if (!store) {
+                    return;
+                }
+                if (item.partner_id) {
+                    const pRec = store["res.partner"]?.get?.(item.partner_id);
+                    if (pRec) {
+                        pRec.tp_avatar_version = item.version || pRec.tp_avatar_version;
+                    }
+                    if (store.self_user?.partner_id?.id === item.partner_id) {
+                        store.self_user.partner_id.tp_avatar_version = item.version || "";
+                    }
+                }
+                for (const uid of item.user_ids || []) {
+                    const uRec = store["res.users"]?.get?.(uid);
+                    if (uRec) {
+                        uRec.tp_avatar_version = item.version || uRec.tp_avatar_version;
+                    }
+                }
+            } catch {
+                // mail store is optional
+            }
+        };
+
+        const applyEntityVersion = (model, id, version, hasImage = true) => {
+            const bucket = bucketForModel(model);
+            const rid = Number(id);
+            const nextVer = String(version || "");
+            if (!bucket || !rid || !nextVer) {
+                return false;
+            }
+            const key = String(rid);
+            seededKeys.add(`${bucket}:${key}`);
+            const existing = state.versions[bucket][key];
+            const existingSeq = parseVersionSeq(existing?.version);
+            const nextSeq = parseVersionSeq(nextVer);
+            // Ignore stale/out-of-order responses carrying older monotonic version numbers
+            if (existingSeq >= 0 && nextSeq >= 0 && nextSeq < existingSeq) {
+                return false;
+            }
+            if (existing?.version === nextVer && existing?.hasImage === Boolean(hasImage)) {
+                return false;
+            }
+            state.versions[bucket][key] = { version: nextVer, hasImage: Boolean(hasImage) };
+            const failKey = `${model}:${rid}`;
+            if (state.failedUrls[failKey] && state.failedUrls[failKey] !== nextVer) {
+                delete state.failedUrls[failKey];
+            }
+            state.versionSeq += 1;
+            return true;
+        };
+
+        const applyAvatarItems = (rawItems) => {
+            const list = Array.isArray(rawItems) ? rawItems : [];
+            let touched = false;
+            const selfPartnerId = user.partnerId || null;
+            const selfUserId = user.userId || null;
+            for (const item of list) {
+                if (!item || !item.version) {
+                    continue;
+                }
+                const hasImage = item.has_image !== undefined ? Boolean(item.has_image) : !String(item.version).endsWith("-0");
+                if (item.partner_id) {
+                    if (applyEntityVersion("res.partner", item.partner_id, item.version, hasImage)) {
+                        touched = true;
+                    }
+                }
+                for (const uid of item.user_ids || []) {
+                    if (applyEntityVersion("res.users", uid, item.version, hasImage)) {
+                        touched = true;
+                    }
+                }
+                if (item.employee_id) {
+                    if (applyEntityVersion("hr.employee", item.employee_id, item.version, hasImage)) {
+                        touched = true;
+                    }
+                }
+                const matchesSelf =
+                    (selfPartnerId && Number(item.partner_id) === Number(selfPartnerId)) ||
+                    (selfUserId && Array.isArray(item.user_ids) && item.user_ids.map(Number).includes(Number(selfUserId)));
+                if (matchesSelf) {
+                    state.overridePartnerId = selfPartnerId;
+                    if (state.overrideVersion !== item.version) {
+                        state.overrideVersion = String(item.version);
+                        state.revision += 1;
+                    }
+                    state.avatarFailed = false;
+                    state.failedVersion = "";
+                }
+                syncMailStoreRecords(item);
+            }
+            if (touched) {
+                notifyListeners(list);
+            }
+        };
 
         const onIdentityChanged = (payload) => {
             if (!payload || !user.partnerId || payload.partner_id !== user.partnerId) {
@@ -125,11 +310,16 @@ export const tpIdentityService = {
                     // ignore in mocked environments
                 }
             }
+            if (payload.version) {
+                state.overrideVersion = String(payload.version);
+                applyAvatarItems([payload]);
+            }
             state.revision += 1;
             state.avatarFailed = false;
+            state.failedVersion = "";
 
             try {
-                const selfUser = env.services["mail.store"]?.self_user;
+                const selfUser = env.services?.["mail.store"]?.self_user;
                 if (selfUser) {
                     if (payload.name) {
                         selfUser.name = String(payload.name);
@@ -146,27 +336,216 @@ export const tpIdentityService = {
             }
         };
 
-        let unsubscribe = null;
-        let destroyed = false;
-        const attachBus = () => {
-            if (destroyed || unsubscribe) {
-                return true;
-            }
-            const bus = env.services?.bus_service;
-            if (bus && typeof bus.subscribe === "function") {
-                const unsub = bus.subscribe("tp.identity/changed", onIdentityChanged);
-                unsubscribe = typeof unsub === "function" ? unsub : () => {};
-                return true;
-            }
-            return false;
-        };
-        const waitForBus = (remaining = 10) => {
-            if (destroyed || attachBus() || remaining <= 0) {
+        const onAvatarChangedBatch = (payload) => {
+            if (!payload || !Array.isArray(payload.items)) {
                 return;
             }
-            Promise.resolve().then(() => waitForBus(remaining - 1));
+            applyAvatarItems(payload.items);
         };
-        waitForBus();
+
+        const trackEntity = (model, id) => {
+            const bucket = bucketForModel(model);
+            const rid = Number(id);
+            if (!bucket || !rid) {
+                return;
+            }
+            const set = trackedIds[bucket];
+            if (set.has(rid)) {
+                return;
+            }
+            if (set.size >= 150) {
+                const first = set.values().next().value;
+                set.delete(first);
+            }
+            set.add(rid);
+        };
+
+        const applyRpcVersionsMap = (res) => {
+            if (!res || typeof res !== "object") {
+                return;
+            }
+            const collected = [];
+            for (const [idStr, info] of Object.entries(res["res.partner"] || {})) {
+                if (applyEntityVersion("res.partner", Number(idStr), info.version, info.has_image)) {
+                    collected.push({ ...info, partner_id: Number(idStr), user_ids: [] });
+                }
+            }
+            for (const [idStr, info] of Object.entries(res["res.users"] || {})) {
+                const uid = Number(idStr);
+                if (applyEntityVersion("res.users", uid, info.version, info.has_image)) {
+                    collected.push({ ...info, user_ids: [uid] });
+                }
+                if (uid === Number(user.userId)) {
+                    state.overrideVersion = String(info.version || state.overrideVersion);
+                    state.avatarFailed = false;
+                    state.failedVersion = "";
+                }
+            }
+            for (const [idStr, info] of Object.entries(res["hr.employee"] || {})) {
+                if (applyEntityVersion("hr.employee", Number(idStr), info.version, info.has_image)) {
+                    collected.push({ ...info, employee_id: Number(idStr), user_ids: [] });
+                }
+            }
+            if (collected.length) {
+                notifyListeners(collected);
+            }
+        };
+
+        const flushPendingSeed = async () => {
+            seedTimer = null;
+            if (destroyed || !orm || typeof orm.call !== "function") {
+                return;
+            }
+            const takeBucket = (b) => {
+                const ids = [...pendingSeed[b]].slice(0, 150);
+                for (const id of ids) {
+                    pendingSeed[b].delete(id);
+                    seededKeys.add(`${b}:${id}`);
+                }
+                return ids;
+            };
+            const targets = {
+                "res.partner": takeBucket("partner"),
+                "res.users": takeBucket("user"),
+                "hr.employee": takeBucket("employee"),
+            };
+            if (!targets["res.partner"].length && !targets["res.users"].length && !targets["hr.employee"].length) {
+                return;
+            }
+            try {
+                const res = await orm.call("res.users", "tp_get_avatar_versions", [targets]);
+                if (!destroyed) {
+                    applyRpcVersionsMap(res);
+                }
+            } catch {
+                // Best-effort hydration; ignore mocked/unready callers
+            }
+            if (!destroyed && (pendingSeed.partner.size || pendingSeed.user.size || pendingSeed.employee.size)) {
+                seedTimer = browser.setTimeout(flushPendingSeed, 60);
+            }
+        };
+
+        const queueSeedIfUncached = (model, id, tokenHint = "") => {
+            const bucket = bucketForModel(model);
+            const rid = Number(id);
+            if (!bucket || !rid) {
+                return;
+            }
+            const seedKey = `${bucket}:${rid}`;
+            if (state.versions[bucket][String(rid)]) {
+                return;
+            }
+            if (parseVersionSeq(tokenHint) >= 0) {
+                const strTok = String(tokenHint);
+                applyEntityVersion(model, rid, strTok, !strTok.endsWith("-0"));
+                return;
+            }
+            if (seededKeys.has(seedKey) || pendingSeed[bucket].has(rid)) {
+                return;
+            }
+            if (!orm || typeof orm.call !== "function") {
+                return;
+            }
+            pendingSeed[bucket].add(rid);
+            if (!seedTimer) {
+                seedTimer = browser.setTimeout(flushPendingSeed, 60);
+            }
+        };
+
+        const refreshVersions = async (customTargets = null, { force = false } = {}) => {
+            if (destroyed || !orm || typeof orm.call !== "function") {
+                return {};
+            }
+            const now = Date.now();
+            if (!force && syncPromise) {
+                return await syncPromise;
+            }
+            if (!force && now - lastSyncTs < 1500) {
+                return state.versions;
+            }
+            const targets = customTargets || {
+                "res.partner": [
+                    ...(user.partnerId ? [user.partnerId] : []),
+                    ...trackedIds.partner,
+                    ...Object.keys(state.versions.partner).map(Number),
+                ].slice(0, 150),
+                "res.users": [
+                    ...(user.userId ? [user.userId] : []),
+                    ...trackedIds.user,
+                    ...Object.keys(state.versions.user).map(Number),
+                ].slice(0, 150),
+                "hr.employee": [
+                    ...trackedIds.employee,
+                    ...Object.keys(state.versions.employee).map(Number),
+                ].slice(0, 150),
+            };
+            const hasAny =
+                targets["res.partner"]?.length ||
+                targets["res.users"]?.length ||
+                targets["hr.employee"]?.length;
+            if (!hasAny) {
+                return state.versions;
+            }
+
+            const reqSeq = ++activeSyncSeq;
+            const run = (async () => {
+                try {
+                    const res = await orm.call("res.users", "tp_get_avatar_versions", [targets]);
+                    if (destroyed || reqSeq !== activeSyncSeq || !res || typeof res !== "object") {
+                        return state.versions;
+                    }
+                    lastSyncTs = Date.now();
+                    applyRpcVersionsMap(res);
+                } catch {
+                    // Best-effort sync; keep last known versions without disturbing active form
+                } finally {
+                    if (syncPromise === run) {
+                        syncPromise = null;
+                    }
+                }
+                return state.versions;
+            })();
+            syncPromise = run;
+            return await run;
+        };
+
+        const unsubs = [];
+        const cleanupFns = [];
+        if (busService && typeof busService.subscribe === "function") {
+            const u1 = busService.subscribe("tp.identity/changed", onIdentityChanged);
+            if (typeof u1 === "function") {
+                unsubs.push(u1);
+            }
+            const u2 = busService.subscribe("tp.identity/avatar_changed", onAvatarChangedBatch);
+            if (typeof u2 === "function") {
+                unsubs.push(u2);
+            }
+            if (typeof busService.addEventListener === "function") {
+                const onReconnect = () => refreshVersions(null, { force: true });
+                busService.addEventListener("BUS:RECONNECT", onReconnect);
+                cleanupFns.push(() => busService.removeEventListener?.("BUS:RECONNECT", onReconnect));
+            }
+            busService.start?.();
+        }
+
+        const win = browser;
+        if (win?.addEventListener) {
+            const onWake = () => {
+                if (typeof document === "undefined" || document.visibilityState !== "hidden") {
+                    refreshVersions(null, { force: false });
+                }
+            };
+            win.addEventListener("online", onWake);
+            win.addEventListener("focus", onWake);
+            cleanupFns.push(() => {
+                win.removeEventListener("online", onWake);
+                win.removeEventListener("focus", onWake);
+            });
+            if (typeof document !== "undefined" && document.addEventListener) {
+                document.addEventListener("visibilitychange", onWake);
+                cleanupFns.push(() => document.removeEventListener("visibilitychange", onWake));
+            }
+        }
 
         const getPartnerId = () => user.partnerId || null;
         const getName = () => {
@@ -183,6 +562,76 @@ export const tpIdentityService = {
             }
             return user.writeDate || "";
         };
+        const getSelfVersion = () => {
+            const partnerId = getPartnerId();
+            const bucketVer = partnerId ? state.versions.partner[String(partnerId)]?.version : "";
+            return bucketVer || state.overrideVersion || "";
+        };
+
+        const getEntityInfo = (model, id) => {
+            const bucket = bucketForModel(model);
+            const rid = Number(id);
+            if (!bucket || !rid) {
+                return null;
+            }
+            trackEntity(model, rid);
+            return state.versions[bucket][String(rid)] || null;
+        };
+
+        const getVersion = (model, id) => {
+            return getEntityInfo(model, id)?.version || "";
+        };
+
+        const hasImage = (model, id) => {
+            const info = getEntityInfo(model, id);
+            return info ? Boolean(info.hasImage) : null;
+        };
+
+        const versionedUrl = (urlOrModel, idOrFallback = null, fieldName = "avatar_128", serverUnique = "") => {
+            // Read reactive sequence so callers inside Owl components re-evaluate cleanly on bus update
+            void state.versionSeq;
+            if (!urlOrModel) {
+                return "";
+            }
+            if (typeof idOrFallback === "number" || (typeof idOrFallback === "string" && /^\d+$/.test(idOrFallback) && AVATAR_MODELS.has(urlOrModel))) {
+                const model = String(urlOrModel);
+                const rid = Number(idOrFallback);
+                if (!rid) {
+                    return "";
+                }
+                const liveVer = getVersion(model, rid);
+                if (!liveVer) {
+                    queueSeedIfUncached(model, rid, serverUnique);
+                }
+                const unique = liveVer || (serverUnique ? String(serverUnique) : "");
+                return imageUrl(model, rid, fieldName || "avatar_128", unique ? { unique } : {});
+            }
+            const rawUrl = String(urlOrModel);
+            const parsed = parseAvatarUrlInfo(rawUrl);
+            if (!parsed) {
+                return rawUrl;
+            }
+            const liveVer = getVersion(parsed.model, parsed.id);
+            const currentUnique = parsed.urlObj.searchParams.get("unique") || parsed.urlObj.searchParams.get("v") || "";
+            if (!liveVer) {
+                queueSeedIfUncached(parsed.model, parsed.id, currentUnique);
+            }
+            const nextUnique = liveVer || currentUnique;
+            if (!nextUnique) {
+                return rawUrl;
+            }
+            if (parsed.urlObj.pathname === "/web/image") {
+                parsed.urlObj.searchParams.set("unique", nextUnique);
+                return `${parsed.urlObj.pathname}${parsed.urlObj.search}`;
+            }
+            const extra = {};
+            for (const [k, v] of parsed.urlObj.searchParams.entries()) {
+                if (k !== "unique" && k !== "v") {
+                    extra[k] = v;
+                }
+            }
+            return imageUrl(parsed.model, parsed.id, parsed.field, { ...extra, unique: nextUnique });
+        };
 
         return {
             state,
@@ -197,23 +646,67 @@ export const tpIdentityService = {
             },
             get avatarUrl() {
                 const partnerId = getPartnerId();
-                if (!partnerId || state.avatarFailed) {
+                const unique = cacheBuster(getWriteDate(), state.revision, getSelfVersion());
+                if (!partnerId) {
                     return "";
                 }
-                const unique = cacheBuster(getWriteDate(), state.revision);
+                if (state.avatarFailed && state.failedVersion === String(unique || "")) {
+                    return "";
+                }
                 return imageUrl("res.partner", partnerId, "avatar_128", unique ? { unique } : {});
             },
             get avatarFailed() {
-                return state.avatarFailed;
+                const unique = cacheBuster(getWriteDate(), state.revision, getSelfVersion());
+                return Boolean(state.avatarFailed && state.failedVersion === String(unique || ""));
             },
             get loggingOut() {
                 return state.loggingOut;
             },
-            markAvatarFailed() {
+            getVersion,
+            getEntityInfo,
+            hasImage,
+            versionedUrl,
+            isEntityFailed(model, id) {
+                const ver = getVersion(model, id);
+                return Boolean(state.failedUrls[`${model}:${id}`] && state.failedUrls[`${model}:${id}`] === String(ver || ""));
+            },
+            markEntityFailed(model, id, ev) {
+                const ver = String(getVersion(model, id) || "");
+                const src = ev?.target?.getAttribute?.("src") || "";
+                if (src && ver && !src.includes(encodeURIComponent(ver)) && !src.includes(ver)) {
+                    return;
+                }
+                state.failedUrls[`${model}:${id}`] = ver;
+            },
+            resetEntityFailure(model, id) {
+                delete state.failedUrls[`${model}:${id}`];
+            },
+            markAvatarFailed(ev) {
+                const unique = String(cacheBuster(getWriteDate(), state.revision, getSelfVersion()) || "");
+                const src = ev?.target?.getAttribute?.("src") || "";
+                if (src && unique && !src.includes(encodeURIComponent(unique)) && !src.includes(unique)) {
+                    // Ignore late load error from a previous avatar version after newer URL took effect
+                    return;
+                }
+                state.failedVersion = unique;
                 state.avatarFailed = true;
             },
             resetAvatarFailure() {
                 state.avatarFailed = false;
+                state.failedVersion = "";
+            },
+            onAvatarChange(cb) {
+                if (typeof cb !== "function") {
+                    return () => {};
+                }
+                changeListeners.add(cb);
+                return () => changeListeners.delete(cb);
+            },
+            async refreshVersions(targets = null, opts = { force: false }) {
+                return await refreshVersions(targets, opts);
+            },
+            async refreshCurrent() {
+                return await refreshVersions(null, { force: true });
             },
             async openPersonalProfile() {
                 return await openPersonalProfileAction(env);
@@ -234,10 +727,20 @@ export const tpIdentityService = {
             },
             destroy() {
                 destroyed = true;
-                if (typeof unsubscribe === "function") {
-                    unsubscribe();
-                    unsubscribe = null;
+                if (seedTimer) {
+                    browser.clearTimeout(seedTimer);
+                    seedTimer = null;
                 }
+                for (const fn of [...unsubs, ...cleanupFns]) {
+                    try {
+                        fn();
+                    } catch {
+                        // ignore cleanup errors
+                    }
+                }
+                unsubs.length = 0;
+                cleanupFns.length = 0;
+                changeListeners.clear();
             },
         };
     },

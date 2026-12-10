@@ -1129,9 +1129,12 @@ class PersonalProjectTask(models.Model):
                 {
                     "id": m.id,
                     "author_name": author.name or "Hệ thống",
+                    "author_id": author.id if author else 0,
                     "author_avatar": (
-                        f"/web/image/res.partner/{author.id}/avatar_128" if author else ""
-                    ),
+                        author._tp_avatar_url()
+                        if hasattr(author, "_tp_avatar_url")
+                        else f"/web/image/res.partner/{author.id}/avatar_128"
+                    ) if author else "",
                     "date_label": dt_local,
                     "body_text": plain,
                     "is_note": m.message_type == "notification",

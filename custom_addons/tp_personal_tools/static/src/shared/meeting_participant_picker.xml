@@ -1,0 +1,247 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+    <t t-name="tp_personal_tools.MeetingParticipantPicker">
+        <div class="tp-mpp">
+            <!-- 3 segmented selection modes -->
+            <div class="tp-mpp-tabs" role="tablist" aria-label="Cách chọn người tham dự">
+                <button type="button"
+                        role="tab"
+                        t-att-aria-selected="this.state.tab === 'department' ? 'true' : 'false'"
+                        t-att-class="'tp-mpp-tab ' + (this.state.tab === 'department' ? 'is-active' : '')"
+                        t-att-disabled="this.props.disabled"
+                        t-on-click="() => this.setTab('department')">
+                    Phòng ban
+                    <span t-if="this.state.selection.department_ids.length" class="tp-mpp-tab-badge" t-out="this.state.selection.department_ids.length"/>
+                </button>
+                <button type="button"
+                        role="tab"
+                        t-att-aria-selected="this.state.tab === 'individual' ? 'true' : 'false'"
+                        t-att-class="'tp-mpp-tab ' + (this.state.tab === 'individual' ? 'is-active' : '')"
+                        t-att-disabled="this.props.disabled"
+                        t-on-click="() => this.setTab('individual')">
+                    Cá nhân
+                    <span t-if="this.state.selection.employee_ids.length" class="tp-mpp-tab-badge" t-out="this.state.selection.employee_ids.length"/>
+                </button>
+                <button type="button"
+                        role="tab"
+                        t-att-aria-selected="this.state.tab === 'company' ? 'true' : 'false'"
+                        t-att-class="'tp-mpp-tab ' + (this.state.tab === 'company' ? 'is-active' : '')"
+                        t-att-disabled="this.props.disabled"
+                        t-on-click="() => this.setTab('company')">
+                    Toàn thể công ty
+                </button>
+            </div>
+
+            <!-- Notice when company-wide override is active while on other tabs -->
+            <div t-if="this.state.selection.mode === 'company' and this.state.tab !== 'company'" class="tp-mpp-company-banner">
+                <span>Đang chọn <strong>Toàn thể công ty</strong> (<t t-out="this.state.summary?.total_count || 0"/> người).</span>
+                <button t-if="!this.props.disabled" type="button" class="tp-mpp-link-btn" t-on-click="() => this.clearCompanyMode()">
+                    Chuyển về chọn từng nhóm/cá nhân
+                </button>
+            </div>
+
+            <!-- Tab 1: Phòng ban -->
+            <div t-if="this.state.tab === 'department'" class="tp-mpp-panel">
+                <input type="search"
+                       class="tp-mpp-search"
+                       placeholder="Tìm phòng ban theo tên hoặc mã…"
+                       t-model.proxy="this.state.deptQuery"
+                       t-att-disabled="this.props.disabled"/>
+                <div t-if="this.state.deptLoading" class="tp-mpp-empty">Đang tải phòng ban…</div>
+                <div t-elif="!this.filteredDepartments.length" class="tp-mpp-empty">Không tìm thấy phòng ban phù hợp.</div>
+                <div t-else="" class="tp-mpp-list" role="listbox" aria-multiselectable="true">
+                    <button t-foreach="this.filteredDepartments"
+                            t-as="dept"
+                            t-key="dept.id"
+                            type="button"
+                            class="tp-mpp-row"
+                            t-att-class="{ 'is-selected': this.isDepartmentSelected(dept.id) }"
+                            t-att-disabled="this.props.disabled or this.state.selection.mode === 'company'"
+                            t-on-click="() => this.toggleDepartment(dept)">
+                        <span class="tp-mpp-check" aria-hidden="true">
+                            <i t-if="this.isDepartmentSelected(dept.id)" class="oi" data-icon="check"/>
+                        </span>
+                        <span class="tp-mpp-row-main">
+                            <span class="tp-mpp-row-title" t-out="dept.name"/>
+                            <span class="tp-mpp-row-meta"><t t-out="dept.employee_count"/> nhân sự</span>
+                        </span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Tab 2: Cá nhân -->
+            <div t-elif="this.state.tab === 'individual'" class="tp-mpp-panel">
+                <div t-if="this.selectedEmployees.length" class="tp-mpp-chips">
+                    <span t-foreach="this.visibleEmployeeChips" t-as="emp" t-key="emp.employee_id" class="tp-mpp-chip">
+                        <img t-if="!this.isImgFailed(emp.employee_id)"
+                             t-att-src="this.avatarUrl(emp.avatar_url, emp.employee_id)"
+                             t-on-error="() => this.onImgError(emp.employee_id)"
+                             alt=""/>
+                        <span t-else="" class="tp-mpp-chip-init" t-out="this.initials(emp.name)"/>
+                        <span class="tp-mpp-chip-name" t-out="emp.name"/>
+                        <button t-if="!this.props.disabled"
+                                type="button"
+                                class="tp-mpp-chip-x"
+                                t-att-aria-label="'Bỏ chọn ' + emp.name"
+                                t-on-click="() => this.toggleEmployee(emp)">×</button>
+                    </span>
+                    <button t-if="this.hiddenEmployeeChipsCount > 0"
+                            type="button"
+                            class="tp-mpp-link-btn"
+                            t-on-click="() => this.toggleChipsExpanded()">
+                        +<t t-out="this.hiddenEmployeeChipsCount"/> người
+                    </button>
+                    <button t-elif="this.state.chipsExpanded and this.selectedEmployees.length > 6"
+                            type="button"
+                            class="tp-mpp-link-btn"
+                            t-on-click="() => this.toggleChipsExpanded()">
+                        Thu gọn
+                    </button>
+                </div>
+
+                <input type="search"
+                       class="tp-mpp-search"
+                       placeholder="Nhập họ tên hoặc mã nhân viên để tìm…"
+                       t-att-value="this.state.empQuery"
+                       t-att-disabled="this.props.disabled"
+                       t-on-focus="() => this.onEmpFocus()"
+                       t-on-input="(ev) => this.onEmpInput(ev)"/>
+
+                <div t-if="this.state.empLoading" class="tp-mpp-empty">Đang tìm nhân sự nội bộ…</div>
+                <div t-elif="!this.state.empResults.length" class="tp-mpp-empty">Không tìm thấy nhân sự phù hợp.</div>
+                <div t-else="" class="tp-mpp-list" role="listbox" aria-multiselectable="true">
+                    <button t-foreach="this.state.empResults"
+                            t-as="emp"
+                            t-key="emp.employee_id"
+                            type="button"
+                            class="tp-mpp-row"
+                            t-att-class="{ 'is-selected': this.isEmployeeSelected(emp.employee_id) }"
+                            t-att-disabled="this.props.disabled or this.state.selection.mode === 'company'"
+                            t-on-click="() => this.toggleEmployee(emp)">
+                        <span class="tp-mpp-avatar">
+                            <img t-if="!this.isImgFailed(emp.employee_id)"
+                                 t-att-src="this.avatarUrl(emp.avatar_url, emp.employee_id)"
+                                 t-on-error="() => this.onImgError(emp.employee_id)"
+                                 alt=""/>
+                            <span t-else="" class="tp-mpp-avatar-init" t-out="this.initials(emp.name)"/>
+                        </span>
+                        <span class="tp-mpp-row-main">
+                            <span class="tp-mpp-row-title">
+                                <t t-out="emp.name"/>
+                                <span t-if="emp.employee_code" class="tp-mpp-code"> · <t t-out="emp.employee_code"/></span>
+                            </span>
+                            <span class="tp-mpp-row-meta">
+                                <t t-out="emp.department_name"/>
+                                <t t-if="!emp.has_account"> · Chưa có tài khoản</t>
+                            </span>
+                        </span>
+                        <span class="tp-mpp-row-action" t-out="this.isEmployeeSelected(emp.employee_id) ? 'Đã chọn' : 'Chọn'"/>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Tab 3: Toàn thể công ty -->
+            <div t-else="" class="tp-mpp-panel">
+                <div t-if="this.state.companyLoading" class="tp-mpp-empty">Đang tải thông tin công ty…</div>
+                <div t-elif="this.state.companyInfo" class="tp-mpp-company-card">
+                    <div class="tp-mpp-company-meta">
+                        <strong t-out="this.state.companyInfo.name"/>
+                        <span>
+                            Toàn thể công ty · <t t-out="this.state.companyInfo.employee_count"/> nhân sự đang làm việc
+                            (<t t-out="this.state.companyInfo.with_account_count"/> nhận lịch trong hệ thống<t t-if="this.state.companyInfo.without_account_count">, <t t-out="this.state.companyInfo.without_account_count"/> chưa có tài khoản</t>)
+                        </span>
+                    </div>
+                    <button t-if="this.state.selection.mode !== 'company'"
+                            type="button"
+                            class="tp-mpp-primary-btn"
+                            t-att-disabled="this.props.disabled"
+                            t-on-click="() => this.selectAllCompany()">
+                        Mời toàn thể công ty
+                    </button>
+                    <button t-else=""
+                            type="button"
+                            class="tp-mpp-outline-btn"
+                            t-att-disabled="this.props.disabled"
+                            t-on-click="() => this.clearCompanyMode()">
+                        Đã chọn toàn công ty (Bỏ chọn)
+                    </button>
+                </div>
+            </div>
+
+            <!-- Deduplicated summary strip -->
+            <div t-if="this.state.error" class="tp-mpp-alert is-danger" role="alert" t-out="this.state.error"/>
+
+            <div t-if="this.state.summary and this.state.summary.total_count > 0" class="tp-mpp-summary">
+                <div class="tp-mpp-summary-info">
+                    <div class="tp-mpp-summary-title" t-out="this.state.summary.scope_label"/>
+                    <div class="tp-mpp-summary-sub">
+                        Tổng thực tế (đã loại trùng): <strong t-out="this.state.summary.total_count"/> người
+                        · Nhận lịch hệ thống: <t t-out="this.state.summary.with_account_count"/>
+                        <t t-if="this.state.summary.without_account_count > 0">
+                            · Chưa có tài khoản: <t t-out="this.state.summary.without_account_count"/>
+                        </t>
+                    </div>
+                    <div t-if="this.state.summary.over_capacity" class="tp-mpp-capacity-warn" role="status">
+                        <i class="oi" data-icon="warning" aria-hidden="true"/>
+                        <span t-out="this.state.summary.capacity_warning"/>
+                    </div>
+                </div>
+                <div class="tp-mpp-summary-actions">
+                    <button type="button" class="tp-mpp-link-btn" t-on-click="() => this.openRosterModal()">
+                        Xem danh sách (<t t-out="this.state.summary.total_count"/>)
+                    </button>
+                    <button t-if="!this.props.disabled" type="button" class="tp-mpp-link-btn is-muted" t-on-click="() => this.clearAll()">
+                        Xóa chọn
+                    </button>
+                </div>
+            </div>
+            <div t-else="" class="tp-mpp-summary is-empty">
+                Chưa chọn người tham dự bổ sung (mặc định có người chủ trì cuộc họp).
+            </div>
+
+            <!-- Compact Roster Viewer Modal -->
+            <div t-if="this.state.rosterOpen" class="tp-mpp-roster-overlay" t-on-click.self="() => this.closeRosterModal()">
+                <div class="tp-mpp-roster-modal" role="dialog" aria-modal="true" aria-label="Danh sách người tham dự đã loại trùng">
+                    <header class="tp-mpp-roster-head">
+                        <div>
+                            <h4>Danh sách người tham dự (<t t-out="this.state.summary?.total_count || 0"/>)</h4>
+                            <p class="mb-0" t-if="this.state.summary?.without_account_count">
+                                <t t-out="this.state.summary.with_account_count"/> người nhận lịch hệ thống ·
+                                <t t-out="this.state.summary.without_account_count"/> người chưa có tài khoản
+                            </p>
+                        </div>
+                        <button type="button" class="tp-mpp-close-btn" aria-label="Đóng danh sách" t-on-click="() => this.closeRosterModal()">×</button>
+                    </header>
+                    <div class="tp-mpp-roster-body">
+                        <input type="search"
+                               class="tp-mpp-search mb-2"
+                               placeholder="Lọc nhanh theo tên, mã NV hoặc phòng ban…"
+                               t-model.proxy="this.state.rosterQuery"/>
+                        <div t-if="this.state.rosterLoading" class="tp-mpp-empty">Đang tải danh sách…</div>
+                        <div t-elif="!this.filteredRoster.length" class="tp-mpp-empty">Không có nhân sự khớp bộ lọc.</div>
+                        <div t-else="" class="tp-mpp-roster-list">
+                            <div t-foreach="this.filteredRoster" t-as="person" t-key="person.employee_id" class="tp-mpp-roster-row">
+                                <span class="tp-mpp-avatar">
+                                    <img t-if="!this.isImgFailed(person.employee_id)"
+                                         t-att-src="this.avatarUrl(person.avatar_url, person.employee_id)"
+                                         t-on-error="() => this.onImgError(person.employee_id)"
+                                         alt=""/>
+                                    <span t-else="" class="tp-mpp-avatar-init" t-out="this.initials(person.name)"/>
+                                </span>
+                                <span class="tp-mpp-row-main">
+                                    <span class="tp-mpp-row-title">
+                                        <t t-out="person.name"/>
+                                        <span t-if="person.employee_code" class="tp-mpp-code"> · <t t-out="person.employee_code"/></span>
+                                    </span>
+                                    <span class="tp-mpp-row-meta" t-out="person.department_name"/>
+                                </span>
+                                <span t-att-class="'tp-mpp-acc-badge ' + (person.has_account ? 'is-ok' : 'is-noacc')"
+                                      t-out="person.has_account ? 'Nhận lịch' : 'Chưa có TK'"/>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </t>
+</templates>

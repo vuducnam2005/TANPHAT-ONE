@@ -20,6 +20,7 @@
             "tp_hr_workspace/static/src/department_workspace.js",
             "tp_hr_workspace/static/src/department_workspace.xml",
             "tp_hr_workspace/static/src/prefs.js",
+            "tp_hr_workspace/static/src/identity/mail_avatar_patch.js",
             "tp_hr_workspace/static/src/sidebar/sidebar.js",
             "tp_hr_workspace/static/src/sidebar/sidebar.xml",
             "tp_hr_workspace/static/src/sidebar/sidebar.scss",

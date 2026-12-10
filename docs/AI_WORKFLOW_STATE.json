@@ -1,18 +1,18 @@
 {
   "schema_version": 1,
   "scope_version": 1,
-  "updated_at": "2026-12-09T12:26:54.301119+00:00",
-  "last_change_id": "CHG-20261209-009",
-  "code_digest": "70f558b24d70ff707c32c54dd801cf602fa1731d2e9383b8a9672de99a12d192",
-  "code_file_count": 1008,
+  "updated_at": "2026-12-10T08:07:30.053958+00:00",
+  "last_change_id": "CHG-20261210-003",
+  "code_digest": "77a3e37be72711c892cfca57d0920c298ec3e0d58bfc09336d1b42c45a6dce54",
+  "code_file_count": 998,
   "documentation": {
-    "docs/PROJECT_STATUS.md": "c8e9c8a5cccf8454642be47b0dd0f455a82904875ac8352625738d513199a47d",
-    "docs/CHANGELOG.md": "82ee43ac4c831f4acaefc7c71311ca999ff797326d44e9ac6fe643d14b1a630e",
+    "docs/PROJECT_STATUS.md": "67c1fa354613519a561114183841b7a6253b1c9be852ecc3e4bf17180e0764e6",
+    "docs/CHANGELOG.md": "7e1096e9c8c1a420b429d87832adc4eac0c77a6ca3d8569bea2964ec107cbc40",
     "AGENTS.md": "a2663b4bb80336bd94814fff6af458594046b409d08ccdff70d51798c4c51c28",
     "README_TANPHAT.md": "405fa341eb32b5cfa3d590f5ba8c68dc181026c7cfc2a851dbfd37fb27bc9bf2",
     "docs/AI_CHANGE_WORKFLOW.md": "4ddfe38288530a0998e9e298d567046a8365281eb59d3c5f0cb7573d3949992d",
-    "docs/ROADMAP.md": "eb762826b3aa52ff6c476bcf4a61100e2b1a1ff2c685680a9f0b5771b4b8aeca",
-    "docs/DECISIONS.md": "083bedd903e27731cd97a1e4a242157adfeda57c78625658622c43504d9266e0",
+    "docs/ROADMAP.md": "94d80e67a9a67acf82a35cf7bce4d78cbeb2a3e00cd1bac71204ecb6a29c853e",
+    "docs/DECISIONS.md": "b3936350c7b650a159a088bcb1b85d4ff6e40b1a10d63f61dafef40e07c3fbdd",
     "docs/HANDOFF_TEMPLATE.md": "c7f2182efec0f0f66ac133dc7926f619b5935db5ba65d477b88830a3b2346471",
     "docs/architecture/TP_BUSINESS_WORKFLOW.md": "19ebb25e053b977c4b31763f55c960941c2ac00df58b782aba39fc5302bef326",
     "docs/architecture/TP_DATABASE_DESIGN.md": "a5f098aa502f1cac3e0e9465c692c6cfed643dce869753eecea3b4d0ed99526a",
@@ -20,6 +20,6 @@
     "docs/architecture/TP_PRODUCT_NAMING.md": "fee6aa742efdf781e2aa78ae3110630aac25b36e179b650dbe330e0577636e5c"
   },
   "reported_checks": [
-    "libsass 29958B; -u 7 modules tp_tanphat_test exit 0; Chromium 34 routes x 2 (68 visits) scrollLocked=0 is404=0 hOverflow=0 errTotal=0; node scripts/tests/test_tpd_hr_suite_e2e.cjs TPD_HR_SUITE_E2E_OK; E2E_CLEANUP_OK"
+    "Release integration: git diff d7e8d02a -- custom_addons/ empty; 7 DEV modules installed; DEV login HTTP 200; functional suites and Chromium/Edge E2E referenced from CHG-20261210-002; Production pending, existing rel-20261210-001 command still running"
   ]
 }

@@ -370,8 +370,12 @@
                             <legend>Người tham dự &amp; nội dung</legend>
                             <div class="tp-rb-field">
                                 <span>Người tham dự</span>
-                                <TpColleaguePicker selected="f.attendees" keyField="'partner_id'" placeholder="'Tìm đồng nghiệp để mời…'"
-                                                   disabled="this.state.busy" onChange="(list) => this.onAttendees(list)"/>
+                                <TpMeetingParticipantPicker
+                                    roomId="f.roomId"
+                                    selection="f.participantSelection"
+                                    summary="f.participantSummary"
+                                    disabled="this.state.busy"
+                                    onChange="(payload) => this.onParticipantSelectionChange(payload)"/>
                             </div>
                             <label class="tp-rb-field">
                                 <span>Nội dung / ghi chú</span>
@@ -387,8 +391,8 @@
                                         <option value="private">Riêng tư (người khác chỉ thấy “Bận”)</option>
                                     </select>
                                 </label>
-                                <label class="tp-rb-field">
-                                    <span>Nhắc lịch</span>
+                                <label t-if="this.state.alarms.length" class="tp-rb-field">
+                                    <span>Nhắc lịch trên hệ thống</span>
                                     <select class="tp-rb-input" t-att-value="f.alarmId" t-on-change="(ev) => this.onField('alarmId', ev)">
                                         <option value="0">Không nhắc</option>
                                         <option t-foreach="this.state.alarms" t-as="al" t-key="al.id" t-att-value="al.id"><t t-esc="al.name"/></option>

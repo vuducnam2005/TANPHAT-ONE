@@ -1,0 +1,169 @@
+# Part of TANPHAT ONE. License LGPL-3 (see LICENSE of the Odoo distribution).
+import base64
+from io import BytesIO
+
+from PIL import Image
+
+from odoo import Command
+from odoo.exceptions import AccessError
+from odoo.tests import TransactionCase, tagged
+
+
+def _img_b64(color, fmt="PNG"):
+    buf = BytesIO()
+    mode = "RGBA" if fmt == "PNG" else "RGB"
+    fill = (*color, 255) if mode == "RGBA" else color[:3]
+    Image.new(mode, (4, 4), fill).save(buf, format=fmt)
+    return base64.b64encode(buf.getvalue()).decode("ascii")
+
+
+@tagged("post_install", "-at_install", "tp_hr_workspace", "tp_tpd_five")
+class TestAvatarSyncAndOrgMenu(TransactionCase):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.company = cls.env["res.company"].create({"name": "TPD Test Identity Co"})
+        group_user = cls.env.ref("base.group_user")
+        group_hr = cls.env.ref("hr.group_hr_user")
+        Users = cls.env["res.users"].with_context(no_reset_password=True)
+
+        cls.u_staff = Users.create({
+            "name": "Nhân Viên Avatar",
+            "login": "av.staff@tanphat.test",
+            "email": "av.staff@tanphat.test",
+            "company_id": cls.company.id,
+            "company_ids": [Command.set([cls.company.id])],
+            "group_ids": [Command.set([group_user.id])],
+        })
+        cls.u_other = Users.create({
+            "name": "Đồng Nghiệp Xem",
+            "login": "av.other@tanphat.test",
+            "email": "av.other@tanphat.test",
+            "company_id": cls.company.id,
+            "company_ids": [Command.set([cls.company.id])],
+            "group_ids": [Command.set([group_user.id])],
+        })
+        cls.u_no_emp = Users.create({
+            "name": "Tài Khoản Không Hồ Sơ",
+            "login": "av.noemp@tanphat.test",
+            "email": "av.noemp@tanphat.test",
+            "company_id": cls.company.id,
+            "company_ids": [Command.set([cls.company.id])],
+            "group_ids": [Command.set([group_user.id, group_hr.id])],
+        })
+        cls.emp_staff = cls.env["hr.employee"].sudo().create({
+            "name": "Nhân Viên Avatar",
+            "tp_employee_code": "TP901",
+            "company_id": cls.company.id,
+            "user_id": cls.u_staff.id,
+            "work_contact_id": cls.u_staff.partner_id.id,
+        })
+        cls.emp_no_user = cls.env["hr.employee"].sudo().create({
+            "name": "Nhân Viên Chưa Có TK",
+            "tp_employee_code": "TP902",
+            "company_id": cls.company.id,
+        })
+        cls.ext_partner = cls.env["res.partner"].sudo().create({
+            "name": "Khách Hàng Ngoài",
+            "email": "customer@example.invalid",
+        })
+
+    def test_01_avatar_version_sync_rapid_noop_clear_and_non_employee(self):
+        img_a = _img_b64((20, 90, 200), fmt="PNG")
+        img_b = _img_b64((220, 50, 60), fmt="JPEG")
+
+        UsersStaff = self.env["res.users"].with_user(self.u_staff)
+        v0 = self.emp_staff._tp_get_avatar_version()
+        s0 = int(v0.split("-")[0])
+        UsersStaff.tp_save_my_profile({"image_1920": img_a})
+        self.emp_staff.invalidate_recordset()
+        self.u_staff.partner_id.invalidate_recordset()
+
+        v1 = self.emp_staff._tp_get_avatar_version()
+        self.assertEqual(v1, self.u_staff.partner_id._tp_get_avatar_version())
+        self.assertEqual(v1, self.u_staff._tp_avatar_version())
+        self.assertEqual(int(v1.split("-")[0]), s0 + 1)
+        self.assertTrue(self.emp_staff.tp_avatar_manual)
+
+        # No-op save with identical bytes must NOT bump sequence
+        UsersStaff.tp_save_my_profile({"image_1920": img_a})
+        self.emp_staff.invalidate_recordset()
+        self.assertEqual(self.emp_staff._tp_get_avatar_version(), v1)
+
+        # Rapid change A -> B -> A must produce strictly monotonic distinct tokens
+        UsersStaff.tp_save_my_profile({"image_1920": img_b})
+        self.emp_staff.invalidate_recordset()
+        v2 = self.emp_staff._tp_get_avatar_version()
+        self.assertEqual(int(v2.split("-")[0]), s0 + 2)
+        self.assertNotEqual(v2, v1)
+        self.assertEqual(v2, self.u_staff.partner_id._tp_get_avatar_version())
+
+        UsersStaff.tp_save_my_profile({"image_1920": img_a})
+        self.emp_staff.invalidate_recordset()
+        v3 = self.emp_staff._tp_get_avatar_version()
+        self.assertEqual(int(v3.split("-")[0]), s0 + 3)
+        self.assertNotEqual(v3, v1)
+        self.assertNotEqual(v3, v2)
+
+        # Same version reflected across Org Chart & Version lookup RPC, customer contact excluded
+        versions = self.env["res.users"].with_user(self.u_other).tp_get_avatar_versions({
+            "hr.employee": [self.emp_staff.id],
+            "res.partner": [self.u_staff.partner_id.id, self.ext_partner.id],
+            "res.users": [self.u_staff.id],
+        })
+        self.assertEqual(versions["hr.employee"][str(self.emp_staff.id)]["version"], v3)
+        self.assertEqual(versions["res.partner"][str(self.u_staff.partner_id.id)]["version"], v3)
+        self.assertEqual(versions["res.users"][str(self.u_staff.id)]["version"], v3)
+        self.assertNotIn(str(self.ext_partner.id), versions["res.partner"])
+
+        # Direct res.users write also bumps monotonically across user/partner/employee
+        self.u_staff.with_user(self.u_staff).write({"image_1920": img_b})
+        self.emp_staff.invalidate_recordset()
+        self.u_staff.partner_id.invalidate_recordset()
+        v3b = self.emp_staff._tp_get_avatar_version()
+        self.assertEqual(int(v3b.split("-")[0]), s0 + 4)
+        self.assertEqual(v3b, self.u_staff._tp_avatar_version())
+
+        # Clear avatar resets to empty '-0' token
+        UsersStaff.tp_save_my_profile({"image_1920": False})
+        self.emp_staff.invalidate_recordset()
+        v4 = self.emp_staff._tp_get_avatar_version()
+        self.assertEqual(int(v4.split("-")[0]), s0 + 5)
+        self.assertTrue(v4.endswith("-0"))
+
+        # Account WITHOUT hr.employee still saves avatar and gets version token
+        v_no_emp_before = self.u_no_emp._tp_avatar_version()
+        self.env["res.users"].with_user(self.u_no_emp).tp_save_my_preferences({"image_1920": img_a})
+        self.u_no_emp.partner_id.invalidate_recordset()
+        v_no_emp_after = self.u_no_emp._tp_avatar_version()
+        self.assertGreater(int(v_no_emp_after.split("-")[0]), int(v_no_emp_before.split("-")[0]))
+        self.assertFalse(v_no_emp_after.endswith("-0"))
+
+    def test_02_metadata_write_protection_and_other_employee_isolation(self):
+        img_a = _img_b64((10, 120, 80), fmt="PNG")
+        before_no_user_ver = self.emp_no_user._tp_get_avatar_version()
+        before_no_user_bytes = bytes(self.emp_no_user.with_context(bin_size=False).image_1920 or b"")
+        self.env["res.users"].with_user(self.u_staff).tp_save_my_profile({"image_1920": img_a})
+        self.emp_no_user.invalidate_recordset()
+        self.assertEqual(self.emp_no_user._tp_get_avatar_version(), before_no_user_ver)
+        self.assertEqual(bytes(self.emp_no_user.with_context(bin_size=False).image_1920 or b""), before_no_user_bytes)
+        with self.assertRaises(AccessError):
+            self.emp_staff.with_user(self.u_no_emp).write({"tp_avatar_manual": False})
+
+    def test_03_organization_menu_order_org_chart_first(self):
+        group_org = self.env.ref("tp_hr_workspace.menu_group_organization")
+        child_menus = self.env["ir.ui.menu"].search(
+            [("parent_id", "=", group_org.id), ("active", "=", True)],
+            order="sequence asc, id asc",
+        )
+        m_hier = self.env.ref("tp_hr_workspace.menu_hierarchy")
+        m_dept = self.env.ref("tp_hr_workspace.menu_departments")
+        m_job = self.env.ref("tp_hr_workspace.menu_jobs")
+        m_loc = self.env.ref("tp_hr_workspace.menu_locations")
+        m_bank = self.env.ref("tp_hr_bank.menu_tp_bank", raise_if_not_found=False)
+
+        expected = [m_hier.id, m_dept.id, m_job.id, m_loc.id]
+        if m_bank and m_bank.parent_id == group_org:
+            expected.append(m_bank.id)
+        actual = [m.id for m in child_menus if m.id in expected]
+        self.assertEqual(actual, expected)

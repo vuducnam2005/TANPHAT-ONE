@@ -1,7 +1,7 @@
 {
     "name": "TPD Holding — Kho thiết bị văn phòng",
     "summary": "Danh mục, bàn giao, sửa chữa, đề xuất và kiểm kê thiết bị văn phòng (chỉ quản trị hệ thống)",
-    "version": "20.0.1.7.7",
+    "version": "20.0.1.7.8",
     "license": "LGPL-3",
     "author": "Tan Phat JSC",
     "category": "Supply Chain/Maintenance",

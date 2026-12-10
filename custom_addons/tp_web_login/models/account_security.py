@@ -307,14 +307,24 @@ class AccountSecurity(models.Model):
             raise UserError(self.env._('Ngôn ngữ chưa được kích hoạt.'))
         if 'image_1920' in values:
             image = values['image_1920']
-            if not isinstance(image, str) or len(image) > 7 * 1024 * 1024:
-                raise UserError(self.env._('Ảnh không hợp lệ hoặc vượt quá 5 MB.'))
-            try:
-                decoded = base64.b64decode(image, validate=True)
-            except (ValueError, binascii.Error) as error:
-                raise UserError(self.env._('Ảnh không hợp lệ hoặc vượt quá 5 MB.')) from error
-            if len(decoded) > 5 * 1024 * 1024:
-                raise UserError(self.env._('Ảnh không hợp lệ hoặc vượt quá 5 MB.'))
+            if image in (False, None, ''):
+                values = dict(values, image_1920=False)
+            else:
+                if not isinstance(image, str) or len(image) > 7 * 1024 * 1024:
+                    raise UserError(self.env._('Ảnh không hợp lệ hoặc vượt quá 5 MB.'))
+                payload = image.split(',', 1)[1].strip() if image.startswith('data:') and ',' in image else image.strip()
+                try:
+                    decoded = base64.b64decode(payload, validate=True)
+                except (ValueError, binascii.Error) as error:
+                    raise UserError(self.env._('Ảnh không hợp lệ hoặc vượt quá 5 MB.')) from error
+                if len(decoded) > 5 * 1024 * 1024:
+                    raise UserError(self.env._('Ảnh không hợp lệ hoặc vượt quá 5 MB.'))
+                if not (
+                    decoded.startswith((b'\xff\xd8\xff', b'\x89PNG\r\n\x1a\n', b'GIF87a', b'GIF89a'))
+                    or (decoded.startswith(b'RIFF') and decoded[8:12] == b'WEBP')
+                ):
+                    raise UserError(self.env._('Chỉ hỗ trợ ảnh PNG, JPG, GIF hoặc WebP.'))
+                values = dict(values, image_1920=payload)
         user = self.env.user.with_user(self.env.uid)
         if 'image_1920' in values and hasattr(user, 'tp_save_my_profile') and user.employee_id:
             user.tp_save_my_profile({'image_1920': values['image_1920']})

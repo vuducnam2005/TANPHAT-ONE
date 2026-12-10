@@ -237,7 +237,7 @@
                                 <input type="checkbox"
                                     t-att-checked="cf.active"
                                     t-on-change="(ev) => this.onToggleColleagueFilter(cf, ev)"/>
-                                <img class="tp-cal-avatar-xs" t-att-src="cf.avatar_url" alt=""/>
+                                <img class="tp-cal-avatar-xs" t-att-src="this.avatarUrl(cf.avatar_url)" alt=""/>
                                 <span class="tp-cal-filter-name text-truncate" t-out="cf.name"/>
                                 <button type="button"
                                     class="tp-cal-remove-filter"

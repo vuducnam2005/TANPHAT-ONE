@@ -10,7 +10,7 @@
                  class="tp-identity-avatar-img"
                  t-att-src="this.identity.avatarUrl"
                  t-att-alt="this.identity.name"
-                 t-on-error="() => this.onError()"/>
+                 t-on-error="(ev) => this.onError(ev)"/>
             <span t-else="" class="tp-identity-avatar-fallback" t-out="this.identity.initials"/>
         </span>
     </t>

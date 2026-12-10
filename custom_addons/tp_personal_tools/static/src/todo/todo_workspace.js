@@ -119,6 +119,7 @@ export class TpPersonalTodoWorkspace extends Component {
         this.BUCKETS = BUCKETS;
         this.SOURCE_PILLS = SOURCE_PILLS;
         this.PAGE_SIZES = PAGE_SIZES;
+        this.tpIdentity = this.env.services?.tp_identity || null;
 
         const initialRoute = resolveInitialTaskstate(this.props);
         let savedViewMode = "";

@@ -1,5 +1,6 @@
 # Part of TANPHAT ONE. License LGPL-3 (see LICENSE of the Odoo distribution).
 from . import colleague_directory
+from . import meeting_participants
 from . import meeting_room
 from . import operation_token
 from . import personal_calendar

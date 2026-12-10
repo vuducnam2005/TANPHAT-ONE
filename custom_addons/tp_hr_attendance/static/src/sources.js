@@ -20,6 +20,7 @@ export class AttendanceSources extends Component {
         this.orm = useService("orm");
         this.action = useService("action");
         this.dialog = useService("dialog");
+        this.tpIdentity = this.env.services?.tp_identity || null;
         this.state = proxy({
             loading: true, refreshing: false, syncing: false,
             serverError: null, attempt: 0, notice: "", data: null,

@@ -1607,11 +1607,20 @@ registry.category("views").add("tp_hr_table", {
 export class HrIdentityCell extends Component {
     static template = "tp_hr_workspace.IdentityCell";
     props = useProps(standardFieldProps);
+    setup() {
+        this.tpIdentity = this.env.services?.tp_identity || null;
+    }
     get isEmployee() {
         return isEmployeeListModel(this.props.record.resModel);
     }
     get avatarUrl() {
-        return `/web/image/${this.props.record.resModel}/${this.props.record.resId}/avatar_128`;
+        const resModel = this.props.record.resModel;
+        const resId = this.props.record.resId;
+        const serverVer = this.props.record.data?.tp_avatar_version || "";
+        if (this.tpIdentity) {
+            return this.tpIdentity.versionedUrl(resModel, resId, "avatar_128", serverVer);
+        }
+        return `/web/image/${resModel}/${resId}/avatar_128`;
     }
 }
 registry.category("fields").add("tp_hr_identity", {

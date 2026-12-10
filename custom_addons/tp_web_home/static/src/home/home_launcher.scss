@@ -538,28 +538,27 @@ body.o_web_client:has(.o_action.o_tp_web_home) {
     .tp-home-banner-copy {
         position: relative;
         z-index: 2;
-        max-width: 56%;
+        max-width: 58%;
         display: flex;
         flex-direction: column;
-        gap: 4px;
+        gap: 6px;
     }
 
-    .tp-banner-greeting {
+    .tp-banner-brand {
         margin: 0;
-        font-size: clamp(16px, 2vh, 22px);
-        font-weight: 500;
-        line-height: 1.2;
-        color: #1A2E4C;
-    }
-
-    .tp-banner-username {
-        margin: 0;
-        font-size: clamp(20px, 2.65vh, 28px);
+        font-size: clamp(22px, 3vh, 30px);
         font-weight: 800;
-        line-height: 1.18;
-        letter-spacing: -0.015em;
+        line-height: 1.15;
+        letter-spacing: -0.02em;
         color: #132544;
-        overflow-wrap: anywhere;
+    }
+
+    .tp-banner-slogan {
+        margin: 0;
+        font-size: clamp(15px, 2vh, 21px);
+        font-weight: 500;
+        line-height: 1.28;
+        color: #1E385D;
     }
 
     // =========================================================================
@@ -2347,11 +2346,11 @@ body.o_web_client:has(.o_action.o_tp_web_home) {
         .tp-home-banner-copy {
             max-width: 68%;
         }
-        .tp-banner-greeting {
-            font-size: 18px;
+        .tp-banner-brand {
+            font-size: 24px;
         }
-        .tp-banner-username {
-            font-size: 23px;
+        .tp-banner-slogan {
+            font-size: 17px;
         }
     }
 
@@ -2410,12 +2409,13 @@ body.o_web_client:has(.o_action.o_tp_web_home) {
         }
         .tp-home-banner-copy {
             max-width: 100%;
+            gap: 4px;
         }
-        .tp-banner-greeting {
-            font-size: 16.5px;
-        }
-        .tp-banner-username {
+        .tp-banner-brand {
             font-size: 21px;
+        }
+        .tp-banner-slogan {
+            font-size: 15.5px;
         }
         .tp-home-kpi-grid {
             grid-template-columns: 1fr;

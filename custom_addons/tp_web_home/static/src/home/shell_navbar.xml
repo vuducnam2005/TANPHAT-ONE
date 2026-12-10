@@ -91,7 +91,7 @@
         <xpath expr="//button[hasclass('o_user_menu')]" position="attributes">
             <attribute name="t-att-title">this.userName</attribute>
             <attribute name="t-att-aria-label">this.userName</attribute>
-            <attribute name="t-on-error.capture">() => this.onAvatarImageError()</attribute>
+            <attribute name="t-on-error.capture">(ev) => this.onAvatarImageError(ev)</attribute>
             <attribute name="t-att-class">{ 'tp-avatar-broken': this.tpIdentity?.avatarFailed or !this.tpIdentity?.partnerId }</attribute>
         </xpath>
         <xpath expr="//button[hasclass('o_user_menu')]" position="inside">

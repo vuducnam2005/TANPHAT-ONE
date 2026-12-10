@@ -613,7 +613,7 @@
                         <!-- ================================================== -->
                         <!-- TIER B: WELCOME BANNER                              -->
                         <!-- ================================================== -->
-                        <section class="tp-home-banner" aria-label="Lời chào mừng">
+                        <section class="tp-home-banner" aria-label="TPD Holding — Vững vàng hội nhập">
                             <div class="tp-home-banner-art" aria-hidden="true">
                                 <img class="tp-home-banner-img"
                                      src="/tp_web_home/static/img/home_banner_art.webp?v=20261208b"
@@ -626,8 +626,8 @@
                                 </svg>
                             </div>
                             <div class="tp-home-banner-copy">
-                                <p class="tp-banner-greeting">Chào mừng trở lại,</p>
-                                <h2 class="tp-banner-username" t-out="this.displayUserName + '!'"/>
+                                <h2 class="tp-banner-brand">TPD Holding</h2>
+                                <p class="tp-banner-slogan">Vững vàng hội nhập</p>
                             </div>
                         </section>
 

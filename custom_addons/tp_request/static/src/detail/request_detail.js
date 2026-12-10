@@ -198,6 +198,10 @@ export class TpRequestDetail extends Component {
         onWillUnmount(() => window.removeEventListener("keydown", this._onKeyDown));
     }
 
+    avatarUrl(url) {
+        return this.tpIdentity && url ? this.tpIdentity.versionedUrl(url) : (url || "");
+    }
+
     _editSnapshot() {
         return JSON.stringify({ form: this.state.editForm, custom: this.state.editCustomValues });
     }

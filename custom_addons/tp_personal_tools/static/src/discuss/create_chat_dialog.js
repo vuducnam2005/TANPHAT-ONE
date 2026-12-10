@@ -24,6 +24,7 @@ export class TpCreateChatDialog extends Component {
         this.ui = useService("ui");
         this.store = useService("mail.store");
         this.notification = useService("notification");
+        this.tpIdentity = this.env.services?.tp_identity || null;
         this.dmTimer = null;
 
         this.state = proxy({
@@ -57,6 +58,10 @@ export class TpCreateChatDialog extends Component {
         onWillStart(async () => {
             await Promise.all([this.fetchDmColleagues(""), this.loadScopedOptions()]);
         });
+    }
+
+    avatarUrl(url) {
+        return this.tpIdentity && url ? this.tpIdentity.versionedUrl(url) : (url || "");
     }
 
     get dialogSize() {

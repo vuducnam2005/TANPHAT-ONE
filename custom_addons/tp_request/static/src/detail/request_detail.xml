@@ -290,7 +290,7 @@
                         <div class="tp_req_card">
                             <div class="tp_req_card_head"><h3>Người gửi gốc</h3></div>
                             <div class="tp_req_requester_box">
-                                <img class="tp_req_avatar" t-att-src="d.requester.avatar_url" alt=""/>
+                                <img class="tp_req_avatar" t-att-src="this.avatarUrl(d.requester.avatar_url)" alt=""/>
                                 <div class="tp_req_requester_meta">
                                     <div class="tp_req_req_name">
                                         <t t-out="d.requester.name"/>

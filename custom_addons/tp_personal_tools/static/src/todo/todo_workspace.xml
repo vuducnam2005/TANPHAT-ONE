@@ -577,7 +577,7 @@
                                             <img t-foreach="task.other_assignees.slice(0, 3)"
                                                  t-as="person"
                                                  t-key="person.user_id"
-                                                 t-att-src="person.avatar_url"
+                                                 t-att-src="this.tpIdentity ? this.tpIdentity.versionedUrl(person.avatar_url) : person.avatar_url"
                                                  t-att-title="person.name"
                                                  alt=""/>
                                         </div>
@@ -680,7 +680,7 @@
                                                     <img t-foreach="task.other_assignees.slice(0, 3)"
                                                          t-as="p"
                                                          t-key="p.user_id"
-                                                         t-att-src="p.avatar_url"
+                                                         t-att-src="this.tpIdentity ? this.tpIdentity.versionedUrl(p.avatar_url) : p.avatar_url"
                                                          t-att-title="p.name"
                                                          class="rounded-circle"
                                                          style="width: 24px; height: 24px; object-fit: cover;"

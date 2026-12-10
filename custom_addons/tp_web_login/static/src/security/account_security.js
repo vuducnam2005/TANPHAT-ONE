@@ -26,6 +26,7 @@ export class AccountSecurity extends Component {
         this.orm = useService("orm");
         this.action = useService("action");
         this.dialog = useService("dialog");
+        this.tpIdentity = this.env.services?.tp_identity || null;
         this.state = proxy({
             data: null,
             error: "",
@@ -61,6 +62,29 @@ export class AccountSecurity extends Component {
 
     get initials() {
         return initialsOf(this.state.data?.name || this.state.data?.login);
+    }
+
+    get avatarSrc() {
+        const uid = this.state.data?.user_id;
+        if (!uid) {
+            return "";
+        }
+        if (this.tpIdentity) {
+            const partnerId = this.tpIdentity.partnerId || this.state.data?.partner_id;
+            if (partnerId && this.tpIdentity.partnerId === partnerId && this.tpIdentity.avatarUrl) {
+                return this.tpIdentity.avatarUrl;
+            }
+            const ver = this.state.avatarVersion ? `local-${this.state.avatarVersion}` : "";
+            return this.tpIdentity.versionedUrl("res.users", uid, "avatar_128", ver);
+        }
+        return `/web/image/res.users/${uid}/avatar_128?v=${this.state.avatarVersion}`;
+    }
+
+    get isAvatarFailed() {
+        if (this.tpIdentity && this.state.data?.user_id && !this.state.avatarVersion) {
+            return this.tpIdentity.avatarFailed;
+        }
+        return this.state.avatarFailed;
     }
 
     get totalPages() {
@@ -132,7 +156,10 @@ export class AccountSecurity extends Component {
         return value ? formatDateTime(deserializeDateTime(value)) : "Chưa có dữ liệu";
     }
 
-    onAvatarError() {
+    onAvatarError(ev) {
+        if (this.tpIdentity) {
+            this.tpIdentity.markAvatarFailed(ev);
+        }
         this.state.avatarFailed = true;
     }
 
@@ -393,8 +420,14 @@ export class AccountSecurity extends Component {
                 values || { lang: this.state.lang, tz: this.state.tz },
             ]);
             this.state.saved = true;
-            this.state.avatarFailed = false;
-            this.state.avatarVersion++;
+            if (values && "image_1920" in values) {
+                this.state.avatarFailed = false;
+                this.state.avatarVersion++;
+                if (this.tpIdentity) {
+                    this.tpIdentity.resetAvatarFailure();
+                    await this.tpIdentity.refreshCurrent();
+                }
+            }
         } catch (error) {
             this.state.serverError = saveError(error, { verb: "lưu tùy chọn cá nhân" });
             this.state.error = error?.data?.message || "Chưa lưu được tùy chọn cá nhân.";

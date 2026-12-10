@@ -56,6 +56,7 @@ export class TpTodoDetailDrawer extends Component {
         this.dialog = useService("dialog");
         this.notification = useService("notification");
         this.actionService = useService("action");
+        this.tpIdentity = this.env.services?.tp_identity || null;
         this.selfUserId = user.userId;
         this.createToken = uuid();
         this.commentToken = uuid();
@@ -144,6 +145,10 @@ export class TpTodoDetailDrawer extends Component {
 
     formatBytes(size) {
         return formatBytes(size);
+    }
+
+    avatarUrl(url) {
+        return this.tpIdentity && url ? this.tpIdentity.versionedUrl(url) : (url || "");
     }
 
     async loadDetail(taskId) {

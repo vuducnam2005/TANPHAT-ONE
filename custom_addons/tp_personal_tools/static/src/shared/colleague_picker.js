@@ -11,6 +11,7 @@ export class TpColleaguePicker extends Component {
 
     setup() {
         this.orm = useService("orm");
+        this.tpIdentity = this.env.services?.tp_identity || null;
         this.debounceTimer = null;
         this.reqSeq = 0;
         this.state = proxy({
@@ -18,6 +19,7 @@ export class TpColleaguePicker extends Component {
             open: false,
             loading: false,
             results: [],
+            chipsExpanded: false,
         });
 
         useListener(window, "pointerdown", (ev) => {
@@ -42,6 +44,25 @@ export class TpColleaguePicker extends Component {
 
     get selectedKeyField() {
         return this.props.keyField || "user_id";
+    }
+
+    avatarUrl(url) {
+        return this.tpIdentity && url ? this.tpIdentity.versionedUrl(url) : (url || "");
+    }
+
+    get visibleSelectedItems() {
+        if (this.state.chipsExpanded || this.selectedItems.length <= 6) {
+            return this.selectedItems;
+        }
+        return this.selectedItems.slice(0, 6);
+    }
+
+    get hiddenSelectedCount() {
+        return Math.max(0, this.selectedItems.length - this.visibleSelectedItems.length);
+    }
+
+    toggleChipsExpanded() {
+        this.state.chipsExpanded = !this.state.chipsExpanded;
     }
 
     isSelected(item) {
