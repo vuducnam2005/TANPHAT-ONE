@@ -1,5 +1,10 @@
 # TPD Holding — Nhật ký thay đổi
 
+## CHG-20261210-008 — 2026-12-10 — Đồng bộ checkpoint của biên nhận sau hiệu đính câu chữ
+
+- Hiệu đính status/changelog sau lần finish 007 làm hash ở commit tài liệu `759b4156` bị lệch; checker từ chối dùng lại cùng ID. Ghi phiên hiệu đính mới để tái tạo state/hash đúng, giữ nguyên lịch sử và bằng chứng kiểm tra 007.
+- Chỉ tài liệu, không đổi SHA/runtime Production `6a066c72`; tiếp tục lỗi CSS Bảng chấm công sau khi đóng và đồng bộ handoff main/dev.
+
 ## CHG-20261210-007 — 2026-12-10 — Biên nhận Production `rel-20261210-003`: 5 hạng mục và migration avatar `20.0.1.32.0`
 
 - `6a066c72bbefd892b52c9c73407d43c70ddb9c5b`, image `tanphat-one-prod:rel-20261210-003`, `RELEASE_003_EXIT=0`, `USER-STANDING-20261208-TPD-AUTO`; nguồn runtime khớp DEV `1cb12a45`. `rel-20261210-002` đã hủy ở lệnh build, không phát hành.
