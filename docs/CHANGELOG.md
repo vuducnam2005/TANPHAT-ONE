@@ -1,5 +1,12 @@
 # TPD Holding — Nhật ký thay đổi
 
+## CHG-20261210-010 — 2026-12-10 — Biên nhận Production `rel-20261210-004` (`97bef045`) cho ATT-BOARD-CSS-001
+
+- Hoàn tất bước kiểm sau phát hành phiên Codex để dở: health `200`, `X-TP-Release: 97bef045`, backup `prod-env\20261210T174646` đã kiểm SHA-256, bundle CSS công khai mới (`d1bcf05`) chứa 47 quy tắc `.o_tp_att_board`.
+- Đối soát chấm công trước 10/12 giống hệt; avatar còn trống `0`; log 45 phút `0` ERROR; đồng bộ tự động chạy; VM admin/ENTI/9router bình thường; ổ C: 13,79 GB trống.
+- Chưa nghiệm thu bằng mắt màn bảng công trên tài khoản thật (không có phiên đăng nhập). `tpone.tadic.vn` đang trỏ Production `8069`. Chi tiết: [nghiệm thu](demo/ATT_BOARD_CSS_001_ACCEPTANCE.md).
+- Phiên này không build, khởi động lại hay nâng cấp thêm; chỉ kiểm chỉ đọc và cập nhật tài liệu.
+
 ## CHG-20261210-009 — 2026-12-10 — ATT-BOARD-CSS-001: khôi phục stylesheet Bảng chấm công sau đợt gỡ matrix cũ
 
 - `tp_hr_attendance 20.0.5.2.1`: tách phần style bảng còn dùng sang `board/board.scss`, thêm vào bundle trước `attendance.scss`; scope riêng cho Bảng chấm công, giữ màu nghỉ/ghi chú, căn cột, grid, tên nhân viên và hành vi cuộn responsive. Không khôi phục chức năng cũ hoặc thay backend/nghiệp vụ/quyền.

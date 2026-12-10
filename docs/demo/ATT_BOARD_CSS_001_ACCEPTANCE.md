@@ -24,3 +24,11 @@ Yêu cầu trực tiếp ngày `10/12/2026`: hoàn tất gói 5 hạng mục tr�
 - Inventory [ATT-SHEET01](../ui/TP_TABLE_FILTER_INVENTORY.md) giữ tiêu chí, backend scope/count/pager/export cũ; N/A bộ lọc mới vì đây chỉ là sửa stylesheet. Không thêm form lưu nên quy tắc validation backend/InlineErrors giữ nguyên.
 - Không chạy lại suite nghiệp vụ/model hoặc bộ React legacy vì không đổi logic đó. Chưa thử trên thiết bị di động vật lý hoặc làm lại UAT đầy đủ filter/export; viewport/mobile ở đây là kiểm tra kỹ thuật.
 - Phát hành DEV/Production còn là bước kế tiếp của CHG-20261210-009; chỉ ghi hoàn tất sau khi kiểm đúng SHA, bundle công khai, dữ liệu và trạng thái VPS/router theo runbook.
+
+## Phát hành `rel-20261210-004` (CHG-20261210-010)
+
+- DEV `51c90c80` (`127.0.0.1:8079`, `dev-review`); Production `97bef045` — health `200`, `X-TP-Env: production`.
+- Backup `C:\TANPHAT-backups\prod-env\20261210T174646` (dump SHA-256 `E664C356…B90B6D`, filestore `331DA781…9CF95E`); image rollback `tanphat-one-prod:rel-20261210-003` giữ nguyên. Không có migration ở bản này: rollback ứng dụng bằng `TP_RELEASE_TAG=rel-20261210-003`.
+- Bundle công khai `web.assets_web.min.css` (`d1bcf05`, tạo sau nâng cấp) `200`, 47 quy tắc `.o_tp_att_board`: khung `overflow: auto`, lưới viền `1px`, header/cột ghim.
+- Dữ liệu, log, đồng bộ và hạ tầng: xem CHG-20261210-010 trong [trạng thái dự án](../PROJECT_STATUS.md).
+- Còn lại: nghiệm thu bằng mắt `/app/cham-cong/bang-cong` trên tài khoản thật (`Ctrl+F5`), vì phiên kiểm không có đăng nhập TPD.
