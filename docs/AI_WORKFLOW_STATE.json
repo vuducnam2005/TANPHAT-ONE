@@ -1,18 +1,18 @@
 {
   "schema_version": 1,
   "scope_version": 1,
-  "updated_at": "2026-12-10T17:45:35.244917+00:00",
-  "last_change_id": "CHG-20261211-003",
+  "updated_at": "2026-12-10T17:58:07.181920+00:00",
+  "last_change_id": "CHG-20261211-004",
   "code_digest": "4513be9043b8a0c5cd8da4323307bdf9f1e644558c02ddf172ccd3d60d3d0094",
   "code_file_count": 998,
   "documentation": {
-    "docs/PROJECT_STATUS.md": "dd0b529a9f55883eed7c65c1ba1ed676a3a49ba513c3500561209c3d26482060",
-    "docs/CHANGELOG.md": "a6b6d041090afea0a936565513130ea90c9db9ed48a04ff86c0b070ed60bfd5c",
+    "docs/PROJECT_STATUS.md": "391a1b894dcb4cbdc488bf9f370f29c2b0f8603fa72a0dac3570d5fb088f629c",
+    "docs/CHANGELOG.md": "3ce9534ae298c21d00ecc04e7483af95209de0de82d4d4294b31d5138b8fd55b",
     "AGENTS.md": "a2663b4bb80336bd94814fff6af458594046b409d08ccdff70d51798c4c51c28",
     "README_TANPHAT.md": "405fa341eb32b5cfa3d590f5ba8c68dc181026c7cfc2a851dbfd37fb27bc9bf2",
     "docs/AI_CHANGE_WORKFLOW.md": "4ddfe38288530a0998e9e298d567046a8365281eb59d3c5f0cb7573d3949992d",
     "docs/ROADMAP.md": "94d80e67a9a67acf82a35cf7bce4d78cbeb2a3e00cd1bac71204ecb6a29c853e",
-    "docs/DECISIONS.md": "083bedd903e27731cd97a1e4a242157adfeda57c78625658622c43504d9266e0",
+    "docs/DECISIONS.md": "b3936350c7b650a159a088bcb1b85d4ff6e40b1a10d63f61dafef40e07c3fbdd",
     "docs/HANDOFF_TEMPLATE.md": "c7f2182efec0f0f66ac133dc7926f619b5935db5ba65d477b88830a3b2346471",
     "docs/architecture/TP_BUSINESS_WORKFLOW.md": "19ebb25e053b977c4b31763f55c960941c2ac00df58b782aba39fc5302bef326",
     "docs/architecture/TP_DATABASE_DESIGN.md": "a5f098aa502f1cac3e0e9465c692c6cfed643dce869753eecea3b4d0ed99526a",
@@ -20,6 +20,6 @@
     "docs/architecture/TP_PRODUCT_NAMING.md": "fee6aa742efdf781e2aa78ae3110630aac25b36e179b650dbe330e0577636e5c"
   },
   "reported_checks": [
-    "New deferred roster/selection regression red before fix, 15/15 PASS after independent roster sequence; JS syntax and diff-check PASS; 001 own build stopped before Production upgrade, current97bef045 healthy; final DEV retest pending"
+    "Final main package custom_addons/scripts equal final tested DEV 255fea6e; 15 lifecycle tests PASS; DEV 2-context focused UI plus earlier broad 21 module/role regression recorded; branch policy/handoff hashes resealed; rel-20261211-002 pending Production"
   ]
 }
