@@ -1,5 +1,10 @@
 # TPD Holding — Nhật ký thay đổi
 
+## CHG-20261211-004 — 2026-12-11 — ASYNC-LIFECYCLE-001: chốt source cuối trên DEV và gói rel-20261211-002
+
+- DEV 255fea6e / personal tools 20.0.2.4.2, hai QA contexts và 20 điều hướng/context, mode/search/dialog/picker/reconnect/mobile, 0 lỗi ứng dụng; 15 deferred lifecycle tests PASS. Giữ rõ focused retest sau correction và broad regression 21 module/role ở source trước có cùng phần còn lại.
+- Seal main runtime source bằng DEV đã kiểm; checker theo từng nhánh. Tag 001 dừng trước nâng cấp, final tag 002 dùng backup mới và ủy quyền USER-STANDING-20261208-TPD-AUTO; chưa báo RELEASED khi chưa có hậu kiểm.
+
 ## CHG-20261211-003 — 2026-12-11 — ASYNC-LIFECYCLE-001: tách generation roster, giữ callback lựa chọn đang chờ
 
 - Deferred regression chứng minh mở/đóng roster có thể bỏ onChange của lựa chọn đang chờ; tách roster sequence khỏi preview, vẫn chặn roster cũ. tp_personal_tools 20.0.2.4.2, test 15/15 PASS, syntax/diff-check PASS.
