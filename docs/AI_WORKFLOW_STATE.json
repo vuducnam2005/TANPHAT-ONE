@@ -1,18 +1,18 @@
 {
   "schema_version": 1,
   "scope_version": 1,
-  "updated_at": "2026-12-10T17:19:14.025391+00:00",
-  "last_change_id": "CHG-20261211-001",
+  "updated_at": "2026-12-10T17:38:24.471701+00:00",
+  "last_change_id": "CHG-20261211-002",
   "code_digest": "3df43ff69a3939dab6baefc0ad336356cd2cc4f4f87811e559cf75a18375c191",
   "code_file_count": 998,
   "documentation": {
-    "docs/PROJECT_STATUS.md": "da6a93eaeccfe1b9852b3e1265fb2a791a07ae59450f24c44d474f1305984378",
-    "docs/CHANGELOG.md": "f02bf44cbe779f63f1b15d9876d9b3c5fa80b88efed86c486e232810e61707d3",
+    "docs/PROJECT_STATUS.md": "7ca0704b0ad5fb8d9cd43747461ed86f3a8b1a64c2434eb4b97ef9da9d5d405a",
+    "docs/CHANGELOG.md": "7554d7e4a87d5603db2d9285b94362860bf4bb05150387503056d1d185bab134",
     "AGENTS.md": "a2663b4bb80336bd94814fff6af458594046b409d08ccdff70d51798c4c51c28",
     "README_TANPHAT.md": "405fa341eb32b5cfa3d590f5ba8c68dc181026c7cfc2a851dbfd37fb27bc9bf2",
     "docs/AI_CHANGE_WORKFLOW.md": "4ddfe38288530a0998e9e298d567046a8365281eb59d3c5f0cb7573d3949992d",
     "docs/ROADMAP.md": "94d80e67a9a67acf82a35cf7bce4d78cbeb2a3e00cd1bac71204ecb6a29c853e",
-    "docs/DECISIONS.md": "083bedd903e27731cd97a1e4a242157adfeda57c78625658622c43504d9266e0",
+    "docs/DECISIONS.md": "b3936350c7b650a159a088bcb1b85d4ff6e40b1a10d63f61dafef40e07c3fbdd",
     "docs/HANDOFF_TEMPLATE.md": "c7f2182efec0f0f66ac133dc7926f619b5935db5ba65d477b88830a3b2346471",
     "docs/architecture/TP_BUSINESS_WORKFLOW.md": "19ebb25e053b977c4b31763f55c960941c2ac00df58b782aba39fc5302bef326",
     "docs/architecture/TP_DATABASE_DESIGN.md": "a5f098aa502f1cac3e0e9465c692c6cfed643dce869753eecea3b4d0ed99526a",
@@ -20,6 +20,6 @@
     "docs/architecture/TP_PRODUCT_NAMING.md": "fee6aa742efdf781e2aa78ae3110630aac25b36e179b650dbe330e0577636e5c"
   },
   "reported_checks": [
-    "Lifecycle actual component/bus 14/14 PASS (baseline 14 FAIL); Playwright local 2 contexts 21 module/role cases PASS, intentional offline resource errors separate; Odoo personal/Request 37/37 PASS; Identity/Avatar 16/16 PASS after fixture fixes; concurrency 5/5 zero overlap cleanup PASS; JS/XML/5 manifests/ruff/diff-check PASS; DEV/PROD pending"
+    "Production package custom_addons and scripts equal tested DEV runtime 3047176b; DEV exact runtime browser 21 role/module cases PASS; re-record branch-specific historical policy/handoff hashes after cherry-pick; no application changes"
   ]
 }

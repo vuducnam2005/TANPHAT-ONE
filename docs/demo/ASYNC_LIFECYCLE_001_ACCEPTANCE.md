@@ -1,6 +1,6 @@
 # ASYNC-LIFECYCLE-001 — Vòng đời async và hồi quy TPD Holding
 
-Task nhận 10/12/2026; kiểm sang ngày 11/12 theo Asia/Saigon. Change `CHG-20261211-001`. Người dùng cho phép phiên chính trực tiếp sửa và triển khai. Trạng thái: LOCAL_VERIFIED / DEV_PROD_PENDING.
+Task nhận 10/12/2026; kiểm sang ngày 11/12 theo Asia/Saigon. Change `CHG-20261211-001`. Người dùng cho phép phiên chính trực tiếp sửa và triển khai. Trạng thái: DEV_VERIFIED / PROD_PENDING.
 
 ## Baseline và nguyên nhân
 
@@ -39,7 +39,7 @@ Hai lỗi fixture mở rộng đã được sửa và kiểm lại; không phả
 - Upgrade 4 module local đầu tiên exit 0; bản cuối thêm Request sẽ được kiểm trên DEV. Backend bổ sung personal tools + Request workflow: **0 failed / 0 errors of 37 tests**, exit 0. Concurrency hai cursor/transaction: **5/5**, 0 overlapping confirmed, cleanup 6 event + 2 room. Log `backend-final.log` / `concurrency.log`.
 - JS syntax, 5 manifest AST, XML picker, ruff E9/F cho hai test HR và `git diff --check`: PASS; workflow finish/check thực hiện trước commit.
 - Mở rộng Home/ENTI/Identity/Avatar ban đầu `1 failed, 1 error of 42`: test Identity giả định DB đang Production trong khi test DB là DEV; fixture avatar hardcode TP901/902 đã retired. Sửa **test fixture**, không đổi policy/backend: chọn mã hợp lệ chưa retired trong công ty QA mới (không xóa audit hoặc vượt dải mã), đặt rõ mode Production trong test kiểm hai mode. Chạy lại Identity+Avatar: **0 failed / 0 errors of 16 tests**, exit 0 (`identity-verified.log`). Home/ENTI không có test failure trong lượt mở rộng; không gộp các lượt thành một báo cáo all-suite xanh giả.
-- Lượt UI cuối trên local trước hai sửa reconnect/roster nhỏ; chính gói source cuối sẽ được chạy lại trên DEV trước release.
+- Lượt UI cuối trên local trước hai sửa reconnect/roster nhỏ; **source cuối đã được kiểm lại trên DEV 3047176b** như biên nhận bên dưới.
 
 ## Rà soát toàn addon và giới hạn
 
@@ -51,7 +51,10 @@ Bằng chứng nhạy cảm ở worktree `.local/async-lifecycle/`: before-unit*
 
 ## DEV / Production / bảo vệ hạ tầng
 
-PENDING: commit/SHA, DEV exact SHA + kiểm browser, tag/main, backup/hash/TOC, public health/asset/log/dữ liệu, postrelease read-only UI và cleanup QA.
+- Source commit dev `3047176b03260391ca6c96e2ba3dd6bb97c50d60` đã push; DEV origin 8079 healthy `dev-review` / `3047176b`, 5 module upgrade đạt. DEV browser 21 cases / 2 contexts / 20 điều hướng mỗi context, 0 lỗi ứng dụng, 2 injected offline resource errors riêng. 360/390/768/1440 + trace, UI modules như local. Không lưu meeting hoặc replay write. Script DEV là bản riêng của test đã commit, chỉ thay timeout khởi tạo 45→180 s và load→DOMContentLoaded sau cold GET 90,5 s; giữ lỗi timeout đầu trong log.
+- DEV ban đầu 0 phòng; tạo một phòng QA-LIFECYCLE-20261211 làm fixture cho kiểm form. Lượt thiếu fixture đã ghi lỗi disabled button, không gọi đó là lỗi ứng dụng. Cleanup room (chỉ khi 0 event liên kết) và hai actor QA bắt buộc; không tạo fixture Production.
+- Public baseline asset `/web/assets/f87ad9d/web.assets_web.min.js` GET 200 / 10 734 622 bytes; marker callback dùng chung true, custom model mới false. Đây là đối chiếu thực tế với asset trong thông tin lỗi.
+- Main candidate runtime source bằng dev 3047176b; doc/handoff hashes được ghi lại trên từng nhánh vì policy docs lịch sử khác nhau, không sửa JSON tay hoặc báo checker trước đó là PASS. Tag dự kiến rel-20261211-001. Backup/release/public hậu kiểm/cleanup: PENDING.
 
 Căn cứ phát hành: USER-STANDING-20261208-TPD-AUTO. Chỉ upgrade/recreate app Odoo liên quan; không restore DEV sang Production. Rollback dự kiến app-only về rel-20261210-004 do không đổi schema; nếu cần restore dữ liệu phải theo runbook và phê duyệt riêng.
 
