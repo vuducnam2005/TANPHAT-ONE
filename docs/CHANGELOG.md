@@ -1,12 +1,35 @@
 # TPD Holding — Nhật ký thay đổi
 
+## CHG-20261210-008 — 2026-12-10 — Đồng bộ checkpoint của biên nhận sau hiệu đính câu chữ
+
+- Hiệu đính status/changelog sau lần finish 007 làm hash ở commit tài liệu `759b4156` bị lệch; checker từ chối dùng lại cùng ID. Ghi phiên hiệu đính mới để tái tạo state/hash đúng, giữ nguyên lịch sử và bằng chứng kiểm tra 007.
+- Chỉ tài liệu, không đổi SHA/runtime Production `6a066c72`; tiếp tục lỗi CSS Bảng chấm công sau khi đóng và đồng bộ handoff main/dev.
+
+## CHG-20261210-007 — 2026-12-10 — Biên nhận Production `rel-20261210-003`: 5 hạng mục và migration avatar `20.0.1.32.0`
+
+- `6a066c72bbefd892b52c9c73407d43c70ddb9c5b`, image `tanphat-one-prod:rel-20261210-003`, `RELEASE_003_EXIT=0`, `USER-STANDING-20261208-TPD-AUTO`; nguồn runtime khớp DEV `1cb12a45`. `rel-20261210-002` đã hủy ở lệnh build, không phát hành.
+- Backup `prod-env\20261210T161609`: dump `10672686` B, TOC `17413`, pause `41.4s`; PRE/POST số đếm 9 bảng khớp `10|45|2|33|1|31|1559|27|3`. Token avatar `45/45` nhân viên, `33/33` đối tác tài khoản; queue email cuộc họp/email alarm `0`.
+- Public health/login và CSS/JS `200`, SHA đúng; marker banner/picker/avatar đủ, 4 route nội bộ ẩn danh `303`; log sau warm `0` lỗi. VM admin Running/Operating normally, server router healthy, laptop router `307`, container ngoài phạm vi không đổi StartedAt/RestartCount.
+- Bổ sung [biên nhận đầy đủ](demo/TPD_FIVE_20261210_ACCEPTANCE.md) và inventory PT-MEETSEL01/02 (scope/count/search, N/A pager/export, preview tối đa 500); không chạy lại test fixture trên Production. Lượt biên nhận chỉ sửa tài liệu, không đổi runtime sau SHA phát hành.
+- Người dùng giao trực tiếp phiên này kiểm tra và sửa lỗi mất CSS bảng chấm công tại `/app/cham-cong/bang-cong`; đây là bước kế tiếp sau khi đóng biên nhận, không coi health/bundle PASS là nghiệm thu toàn bộ giao diện.
+
+## CHG-20261210-006 — 2026-12-10 — Gộp 5 hạng mục với bản vá phiên bản migration avatar để phát hành `rel-20261210-003`
+
+- Tích hợp bản vá đã commit `1cb12a45` trên `7bb6981f`; addon tree khớp `1cb12a45`, không thêm logic ứng dụng. Bản vá chuyển migration khởi tạo token ảnh lên `20.0.1.32.0` để Odoo chạy trên Production đã ở `20.0.1.31.0`.
+- Người dùng xác nhận đã dừng phiên Claude cũ; dừng riêng build của 002 khi Production vẫn `77e25565` / health 200, trước bước nâng cấp. `rel-20261210-002` không phát hành; mã thoát 1 là kết quả dừng build có chủ đích. Backup chuẩn bị 002 giữ tại `prod-env\20261210T154859`; bản 003 sẽ backup mới.
+- DEV trước tích hợp: bundle CSS/JS HTTP 200, đủ marker; migration chạy lại an toàn, token còn thiếu 0, rollback lượt kiểm. Test chức năng gốc tham chiếu [nghiệm thu](demo/TPD_FIVE_20261210_ACCEPTANCE.md); tiếp tục cổng DEV/Production, chưa ghi nhận phát hành 003 ở mục này.
+- Giữ biên nhận 001 từ `f92b5282`. Hai phiên đã dùng trùng ID 003; hợp nhất nội dung có nguồn dưới mục 003, không đổi ID lịch sử để tạo lần nghiệm thu mới.
+- Cổng DEV thực chạy: health `200` / SHA `1cb12a45` / `dev-review`, container healthy, HR `20.0.1.32.0` installed, token nhân viên `39/39`, neutralized=True; AST manifest/migration `2/2`, static assets không đổi so với bản đã warm/verify.
+
 ## CHG-20261210-004 — 2026-12-10 — Cho migration ảnh đại diện của CHG-20261210-002 chạy được trên Production (`tp_hr_workspace 20.0.1.32.0`)
 
 - Production đã ở `tp_hr_workspace 20.0.1.31.0` sau `rel-20261210-001`, nên `migrations/20.0.1.30.0` (gán `tp_avatar_seq`/`tp_avatar_version` cho nhân viên và đối tác chưa có) sẽ bị Odoo bỏ qua. Chuyển thư mục sang `migrations/20.0.1.32.0`, nâng manifest lên `20.0.1.32.0`; nội dung migration giữ nguyên (chỉ sửa nhãn log), chỉ ghi bản ghi còn trống nên chạy lại an toàn trên DEV.
 - Kiểm local: nâng `20.0.1.31.0 → 20.0.1.32.0` trên `tp_tanphat_test` `rc=0`, 83 nhân viên + 43 đối tác được gán, còn trống `0`. Test `TestAvatarSyncAndOrgMenu` không chạy được trên DB test vì mã TP901 đang bị hồ sơ QA của CHG-20261210-002 giữ (dữ liệu DB test, không do thay đổi này).
 - Trong lúc chưa phát hành, code vẫn chạy nhờ dự phòng theo `write_date` khi token trống.
 
-## CHG-20261210-003 — 2026-12-10 — Biên nhận phát hành Production `rel-20261210-001` (`https://tpdholding.vn`) cho CHG-20261210-001
+## CHG-20261210-003 — 2026-12-10 — Biên nhận Production `rel-20261210-001` và ghi chú chuẩn bị 5 hạng mục từ hai phiên
+
+- **Nguồn bị trùng ID, đã hợp nhất:** `f92b5282` ghi biên nhận 001; `7bb6981f` ghi bước đóng gói 5 hạng mục. Ở thời điểm chuẩn bị, cherry-pick `2aa0f066` trên `77e25565`, đối chiếu addon tree khớp DEV `d7e8d02a`, giữ diff chưa commit của workspace chính; 7 module DEV installed, login 200, test gốc tại [nghiệm thu](demo/TPD_FIVE_20261210_ACCEPTANCE.md). Ghi chú cũ chờ 001 rồi phát hành 002 đã được thay bằng diễn biến thực tại CHG-20261210-006.
 
 - `main` `77e25565` (chỉ CHG-20261210-001), 7 module, backup `C:\TANPHAT-backups\prod-env\20261210T150250` đã kiểm (dump SHA-256 `E4A13365…`, filestore `9B8AFCF4…`), health `200`, `X-TP-Release: 77e25565`; DEV `d7e8d02a`.
 - Đối soát ngày < 10/12 giống hệt trên cả hai môi trường; 39 mã máy chuyển sang `source.code`; bảng/model cũ và metadata mồ côi `0`; tên công ty Production `Công ty cổ phần Tấn Phát` (id 1 giữ nguyên); đồng bộ tự động chạy lại bình thường.

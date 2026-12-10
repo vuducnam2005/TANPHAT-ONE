@@ -1,17 +1,17 @@
 {
   "schema_version": 1,
   "scope_version": 1,
-  "updated_at": "2026-12-10T09:04:09.214983+00:00",
-  "last_change_id": "CHG-20261210-004",
-  "code_digest": "6858e538c589b5a1b228d3143bc3e9ce56e5eb18d65fd35d6bf037bc50091acf",
-  "code_file_count": 1004,
+  "updated_at": "2026-12-10T09:55:37.375292+00:00",
+  "last_change_id": "CHG-20261210-008",
+  "code_digest": "64e192edb227dc43cfa8012c43b78515396c09f45f5117c0131528ce2b50dc4e",
+  "code_file_count": 998,
   "documentation": {
-    "docs/PROJECT_STATUS.md": "981c6f2d158b688543684d3449f05b158b0b96c504232ddd91b209b4d0ead7b1",
-    "docs/CHANGELOG.md": "b31f7efdd420e10b3e0fa833a520f1bd1e334d8d995e3b1abb556b8e83ceed42",
+    "docs/PROJECT_STATUS.md": "641c878c78d843993b48cdf4e01fd18fd7d9402d3f45f6fcdcc3627595776506",
+    "docs/CHANGELOG.md": "767c8b230529fad0c339a78c96b0784ce32caf3a93468c5e13a5eb1c0ede5a9f",
     "AGENTS.md": "a2663b4bb80336bd94814fff6af458594046b409d08ccdff70d51798c4c51c28",
     "README_TANPHAT.md": "405fa341eb32b5cfa3d590f5ba8c68dc181026c7cfc2a851dbfd37fb27bc9bf2",
     "docs/AI_CHANGE_WORKFLOW.md": "4ddfe38288530a0998e9e298d567046a8365281eb59d3c5f0cb7573d3949992d",
-    "docs/ROADMAP.md": "eb762826b3aa52ff6c476bcf4a61100e2b1a1ff2c685680a9f0b5771b4b8aeca",
+    "docs/ROADMAP.md": "94d80e67a9a67acf82a35cf7bce4d78cbeb2a3e00cd1bac71204ecb6a29c853e",
     "docs/DECISIONS.md": "083bedd903e27731cd97a1e4a242157adfeda57c78625658622c43504d9266e0",
     "docs/HANDOFF_TEMPLATE.md": "c7f2182efec0f0f66ac133dc7926f619b5935db5ba65d477b88830a3b2346471",
     "docs/architecture/TP_BUSINESS_WORKFLOW.md": "19ebb25e053b977c4b31763f55c960941c2ac00df58b782aba39fc5302bef326",
@@ -20,6 +20,6 @@
     "docs/architecture/TP_PRODUCT_NAMING.md": "fee6aa742efdf781e2aa78ae3110630aac25b36e179b650dbe330e0577636e5c"
   },
   "reported_checks": [
-    "tp_hr_workspace 20.0.1.31.0 -> 20.0.1.32.0 upgrade rc=0 on tp_tanphat_test; avatar backfill migration filled 83 employees + 43 partners, 0 left empty; TestWorkLocationSync pass; TestAvatarSyncAndOrgMenu blocked by test-DB code TP901 held by CHG-002 QA record"
+    "Documentation-only sync of main release receipt and checkpoint correction to dev; runtime source unchanged from 1cb12a45; inserted only new picker inventory section, preserved dev-specific existing rows; no build/restart/upgrade"
   ]
 }
