@@ -1,13 +1,13 @@
 {
   "schema_version": 1,
   "scope_version": 1,
-  "updated_at": "2026-12-10T09:55:37.375292+00:00",
-  "last_change_id": "CHG-20261210-008",
-  "code_digest": "64e192edb227dc43cfa8012c43b78515396c09f45f5117c0131528ce2b50dc4e",
+  "updated_at": "2026-12-10T10:37:02.820222+00:00",
+  "last_change_id": "CHG-20261210-009",
+  "code_digest": "4053356a418f9f332225d1913f990b75eb2877502c0eb7ef2fb7aa8cd871fec4",
   "code_file_count": 998,
   "documentation": {
-    "docs/PROJECT_STATUS.md": "641c878c78d843993b48cdf4e01fd18fd7d9402d3f45f6fcdcc3627595776506",
-    "docs/CHANGELOG.md": "767c8b230529fad0c339a78c96b0784ce32caf3a93468c5e13a5eb1c0ede5a9f",
+    "docs/PROJECT_STATUS.md": "68dbe3477474a2e8b8ce6971073d556be6e561cad583642a72446c3eabe90345",
+    "docs/CHANGELOG.md": "9cae4d8ca83e400ad74b6d377a6494add9bf352bfa48a32398725480937d624f",
     "AGENTS.md": "a2663b4bb80336bd94814fff6af458594046b409d08ccdff70d51798c4c51c28",
     "README_TANPHAT.md": "405fa341eb32b5cfa3d590f5ba8c68dc181026c7cfc2a851dbfd37fb27bc9bf2",
     "docs/AI_CHANGE_WORKFLOW.md": "4ddfe38288530a0998e9e298d567046a8365281eb59d3c5f0cb7573d3949992d",
@@ -20,6 +20,6 @@
     "docs/architecture/TP_PRODUCT_NAMING.md": "fee6aa742efdf781e2aa78ae3110630aac25b36e179b650dbe330e0577636e5c"
   },
   "reported_checks": [
-    "Documentation-only sync of main release receipt and checkpoint correction to dev; runtime source unchanged from 1cb12a45; inserted only new picker inventory section, preserved dev-specific existing rows; no build/restart/upgrade"
+    "Sass compile5860B, manifest asset order and Node syntax OK; local tp_tanphat_test upgrade exit0; baseline missing-style failure reproduced; Edge headless12 viewport/mode cases PASS with69 rows, no pageerrors/doc overflow/sticky column overlap; before/after screenshots inspected; local-only QA archived and owned HTTP test stopped; no model/data/security/filter/export change"
   ]
 }

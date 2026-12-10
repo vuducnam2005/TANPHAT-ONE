@@ -1,5 +1,11 @@
 # TPD Holding — Nhật ký thay đổi
 
+## CHG-20261210-009 — 2026-12-10 — ATT-BOARD-CSS-001: khôi phục stylesheet Bảng chấm công sau đợt gỡ matrix cũ
+
+- `tp_hr_attendance 20.0.5.2.1`: tách phần style bảng còn dùng sang `board/board.scss`, thêm vào bundle trước `attendance.scss`; scope riêng cho Bảng chấm công, giữ màu nghỉ/ghi chú, căn cột, grid, tên nhân viên và hành vi cuộn responsive. Không khôi phục chức năng cũ hoặc thay backend/nghiệp vụ/quyền.
+- Tái hiện baseline bằng browser thật trên test: thiếu scrollport, viền 0, header static, nút tên border 2px; sau sửa Edge headless 12 ca viewport/mode PASS, pageerror 0, document overflow 0, cột không chồng nhau; Sass compile và nâng module test đạt. [Chi tiết](demo/ATT_BOARD_CSS_001_ACCEPTANCE.md).
+- Bổ sung test hồi quy read-only, cập nhật inventory ATT-SHEET01; QA account chỉ trên test đã vô hiệu hóa, HTTP test riêng đã dừng. Chờ DEV và phát hành TPD đúng SHA; chưa ghi nhận Production 004 ở mục này.
+
 ## CHG-20261210-008 — 2026-12-10 — Đồng bộ checkpoint của biên nhận sau hiệu đính câu chữ
 
 - Hiệu đính status/changelog sau lần finish 007 làm hash ở commit tài liệu `759b4156` bị lệch; checker từ chối dùng lại cùng ID. Ghi phiên hiệu đính mới để tái tạo state/hash đúng, giữ nguyên lịch sử và bằng chứng kiểm tra 007.

@@ -386,7 +386,7 @@ Bảng `action_board` / RPC `tp_sheet` giữ bộ lọc phòng ban, nhân viên,
 
 | ID | Màn / action | Tiêu chí lọc & phạm vi bắt buộc | Count / phân trang / xuất | Coverage |
 | --- | --- | --- | --- | --- |
-| ATT-SHEET01 | Bảng chấm công / `action_board` (`/app/nhan-su/cham-cong/bang-cong`) | Kỳ ngày/tuần/tháng/khoảng ngày; phòng ban ID; tên/mã nhân viên; tình trạng ngày; phạm vi company + ACL/record rule backend | Lọc toàn tập trước phân trang; 10/20/50/100, mặc định 100; Xuất Excel dùng đúng bộ lọc và toàn kỳ | Python compile/JS syntax/XML parse PASS; browser authenticated + PC server deploy pending |
+| ATT-SHEET01 | Bảng chấm công / `action_board` (`/app/cham-cong/bang-cong`) | Kỳ ngày/tuần/tháng/khoảng ngày; phòng ban ID; tên/mã nhân viên; tình trạng ngày; phạm vi company + ACL/record rule backend | Lọc toàn tập trước phân trang; 10/20/50/100, mặc định 100; Xuất Excel dùng đúng bộ lọc và toàn kỳ | CHG-20261210-009: hồi quy style authenticated trên DB test, Edge 1440/1920/768/390 × Ngày/Tuần/Tháng (12 ca), 69 dòng giữ nguyên, grid/ghim/cuộn/không tràn document đạt. N/A bộ lọc mới: chỉ SCSS/manifest, giữ logic domain/count/pager/export; không ghi đây là lượt UAT toàn bộ filter/export. DEV/TPD theo biên nhận ATT-BOARD-CSS-001 |
 
 ## ATTENDANCE-DASH-004 — Danh sách nhóm và bảng chấm gần nhất (20/11/2026)
 

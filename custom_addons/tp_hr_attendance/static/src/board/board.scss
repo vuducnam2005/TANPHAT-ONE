@@ -1,0 +1,97 @@
+// The live sheet must not depend on the retired source-matrix viewer's assets.
+// Low-specificity scope keeps approved leave/note colours in attendance.scss authoritative.
+:where(.o_tp_att_board) {
+    .o_tp_att_sheet_wrap {
+        overflow: auto;
+        max-width: 100%;
+        max-height: calc(100vh - 350px);
+        min-height: 160px;
+        background: #fff;
+        border: 1px solid #cbd5e1;
+        border-radius: 10px;
+    }
+
+    .o_tp_att_sheet_table {
+        width: max-content;
+        min-width: 0;
+        border-collapse: separate;
+        border-spacing: 0;
+        font-size: 12.5px;
+
+        th, td {
+            border-right: 1px solid #cbd5e1;
+            border-bottom: 1px solid #cbd5e1;
+            padding: 4px 7px;
+            vertical-align: middle;
+        }
+
+        thead th {
+            position: sticky;
+            top: 0;
+            z-index: 4;
+            background: #eef2f7;
+            color: #1442c7;
+            font-weight: 700;
+            text-align: center;
+        }
+        thead .o_head_tier1 th { height: 36px; }
+        thead .o_head_tier2 th { top: 36px; font-size: 12px; }
+
+        .o_sticky_col { position: sticky; z-index: 3; background: #fff; }
+        thead .o_sticky_col { z-index: 6; background: #eef2f7; }
+        .o_col_stt { left: 0; width: 46px; min-width: 46px; max-width: 46px; text-align: center; }
+        .o_col_code { left: 46px; width: 96px; min-width: 96px; max-width: 96px; white-space: nowrap; text-align: center; }
+        .o_col_name {
+            left: 142px;
+            width: 210px;
+            min-width: 210px;
+            max-width: 210px;
+            text-align: left;
+            box-shadow: 2px 0 4px rgba(15, 23, 42, .06);
+        }
+        thead .o_col_name { text-align: left; }
+        .o_col_machine { min-width: 48px; text-align: center; }
+        .o_col_title { min-width: 92px; max-width: 160px; text-align: center; }
+        .o_col_io { width: 44px; min-width: 44px; max-width: 44px; text-align: center; font-weight: 600; }
+        .o_col_day, .o_matrix_cell { min-width: 50px; text-align: center; font-variant-numeric: tabular-nums; }
+        .o_matrix_cell { height: 25px; padding: 2px 7px; }
+        .o_col_late_group, .o_matrix_late, .o_matrix_absent { min-width: 58px; text-align: center; font-variant-numeric: tabular-nums; }
+        .o_col_note, .o_matrix_note { min-width: 240px; max-width: 380px; }
+        .o_matrix_note { text-align: left; white-space: normal; background: #fff; }
+        .o_matrix_note_text { display: block; white-space: pre-line; line-height: 1.4; font-size: 12px; color: #1e293b; word-break: break-word; }
+
+        thead th.o_weekend { background: #dcdeff; }
+        td.o_weekend { background: #e4e7ff; }
+        .o_tp_att_group_band th { background: #ccf7f7; padding: 5px 10px; text-align: left; font-style: italic; }
+        .o_io_vao { color: #0f172a; background: #f8fafc; }
+        .o_io_ra { color: #475467; background: #fff; }
+        .o_person_ra td, .o_person_ra th { border-bottom-width: 2px; }
+        .o_tp_att_name { white-space: normal; }
+        .o_person_name_btn {
+            border: 0;
+            background: transparent;
+            padding: 0;
+            text-align: left;
+            color: #0f172a;
+            font-weight: 600;
+            cursor: pointer;
+        }
+        .o_person_name_btn:hover .o_tp_att_name { color: var(--att-accent); text-decoration: underline; }
+        .o_time { font-weight: 600; color: #0f172a; }
+        .o_cell_tag { display: block; font-size: 10.5px; font-weight: 600; color: #475467; }
+        td.o_sheet_attention { background: #fff3cd; }
+        td.o_sheet_absent { background: #fee2e2; }
+        td.o_sheet_cleared { box-shadow: inset 0 0 0 1px rgba(185, 28, 28, .28); }
+        .o_sheet_late .o_time { color: #a64200; }
+        .o_admin_editable {
+            cursor: pointer;
+            &:hover { box-shadow: inset 0 0 0 1px #93b8f0; }
+            &:focus-visible { outline: 2px solid #2563eb; outline-offset: -2px; }
+        }
+    }
+
+    @media (max-width: 767.98px) {
+        .o_tp_att_sheet_wrap { max-height: 65vh; }
+        .o_tp_att_sheet_table .o_sticky_col { position: static; box-shadow: none; }
+    }
+}
