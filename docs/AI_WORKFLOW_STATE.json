@@ -1,13 +1,13 @@
 {
   "schema_version": 1,
   "scope_version": 1,
-  "updated_at": "2026-12-10T09:54:48.616558+00:00",
-  "last_change_id": "CHG-20261210-008",
-  "code_digest": "64e192edb227dc43cfa8012c43b78515396c09f45f5117c0131528ce2b50dc4e",
+  "updated_at": "2026-12-10T10:45:35.626142+00:00",
+  "last_change_id": "CHG-20261210-009",
+  "code_digest": "4053356a418f9f332225d1913f990b75eb2877502c0eb7ef2fb7aa8cd871fec4",
   "code_file_count": 998,
   "documentation": {
-    "docs/PROJECT_STATUS.md": "641c878c78d843993b48cdf4e01fd18fd7d9402d3f45f6fcdcc3627595776506",
-    "docs/CHANGELOG.md": "767c8b230529fad0c339a78c96b0784ce32caf3a93468c5e13a5eb1c0ede5a9f",
+    "docs/PROJECT_STATUS.md": "f01d3bcf8941fd3f86256b089abe576e22faeaa4b26926bbb41d27a963498736",
+    "docs/CHANGELOG.md": "889d3d8d3e323ee8fc4d4aabf4180fc49e3beea05354fe99699a6711387cb306",
     "AGENTS.md": "a2663b4bb80336bd94814fff6af458594046b409d08ccdff70d51798c4c51c28",
     "README_TANPHAT.md": "405fa341eb32b5cfa3d590f5ba8c68dc181026c7cfc2a851dbfd37fb27bc9bf2",
     "docs/AI_CHANGE_WORKFLOW.md": "4ddfe38288530a0998e9e298d567046a8365281eb59d3c5f0cb7573d3949992d",
@@ -20,6 +20,6 @@
     "docs/architecture/TP_PRODUCT_NAMING.md": "fee6aa742efdf781e2aa78ae3110630aac25b36e179b650dbe330e0577636e5c"
   },
   "reported_checks": [
-    "Documentation-only checkpoint correction after post-finish wording edit in CHG007; no runtime/source change; prior release/public/SQL/infra checks unchanged; diff check and metadata consistency checked"
+    "Main integration of same verified CHG009; runtime code exactly dev51c90c80; DEV deploy exit0, health200 dev-review, installed5.2.1 neutralizedTrue, CSS200 2382838B all board markers, errors0 and VM Running before/after; inherited local Edge12 layout cases and baseline reproduction; docs/metadata regenerated for main policy"
   ]
 }
