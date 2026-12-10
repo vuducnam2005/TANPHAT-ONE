@@ -9,6 +9,7 @@ import { InlineErrors } from "@tp_web_home/validation/inline_errors";
 import { saveError } from "@tp_web_home/validation/validation";
 import { isFeatureReleased } from "@tp_branding/release_guard";
 import { TpColleaguePicker } from "../shared/colleague_picker";
+import { TpMeetingParticipantPicker } from "../shared/meeting_participant_picker";
 import { TpShareToDiscussDialog } from "../shared/share_to_discuss_dialog";
 
 function readFileAsBase64(file) {
@@ -68,7 +69,7 @@ function formatIsoPreview24h(isoStr) {
  */
 export class TpCalendarEventDialog extends Component {
     static template = "tp_personal_tools.CalendarEventDialog";
-    static components = { Dialog, InlineErrors, TpColleaguePicker, TpDateTime24Field };
+    static components = { Dialog, InlineErrors, TpColleaguePicker, TpDateTime24Field, TpMeetingParticipantPicker };
     props = useProps();
     operationToken = uuid();
     roomCreateToken = uuid();
@@ -115,6 +116,9 @@ export class TpCalendarEventDialog extends Component {
             startDate: slot.startDate,
             stopDate: slot.stopDate,
             invitedColleagues: [],
+            participantSelection: null,
+            participantSummary: null,
+            participantDigest: "",
             location: "",
             useDiscussVideocall: false,
             videocallLocation: "",
@@ -160,6 +164,7 @@ export class TpCalendarEventDialog extends Component {
         });
 
         onWillStart(async () => {
+            this.tpIdentity = this.env.services?.tp_identity || null;
             await this.bootstrapDialog();
         });
 
@@ -261,7 +266,14 @@ export class TpCalendarEventDialog extends Component {
                 state: a.state,
                 state_label: a.state_label,
             }));
+        this.state.participantSelection = card.participant_selection || null;
+        this.state.participantSummary = card.participant_summary || null;
+        this.state.participantDigest = card.participant_summary?.digest || "";
         this.state.dirty = false;
+    }
+
+    avatarUrl(url) {
+        return this.tpIdentity && url ? this.tpIdentity.versionedUrl(url) : (url || "");
     }
 
     get dialogTitle() {
@@ -539,6 +551,14 @@ export class TpCalendarEventDialog extends Component {
         this.refreshConflicts();
     }
 
+    onParticipantSelectionChange({ selection, summary, digest }) {
+        this.state.participantSelection = selection;
+        this.state.participantSummary = summary;
+        this.state.participantDigest = digest || "";
+        this.markDirty();
+        this.refreshConflicts();
+    }
+
     toggleAlarm(alarmId) {
         this.markDirty();
         if (this.state.alarmIds.includes(alarmId)) {
@@ -621,6 +641,9 @@ export class TpCalendarEventDialog extends Component {
                 start_date: this.state.startDate,
                 stop_date: this.state.stopDate,
                 partner_ids: this.state.invitedColleagues.map((c) => c.partner_id),
+                participant_selection: Number(this.state.roomId) > 0 ? this.state.participantSelection : null,
+                participant_digest: Number(this.state.roomId) > 0 ? this.state.participantDigest : "",
+                in_app_meeting: Number(this.state.roomId) > 0,
                 location: this.state.location,
                 use_discuss_videocall: this.isDiscussReleased && this.state.useDiscussVideocall,
                 videocall_location: this.state.videocallLocation,

@@ -33,7 +33,11 @@ from .enti_client import (
     EntiError,
 )
 from .enti_mapping import MAPPING_STATES
-from odoo.addons.tp_hr_workspace.models.identity import _IDENTITY, image_kind
+from odoo.addons.tp_hr_workspace.models.identity import (
+    _IDENTITY,
+    _queue_avatar_bus_notification,
+    image_kind,
+)
 
 __all__ = [
     "AttendanceEntiEmployeeImage",
@@ -434,14 +438,15 @@ class AttendanceEntiEmployeeImage(models.Model):
             self._tp_sync_partner_avatar(emp, normalized_b64, normalized_hash)
             return False, "unchanged", "Ảnh hồ sơ trong Odoo đã khớp với ảnh ENTI."
 
-        is_manual_photo = (
+        is_manual_photo = bool(getattr(emp, "tp_avatar_manual", False)) or (
             kind == "photo"
             and bool(current_hash)
             and current_hash != (self.applied_odoo_hash or "")
             and current_hash != normalized_hash
         )
-        if is_manual_photo and prefer_manual and not force:
-            return False, "unchanged", "Giữ nguyên ảnh thủ công hiện có trong Odoo (đang bật Ưu tiên ảnh thủ công)."
+        # Never allow ENTI background/default sync to silently replace a photo the user explicitly set in Odoo.
+        if (bool(getattr(emp, "tp_avatar_manual", False)) or (is_manual_photo and prefer_manual)) and not force:
+            return False, "unchanged", "Giữ nguyên ảnh thủ công hiện có trong Odoo."
 
         # Write to hr.employee and sync linked partner avatar
         self._tp_write_employee_and_partner_image(emp, normalized_b64, normalized_hash)
@@ -449,11 +454,16 @@ class AttendanceEntiEmployeeImage(models.Model):
 
     def _tp_write_employee_and_partner_image(self, emp_sudo, normalized_b64, normalized_hash):
         """Safely write ``image_1920`` to ``hr.employee`` and linked account ``res.partner``."""
+        sync_env = emp_sudo.with_context(_tp_enti_image_sync=True)
         try:
-            emp_sudo.write({"image_1920": normalized_b64})
+            sync_env.write({"image_1920": normalized_b64})
         except UserError:
             # Fallback when work_contact_id != user_id.partner_id in synthetic fixtures
-            emp_sudo.with_context(_tp_identity=_IDENTITY).write({"image_1920": normalized_b64})
+            sync_env.with_context(_tp_identity=_IDENTITY).write({
+                "image_1920": normalized_b64,
+            })
+            sync_env._tp_bump_avatar_metadata(mark_manual=False)
+            _queue_avatar_bus_notification(self.env, employee_ids=sync_env.ids)
         self._tp_sync_partner_avatar(emp_sudo, normalized_b64, normalized_hash)
 
     def _tp_sync_partner_avatar(self, emp_sudo, normalized_b64, normalized_hash):
@@ -470,7 +480,9 @@ class AttendanceEntiEmployeeImage(models.Model):
         partner_raw = _raw_image_bytes(partner.image_1920)
         partner_hash = hashlib.sha256(partner_raw).hexdigest() if partner_raw else ""
         if partner_hash != normalized_hash:
-            partner.with_context(_tp_identity=_IDENTITY).write({"image_1920": normalized_b64})
+            partner.with_context(_tp_identity=_IDENTITY, _tp_enti_image_sync=True).write({"image_1920": normalized_b64})
+            emp_sudo._tp_bump_avatar_metadata(mark_manual=False)
+            _queue_avatar_bus_notification(self.env, partner_ids=partner.ids, employee_ids=emp_sudo.ids)
 
     def action_apply_to_employee(self):
         """Manual action for HR/Admin to apply the stored ENTI image of a mapped employee to Odoo."""

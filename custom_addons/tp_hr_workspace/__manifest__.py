@@ -1,6 +1,6 @@
 {
     "name": "TPD Holding — TP HR",
-    "version": "20.0.1.28.1",
+    "version": "20.0.1.30.0",
     "license": "LGPL-3",
     "author": "Tan Phat JSC",
     "depends": ["tp_organization", "hr_skills", "hr_timesheet", "tp_web_home", "tp_web_login", "tp_kd_workspace", "calendar"],
@@ -19,6 +19,7 @@
             "tp_hr_workspace/static/src/department_workspace.js",
             "tp_hr_workspace/static/src/department_workspace.xml",
             "tp_hr_workspace/static/src/prefs.js",
+            "tp_hr_workspace/static/src/identity/mail_avatar_patch.js",
             "tp_hr_workspace/static/src/sidebar/sidebar.js",
             "tp_hr_workspace/static/src/sidebar/sidebar.xml",
             "tp_hr_workspace/static/src/sidebar/sidebar.scss",

@@ -1,17 +1,17 @@
 {
   "schema_version": 1,
   "scope_version": 1,
-  "updated_at": "2026-12-09T12:58:53.405348+00:00",
-  "last_change_id": "CHG-20261209-010",
-  "code_digest": "70f558b24d70ff707c32c54dd801cf602fa1731d2e9383b8a9672de99a12d192",
-  "code_file_count": 1008,
+  "updated_at": "2026-12-10T07:37:47.742131+00:00",
+  "last_change_id": "CHG-20261210-002",
+  "code_digest": "73522c89b1986c7aae33695b519e5774860eb363c67ad730e4f95e617908e0a7",
+  "code_file_count": 1012,
   "documentation": {
-    "docs/PROJECT_STATUS.md": "dbd9e238e896d1ac62333b066d756217196c0b449d4da6513342da1ec49013e9",
-    "docs/CHANGELOG.md": "3d40a48754bb309416640f9af298f7910c1a864a00ec572e16591dac6f397af1",
+    "docs/PROJECT_STATUS.md": "6ffab8003ac66bd8890f1a6c2c9e5f2adbb440b1e10cf30f39d6c6a2fbf6bf35",
+    "docs/CHANGELOG.md": "3870034980a10811b806d598b2334153753248c1d9068b2fdaabe9bff96bd493",
     "AGENTS.md": "a2663b4bb80336bd94814fff6af458594046b409d08ccdff70d51798c4c51c28",
     "README_TANPHAT.md": "405fa341eb32b5cfa3d590f5ba8c68dc181026c7cfc2a851dbfd37fb27bc9bf2",
     "docs/AI_CHANGE_WORKFLOW.md": "4ddfe38288530a0998e9e298d567046a8365281eb59d3c5f0cb7573d3949992d",
-    "docs/ROADMAP.md": "eb762826b3aa52ff6c476bcf4a61100e2b1a1ff2c685680a9f0b5771b4b8aeca",
+    "docs/ROADMAP.md": "94d80e67a9a67acf82a35cf7bce4d78cbeb2a3e00cd1bac71204ecb6a29c853e",
     "docs/DECISIONS.md": "083bedd903e27731cd97a1e4a242157adfeda57c78625658622c43504d9266e0",
     "docs/HANDOFF_TEMPLATE.md": "c7f2182efec0f0f66ac133dc7926f619b5935db5ba65d477b88830a3b2346471",
     "docs/architecture/TP_BUSINESS_WORKFLOW.md": "19ebb25e053b977c4b31763f55c960941c2ac00df58b782aba39fc5302bef326",
@@ -20,6 +20,6 @@
     "docs/architecture/TP_PRODUCT_NAMING.md": "fee6aa742efdf781e2aa78ae3110630aac25b36e179b650dbe330e0577636e5c"
   },
   "reported_checks": [
-    "Production rel-20261209-005 (c2a1deb9) RELEASE_EXIT=0; PRE=POST DB 9|39|1|33|1|30|1520|26|1|1865|70|497|62|528; 7/7 modules upgraded; https://tpdholding.vn/web/health 200; public CSS/JS 200; PROD_ERR_COUNT=0; VM admin Running; 9router 307"
+    "XML_OK=122 PY_COMPILE_OK=209 ESM_FAIL_COUNT=0 ruff(E9,F,B)=clean; Odoo suites 57/57 + 50/50 + 19/19 (0 failed, 0 errors); Playwright Chromium + Edge PLAYWRIGHT_E2E_ALL_PASSED (0 console/page errors); mail_mail meeting_emails=0"
   ]
 }

@@ -19,7 +19,7 @@
                  t-on-keydown="(ev) => this.onCardKeydown(node, ev)">
             <div class="tp-org-node-top">
                 <div class="tp-org-avatar">
-                    <img t-if="node.has_avatar" t-att-src="node.avatar_url" t-att-alt="node.name" loading="lazy"/>
+                    <img t-if="this.nodeHasAvatar(node)" t-att-src="this.nodeAvatarUrl(node)" t-att-alt="node.name" loading="lazy"/>
                     <span t-else="" class="tp-org-initials" t-out="node.initials"/>
                 </div>
                 <div class="tp-org-node-meta">
@@ -321,7 +321,7 @@
                     </div>
                     <div class="tp-org-inspector-identity">
                         <div class="tp-org-avatar is-lg">
-                            <img t-if="sel.has_avatar" t-att-src="sel.avatar_url" t-att-alt="sel.name"/>
+                            <img t-if="this.nodeHasAvatar(sel)" t-att-src="this.nodeAvatarUrl(sel)" t-att-alt="sel.name"/>
                             <span t-else="" class="tp-org-initials" t-out="sel.initials"/>
                         </div>
                         <div>

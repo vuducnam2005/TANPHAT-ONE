@@ -184,6 +184,8 @@ export class TpPersonalCalendarController extends AttendeeCalendarController {
         this.dialogService = useService("dialog");
         this.notification = useService("notification");
         this.actionService = useService("action");
+        this.busService = this.env.services?.bus_service || null;
+        this.tpIdentity = this.env.services?.tp_identity || null;
         this.askRecurrenceUpdatePolicy = useAskRecurrenceUpdatePolicy();
         this.MINI_WEEKDAYS = MINI_WEEKDAYS;
         this.AGENDA_PAGE_SIZES = AGENDA_PAGE_SIZES;
@@ -276,12 +278,37 @@ export class TpPersonalCalendarController extends AttendeeCalendarController {
             if (deepEventId > 0) {
                 this.openDeepLinkedEvent(deepEventId);
             }
+            if (this.busService) {
+                this._calBusHandler = () => this._scheduleLiveReload();
+                this._calReconnectHandler = () => this._scheduleLiveReload(0);
+                this._calUnsubA = this.busService.subscribe("tp_personal_tools/calendar_updated", this._calBusHandler);
+                this._calUnsubB = this.busService.subscribe("tp_personal_tools/room_booking_updated", this._calBusHandler);
+                this.busService.addEventListener?.("BUS:RECONNECT", this._calReconnectHandler);
+                this.busService.start?.();
+            }
+            this._calVisibleHandler = () => {
+                if (document.visibilityState === "visible") {
+                    this._scheduleLiveReload(120);
+                }
+            };
+            document.addEventListener("visibilitychange", this._calVisibleHandler);
+            window.addEventListener("online", this._calVisibleHandler);
         });
 
         onWillUnmount(() => {
             document.body.classList.remove("o_tp_personal_calendar_active");
             if (this.searchTimer) {
                 clearTimeout(this.searchTimer);
+            }
+            if (this._calReloadTimer) {
+                clearTimeout(this._calReloadTimer);
+            }
+            this._calUnsubA?.();
+            this._calUnsubB?.();
+            this.busService?.removeEventListener?.("BUS:RECONNECT", this._calReconnectHandler);
+            if (this._calVisibleHandler) {
+                document.removeEventListener("visibilitychange", this._calVisibleHandler);
+                window.removeEventListener("online", this._calVisibleHandler);
             }
         });
 
@@ -306,6 +333,19 @@ export class TpPersonalCalendarController extends AttendeeCalendarController {
                 this.tpState.bannerError = saveError(err, { verb: "đổi thời gian sự kiện" });
             },
         };
+    }
+
+    _scheduleLiveReload(delay = 180) {
+        if (this._calReloadTimer) {
+            clearTimeout(this._calReloadTimer);
+        }
+        this._calReloadTimer = setTimeout(() => {
+            this.reloadCurrentView();
+        }, delay);
+    }
+
+    avatarUrl(url) {
+        return this.tpIdentity && url ? this.tpIdentity.versionedUrl(url) : (url || "");
     }
 
     async refreshSidebarBootstrap() {

@@ -8,6 +8,7 @@ export class TpHrOrgChart extends Component {
     setup() {
         this.orm = useService("orm");
         this.action = useService("action");
+        this.tpIdentity = useService("tp_identity");
         this.pageRef = signal(null);
         this.viewportRef = signal(null);
         this.canvasRef = signal(null);
@@ -32,6 +33,7 @@ export class TpHrOrgChart extends Component {
         this._searchTimer = null;
         this._requestSeq = 0;
         this._unsubBus = null;
+        this._unsubAvatar = null;
         this._panOrigin = null;
 
         onWillStart(() => this.loadData());
@@ -43,6 +45,21 @@ export class TpHrOrgChart extends Component {
                 });
                 busService.start?.();
             }
+            this._unsubAvatar = this.tpIdentity.onAvatarChange((items) => {
+                if (this.state.data && items?.some((it) => it.employee_id)) {
+                    // Node getter reads tpIdentity versionedUrl reactively; reload if node previously had no avatar
+                    for (const it of items) {
+                        if (it.employee_id && !it.has_image) {
+                            continue;
+                        }
+                        const node = this._findNodeById?.(it.employee_id);
+                        if (node && !node.has_avatar && it.has_image) {
+                            node.has_avatar = true;
+                            node.avatar_url = `/web/image/hr.employee/${it.employee_id}/avatar_128`;
+                        }
+                    }
+                }
+            });
         });
         onWillUnmount(() => {
             if (this._searchTimer) {
@@ -51,7 +68,29 @@ export class TpHrOrgChart extends Component {
             if (typeof this._unsubBus === "function") {
                 this._unsubBus();
             }
+            if (typeof this._unsubAvatar === "function") {
+                this._unsubAvatar();
+            }
         });
+    }
+
+    nodeHasAvatar(node) {
+        if (!node) {
+            return false;
+        }
+        const live = this.tpIdentity?.hasImage("hr.employee", node.id);
+        if (live !== null && live !== undefined) {
+            return live;
+        }
+        return Boolean(node.has_avatar);
+    }
+
+    nodeAvatarUrl(node) {
+        if (!node) {
+            return "";
+        }
+        const base = node.avatar_url || `/web/image/hr.employee/${node.id}/avatar_128`;
+        return this.tpIdentity ? this.tpIdentity.versionedUrl(base) : base;
     }
 
     async loadData() {

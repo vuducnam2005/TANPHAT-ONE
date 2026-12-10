@@ -16,6 +16,7 @@ Key guarantees enforced at ORM/backend level:
 
 import base64
 import html
+import json
 import logging
 from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
@@ -707,7 +708,7 @@ class PersonalCalendarEvent(models.Model):
             else:
                 shared_calendars.append(item)
 
-        alarms = self.env["calendar.alarm"].search([], order="interval asc, duration asc", limit=30)
+        alarms = self.env["calendar.alarm"].search([("alarm_type", "=", "notification")], order="interval asc, duration asc", limit=30)
         tags = self.env["calendar.event.type"].search([], order="name asc", limit=50)
 
         partner_filters = self.env["calendar.filters"].search(
@@ -731,7 +732,7 @@ class PersonalCalendarEvent(models.Model):
                     "name": pf.partner_id.name or "",
                     "department": meta["department"] if meta else "",
                     "active": bool(pf.active),
-                    "avatar_url": f"/web/image/res.partner/{pf.partner_id.id}/avatar_128",
+                    "avatar_url": pf.partner_id._tp_avatar_url() if hasattr(pf.partner_id, "_tp_avatar_url") else f"/web/image/res.partner/{pf.partner_id.id}/avatar_128",
                 }
             )
 
@@ -1011,7 +1012,7 @@ class PersonalCalendarEvent(models.Model):
             "user_id": self.user_id.id if self.user_id else 0,
             "partner_id": org_partner.id if org_partner else 0,
             "name": org_partner.name if org_partner else "",
-            "avatar_url": f"/web/image/res.partner/{org_partner.id}/avatar_128" if org_partner else "",
+            "avatar_url": (org_partner._tp_avatar_url() if hasattr(org_partner, "_tp_avatar_url") else f"/web/image/res.partner/{org_partner.id}/avatar_128") if org_partner else "",
         }
 
         my_pid = self.env.user.partner_id.id
@@ -1031,7 +1032,7 @@ class PersonalCalendarEvent(models.Model):
                     "state": st,
                     "state_label": ATTENDEE_STATE_LABELS.get(st, "Chờ phản hồi"),
                     "is_organizer": bool(org_partner and p.id == org_partner.id),
-                    "avatar_url": f"/web/image/res.partner/{p.id}/avatar_128" if p else "",
+                    "avatar_url": (p._tp_avatar_url() if hasattr(p, "_tp_avatar_url") else f"/web/image/res.partner/{p.id}/avatar_128") if p else "",
                 }
             )
 
@@ -1104,6 +1105,8 @@ class PersonalCalendarEvent(models.Model):
         )
         room_state = self.tp_room_booking_state or ("confirmed" if self.tp_room_id else "none")
 
+        ev_alarms = self.alarm_ids.filtered(lambda a: a.alarm_type == "notification") if self._is_tp_email_disabled_meeting() else self.alarm_ids
+        p_selection, p_summary = self._tp_build_event_participant_summary()
         return {
             "id": self.id,
             "name": self.name or "(Chưa đặt tiêu đề)",
@@ -1118,6 +1121,9 @@ class PersonalCalendarEvent(models.Model):
             "short_time": short_time,
             "organizer": organizer,
             "attendees": attendees,
+            "participant_selection": p_selection,
+            "participant_summary": p_summary,
+            "in_app_meeting": bool(self._is_tp_email_disabled_meeting()),
             "location": self.location or "",
             "videocall_location": self.videocall_location or "",
             "videocall_source": self.videocall_source or "",
@@ -1153,8 +1159,8 @@ class PersonalCalendarEvent(models.Model):
             "room_booking_label": ROOM_BOOKING_LABELS.get(room_state, ""),
             "attachment_count": len(att_list),
             "attachments": att_list,
-            "alarm_ids": self.alarm_ids.ids,
-            "alarm_names": [a.name for a in self.alarm_ids],
+            "alarm_ids": ev_alarms.ids,
+            "alarm_names": [a.name for a in ev_alarms],
             "categ_ids": [{"id": c.id, "name": c.name, "color": c.color or 0} for c in self.categ_ids],
         }
 
@@ -1205,8 +1211,32 @@ class PersonalCalendarEvent(models.Model):
                 "stop": stop_utc,
             }
 
+        existing_ev = self.browse(int(event_id)).exists() if event_id else self.browse()
+        if event_id and not existing_ev:
+            raise MissingError(self.env._("Sự kiện lịch không tồn tại."))
+        target_room_id = int(vals["room_id"] or 0) if "room_id" in vals else (existing_ev.tp_room_id.id if existing_ev and existing_ev.tp_room_id else 0)
+        in_app_meeting = bool(
+            vals.get("in_app_meeting")
+            or target_room_id > 0
+            or isinstance(vals.get("participant_selection"), dict)
+            or (existing_ev and existing_ev._is_tp_email_disabled_meeting())
+        )
+
         my_pid = self.env.user.partner_id.id
-        supplied_pids = [int(p) for p in (vals.get("partner_ids") or []) if str(p).isdigit()]
+        resolved_participants = None
+        if isinstance(vals.get("participant_selection"), dict):
+            resolved_participants = self._tp_resolve_meeting_participants(
+                room_id=target_room_id,
+                selection=vals.get("participant_selection"),
+            )
+            supplied_digest = str(vals.get("participant_digest") or "").strip()
+            if supplied_digest and supplied_digest != resolved_participants["digest"]:
+                raise ValidationError(
+                    self.env._("Danh sách nhân sự theo phạm vi đã chọn vừa thay đổi. Vui lòng xem lại danh sách trước khi lưu.")
+                )
+            supplied_pids = list(resolved_participants["partner_ids"])
+        else:
+            supplied_pids = [int(p) for p in (vals.get("partner_ids") or []) if str(p).isdigit()]
         if my_pid not in supplied_pids:
             supplied_pids.insert(0, my_pid)
         valid_partners = self.env["res.partner"].sudo().search([("id", "in", supplied_pids)])
@@ -1231,6 +1261,8 @@ class PersonalCalendarEvent(models.Model):
         )
 
         alarm_ids = [int(a) for a in (vals.get("alarm_ids") or []) if str(a).isdigit()]
+        if in_app_meeting:
+            alarm_ids = self._strip_email_alarm_commands(alarm_ids)
         categ_ids = [int(c) for c in (vals.get("categ_ids") or []) if str(c).isdigit()]
 
         ev_kind = str(vals.get("event_kind") or "personal").strip()
@@ -1250,7 +1282,14 @@ class PersonalCalendarEvent(models.Model):
             "show_as": show_as,
             "alarm_ids": [Command.set(alarm_ids)],
             "tp_event_kind": ev_kind,
+            "tp_in_app_meeting": in_app_meeting,
         }
+        invited_employee_ids = None
+        if resolved_participants is not None:
+            invited_employee_ids = list(resolved_participants["employee_ids"])
+            write_vals["tp_invite_selection_json"] = json.dumps(
+                resolved_participants["selection"], ensure_ascii=False, sort_keys=True
+            )
         if "project_id" in vals:
             proj_id = int(vals.get("project_id") or 0)
             if proj_id:
@@ -1350,9 +1389,7 @@ class PersonalCalendarEvent(models.Model):
                     write_vals["count"] = max(1, min(int(vals.get("count") or 5), 365))
 
         if event_id:
-            ev = self.browse(int(event_id)).exists()
-            if not ev:
-                raise MissingError(self.env._("Sự kiện lịch không tồn tại."))
+            ev = existing_ev
             if not ev._tp_can_modify_event():
                 raise AccessError(
                     self.env._("Bạn không có quyền sửa lịch của người chủ trì.")
@@ -1365,15 +1402,69 @@ class PersonalCalendarEvent(models.Model):
                         "Lịch làm việc vừa được cập nhật ở nơi khác. Vui lòng tải lại dữ liệu mới nhất trước khi lưu."
                     )
                 )
+            old_other_pids = {
+                p.id
+                for p in ev.partner_ids
+                if p and p.id != my_pid and any(u.active and not u.share for u in p.user_ids)
+            }
+            old_slot = (ev.start, ev.stop, ev.tp_room_id.id)
             if ev.recurrency:
                 rec_policy = vals.get("recurrence_update") or "self_only"
                 if rec_policy not in ("self_only", "future_events", "all_events"):
                     rec_policy = "self_only"
                 write_vals["recurrence_update"] = rec_policy
-            ev.write(write_vals)
+            ev.with_context(skip_attendee_notification=in_app_meeting, no_mail_to_attendees=in_app_meeting).write(write_vals)
             if use_discuss_call and not ev.videocall_location:
                 ev.set_discuss_videocall_location()
             ev_latest = ev.exists() or self.search([("recurrence_id", "=", ev.recurrence_id.id)], limit=1)
+            if ev_latest and invited_employee_ids is not None:
+                # Non-HR organizers do not have direct ORM read ACL on hr.employee; resolution was validated server-side.
+                ev_latest.sudo().write({"tp_invited_employee_ids": [Command.set(invited_employee_ids)]})
+            if ev_latest and in_app_meeting and privacy != "private":
+                new_other_pids = {
+                    p.id
+                    for p in ev_latest.partner_ids
+                    if p and p.id != my_pid and any(u.active and not u.share for u in p.user_ids)
+                }
+                added_pids = sorted(new_other_pids - old_other_pids)
+                removed_pids = sorted(old_other_pids - new_other_pids)
+                kepts_pids = sorted(new_other_pids & old_other_pids)
+                new_slot = (ev_latest.start, ev_latest.stop, ev_latest.tp_room_id.id)
+                tz_loc = _user_tz(self.env)
+                slot_txt = _fmt_slot(ev_latest.start, ev_latest.stop, tz_loc, ev_latest.allday)
+                room_txt = f" tại {ev_latest.tp_room_id.sudo().name}" if ev_latest.tp_room_id else ""
+                notify_sender = self.env.user.partner_id.sudo().with_context(
+                    tp_force_inbox=True,
+                    mail_notify_force_send=False,
+                    mail_create_nosubscribe=True,
+                )
+                if added_pids:
+                    notify_sender.message_notify(
+                        partner_ids=added_pids,
+                        subject=self.env._("Mời họp: %s", name),
+                        body=Markup("<p>%s</p>") % html.escape(
+                            self.env._("%(who)s mời bạn tham gia “%(name)s”%(room)s (%(slot)s).", who=self.env.user.name, name=name, room=room_txt, slot=slot_txt)
+                        ),
+                        subtype_xmlid="mail.mt_comment",
+                    )
+                if removed_pids:
+                    notify_sender.message_notify(
+                        partner_ids=removed_pids,
+                        subject=self.env._("Cập nhật danh sách họp: %s", name),
+                        body=Markup("<p>%s</p>") % html.escape(
+                            self.env._("%(who)s đã cập nhật phạm vi mời, bạn không còn trong cuộc họp “%(name)s”.", who=self.env.user.name, name=name)
+                        ),
+                        subtype_xmlid="mail.mt_comment",
+                    )
+                if kepts_pids and old_slot != new_slot:
+                    notify_sender.message_notify(
+                        partner_ids=kepts_pids,
+                        subject=self.env._("Cập nhật lịch họp: %s", name),
+                        body=Markup("<p>%s</p>") % html.escape(
+                            self.env._("%(who)s đã thay đổi thời gian/phòng họp “%(name)s”%(room)s thành %(slot)s.", who=self.env.user.name, name=name, room=room_txt, slot=slot_txt)
+                        ),
+                        subtype_xmlid="mail.mt_comment",
+                    )
             return ev_latest._tp_serialize_event_card() if ev_latest else {"id": int(event_id)}
 
         # Create path (idempotent via operation_token)
@@ -1402,9 +1493,35 @@ class PersonalCalendarEvent(models.Model):
         if existing:
             return existing._tp_serialize_event_card()
 
-        ev = self.create(write_vals)
+        ev = self.with_context(no_mail_to_attendees=in_app_meeting).create(write_vals)
+        if invited_employee_ids is not None:
+            ev.sudo().write({"tp_invited_employee_ids": [Command.set(invited_employee_ids)]})
         if use_discuss_call and not ev.videocall_location:
             ev.set_discuss_videocall_location()
+        if in_app_meeting and privacy != "private":
+            invitee_pids = sorted(
+                {
+                    p.id
+                    for p in ev.partner_ids
+                    if p and p.id != my_pid and any(u.active and not u.share for u in p.user_ids)
+                }
+            )
+            if invitee_pids:
+                tz_loc = _user_tz(self.env)
+                slot_txt = _fmt_slot(ev.start, ev.stop, tz_loc, ev.allday)
+                room_txt = f" tại {ev.tp_room_id.sudo().name}" if ev.tp_room_id else ""
+                self.env.user.partner_id.sudo().with_context(
+                    tp_force_inbox=True,
+                    mail_notify_force_send=False,
+                    mail_create_nosubscribe=True,
+                ).message_notify(
+                    partner_ids=invitee_pids,
+                    subject=self.env._("Mời họp: %s", name),
+                    body=Markup("<p>%s</p>") % html.escape(
+                        self.env._("%(who)s mời bạn tham gia “%(name)s”%(room)s (%(slot)s).", who=self.env.user.name, name=name, room=room_txt, slot=slot_txt)
+                    ),
+                    subtype_xmlid="mail.mt_comment",
+                )
         op_log.record_success("create_calendar_event", clean_token, fp, ev)
         return ev._tp_serialize_event_card()
 
@@ -1621,8 +1738,11 @@ class PersonalCalendarEvent(models.Model):
         )
         ev_name = ev.name or "Lịch làm việc"
         is_priv = ev.effective_privacy == "private"
+        is_in_app = ev._is_tp_email_disabled_meeting()
         if other_pids and not is_priv:
             self.env.user.partner_id.sudo().with_context(
+                tp_force_inbox=is_in_app,
+                no_mail_to_attendees=is_in_app,
                 mail_notify_force_send=False,
                 mail_create_nosubscribe=True,
             ).message_notify(

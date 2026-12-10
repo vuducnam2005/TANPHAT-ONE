@@ -471,6 +471,16 @@ class TestEntiImageSync(AttendanceCase):
         self.emp_a.invalidate_recordset()
         self.assertEqual(bytes(self.emp_a.sudo().with_context(bin_size=False).image_1920 or b""), manual_saved)
 
+        # Even with prefer_manual_image=False, tp_avatar_manual prevents background ENTI sync from reverting manual avatar
+        internal(self.source).write({"prefer_manual_image": False})
+        uri_new_enti_2 = _make_data_uri(color=(55, 66, 77), fmt="JPEG")
+        res_guard = self._run_profiles([
+            {"keyNV": "k-a", "maNV": "E1", "tenNV": "Synthetic Người Một", "anh": uri_new_enti_2},
+        ])
+        self.assertEqual(res_guard["unchanged"], 1)
+        self.emp_a.invalidate_recordset()
+        self.assertEqual(bytes(self.emp_a.sudo().with_context(bin_size=False).image_1920 or b""), manual_saved)
+
     def test_12_permissions_and_overview_filtering_and_13_attendance_isolation(self):
         # Regular employee cannot run image sync, toggle setting, or create image records
         SourceViewer = self.env_for(self.viewer)["tp.hr.attendance.source"]

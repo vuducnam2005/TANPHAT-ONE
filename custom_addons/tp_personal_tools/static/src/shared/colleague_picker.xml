@@ -3,8 +3,8 @@
     <t t-name="tp_personal_tools.ColleaguePicker">
         <div class="tp-pt-colleague-picker">
             <div t-if="this.selectedItems.length" class="tp-pt-selected-chips">
-                <span t-foreach="this.selectedItems" t-as="person" t-key="person[this.selectedKeyField]" class="tp-pt-user-chip">
-                    <img t-if="person.avatar_url" t-att-src="person.avatar_url" alt=""/>
+                <span t-foreach="this.visibleSelectedItems" t-as="person" t-key="person[this.selectedKeyField]" class="tp-pt-user-chip">
+                    <img t-if="person.avatar_url" t-att-src="this.avatarUrl(person.avatar_url)" alt=""/>
                     <span t-out="person.name"/>
                     <button t-if="!this.props.disabled and (!this.props.lockedId or person[this.selectedKeyField] !== this.props.lockedId)"
                             type="button"
@@ -12,6 +12,18 @@
                             t-att-aria-label="'Gỡ ' + person.name"
                             t-on-click="() => this.removeItem(person)">×</button>
                 </span>
+                <button t-if="this.hiddenSelectedCount > 0"
+                        type="button"
+                        class="tp-pt-btn tp-pt-btn-sm"
+                        t-on-click="() => this.toggleChipsExpanded()">
+                    +<t t-out="this.hiddenSelectedCount"/> người
+                </button>
+                <button t-elif="this.state.chipsExpanded and this.selectedItems.length > 6"
+                        type="button"
+                        class="tp-pt-btn tp-pt-btn-sm"
+                        t-on-click="() => this.toggleChipsExpanded()">
+                    Thu gọn
+                </button>
             </div>
             <input t-if="!this.props.disabled"
                    type="text"
@@ -38,7 +50,7 @@
                         role="option"
                         t-on-click="() => this.selectItem(colleague)">
                     <span class="tp-pt-avatar-wrap">
-                        <img t-att-src="colleague.avatar_url" alt=""/>
+                        <img t-att-src="this.avatarUrl(colleague.avatar_url)" alt=""/>
                         <span t-if="colleague.im_status === 'online' or colleague.im_status === 'away'"
                               class="tp-pt-presence-dot"
                               t-att-class="{ 'is-online': colleague.im_status === 'online', 'is-away': colleague.im_status === 'away' }"

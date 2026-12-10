@@ -65,7 +65,7 @@
                             t-att-disabled="this.state.busy"
                             t-on-click="() => this.onPickDmColleague(col)">
                             <div class="tp-discuss-avatar-box">
-                                <img t-att-src="col.avatar_url" alt=""/>
+                                <img t-att-src="this.avatarUrl(col.avatar_url)" alt=""/>
                                 <span t-if="col.im_status === 'online'" class="tp-discuss-status-dot is-online" title="Đang trực tuyến"/>
                                 <span t-elif="col.im_status === 'away'" class="tp-discuss-status-dot is-away" title="Tạm vắng"/>
                             </div>

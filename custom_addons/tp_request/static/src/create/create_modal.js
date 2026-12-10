@@ -68,6 +68,7 @@ export class TpRequestCreateModal extends Component {
         this.orm = useService("orm");
         this.notification = useService("notification");
         this.dialog = useService("dialog");
+        this.tpIdentity = this.env.services?.tp_identity || null;
         this.formatFileSize = formatFileSize;
 
         this.state = proxy({
@@ -125,6 +126,10 @@ export class TpRequestCreateModal extends Component {
 
     _currentSnapshot() {
         return JSON.stringify({ form: this.state.form, customValues: this.state.customValues });
+    }
+
+    avatarUrl(url) {
+        return this.tpIdentity && url ? this.tpIdentity.versionedUrl(url) : (url || "");
     }
 
     get isDirty() {

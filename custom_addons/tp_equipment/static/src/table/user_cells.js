@@ -16,12 +16,20 @@ const textOf = (value) => {
 export class TpEqHolderCell extends Component {
     static template = "tp_equipment.HolderCell";
     props = useProps({ ...standardFieldProps, emptyText: t.string().optional("Chưa xác định người sử dụng") });
+    setup() {
+        this.tpIdentity = this.env.services?.tp_identity || null;
+    }
     get employee() {
         const value = this.props.record.data[this.props.name];
         return value && value.id ? value : null;
     }
     get avatarUrl() {
-        return this.employee ? `/web/image/hr.employee/${this.employee.id}/avatar_128` : "";
+        if (!this.employee) {
+            return "";
+        }
+        return this.tpIdentity
+            ? this.tpIdentity.versionedUrl("hr.employee", this.employee.id, "avatar_128")
+            : `/web/image/hr.employee/${this.employee.id}/avatar_128`;
     }
     get code() {
         return this.props.record.data.tp_employee_code || "";

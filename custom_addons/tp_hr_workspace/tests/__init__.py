@@ -1,5 +1,6 @@
 from . import (
     test_account_role,
+    test_avatar_sync_e2e,
     test_dashboard_lock,
     test_department_order,
     test_directory_readonly,

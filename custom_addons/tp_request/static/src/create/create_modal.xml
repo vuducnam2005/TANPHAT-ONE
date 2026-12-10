@@ -140,7 +140,7 @@
                             <div class="tp_req_requester_strip">
                                 <div class="tp_req_requester_id">
                                     <img t-if="this.state.bootstrap?.requester?.avatar_url"
-                                         t-att-src="this.state.bootstrap.requester.avatar_url"
+                                         t-att-src="this.avatarUrl(this.state.bootstrap.requester.avatar_url)"
                                          alt="" class="tp_req_avatar_sm" loading="lazy"/>
                                     <div>
                                         <span class="tp_req_meta_label">Người gửi</span>

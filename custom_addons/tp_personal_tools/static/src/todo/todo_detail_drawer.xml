@@ -432,7 +432,7 @@
                              t-as="msg"
                              t-key="msg.id"
                              class="tp-todo-msg-item">
-                            <img t-if="msg.author_avatar" t-att-src="msg.author_avatar" class="tp-todo-msg-avatar" alt=""/>
+                            <img t-if="msg.author_avatar" t-att-src="this.avatarUrl(msg.author_avatar)" class="tp-todo-msg-avatar" alt=""/>
                             <div class="min-w-0 flex-grow-1">
                                 <div class="d-flex align-items-baseline justify-content-between gap-2">
                                     <strong class="small" t-out="msg.author_name"/>

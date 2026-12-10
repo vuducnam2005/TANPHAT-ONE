@@ -307,7 +307,11 @@ class TpMeetingRoomBooking(models.Model):
             "location": (existing.location or "") if existing and existing.tp_room_id == room else "",
             "room_id": room.id,
             "room_booking_state": "confirmed",
+            "in_app_meeting": True,
         }
+        if isinstance(vals.get("participant_selection"), dict):
+            payload["participant_selection"] = vals.get("participant_selection")
+            payload["participant_digest"] = str(vals.get("participant_digest") or "")
         if existing:
             payload["expected_write_date"] = str(vals.get("expected_write_date") or "")
             payload["recurrence_update"] = "self_only"
@@ -349,10 +353,14 @@ class TpMeetingRoomBooking(models.Model):
         room_name = ev.tp_room_id.sudo().name or ""
         tz = _user_tz(self.env)
         slot = _fmt_slot(ev.tp_booking_start, ev.tp_booking_stop, tz, ev.allday) if ev.tp_booking_start else ""
-        ev.write({"active": False})
+        is_in_app = ev._is_tp_email_disabled_meeting() if hasattr(ev, "_is_tp_email_disabled_meeting") else bool(ev.tp_room_id)
+        ev.with_context(no_mail_to_attendees=is_in_app).write({"active": False})
         if other_pids and ev.effective_privacy != "private":
             self.env.user.partner_id.sudo().with_context(
-                mail_notify_force_send=False, mail_create_nosubscribe=True,
+                tp_force_inbox=True,
+                no_mail_to_attendees=True,
+                mail_notify_force_send=False,
+                mail_create_nosubscribe=True,
             ).message_notify(
                 partner_ids=other_pids,
                 subject=self.env._("Hủy lịch họp: %s", name),
@@ -566,6 +574,9 @@ class TpMeetingRoomBooking(models.Model):
                     "privacy_label": card.get("privacy_label") or "",
                     "alarm_ids": card.get("alarm_ids") or [],
                     "attendees": card.get("attendees") or [],
+                    "participant_selection": card.get("participant_selection"),
+                    "participant_summary": card.get("participant_summary"),
+                    "in_app_meeting": bool(card.get("in_app_meeting", True)),
                     "organizer": card.get("organizer") or {},
                     "location": card.get("location") or "",
                     "write_date": card.get("write_date") or "",

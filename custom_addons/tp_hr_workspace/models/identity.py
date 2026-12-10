@@ -1,12 +1,94 @@
 """Identity follows verified employee/user relations, never a display-name match."""
+import base64
+import binascii
 import hashlib
 import json
+import logging
 import re
 
-from odoo import api, fields, models
+from odoo import SUPERUSER_ID, api, fields, models
 from odoo.exceptions import AccessError, UserError
 
+_logger = logging.getLogger(__name__)
 _IDENTITY = object()
+
+
+def _raw_avatar_bytes(val):
+    """Decode base64/bytes binary field value into raw image bytes for stable hashing."""
+    if not val:
+        return b''
+    if isinstance(val, (bytes, bytearray)):
+        raw = bytes(val)
+        try:
+            return base64.b64decode(raw, validate=True)
+        except (binascii.Error, ValueError):
+            return raw
+    if isinstance(val, str):
+        stripped = val.strip()
+        if not stripped:
+            return b''
+        try:
+            return base64.b64decode(stripped, validate=True)
+        except (binascii.Error, ValueError):
+            return stripped.encode('utf-8', errors='replace')
+    try:
+        raw = bytes(val)
+        try:
+            return base64.b64decode(raw, validate=True)
+        except (binascii.Error, ValueError):
+            return raw
+    except (TypeError, ValueError):
+        return b''
+
+
+def _avatar_digest(val):
+    raw = _raw_avatar_bytes(val)
+    return hashlib.sha256(raw).hexdigest() if raw else ''
+
+
+def _compute_avatar_token(seq, val_or_hash):
+    """Build deterministic cache key '<seq>-<sha12>' or '<seq>-0' when empty."""
+    if isinstance(val_or_hash, str) and len(val_or_hash) == 64 and all(c in '0123456789abcdef' for c in val_or_hash):
+        digest = val_or_hash[:12]
+    elif val_or_hash:
+        digest = _avatar_digest(val_or_hash)[:12] or '0'
+    else:
+        digest = '0'
+    return f'{int(seq or 0)}-{digest}'
+
+
+def _write_avatar_metadata(env, *, employee_rows=None, partner_rows=None):
+    """Persist server-managed avatar metadata without re-entering HR/Partner profile write guards."""
+    emp_rows = list(employee_rows or ())
+    prt_rows = list(partner_rows or ())
+    if emp_rows:
+        emp_ids = []
+        for emp_id, seq, token, mark_manual in emp_rows:
+            emp_ids.append(emp_id)
+            if mark_manual is None:
+                env.cr.execute(
+                    'UPDATE hr_employee SET tp_avatar_seq = %s, tp_avatar_version = %s WHERE id = %s',
+                    [int(seq), token, int(emp_id)],
+                )
+            else:
+                env.cr.execute(
+                    'UPDATE hr_employee SET tp_avatar_seq = %s, tp_avatar_version = %s, tp_avatar_manual = %s WHERE id = %s',
+                    [int(seq), token, bool(mark_manual), int(emp_id)],
+                )
+        env['hr.employee'].sudo().with_context(active_test=False).browse(emp_ids).invalidate_recordset(
+            ['tp_avatar_seq', 'tp_avatar_version', 'tp_avatar_manual'],
+        )
+    if prt_rows:
+        prt_ids = []
+        for prt_id, seq, token in prt_rows:
+            prt_ids.append(prt_id)
+            env.cr.execute(
+                'UPDATE res_partner SET tp_avatar_seq = %s, tp_avatar_version = %s WHERE id = %s',
+                [int(seq), token, int(prt_id)],
+            )
+        env['res.partner'].sudo().with_context(active_test=False).browse(prt_ids).invalidate_recordset(
+            ['tp_avatar_seq', 'tp_avatar_version'],
+        )
 
 
 def image_kind(record):
@@ -17,8 +99,170 @@ def image_kind(record):
     return 'generated' if bytes(image) == bytes(record._avatar_generate_svg()) or generated else 'photo'
 
 
+def _queue_avatar_bus_notification(env, partner_ids=(), employee_ids=(), changed_name_partner_ids=()):
+    """Queue post-commit realtime invalidation for identity/avatar changes."""
+    p_set = {int(pid) for pid in (partner_ids or ()) if pid}
+    e_set = {int(eid) for eid in (employee_ids or ()) if eid}
+    n_set = {int(pid) for pid in (changed_name_partner_ids or ()) if pid}
+    if not p_set and not e_set and not n_set:
+        return
+    slot = env.cr.postcommit.data.setdefault(
+        'tp_identity_bus_queue',
+        {'partners': set(), 'employees': set(), 'named_partners': set(), 'scheduled': False},
+    )
+    slot['partners'].update(p_set)
+    slot['employees'].update(e_set)
+    slot['named_partners'].update(n_set)
+    if slot['scheduled']:
+        return
+    slot['scheduled'] = True
+    registry = env.registry
+    dbname = env.cr.dbname
+
+    def _flush():
+        try:
+            with registry.cursor() as cr:
+                benv = api.Environment(cr, SUPERUSER_ID, {})
+                Partner = benv['res.partner'].with_context(active_test=False)
+                Emp = benv['hr.employee'].with_context(active_test=False)
+                partners = Partner.browse(sorted(slot['partners'])).exists()
+                emps = Emp.browse(sorted(slot['employees'])).exists()
+
+                emp_by_partner = {}
+                for e in emps:
+                    if e.user_id and e.user_id.partner_id:
+                        emp_by_partner[e.user_id.partner_id.id] = e
+                for p in partners:
+                    if p.id not in emp_by_partner:
+                        linked = Emp.search([('user_id.partner_id', '=', p.id)], limit=2)
+                        if len(linked) == 1:
+                            emp_by_partner[p.id] = linked
+
+                items = []
+                seen_keys = set()
+                for p in partners:
+                    if not p.user_ids and p.id not in emp_by_partner:
+                        continue
+                    linked_emp = emp_by_partner.get(p.id)
+                    ver = p.tp_avatar_version or (linked_emp.tp_avatar_version if linked_emp else '') or (str(int(p.write_date.timestamp())) if p.write_date else '0')
+                    has_image = not str(ver).endswith('-0')
+                    key = (p.id, linked_emp.id if linked_emp else 0)
+                    seen_keys.add(key)
+                    items.append({
+                        'partner_id': p.id,
+                        'user_ids': p.user_ids.ids,
+                        'employee_id': linked_emp.id if linked_emp else 0,
+                        'version': ver,
+                        'has_image': has_image,
+                    })
+                    p._bus_send(
+                        'tp.identity/changed',
+                        {
+                            'partner_id': p.id,
+                            'employee_id': linked_emp.id if linked_emp else 0,
+                            'name': p.name,
+                            'version': ver,
+                            'has_image': has_image,
+                            'write_date': str(p.write_date),
+                        },
+                    )
+                for e in emps:
+                    pid = e.user_id.partner_id.id if (e.user_id and e.user_id.partner_id) else 0
+                    key = (pid, e.id)
+                    if key in seen_keys:
+                        continue
+                    seen_keys.add(key)
+                    ver = e.tp_avatar_version or (str(int(e.write_date.timestamp())) if e.write_date else '0')
+                    has_image = not str(ver).endswith('-0')
+                    items.append({
+                        'partner_id': pid,
+                        'user_ids': e.user_id.ids if e.user_id else [],
+                        'employee_id': e.id,
+                        'version': ver,
+                        'has_image': has_image,
+                    })
+                    if pid and e.user_id and e.user_id.partner_id:
+                        e.user_id.partner_id._bus_send(
+                            'tp.identity/changed',
+                            {
+                                'partner_id': pid,
+                                'employee_id': e.id,
+                                'name': e.user_id.partner_id.name,
+                                'version': ver,
+                                'has_image': has_image,
+                                'write_date': str(e.write_date),
+                            },
+                        )
+
+                for np_id in sorted(slot['named_partners']):
+                    np = Partner.browse(np_id).exists()
+                    if np and np.user_ids:
+                        np._bus_send(
+                            'tp.identity/changed',
+                            {
+                                'partner_id': np.id,
+                                'name': np.name,
+                                'version': np.tp_avatar_version or '',
+                                'write_date': str(np.write_date),
+                            },
+                        )
+
+                if items:
+                    group = benv.ref('base.group_user', raise_if_not_found=False)
+                    if group:
+                        benv['bus.bus']._sendone(
+                            group,
+                            'tp.identity/avatar_changed',
+                            {'items': items, 'at': fields.Datetime.now().isoformat()},
+                        )
+        except Exception:
+            _logger.warning('Identity avatar bus notification failed for %s', dbname, exc_info=True)
+
+    env.cr.postcommit.add(_flush)
+
+
 class EmployeeIdentity(models.Model):
     _inherit = 'hr.employee'
+
+    tp_avatar_seq = fields.Integer(string='Số thứ tự phiên bản ảnh', default=0, copy=False, readonly=True)
+    tp_avatar_version = fields.Char(string='Phiên bản ảnh đại diện', copy=False, readonly=True)
+    tp_avatar_manual = fields.Boolean(
+        string='Ảnh đại diện cập nhật thủ công',
+        default=False,
+        copy=False,
+        readonly=True,
+    )
+
+    def _tp_get_avatar_version(self):
+        self.ensure_one()
+        if self.tp_avatar_version:
+            return self.tp_avatar_version
+        if self.user_id and self.user_id.partner_id and self.user_id.partner_id.tp_avatar_version:
+            return self.user_id.partner_id.tp_avatar_version
+        return str(int(self.write_date.timestamp())) if self.write_date else '0'
+
+    def _tp_avatar_url(self, field_name='avatar_128'):
+        self.ensure_one()
+        can_read_emp = bool(
+            self.env.uid == SUPERUSER_ID
+            or self.env(su=False)['hr.employee'].has_access('read')
+        )
+        ver = self._tp_get_avatar_version()
+        model_name = 'hr.employee'
+        if not can_read_emp:
+            if self.active:
+                model_name = 'hr.employee.public'
+            else:
+                emp_su = self.sudo()
+                partner = emp_su.user_id.partner_id or emp_su.work_contact_id
+                if partner:
+                    p_ver = (
+                        partner._tp_get_avatar_version()
+                        if hasattr(partner, '_tp_get_avatar_version')
+                        else ver
+                    )
+                    return f'/web/image/res.partner/{partner.id}/{field_name}?unique={p_ver}'
+        return f'/web/image/{model_name}/{self.id}/{field_name}?unique={ver}'
 
     def _inverse_work_contact_details(self):
         # Native falls back to private_email; a work identity must never publish it.
@@ -55,30 +299,105 @@ class EmployeeIdentity(models.Model):
                 'employee_image': hashlib.sha256(self.with_context(bin_size=False).image_1920 or b'').hexdigest(),
                 'user_image': hashlib.sha256(user.with_context(bin_size=False).image_1920 or b'').hexdigest()}
 
+    def _tp_bump_avatar_metadata(self, *, mark_manual=None):
+        """Assign consistent monotonic version token on changed employees and unique linked partners."""
+        changed_emp_ids = []
+        changed_partner_ids = []
+        emp_rows = []
+        partner_rows = []
+        for employee in self.sudo().with_context(bin_size=False):
+            img_hash = _avatar_digest(employee.image_1920)
+            partner = employee.user_id.partner_id.sudo() if (employee.user_id and employee.user_id.partner_id) else self.env['res.partner']
+            next_seq = max(int(employee.tp_avatar_seq or 0), int(partner.tp_avatar_seq or 0) if partner else 0) + 1
+            token = _compute_avatar_token(next_seq, img_hash)
+            emp_rows.append((employee.id, next_seq, token, mark_manual))
+            changed_emp_ids.append(employee.id)
+            if partner:
+                # Only sync metadata if this partner uniquely belongs to this employee/user
+                linked_emps = self.sudo().with_context(active_test=False).search([('user_id', '=', employee.user_id.id)])
+                if linked_emps == employee and len(partner.with_context(active_test=False).user_ids) <= 1:
+                    partner_rows.append((partner.id, next_seq, token))
+                    changed_partner_ids.append(partner.id)
+        _write_avatar_metadata(self.env, employee_rows=emp_rows, partner_rows=partner_rows)
+        return changed_partner_ids, changed_emp_ids
+
     def _tp_sync_identity(self, keys):
         if not keys:
             return
         self._tp_assert_identity_mapping()
+        synced_partner_ids = []
         for employee in self.filtered('user_id').with_context(bin_size=False):
             user = employee.user_id.sudo()
             # This is the account's partner, not an arbitrary work/customer contact.
             values = {}
             if 'name' in keys and user.name != employee.name:
                 values['name'] = employee.name
-            if 'image_1920' in keys and bytes(user.image_1920 or b'') != bytes(employee.image_1920 or b''):
+            if 'image_1920' in keys and _raw_avatar_bytes(user.image_1920) != _raw_avatar_bytes(employee.image_1920):
                 values['image_1920'] = employee.image_1920
             if values:
                 user.with_context(_tp_identity=_IDENTITY).write(values)
+                if user.partner_id:
+                    synced_partner_ids.append(user.partner_id.id)
+        if 'name' in keys and synced_partner_ids:
+            _queue_avatar_bus_notification(self.env, changed_name_partner_ids=synced_partner_ids)
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        internal = self.env.context.get('_tp_identity') is _IDENTITY
+        enti_sync = bool(self.env.context.get('_tp_enti_image_sync'))
+        for vals in vals_list:
+            if set(vals) & {'tp_avatar_seq', 'tp_avatar_version', 'tp_avatar_manual'} and not internal and not enti_sync and not self.env.su:
+                raise AccessError(self.env._('Trạng thái phiên bản ảnh do hệ thống quản lý.'))
+        employees = super().create(vals_list)
+        manual_photos = self.env['hr.employee']
+        auto_photos = self.env['hr.employee']
+        for emp, vals in zip(employees.sudo().with_context(bin_size=False), vals_list):
+            if image_kind(emp) == 'photo' and vals.get('image_1920') and not enti_sync:
+                manual_photos |= emp
+            elif emp.image_1920:
+                # Auto-generated SVG placeholders or ENTI-sourced photos must remain eligible for future ENTI sync.
+                auto_photos |= emp
+        pids = []
+        eids = []
+        if manual_photos:
+            p1, e1 = manual_photos._tp_bump_avatar_metadata(mark_manual=True)
+            pids.extend(p1)
+            eids.extend(e1)
+        if auto_photos:
+            p2, e2 = auto_photos._tp_bump_avatar_metadata(mark_manual=False)
+            pids.extend(p2)
+            eids.extend(e2)
+        if pids or eids:
+            _queue_avatar_bus_notification(self.env, partner_ids=pids, employee_ids=eids)
+        return employees
 
     def write(self, vals):
         internal = self.env.context.get('_tp_identity') is _IDENTITY
+        enti_sync = bool(self.env.context.get('_tp_enti_image_sync'))
+        if set(vals) & {'tp_avatar_seq', 'tp_avatar_version', 'tp_avatar_manual'} and not internal and not enti_sync and not self.env.su:
+            raise AccessError(self.env._('Trạng thái phiên bản ảnh do hệ thống quản lý.'))
         if 'work_contact_id' in vals and any(e.user_id and vals['work_contact_id'] != e.user_id.partner_id.id for e in self):
             raise AccessError(self.env._('Liên hệ công việc phải khớp liên hệ của tài khoản đã liên kết.'))
         if not internal and set(vals) & {'name', 'image_1920'}:
             self.check_access('write')
+        old_hashes = {}
+        if 'image_1920' in vals and not internal:
+            old_hashes = {
+                e.id: _avatar_digest(e.image_1920)
+                for e in self.sudo().with_context(bin_size=False)
+            }
         result = super().write(vals)
         if not internal:
             self._tp_sync_identity(set(vals) & {'name', 'image_1920'})
+            if 'image_1920' in vals:
+                changed = self.env['hr.employee']
+                for e in self.sudo().with_context(bin_size=False):
+                    if _avatar_digest(e.image_1920) != old_hashes.get(e.id, '') or not e.tp_avatar_version:
+                        changed |= e
+                if changed:
+                    mark_manual = False if enti_sync else True
+                    pids, eids = changed._tp_bump_avatar_metadata(mark_manual=mark_manual)
+                    _queue_avatar_bus_notification(self.env, partner_ids=pids, employee_ids=eids)
         return result
 
     def action_reconcile_identity(self):
@@ -98,6 +417,106 @@ class UserIdentity(models.Model):
         # Native only copies photos to empty employees and lets preferences rename HR.
         return [f for f in super()._get_employee_fields_to_sync() if f not in {'name', 'image_1920'}]
 
+    def _tp_avatar_version(self):
+        self.ensure_one()
+        emp = self.sudo().employee_ids[:1]
+        if emp and emp.tp_avatar_version:
+            return emp.tp_avatar_version
+        if self.partner_id:
+            return self.partner_id._tp_get_avatar_version()
+        return str(int(self.write_date.timestamp())) if self.write_date else '0'
+
+    def _tp_avatar_url(self, field_name='avatar_128', prefer_employee=False):
+        self.ensure_one()
+        ver = self._tp_avatar_version()
+        emp = self.sudo().employee_ids[:1]
+        if prefer_employee and emp:
+            return emp._tp_avatar_url(field_name=field_name)
+        return f'/web/image/res.users/{self.id}/{field_name}?unique={ver}'
+
+    @api.model
+    def tp_get_avatar_versions(self, targets=None):
+        """Return current server avatar version map for internal directory/user/partner records."""
+        self._tp_require_internal_caller()
+        if not isinstance(targets, dict):
+            return {'res.partner': {}, 'res.users': {}, 'hr.employee': {}}
+
+        def _clean_ids(val):
+            out = []
+            seen = set()
+            for item in (val or ()):
+                if isinstance(item, bool):
+                    continue
+                try:
+                    rid = int(item)
+                except (TypeError, ValueError):
+                    continue
+                if rid > 0 and rid not in seen:
+                    seen.add(rid)
+                    out.append(rid)
+                    if len(out) >= 200:
+                        break
+            return out
+
+        res_partner = {}
+        partner_ids = _clean_ids(targets.get('res.partner'))
+        if partner_ids:
+            partners = self.env['res.partner'].sudo().with_context(active_test=False).browse(partner_ids).exists()
+            emp_by_p = {}
+            if partners:
+                emps = self.env['hr.employee'].sudo().with_context(active_test=False).search([
+                    ('user_id.partner_id', 'in', partners.ids),
+                ])
+                for e in emps:
+                    emp_by_p.setdefault(e.user_id.partner_id.id, e)
+            for p in partners:
+                if not p.user_ids and p.id not in emp_by_p:
+                    continue
+                ver = p._tp_get_avatar_version()
+                res_partner[str(p.id)] = {
+                    'version': ver,
+                    'has_image': not str(ver).endswith('-0'),
+                    'partner_id': p.id,
+                    'employee_id': emp_by_p[p.id].id if p.id in emp_by_p else 0,
+                }
+
+        res_users = {}
+        user_ids = _clean_ids(targets.get('res.users'))
+        if user_ids:
+            users = self.sudo().with_context(active_test=False).browse(user_ids).exists()
+            for u in users:
+                if u.share and u.id != self.env.uid:
+                    continue
+                ver = u._tp_avatar_version()
+                emp = u.employee_ids[:1]
+                res_users[str(u.id)] = {
+                    'version': ver,
+                    'has_image': not str(ver).endswith('-0'),
+                    'partner_id': u.partner_id.id if u.partner_id else 0,
+                    'employee_id': emp.id if emp else 0,
+                }
+
+        res_employee = {}
+        emp_ids = _clean_ids(targets.get('hr.employee'))
+        if emp_ids:
+            emps = self.env['hr.employee'].sudo().with_context(active_test=False).browse(emp_ids).exists()
+            for e in emps:
+                if e.company_id and e.company_id.id not in self.env.companies.ids:
+                    continue
+                ver = e._tp_get_avatar_version()
+                res_employee[str(e.id)] = {
+                    'version': ver,
+                    'has_image': not str(ver).endswith('-0'),
+                    'partner_id': e.user_id.partner_id.id if (e.user_id and e.user_id.partner_id) else 0,
+                    'employee_id': e.id,
+                }
+
+        return {
+            'res.partner': res_partner,
+            'res.users': res_users,
+            'hr.employee': res_employee,
+        }
+
     def write(self, vals):
         if 'partner_id' in vals:
             employees = self.env['hr.employee'].sudo().with_context(active_test=False).search([('user_id', 'in', self.ids)])
@@ -109,8 +528,46 @@ class UserIdentity(models.Model):
 class PartnerIdentity(models.Model):
     _inherit = 'res.partner'
 
+    tp_avatar_seq = fields.Integer(string='Số thứ tự phiên bản ảnh', default=0, copy=False, readonly=True)
+    tp_avatar_version = fields.Char(string='Phiên bản ảnh đại diện', copy=False, readonly=True)
+
+    def _tp_get_avatar_version(self):
+        self.ensure_one()
+        if self.tp_avatar_version:
+            return self.tp_avatar_version
+        return str(int(self.write_date.timestamp())) if self.write_date else '0'
+
+    def _tp_avatar_url(self, field_name='avatar_128'):
+        self.ensure_one()
+        return f'/web/image/res.partner/{self.id}/{field_name}?unique={self._tp_get_avatar_version()}'
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        internal = self.env.context.get('_tp_identity') is _IDENTITY
+        for vals in vals_list:
+            if set(vals) & {'tp_avatar_seq', 'tp_avatar_version'} and not internal and not self.env.su:
+                raise AccessError(self.env._('Trạng thái phiên bản ảnh do hệ thống quản lý.'))
+        partners = super().create(vals_list)
+        prt_rows = []
+        changed_partners = []
+        for partner in partners.sudo().with_context(bin_size=False):
+            if partner.user_ids or partner.image_1920:
+                img_hash = _avatar_digest(partner.image_1920)
+                if img_hash or partner.user_ids:
+                    next_seq = max(int(partner.tp_avatar_seq or 0), 0) + 1
+                    token = _compute_avatar_token(next_seq, img_hash)
+                    prt_rows.append((partner.id, next_seq, token))
+                    changed_partners.append(partner.id)
+        if prt_rows:
+            _write_avatar_metadata(self.env, partner_rows=prt_rows)
+            _queue_avatar_bus_notification(self.env, partner_ids=changed_partners)
+        return partners
+
     def write(self, vals):
         internal = self.env.context.get('_tp_identity') is _IDENTITY
+        enti_sync = bool(self.env.context.get('_tp_enti_image_sync'))
+        if set(vals) & {'tp_avatar_seq', 'tp_avatar_version'} and not internal and not self.env.su:
+            raise AccessError(self.env._('Trạng thái phiên bản ảnh do hệ thống quản lý.'))
         employees = self.env['hr.employee'].sudo().with_context(active_test=False, bin_size=False).search([
             ('user_id.partner_id', 'in', self.ids),
         ]) if not internal and set(vals) & {'name', 'image_1920'} else self.env['hr.employee']
@@ -119,16 +576,49 @@ class PartnerIdentity(models.Model):
         # Native access is checked before the narrow employee synchronization.
         if employees:
             employees._tp_assert_identity_mapping()
+        old_hashes = {}
+        old_names = {}
+        if 'image_1920' in vals and not internal:
+            old_hashes = {
+                p.id: _avatar_digest(p.image_1920)
+                for p in self.sudo().with_context(bin_size=False)
+            }
+        if 'name' in vals and not internal:
+            old_names = {p.id: p.name for p in self.sudo()}
         result = super().write(vals)
-        if 'image_1920' in vals:
-            for employee in employees:
-                image = employee.user_id.partner_id.with_context(bin_size=False).image_1920
-                if bytes(employee.image_1920 or b'') != bytes(image or b''):
-                    employee.with_context(_tp_identity=_IDENTITY).write({'image_1920': image})
-        if set(vals) & {'name', 'image_1920'}:
-            for partner in self.filtered('user_ids'):
-                partner._bus_send('tp.identity/changed', {'partner_id': partner.id, 'name': partner.name,
-                                                         'write_date': str(partner.write_date)})
+        if not internal and 'image_1920' in vals:
+            changed_partners = []
+            changed_emps = []
+            emp_rows = []
+            partner_rows = []
+            emp_by_partner = {e.user_id.partner_id.id: e for e in employees if e.user_id and e.user_id.partner_id}
+            for partner in self.sudo().with_context(bin_size=False):
+                if not partner.user_ids and partner.id not in emp_by_partner:
+                    continue
+                new_hash = _avatar_digest(partner.image_1920)
+                if new_hash == old_hashes.get(partner.id, '') and partner.tp_avatar_version:
+                    continue
+                emp = emp_by_partner.get(partner.id)
+                if emp and _raw_avatar_bytes(emp.image_1920) != _raw_avatar_bytes(partner.image_1920):
+                    emp.with_context(_tp_identity=_IDENTITY).write({'image_1920': partner.image_1920})
+                next_seq = max(int(partner.tp_avatar_seq or 0), int(emp.tp_avatar_seq or 0) if emp else 0) + 1
+                token = _compute_avatar_token(next_seq, new_hash)
+                partner_rows.append((partner.id, next_seq, token))
+                changed_partners.append(partner.id)
+                if emp:
+                    emp_rows.append((emp.id, next_seq, token, not enti_sync))
+                    changed_emps.append(emp.id)
+            if emp_rows or partner_rows:
+                _write_avatar_metadata(self.env, employee_rows=emp_rows, partner_rows=partner_rows)
+            if changed_partners or changed_emps:
+                _queue_avatar_bus_notification(self.env, partner_ids=changed_partners, employee_ids=changed_emps)
+        if not internal and 'name' in vals:
+            named_pids = [
+                p.id for p in self.sudo()
+                if p.user_ids and p.name != old_names.get(p.id)
+            ]
+            if named_pids:
+                _queue_avatar_bus_notification(self.env, changed_name_partner_ids=named_pids)
         return result
 
 
@@ -187,7 +677,7 @@ class IdentityWizard(models.TransientModel):
                 self.choice = 'employee'
             elif right == 'photo' and left != 'photo':
                 self.choice = 'account'
-            elif bytes(employee.image_1920 or b'') == bytes(partner.image_1920 or b'') or (left != 'photo' and right != 'photo'):
+            elif _raw_avatar_bytes(employee.image_1920) == _raw_avatar_bytes(partner.image_1920) or (left != 'photo' and right != 'photo'):
                 self.choice = 'employee'
         kinds = {'empty': 'Chưa có ảnh', 'generated': 'Ảnh chữ cái tự tạo', 'photo': 'Ảnh đã tải lên'}
         text = f'Ảnh hồ sơ: {kinds[left]}.\nẢnh tài khoản: {kinds[right]}.'
@@ -221,6 +711,8 @@ class IdentityWizard(models.TransientModel):
             image = employee.image_1920 if self.choice == 'employee' else employee.user_id.sudo().image_1920
             employee.with_context(_tp_identity=_IDENTITY).write({'image_1920': image})
             employee._tp_sync_identity({'name', 'image_1920'})
+            pids, eids = employee._tp_bump_avatar_metadata(mark_manual=True)
+            _queue_avatar_bus_notification(self.env, partner_ids=pids, employee_ids=eids)
             self.env['tp.hr.employee.audit']._tp_record([{
                 'action': 'identity', 'employee_ref': employee.id, 'employee_name': employee.name,
                 'employee_code': employee.tp_employee_code, 'company_id': employee.company_id.id,

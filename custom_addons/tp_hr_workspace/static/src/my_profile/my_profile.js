@@ -367,9 +367,18 @@ export class TpHrMyProfile extends Component {
             return this.state.previewImageUrl;
         }
         if (this.state.data?.has_employee) {
-            return this.tpIdentity.avatarUrl || this.state.data.header?.avatar_url || "";
+            const empId = this.state.data.header?.id;
+            const liveEmpHas = empId ? this.tpIdentity.hasImage("hr.employee", empId) : null;
+            if (liveEmpHas === false) {
+                return "";
+            }
+            return (
+                this.tpIdentity.avatarUrl ||
+                (this.state.data.header?.avatar_url ? this.tpIdentity.versionedUrl(this.state.data.header.avatar_url) : "")
+            );
         }
-        return this.tpIdentity.avatarUrl || this.state.data?.user?.avatar_url || "";
+        const rawUserAvatar = this.state.data?.user?.avatar_url || "";
+        return this.tpIdentity.avatarUrl || (rawUserAvatar ? this.tpIdentity.versionedUrl(rawUserAvatar) : "");
     }
 
     async loadProfile() {
@@ -652,7 +661,7 @@ export class TpHrMyProfile extends Component {
             this.state.editing = false;
             if ("image_1920" in diff) {
                 this.tpIdentity.resetAvatarFailure();
-                this.tpIdentity.state.revision += 1;
+                await this.tpIdentity.refreshCurrent();
             }
             this.notification.add(_t("Đã cập nhật và đồng bộ với Hồ sơ nhân sự."), {
                 title: _t("Lưu thành công"),

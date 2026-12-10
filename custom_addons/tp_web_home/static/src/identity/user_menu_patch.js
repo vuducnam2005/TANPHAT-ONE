@@ -29,8 +29,8 @@ patch(UserMenu.prototype, {
         this._tpFallbackSource = value;
     },
 
-    onAvatarImageError() {
-        this.tpIdentity.markAvatarFailed();
+    onAvatarImageError(ev) {
+        this.tpIdentity.markAvatarFailed(ev);
     },
 
     /**

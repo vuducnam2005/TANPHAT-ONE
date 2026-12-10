@@ -74,7 +74,7 @@
                             <span t-foreach="this.visibleAttendees" t-as="att" t-key="att.attendee_id"
                                 t-attf-class="tp-cal-pop-att-chip is-{{att.state}}"
                                 t-att-title="att.name + ' — ' + att.state_label">
-                                <img t-if="att.avatar_url" t-att-src="att.avatar_url" alt=""/>
+                                <img t-if="att.avatar_url" t-att-src="this.avatarUrl(att.avatar_url)" alt=""/>
                                 <span class="text-truncate" t-out="att.name"/>
                             </span>
                             <span t-if="this.hiddenAttendeeCount > 0" class="tp-cal-pop-att-more">

@@ -3580,8 +3580,21 @@ class TpRequest(models.Model):
             return max(self.step_ids.mapped('request_version'))
         return self.version if self.approval_state != 'draft' else 1
 
+    def _tp_avatar_for_record(self, user_rec=None, emp_rec=None, uid_val=0, info_map=None):
+        """Return server-versioned avatar URL for a user or employee record."""
+        if info_map and uid_val and uid_val in info_map and info_map[uid_val].get('avatar_url'):
+            return info_map[uid_val]['avatar_url']
+        if emp_rec and hasattr(emp_rec, '_tp_avatar_url'):
+            return emp_rec.sudo()._tp_avatar_url()
+        if user_rec and hasattr(user_rec, '_tp_avatar_url'):
+            return user_rec.sudo()._tp_avatar_url()
+        if emp_rec:
+            return f'/web/image/hr.employee/{emp_rec.id}/avatar_128'
+        uid_int = int(uid_val or (user_rec.id if user_rec else 0) or 0)
+        return f'/web/image/res.users/{uid_int}/avatar_128' if uid_int else ''
+
     def _tp_prefetch_user_info(self):
-        """Batch-load display names and active status for all users referenced by list rows."""
+        """Batch-load display names, active status, and avatar URLs for list rows."""
         if not self:
             return {}
         steps = self.mapped('step_ids')
@@ -3598,17 +3611,16 @@ class TpRequest(models.Model):
         user_ids.discard(False)
         if not user_ids:
             return {}
-        rows = self.env['res.users'].sudo().with_context(active_test=False).browse(
-            sorted(user_ids),
-        ).read(['name', 'active', 'share'])
-        return {
-            r['id']: {
-                'name': r['name'] or '',
-                'active': bool(r['active']),
-                'share': bool(r['share']),
+        users = self.env['res.users'].sudo().with_context(active_test=False).browse(sorted(user_ids))
+        out = {}
+        for u in users:
+            out[u.id] = {
+                'name': u.name or '',
+                'active': bool(u.active),
+                'share': bool(u.share),
+                'avatar_url': self._tp_avatar_for_record(user_rec=u, uid_val=u.id),
             }
-            for r in rows
-        }
+        return out
 
     def _tp_row_approver_chain(self, user_info_map=None):
         self.ensure_one()
@@ -3636,7 +3648,7 @@ class TpRequest(models.Model):
                     chain.append({
                         'user_id': dec.user_id.id,
                         'name': _uname(dec.user_id),
-                        'avatar_url': f'/web/image/res.users/{dec.user_id.id}/avatar_128',
+                        'avatar_url': self._tp_avatar_for_record(user_rec=dec.user_id, uid_val=dec.user_id.id, info_map=info_map),
                         'status': dec.decision if dec.decision in ('approved', 'rejected', 'returned', 'pending') else step.state,
                     })
             elif step.decided_by_id:
@@ -3646,7 +3658,7 @@ class TpRequest(models.Model):
                     chain.append({
                         'user_id': step.decided_by_id.id,
                         'name': _uname(step.decided_by_id),
-                        'avatar_url': f'/web/image/res.users/{step.decided_by_id.id}/avatar_128',
+                        'avatar_url': self._tp_avatar_for_record(user_rec=step.decided_by_id, uid_val=step.decided_by_id.id, info_map=info_map),
                         'status': step.state,
                     })
             else:
@@ -3658,7 +3670,7 @@ class TpRequest(models.Model):
                     chain.append({
                         'user_id': u.id,
                         'name': _uname(u),
-                        'avatar_url': f'/web/image/res.users/{u.id}/avatar_128',
+                        'avatar_url': self._tp_avatar_for_record(user_rec=u, uid_val=u.id, info_map=info_map),
                         'status': step.state,
                     })
         return chain[:6]
@@ -3682,7 +3694,7 @@ class TpRequest(models.Model):
             return {
                 'user_id': uid_val,
                 'name': u_info['name'],
-                'avatar_url': f'/web/image/res.users/{uid_val}/avatar_128',
+                'avatar_url': self._tp_avatar_for_record(user_rec=fallback_rec, uid_val=uid_val, info_map=info_map),
                 'role': role,
                 'status': status,
                 'status_label': eff_label,
@@ -3790,7 +3802,7 @@ class TpRequest(models.Model):
                     people.append({
                         'user_id': uid_val,
                         'name': u_info['name'],
-                        'avatar_url': f'/web/image/res.users/{uid_val}/avatar_128',
+                        'avatar_url': self._tp_avatar_for_record(user_rec=self.assigned_executor_id, uid_val=uid_val, info_map=info_map),
                         'role': 'Phụ trách thực hiện',
                         'status': 'in_progress' if in_prog else 'pending',
                         'status_label': 'Đang thực hiện' if in_prog else 'Chờ thực hiện',
@@ -3807,7 +3819,7 @@ class TpRequest(models.Model):
                     people.append({
                         'user_id': uid_val,
                         'name': u_info['name'],
-                        'avatar_url': f'/web/image/res.users/{uid_val}/avatar_128',
+                        'avatar_url': self._tp_avatar_for_record(user_rec=u, uid_val=uid_val, info_map=info_map),
                         'role': 'Nhóm thực hiện',
                         'status': 'pending',
                         'status_label': 'Chờ thực hiện',
@@ -3878,7 +3890,7 @@ class TpRequest(models.Model):
             people = [{
                 'user_id': req_uid,
                 'name': req_name,
-                'avatar_url': f'/web/image/res.users/{req_uid}/avatar_128',
+                'avatar_url': self._tp_avatar_for_record(user_rec=self.requester_user_id, uid_val=req_uid, info_map=info_map),
                 'role': 'Người gửi đề nghị',
                 'status': 'returned',
                 'status_label': 'Cần chỉnh sửa & gửi lại',
@@ -4600,7 +4612,7 @@ class TpRequest(models.Model):
                 'employee_id': emp.id if emp else False,
                 'employee_code': emp.tp_employee_code if emp else '',
                 'department_name': emp.department_id.name if emp and emp.department_id else 'Chưa gắn phòng ban',
-                'avatar_url': f'/web/image/hr.employee/{emp.id}/avatar_128' if emp else f'/web/image/res.users/{user.id}/avatar_128',
+                'avatar_url': self._tp_avatar_for_record(user_rec=user, emp_rec=emp, uid_val=user.id),
                 'has_employee': bool(emp),
                 'missing_hr_guidance': (
                     'Tài khoản chưa liên kết hồ sơ nhân sự hoặc phòng ban. '
@@ -5329,7 +5341,7 @@ class TpRequest(models.Model):
                     d_entry = {
                         'user_id': dec.user_id.id,
                         'user_name': dec.user_id.sudo().name,
-                        'avatar_url': f'/web/image/res.users/{dec.user_id.id}/avatar_128',
+                        'avatar_url': self._tp_avatar_for_record(user_rec=dec.user_id, uid_val=dec.user_id.id),
                         'acting_for': dec.acting_for_user_id.sudo().name if dec.acting_for_user_id else '',
                         'decision': dec.decision,
                         'decision_label': dec_labels.get(dec.decision, dec.decision),
@@ -5365,7 +5377,7 @@ class TpRequest(models.Model):
                     step_decs.append({
                         'user_id': u.id,
                         'user_name': u.name,
-                        'avatar_url': f'/web/image/res.users/{u.id}/avatar_128',
+                        'avatar_url': self._tp_avatar_for_record(user_rec=u, uid_val=u.id),
                         'acting_for': '',
                         'decision': st_val if st_val in dec_labels else 'pending',
                         'decision_label': dec_labels.get(st_val, dict(STEP_STATES).get(s.state, s.state)),
@@ -5740,7 +5752,7 @@ class TpRequest(models.Model):
                 'name': rec.requester_name_snap or rec.requester_user_id.sudo().name,
                 'employee_code': rec.requester_code_snap or '',
                 'department_name': rec.department_name_snap or (rec.department_id.sudo().name if rec.department_id else ''),
-                'avatar_url': f'/web/image/hr.employee/{emp_sudo.id}/avatar_128' if emp_sudo else f'/web/image/res.users/{rec.requester_user_id.id}/avatar_128',
+                'avatar_url': rec._tp_avatar_for_record(user_rec=rec.requester_user_id, emp_rec=emp_sudo, uid_val=rec.requester_user_id.id),
             },
             'approval_state': rec.approval_state,
             'approval_state_label': STATE_LABELS.get(rec.approval_state, rec.approval_state),
@@ -5762,7 +5774,7 @@ class TpRequest(models.Model):
             'followers': [{
                 'id': u.id,
                 'name': u.name,
-                'avatar_url': f'/web/image/res.users/{u.id}/avatar_128',
+                'avatar_url': rec._tp_avatar_for_record(user_rec=u, uid_val=u.id),
                 'source': rec._tp_load_json_dict(rec.follower_meta_json).get(str(u.id), 'manual'),
                 'source_label': FOLLOWER_SOURCE_LABELS.get(
                     rec._tp_load_json_dict(rec.follower_meta_json).get(str(u.id), 'manual'),

@@ -172,6 +172,7 @@ class TpHrOrgChart(models.AbstractModel):
                 'parent_active': bool(parent.active) if parent else True,
                 'parent_company_id': parent.company_id.id if parent and parent.company_id else company.id,
                 'parent_name': parent.name if parent else '',
+                'avatar_version': hr_rec._tp_get_avatar_version(),
             }
 
         dept_raw = {}
@@ -374,12 +375,18 @@ class TpHrOrgChart(models.AbstractModel):
 
             # Strictly whitelist fields (ZERO salary, contract, mobile_phone, account, admin role, or private fields!)
             has_avatar = bool(emp.avatar_128)
-            avatar_url = f'/web/image/{source_model}/{eid}/avatar_128' if has_avatar else ''
+            avatar_ver = (
+                raw_info.get('avatar_version')
+                or (emp.tp_avatar_version if hasattr(emp, 'tp_avatar_version') else '')
+                or (str(int(emp.write_date.timestamp())) if emp.write_date else '0')
+            )
+            avatar_url = f'/web/image/{source_model}/{eid}/avatar_128?unique={avatar_ver}' if has_avatar else ''
             emp_nodes[eid] = {
                 'id': eid,
                 'name': emp.name,
                 'initials': _initials_for_name(emp.name),
                 'avatar_url': avatar_url,
+                'avatar_version': avatar_ver if has_avatar else '',
                 'has_avatar': has_avatar,
                 'job_title': job_title,
                 'job_name': job_name or '',

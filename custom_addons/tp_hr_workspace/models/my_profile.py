@@ -111,21 +111,22 @@ class ResUsersSelfProfile(models.Model):
         """Return the logged-in user's own profile (strictly read via self.env.user)."""
         user = self.env.user
         partner = user.partner_id.sudo()
-        avatar_url = (
-            f'/web/image?model=res.partner&id={partner.id}&field=avatar_128&unique={partner.write_date}'
-            if partner else ''
-        )
+        avatar_url = partner._tp_avatar_url() if partner else ''
+        avatar_version = user._tp_avatar_version() if user else '0'
         employee = user._tp_main_employee()
         if not employee:
             return {
                 'has_employee': False,
                 'user': {
                     'id': user.id,
+                    'partner_id': partner.id if partner else 0,
                     'name': user.name,
                     'login': user.login,
                     'email': user.email or '',
                     'company_name': self.env.company.name,
                     'avatar_url': avatar_url,
+                    'avatar_version': avatar_version,
+                    'has_image': bool(partner and partner.with_context(bin_size=False).image_1920),
                 },
             }
 
@@ -213,7 +214,9 @@ class ResUsersSelfProfile(models.Model):
                 'job_title': emp.job_title or '',
                 'account_status': emp.tp_account_status,
                 'account_status_label': dict(emp._fields['tp_account_status'].selection).get(emp.tp_account_status, ''),
-                'avatar_url': avatar_url,
+                'avatar_url': emp._tp_avatar_url() if emp else avatar_url,
+                'avatar_version': emp._tp_get_avatar_version(),
+                'partner_id': partner.id if partner else 0,
                 'user_login': emp.tp_user_login or user.login,
                 'business_role': emp.tp_business_role or '',
                 'role_scope': emp.tp_role_scope or '',
@@ -357,7 +360,11 @@ class ResUsersSelfProfile(models.Model):
             label = SELF_EDITABLE_SCALAR_FIELDS[key]
             if key == 'image_1920':
                 cleaned_img = _clean_image_b64(self.env, raw)
-                old_img = emp.image_1920.to_base64() if emp.image_1920 else False
+                old_img = (
+                    emp.image_1920.to_base64()
+                    if hasattr(emp.image_1920, 'to_base64')
+                    else (emp.image_1920.decode('ascii', errors='ignore') if isinstance(emp.image_1920, (bytes, bytearray)) else emp.image_1920)
+                ) if emp.image_1920 else False
                 if (cleaned_img or False) != (old_img or False):
                     clean_vals['image_1920'] = cleaned_img
                     changed_labels.append(label)

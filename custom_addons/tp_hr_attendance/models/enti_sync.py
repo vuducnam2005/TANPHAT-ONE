@@ -1222,7 +1222,8 @@ class AttendanceSourceEnti(models.Model):
             emp_raw = _raw_image_bytes(emp_sudo.image_1920)
             emp_hash = hashlib.sha256(emp_raw).hexdigest() if emp_raw else ""
             if emp_hash and (
-                emp_hash == (existing_img.applied_odoo_hash or "")
+                bool(getattr(emp_sudo, "tp_avatar_manual", False))
+                or emp_hash == (existing_img.applied_odoo_hash or "")
                 or (prefer_manual and image_kind(emp_sudo) == "photo")
             ):
                 rec = _upsert_image_record({

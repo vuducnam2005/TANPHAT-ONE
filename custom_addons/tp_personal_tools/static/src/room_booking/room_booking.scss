@@ -1207,19 +1207,16 @@
 }
 @keyframes tp-rb-pop {
     from {
-        opacity: 0;
         transform: translateY(6px) scale(0.98);
     }
 }
 @keyframes tp-rb-slide {
     from {
         transform: translateX(24px);
-        opacity: 0;
     }
 }
 @keyframes tp-rb-rise {
     from {
         transform: translateY(24px);
-        opacity: 0;
     }
 }

@@ -26,6 +26,7 @@ export class TpCalendarPopover extends CalendarCommonPopover {
         this.dialog = useService("dialog");
         this.notification = useService("notification");
         this.actionService = useService("action");
+        this.tpIdentity = this.env.services?.tp_identity || null;
         this.askRecurrenceUpdatePolicy = useAskRecurrenceUpdatePolicy();
 
         this.state = proxy({
@@ -38,6 +39,10 @@ export class TpCalendarPopover extends CalendarCommonPopover {
         onWillStart(async () => {
             await this.loadCard();
         });
+    }
+
+    avatarUrl(url) {
+        return this.tpIdentity && url ? this.tpIdentity.versionedUrl(url) : (url || "");
     }
 
     async loadCard() {

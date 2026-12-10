@@ -11,12 +11,13 @@ import { useSetupAction } from "@web/search/action_hook";
 import { TpTime24Field } from "@tp_web_home/inputs/time24";
 import { InlineErrors } from "@tp_web_home/validation/inline_errors";
 import { saveError } from "@tp_web_home/validation/validation";
-import { TpColleaguePicker } from "../shared/colleague_picker";
+import { TpMeetingParticipantPicker } from "../shared/meeting_participant_picker";
 
 // OFFICE-ROOM-002 — "Đặt phòng họp": day board (rooms × time) on the shared calendar data.
 // Selecting a cell reserves nothing; only `tp_room_book` (checked again under the room lock) books.
 
 const BUS_TYPE = "tp_personal_tools/room_booking_updated";
+const CALENDAR_BUS_TYPE = "tp_personal_tools/calendar_updated";
 const POLL_MS = 20000;
 const CELL_MIN = 30;
 const DEFAULT_WIN = [7 * 60, 20 * 60];
@@ -101,6 +102,9 @@ function emptyForm() {
         customH: 1,
         customM: 0,
         attendees: [],
+        participantSelection: null,
+        participantSummary: null,
+        participantDigest: "",
         notes: "",
         privacy: "public",
         alarmId: 0,
@@ -117,7 +121,7 @@ function isConnectionError(err) {
 
 export class TpRoomBookingBoard extends Component {
     static template = "tp_personal_tools.RoomBookingBoard";
-    static components = { InlineErrors, TpColleaguePicker, TpTime24Field };
+    static components = { InlineErrors, TpMeetingParticipantPicker, TpTime24Field };
     props = useProps();
 
     setup() {
@@ -209,6 +213,7 @@ export class TpRoomBookingBoard extends Component {
 
         onMounted(() => {
             this.busService.subscribe(BUS_TYPE, this._onBus);
+            this.busService.subscribe(CALENDAR_BUS_TYPE, this._onBus);
             if (typeof this.busService.addEventListener === "function") {
                 this.busService.addEventListener("BUS:RECONNECT", this._onReconnect);
             }
@@ -228,6 +233,7 @@ export class TpRoomBookingBoard extends Component {
 
         onWillUnmount(() => {
             this.busService.unsubscribe(BUS_TYPE, this._onBus);
+            this.busService.unsubscribe(CALENDAR_BUS_TYPE, this._onBus);
             if (typeof this.busService.removeEventListener === "function") {
                 this.busService.removeEventListener("BUS:RECONNECT", this._onReconnect);
             }
@@ -617,7 +623,18 @@ export class TpRoomBookingBoard extends Component {
 
     _formSnapshot() {
         const f = this.state.form;
-        return [f.title, f.roomId, f.date, f.startTime, this.duration(), f.attendees.map((a) => a.partner_id), f.notes, f.privacy, f.alarmId];
+        return [
+            f.title,
+            f.roomId,
+            f.date,
+            f.startTime,
+            this.duration(),
+            f.attendees.map((a) => a.partner_id),
+            f.participantSelection,
+            f.notes,
+            f.privacy,
+            f.alarmId,
+        ];
     }
 
     async _ensureAlarms() {
@@ -625,7 +642,12 @@ export class TpRoomBookingBoard extends Component {
             return;
         }
         try {
-            this.state.alarms = await this.orm.silent.searchRead("calendar.alarm", [], ["id", "name"], { order: "duration_minutes asc, id asc" });
+            this.state.alarms = await this.orm.silent.searchRead(
+                "calendar.alarm",
+                [["alarm_type", "=", "notification"]],
+                ["id", "name"],
+                { order: "duration_minutes asc, id asc" }
+            );
         } catch {
             this.state.alarms = [];
         }
@@ -712,6 +734,9 @@ export class TpRoomBookingBoard extends Component {
                 customH: Math.floor(d.duration_minutes / 60),
                 customM: d.duration_minutes % 60,
                 attendees: (d.attendees || []).filter((a) => !a.is_organizer).map((a) => ({ partner_id: a.partner_id, user_id: a.user_id, name: a.name })),
+                participantSelection: d.participant_selection || null,
+                participantSummary: d.participant_summary || null,
+                participantDigest: d.participant_summary?.digest || "",
                 notes: d.notes || "",
                 privacy: d.privacy || "public",
                 alarmId: alarmIds[0] || 0,
@@ -780,6 +805,12 @@ export class TpRoomBookingBoard extends Component {
 
     onAttendees(list) {
         this.state.form.attendees = list;
+    }
+
+    onParticipantSelectionChange({ selection, summary, digest }) {
+        this.state.form.participantSelection = selection;
+        this.state.form.participantSummary = summary;
+        this.state.form.participantDigest = digest || "";
     }
 
     _formChanged() {
@@ -885,6 +916,8 @@ export class TpRoomBookingBoard extends Component {
                     start_time: f.startTime,
                     duration_minutes: this.duration(),
                     partner_ids: f.attendees.map((a) => a.partner_id),
+                    participant_selection: f.participantSelection,
+                    participant_digest: f.participantDigest,
                     notes: f.notes,
                     privacy: f.privacy,
                     alarm_ids: f.keepAlarmIds || (f.alarmId ? [f.alarmId] : []),

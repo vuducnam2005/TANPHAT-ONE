@@ -27,10 +27,10 @@
             <t t-if="this.state.data">
                 <header class="tp-security-identity">
                     <div class="tp-security-avatar">
-                        <img t-if="!this.state.avatarFailed"
-                             t-att-src="'/web/image/res.users/' + this.state.data.user_id + '/avatar_128?v=' + this.state.avatarVersion"
+                        <img t-if="!this.isAvatarFailed and this.avatarSrc"
+                             t-att-src="this.avatarSrc"
                              t-att-alt="'Ảnh đại diện của ' + this.state.data.name"
-                             t-on-error="this.onAvatarError"/>
+                             t-on-error="(ev) => this.onAvatarError(ev)"/>
                         <span t-else="" class="tp-security-avatar-fallback" aria-hidden="true" t-out="this.initials"/>
                     </div>
                     <div class="tp-security-identity-meta">

@@ -184,7 +184,7 @@
                                         alt="Ảnh ENTI" title="Ảnh từ ENTI" class="o_tp_att_thumb"/>
                                     <span t-else="" class="o_tp_att_thumb_empty" title="Chưa có ảnh ENTI">—</span>
                                     <img t-if="imgRow.has_odoo_image"
-                                        t-att-src="'/web/image/hr.employee/' + imgRow.employee_id + '/image_128'"
+                                        t-att-src="this.tpIdentity ? this.tpIdentity.versionedUrl('hr.employee', imgRow.employee_id, 'image_128') : ('/web/image/hr.employee/' + imgRow.employee_id + '/image_128')"
                                         alt="Ảnh Odoo" title="Ảnh hiện tại trong Odoo" class="o_tp_att_thumb"/>
                                     <span t-else="" class="o_tp_att_thumb_empty" title="Chưa đối chiếu Odoo">—</span>
                                 </div>

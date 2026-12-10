@@ -72,7 +72,7 @@ class ResUsersColleagueDirectory(models.Model):
             subtitle = " · ".join(part for part in (dept, job) if part)
             raw_im = im_map.get(u.id, "offline")
             im_status = raw_im if raw_im in ("online", "away", "offline") else "offline"
-            write_token = str(partner.write_date or "")
+            ver = u._tp_avatar_version() if hasattr(u, "_tp_avatar_version") else str(partner.write_date or "").replace(" ", "_")
             items.append(
                 {
                     "user_id": u.id,
@@ -83,7 +83,7 @@ class ResUsersColleagueDirectory(models.Model):
                     "subtitle": subtitle,
                     "im_status": im_status,
                     "avatar_url": f"/web/image/res.partner/{partner.id}/avatar_128"
-                    + (f"?unique={write_token.replace(' ', '_')}" if write_token else ""),
+                    + (f"?unique={ver}" if ver else ""),
                 }
             )
         return items
