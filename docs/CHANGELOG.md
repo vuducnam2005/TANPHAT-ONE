@@ -1,10 +1,23 @@
 # TPD Holding — Nhật ký thay đổi
 
+## CHG-20261211-001 — 2026-12-11 — ASYNC-LIFECYCLE-001: dừng callback/RPC của view đã đóng, gỡ đúng bus listener và chống phản hồi cũ
+
+- Nguồn yêu cầu: văn bản đính kèm 10/12/2026, người dùng xác nhận trực tiếp cho Codex sửa và triển khai. Không chạm foreign diff; 5 addon chỉ thay JS/XML báo lỗi tải và version, không đổi backend/quyền/schema/API.
+- Nguyên nhân đã tái hiện: core Odoo 20 map callback→wrapper; cùng callback ở nhiều topic làm unsubscribe bỏ sót, bus tiếp theo tạo timer gọi calendar model đã hủy. Browser bản cũ 121 lỗi/rejection đúng stack; bản sửa kiểm hai tài khoản/20 lượt mỗi context/mạng chậm có 0 lỗi ứng dụng. Sửa cleanup trước mount, async entry/sau await/finally, callback dialog, focus/debounce, kết quả sai thứ tự và reconnect Home/Request.
+- Quét mẫu 190 JS/26 addon; baseline 14/14 lifecycle FAIL, sau sửa 14/14 PASS; backend personal/Request 37/37, Identity/Avatar 16/16 sau sửa fixture, concurrency 5/5 (0 chồng lịch); static JS/XML/manifest/ruff đạt; browser 21 lượt module/role + 360/390/768/1440, có trace riêng. Kết quả backend/concurrency, giới hạn, SHA/backup/release được ghi trong [biên nhận](demo/ASYNC_LIFECYCLE_001_ACCEPTANCE.md); chưa tuyên bố đã deploy khi biên nhận chưa chốt.
+
+## CHG-20261210-010 — 2026-12-10 — Biên nhận Production `rel-20261210-004` (`97bef045`) cho ATT-BOARD-CSS-001
+
+- Hoàn tất bước kiểm sau phát hành phiên Codex để dở: health `200`, `X-TP-Release: 97bef045`, backup `prod-env\20261210T174646` đã kiểm SHA-256, bundle CSS công khai mới (`d1bcf05`) chứa 47 quy tắc `.o_tp_att_board`.
+- Đối soát chấm công trước 10/12 giống hệt; avatar còn trống `0`; log 45 phút `0` ERROR; đồng bộ tự động chạy; VM admin/ENTI/9router bình thường; ổ C: 13,79 GB trống.
+- Chưa nghiệm thu bằng mắt màn bảng công trên tài khoản thật (không có phiên đăng nhập). `tpone.tadic.vn` đang trỏ Production `8069`. Chi tiết: [nghiệm thu](demo/ATT_BOARD_CSS_001_ACCEPTANCE.md).
+- Phiên này không build, khởi động lại hay nâng cấp thêm; chỉ kiểm chỉ đọc và cập nhật tài liệu.
+
 ## CHG-20261210-009 — 2026-12-10 — ATT-BOARD-CSS-001: khôi phục stylesheet Bảng chấm công sau đợt gỡ matrix cũ
 
 - `tp_hr_attendance 20.0.5.2.1`: tách phần style bảng còn dùng sang `board/board.scss`, thêm vào bundle trước `attendance.scss`; scope riêng cho Bảng chấm công, giữ màu nghỉ/ghi chú, căn cột, grid, tên nhân viên và hành vi cuộn responsive. Không khôi phục chức năng cũ hoặc thay backend/nghiệp vụ/quyền.
 - Tái hiện baseline bằng browser thật trên test: thiếu scrollport, viền 0, header static, nút tên border 2px; sau sửa Edge headless 12 ca viewport/mode PASS, pageerror 0, document overflow 0, cột không chồng nhau; Sass compile và nâng module test đạt. [Chi tiết](demo/ATT_BOARD_CSS_001_ACCEPTANCE.md).
-- Bổ sung test hồi quy read-only, cập nhật inventory ATT-SHEET01; QA account chỉ trên test đã vô hiệu hóa, HTTP test riêng đã dừng. DEV `51c90c80` deploy exit `0`, health/CSS `200`, đúng phiên bản `20.0.5.2.1`, CSS `2382838` B có đủ marker, log lỗi `0`; chuẩn bị phát hành TPD đúng source. Chưa ghi nhận Production 004 ở mục này.
+- Bổ sung test hồi quy read-only, cập nhật inventory ATT-SHEET01; QA account chỉ trên test đã vô hiệu hóa, HTTP test riêng đã dừng. Chờ DEV và phát hành TPD đúng SHA; chưa ghi nhận Production 004 ở mục này.
 
 ## CHG-20261210-008 — 2026-12-10 — Đồng bộ checkpoint của biên nhận sau hiệu đính câu chữ
 

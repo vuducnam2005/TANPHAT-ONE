@@ -51,16 +51,20 @@ class TestAvatarSyncAndOrgMenu(TransactionCase):
             "company_ids": [Command.set([cls.company.id])],
             "group_ids": [Command.set([group_user.id, group_hr.id])],
         })
+        # The cloned test DB can have retired TP901/902 and an exhausted sequence.
+        # Codes are unique per company; use valid identities in this new QA company.
+        codes = (f"TP{n:03d}" for n in range(1, 1000)
+                 if not cls.env["hr.employee"]._tp_code_retired(f"TP{n:03d}"))
         cls.emp_staff = cls.env["hr.employee"].sudo().create({
             "name": "Nhân Viên Avatar",
-            "tp_employee_code": "TP901",
+            "tp_employee_code": next(codes),
             "company_id": cls.company.id,
             "user_id": cls.u_staff.id,
             "work_contact_id": cls.u_staff.partner_id.id,
         })
         cls.emp_no_user = cls.env["hr.employee"].sudo().create({
             "name": "Nhân Viên Chưa Có TK",
-            "tp_employee_code": "TP902",
+            "tp_employee_code": next(codes),
             "company_id": cls.company.id,
         })
         cls.ext_partner = cls.env["res.partner"].sudo().create({

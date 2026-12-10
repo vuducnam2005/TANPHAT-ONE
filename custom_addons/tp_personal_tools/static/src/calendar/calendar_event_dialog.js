@@ -1,4 +1,4 @@
-import { Component, onWillStart, onWillUnmount, proxy, signal, useProps } from "@odoo/owl";
+import { useScope, Component, onWillStart, onWillDestroy, proxy, signal, useProps } from "@odoo/owl";
 import { useAskRecurrenceUpdatePolicy } from "@calendar/views/ask_recurrence_update_policy_hook";
 import { ConfirmationDialog } from "@web/core/confirmation_dialog/confirmation_dialog";
 import { Dialog } from "@web/core/dialog/dialog";
@@ -76,6 +76,7 @@ export class TpCalendarEventDialog extends Component {
     evFileInputRef = signal.ref();
 
     setup() {
+        this.tpScope = useScope();
         this.orm = useService("orm");
         this.ui = useService("ui");
         this.dialog = useService("dialog");
@@ -83,6 +84,8 @@ export class TpCalendarEventDialog extends Component {
         this.actionService = useService("action");
         this.askRecurrenceUpdatePolicy = useAskRecurrenceUpdatePolicy();
         this.taskSearchTimer = null;
+        this.conflictSeq = 0;
+        this.taskSearchSeq = 0;
 
         const slot = buildDefaultTimes(this.props.initialSlot);
         const untilDt = new Date(Date.now() + 86400000 * 14);
@@ -168,7 +171,9 @@ export class TpCalendarEventDialog extends Component {
             await this.bootstrapDialog();
         });
 
-        onWillUnmount(() => {
+        onWillDestroy(() => {
+            this.conflictSeq++;
+            this.taskSearchSeq++;
             if (this.taskSearchTimer) {
                 clearTimeout(this.taskSearchTimer);
             }
@@ -176,6 +181,7 @@ export class TpCalendarEventDialog extends Component {
     }
 
     async bootstrapDialog() {
+        if (this.tpScope.isDestroyed()) { return; }
         this.state.loading = true;
         this.state.loadError = null;
         this.state.hasConflict = false;
@@ -184,6 +190,7 @@ export class TpCalendarEventDialog extends Component {
                 this.orm.call("calendar.event", "tp_get_calendar_bootstrap", []),
                 this.orm.call("project.task", "tp_list_linkable_tasks", ["", 30]).catch(() => []),
             ]);
+            if (this.tpScope.isDestroyed()) { return; }
             this.state.linkableTasks = Array.isArray(tasks) ? tasks : [];
             this.state.selfPartnerId = boot?.self_partner_id || 0;
             this.state.writableCalendars = (boot?.my_calendars || []).concat(
@@ -204,15 +211,19 @@ export class TpCalendarEventDialog extends Component {
                 const card = await this.orm.call("calendar.event", "tp_get_event_detail_card", [
                     this.state.eventId,
                 ]);
+                if (this.tpScope.isDestroyed()) { return; }
                 this.applyDetailCard(card);
             }
             await this.refreshConflicts();
+            if (this.tpScope.isDestroyed()) { return; }
         } catch (err) {
+            if (this.tpScope.isDestroyed()) { return; }
             this.state.loadError = saveError(err, {
                 verb: "mở chi tiết lịch làm việc",
                 write: false,
             });
         } finally {
+            if (this.tpScope.isDestroyed()) { return; }
             this.state.loading = false;
         }
     }
@@ -384,6 +395,8 @@ export class TpCalendarEventDialog extends Component {
     }
 
     async refreshConflicts() {
+        if (this.tpScope.isDestroyed()) { return; }
+        const seq = ++this.conflictSeq;
         if (this.state.readOnlyMode) {
             return;
         }
@@ -406,12 +419,15 @@ export class TpCalendarEventDialog extends Component {
                     this.state.eventId || 0,
                 ]),
             ]);
+            if (this.tpScope.isDestroyed()) { return; }
+            if (seq !== this.conflictSeq) { return; }
             this.state.conflicts = Array.isArray(rows) ? rows : [];
             if (Array.isArray(roomRows)) {
                 this.state.rooms = roomRows;
             }
-        } catch {
-            this.state.conflicts = [];
+        } catch (err) {
+            if (this.tpScope.isDestroyed() || seq !== this.conflictSeq) { return; }
+            this.state.serverError = saveError(err, { verb: "kiểm tra lịch trùng", write: false });
         }
     }
 
@@ -439,6 +455,7 @@ export class TpCalendarEventDialog extends Component {
     }
 
     async onCreateRoomQuick() {
+        if (this.tpScope.isDestroyed()) { return; }
         const code = this.state.newRoomCode.trim();
         const name = this.state.newRoomName.trim();
         if (!code || !name || this.state.creatingRoom) {
@@ -458,8 +475,10 @@ export class TpCalendarEventDialog extends Component {
                 },
                 this.roomCreateToken,
             ]);
+            if (this.tpScope.isDestroyed()) { return; }
             this.roomCreateToken = uuid();
             await this.refreshConflicts();
+            if (this.tpScope.isDestroyed()) { return; }
             this.state.roomId = room.id;
             this.onRoomSelectChange();
             this.state.showAddRoomBox = false;
@@ -469,13 +488,16 @@ export class TpCalendarEventDialog extends Component {
             this.state.newRoomEquipment = "";
             this.notification.add(`Đã thêm phòng họp "${room.name}".`, { type: "success" });
         } catch (err) {
+            if (this.tpScope.isDestroyed()) { return; }
             this.state.serverError = saveError(err, { verb: "thêm phòng họp" });
         } finally {
+            if (this.tpScope.isDestroyed()) { return; }
             this.state.creatingRoom = false;
         }
     }
 
     async onEventDocSelected(ev) {
+        if (this.tpScope.isDestroyed()) { return; }
         const files = Array.from(ev.target.files || []);
         if (!files.length || !this.state.eventId || this.state.uploadingDoc) {
             return;
@@ -485,16 +507,20 @@ export class TpCalendarEventDialog extends Component {
         try {
             for (const f of files) {
                 const b64 = await readFileAsBase64(f);
+                if (this.tpScope.isDestroyed()) { return; }
                 const att = await this.orm.call(
                     "calendar.event",
                     "tp_upload_event_attachment",
                     [Number(this.state.eventId), f.name, b64, f.type || ""]
                 );
+                if (this.tpScope.isDestroyed()) { return; }
                 this.state.attachments = [att, ...this.state.attachments];
             }
         } catch (err) {
+            if (this.tpScope.isDestroyed()) { return; }
             this.state.serverError = saveError(err, { verb: "đính kèm tài liệu họp" });
         } finally {
+            if (this.tpScope.isDestroyed()) { return; }
             this.state.uploadingDoc = false;
             if (this.evFileInputRef()) {
                 this.evFileInputRef().value = "";
@@ -503,6 +529,7 @@ export class TpCalendarEventDialog extends Component {
     }
 
     async onDeleteEventDoc(att) {
+        if (this.tpScope.isDestroyed()) { return; }
         if (!this.state.eventId) {
             return;
         }
@@ -511,8 +538,10 @@ export class TpCalendarEventDialog extends Component {
                 Number(this.state.eventId),
                 Number(att.id),
             ]);
+            if (this.tpScope.isDestroyed()) { return; }
             this.state.attachments = this.state.attachments.filter((a) => a.id !== att.id);
         } catch (err) {
+            if (this.tpScope.isDestroyed()) { return; }
             this.state.serverError = saveError(err, { verb: "xóa tài liệu đính kèm" });
         }
     }
@@ -569,16 +598,21 @@ export class TpCalendarEventDialog extends Component {
     }
 
     onTaskSearchInput(ev) {
+        const seq = ++this.taskSearchSeq;
         const q = ev.target.value || "";
         this.state.taskSearchQuery = q;
         if (this.taskSearchTimer) {
             clearTimeout(this.taskSearchTimer);
         }
         this.taskSearchTimer = setTimeout(async () => {
+            if (this.tpScope.isDestroyed()) { return; }
             try {
                 const list = await this.orm.call("project.task", "tp_list_linkable_tasks", [q, 30]);
+                if (this.tpScope.isDestroyed()) { return; }
+                if (seq !== this.taskSearchSeq) { return; }
                 this.state.linkableTasks = Array.isArray(list) ? list : [];
             } catch {
+                if (this.tpScope.isDestroyed()) { return; }
                 // ignore transient search failure
             }
         }, 220);
@@ -601,6 +635,7 @@ export class TpCalendarEventDialog extends Component {
     }
 
     async openLinkedTask(ev, taskId) {
+        if (this.tpScope.isDestroyed()) { return; }
         const tid = Number(taskId || 0);
         if (!tid || ev?.ctrlKey || ev?.metaKey || ev?.button === 1) {
             return;
@@ -612,9 +647,11 @@ export class TpCalendarEventDialog extends Component {
             additionalContext: { active_id: tid, default_task_id: tid },
             props: { resId: tid },
         });
+        if (this.tpScope.isDestroyed()) { return; }
     }
 
     async onSave() {
+        if (this.tpScope.isDestroyed()) { return; }
         if (this.state.busy || this.state.readOnlyMode) {
             return;
         }
@@ -665,6 +702,7 @@ export class TpCalendarEventDialog extends Component {
                 payload,
                 this.operationToken,
             ]);
+            if (this.tpScope.isDestroyed()) { return; }
             const msg = this.state.eventId
                 ? "Đã cập nhật lịch làm việc."
                 : this.state.invitedColleagues.length
@@ -673,19 +711,23 @@ export class TpCalendarEventDialog extends Component {
             this.notification.add(msg, { type: "success" });
             this.state.dirty = false;
             await this.props.onSaved?.(savedCard);
+            if (this.tpScope.isDestroyed()) { return; }
             this.props.close();
         } catch (err) {
+            if (this.tpScope.isDestroyed()) { return; }
             const parsed = saveError(err, { verb: "lưu lịch làm việc" });
             this.state.serverError = parsed;
             const rawMsg = String(parsed?.message || parsed?.summary || "");
             this.state.hasConflict =
                 rawMsg.includes("cập nhật ở nơi khác") || rawMsg.includes("cập nhật bởi phiên khác");
         } finally {
+            if (this.tpScope.isDestroyed()) { return; }
             this.state.busy = false;
         }
     }
 
     async onRespondRsvp(statusKey) {
+        if (this.tpScope.isDestroyed()) { return; }
         if (!this.state.eventId || this.state.rsvpBusy) {
             return;
         }
@@ -697,15 +739,20 @@ export class TpCalendarEventDialog extends Component {
                 statusKey,
                 this.state.wasRecurring ? "self_only" : false,
             ]);
+            if (this.tpScope.isDestroyed()) { return; }
             this.notification.add("Đã cập nhật phản hồi lời mời.", { type: "success" });
             const refreshed = await this.orm.call("calendar.event", "tp_get_event_detail_card", [
                 this.state.eventId,
             ]);
+            if (this.tpScope.isDestroyed()) { return; }
             this.applyDetailCard(refreshed);
             await this.props.onSaved?.(refreshed);
+            if (this.tpScope.isDestroyed()) { return; }
         } catch (err) {
+            if (this.tpScope.isDestroyed()) { return; }
             this.state.serverError = saveError(err, { verb: "cập nhật phản hồi lời mời" });
         } finally {
+            if (this.tpScope.isDestroyed()) { return; }
             this.state.rsvpBusy = false;
         }
     }
@@ -726,12 +773,14 @@ export class TpCalendarEventDialog extends Component {
     }
 
     async onRequestDelete() {
+        if (this.tpScope.isDestroyed()) { return; }
         if (!this.state.eventId || this.state.readOnlyMode) {
             return;
         }
         let recurrenceScope = "self_only";
         if (this.state.wasRecurring) {
             recurrenceScope = await this.askRecurrenceUpdatePolicy();
+            if (this.tpScope.isDestroyed()) { return; }
             if (!recurrenceScope) {
                 return;
             }
@@ -743,18 +792,23 @@ export class TpCalendarEventDialog extends Component {
             confirmClass: "btn-danger",
             cancelLabel: "Giữ lại",
             confirm: async () => {
+                if (this.tpScope.isDestroyed()) { return; }
                 this.state.busy = true;
                 try {
                     await this.orm.call("calendar.event", "tp_delete_calendar_event", [
                         this.state.eventId,
                         recurrenceScope,
                     ]);
+                    if (this.tpScope.isDestroyed()) { return; }
                     this.notification.add("Đã xóa sự kiện khỏi lịch.", { type: "success" });
                     await this.props.onDeleted?.(this.state.eventId);
+                    if (this.tpScope.isDestroyed()) { return; }
                     this.props.close();
                 } catch (err) {
+                    if (this.tpScope.isDestroyed()) { return; }
                     this.state.serverError = saveError(err, { verb: "xóa sự kiện" });
                 } finally {
+            if (this.tpScope.isDestroyed()) { return; }
                     this.state.busy = false;
                 }
             },

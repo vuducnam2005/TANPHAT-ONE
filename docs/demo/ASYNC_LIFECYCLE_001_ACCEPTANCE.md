@@ -1,0 +1,60 @@
+# ASYNC-LIFECYCLE-001 — Vòng đời async và hồi quy TPD Holding
+
+Task nhận 10/12/2026; kiểm sang ngày 11/12 theo Asia/Saigon. Change `CHG-20261211-001`. Người dùng cho phép phiên chính trực tiếp sửa và triển khai. Trạng thái: LOCAL_VERIFIED / DEV_PROD_PENDING.
+
+## Baseline và nguyên nhân
+
+- DEV source `700611a6`; main/Production `97bef045` / `rel-20261210-004`; runtime DEV origin `8079` là `51c90c80`. Public `tpone.tadic.vn` cũng đang trỏ Production, nên không dùng domain này cho QA writes. Không đổi ingress trong task.
+- Thông tin asset `f87ad9d`, thời gian 10/12 16:30:33 lấy từ văn bản người dùng; không có ảnh gốc trong attachment và không gán nó cho release hiện tại. Browser baseline cô lập source cùng `custom_addons` với Production dùng bundle `95d994a`.
+- Core `addons/bus/static/src/services/bus_plugin.js` dùng `subscribeFnToWrapper.set(callback, wrapper)`. Subscribe trả hàm unsubscribe đúng contract, nhưng callback chung cho nhiều topic bị ghi đè. Unsubscribe topic A lấy wrapper B, xóa map; unsubscribe B không còn wrapper. Hai listener cũ còn sống. Calendar bus handler tạo `_calReloadTimer` sau cleanup; timer gọi `reloadCurrentView → model.load → updateData → loadFilters → fetchFilters → ORM.searchRead`, useService từ scope đã hủy trả rejection. 20 điều hướng + delay 450 ms + bus tái hiện 121 console error và 121 unhandled rejection.
+- `CalendarModel`, `AttendeeCalendarModel`, activity, Google và Microsoft calendar có override/patch kế thừa thật; frame tên giống nhau không chứng minh patch đăng ký lặp. Giữ nguyên core Odoo.
+
+## Finding và xử lý
+
+| ID | Mức độ | Bằng chứng / ảnh hưởng | Kết quả |
+| --- | --- | --- | --- |
+| CAL-01 | Cao | Bus callback reference bị ghi đè; điều hướng rồi notification gọi model của component chết, đúng stack lỗi người dùng | Callback riêng từng topic, destroy cleanup, model/entry guards chỉ trong view custom |
+| BUS-02 | Vừa | Cùng mẫu ở room board, Home (4 topic), HR overview, trang nhóm (3 topic), Công của tôi | Mỗi subscribe một callback identity; regression kiểm gỡ listener thực |
+| ASYNC-03 | Vừa | Room refresh đang chờ tiếp tục loadMine; callback saved/deleted giữ cha đã đóng; picker finally sửa state sau destroy trước mount | useScope + onWillDestroy + kiểm sau await, dọn timer/listener/callback; không bỏ bảo vệ useService |
+| RACE-04 | Vừa | Kết quả tìm kiếm đến trong debounce, conflict/slot cũ, room edit, mine/roster/company options đến sai thứ tự | Sequence mất hiệu lực ngay khi input/phạm vi/form đổi; giữ kết quả mới, không tự gửi lại ghi |
+| LIVE-05 | Vừa | Home/Request nghe connect/reconnect, core thực phát BUS:CONNECT/BUS:RECONNECT; Request destroy bỏ sót reconnect handlers/late counts | Đúng tên event, cleanup reference, bỏ counts sau destroy; test badge count 1→7 khi reconnect, late 99 bị bỏ |
+| ERR-06 | Thấp | Picker nuốt lỗi thành danh sách trống; bootstrap/deadlines/popover che lỗi tải đang hoạt động | Giữ dữ liệu đã biết, hiển thị lỗi thật qua inline error; không handler lỗi toàn cục, không lọc chuỗi destroyed |
+
+Hai lỗi fixture mở rộng đã được sửa và kiểm lại; không phải lỗi quyền/ảnh trên runtime Production. Không còn blocker kỹ thuật đã xác minh cho gói JS này ở local.
+
+## Phạm vi file
+
+- `tp_personal_tools/static/src/calendar/{personal_calendar_view,calendar_event_dialog,calendar_popover}.js`: lifecycle controller/model/renderer/dialog, lỗi tải, callback cha và conflict/search generation.
+- `room_booking/room_booking.js`: bus, poll, visibility/online/pageshow/focus/reconnect, refresh sau await, check/debounce/focus/form/mine generation; không replay booking.
+- `shared/{colleague_picker,meeting_participant_picker}.js`, `colleague_picker.xml`: trước mount, async/finally, kết quả cũ và inline lỗi tải.
+- `tp_web_home/static/src/{home/home_launcher,navigation/nav_page}.js`, `tp_hr_workspace/static/src/overview/overview.js`, `tp_hr_attendance/static/src/mine.js`: listener references/lifecycle; `tp_request/static/src/realtime/request_live.js`: reconnect/counts/teardown.
+- 5 manifest version. Không đổi model/security/API/schema, không sửa core. Tiêu chí bộ lọc và validation nghiệp vụ không đổi; không thêm bảng/màn hình.
+
+## Kiểm chứng thực chạy
+
+- `scripts/tests/test_async_lifecycle.cjs`: phương thức component thật được transpile; dùng subscribe/unsubscribe đọc trực tiếp core và EventTarget có đếm listener. Deferred promises kiểm service calls/state/callback và đáp án cũ, không chỉ assert cờ của implementation. Trên source baseline **14/14 FAIL**, cùng harness trên bản sửa **14/14 PASS**; có thêm ca Request reconnect/late counts.
+- Playwright `scripts/tests/test_async_lifecycle_browser.cjs`: hai credential/context QA riêng trên DB `tp_tanphat_test`, 20 điều hướng/calendar-room mỗi context (350 ms response delay), bus lúc điều hướng; listener riêng calendar/room về 0 khi về Home; đổi Ngày/Tháng/Danh sách/Tuần rồi rời trang; nhập tìm kiếm, mở/đóng form và tìm colleague; 3 tab người tham dự; offline/online/BUS:RECONNECT/visibility/focus/pageshow; 360/390/768/1440; Back/Forward/deep link/F5. Không lưu meeting, reconnect không gửi write. 21 lượt module/role, 0 lỗi ứng dụng; 2 console resource ERR_INTERNET_DISCONNECTED do injected offline được lưu riêng, không sửa error handler của ứng dụng.
+- Module smoke: Home; HR overview; sơ đồ tổ chức; danh sách nhân viên; tổng quan/bảng công/Công của tôi; tổng quan/yêu cầu của tôi; thông báo; việc cá nhân; kho thiết bị. Tài khoản thường chỉ vào các màn được phân quyền. Các addon API/bridge/security không có màn riêng được kiểm qua backend và scan, không dựng menu giả.
+- Odoo `/tp_personal_tools` trên local test: exit 0, **0 failed / 0 error(s) of 27 tests**; bao gồm privacy, attendee không sửa/xóa, một event/calendar-room, conflict/cancel/idempotency, timezone/recurrence và task permissions. Cảnh báo GC filestore local `PermissionError` đã có trong log; không coi chúng là test nghiệp vụ fail hoặc sửa quyền toàn bộ filestore để né cảnh báo.
+- Upgrade 4 module local đầu tiên exit 0; bản cuối thêm Request sẽ được kiểm trên DEV. Backend bổ sung personal tools + Request workflow: **0 failed / 0 errors of 37 tests**, exit 0. Concurrency hai cursor/transaction: **5/5**, 0 overlapping confirmed, cleanup 6 event + 2 room. Log `backend-final.log` / `concurrency.log`.
+- JS syntax, 5 manifest AST, XML picker, ruff E9/F cho hai test HR và `git diff --check`: PASS; workflow finish/check thực hiện trước commit.
+- Mở rộng Home/ENTI/Identity/Avatar ban đầu `1 failed, 1 error of 42`: test Identity giả định DB đang Production trong khi test DB là DEV; fixture avatar hardcode TP901/902 đã retired. Sửa **test fixture**, không đổi policy/backend: chọn mã hợp lệ chưa retired trong công ty QA mới (không xóa audit hoặc vượt dải mã), đặt rõ mode Production trong test kiểm hai mode. Chạy lại Identity+Avatar: **0 failed / 0 errors of 16 tests**, exit 0 (`identity-verified.log`). Home/ENTI không có test failure trong lượt mở rộng; không gộp các lượt thành một báo cáo all-suite xanh giả.
+- Lượt UI cuối trên local trước hai sửa reconnect/roster nhỏ; chính gói source cuối sẽ được chạy lại trên DEV trước release.
+
+## Rà soát toàn addon và giới hạn
+
+Scan source hiện tại của 26 addon Production: 190 JS, 60 setTimeout, 4 setInterval, 77 addEventListener, 32 subscribe, 22 vị trí orm.silent, 247 finally; số đếm là inventory sau sửa, không chứng minh mọi vị trí có lỗi. Đã lần theo contract bus, service bảo vệ, các caller lịch/room/picker và các listener trùng reference; đọc phạm vi service global Request/Identity, cache preference thiết bị (key DB+user), session và các workspace chính. Source reporting/KD đang dở ở workspace chính không được đưa vào audit release hoặc gói phát hành.
+
+Đây là review nguồn + smoke/hồi quy, chưa là thử mọi business action trên 26 addon, thiết bị di động vật lý hoặc nghiệm thu nghiệp vụ. Không thử khóa/xóa tài khoản thật, gửi thông báo/cuộc họp toàn công ty, sửa giờ công/phiếu thật. Avatar realtime, badge/attendance không đổi backend; kết quả backend bổ sung phải được ghi riêng. Hai context không thay mọi race giữa logout/login trên cùng tab. Không tuyên bố hệ thống hết lỗi 100%.
+
+Bằng chứng nhạy cảm ở worktree `.local/async-lifecycle/`: before-unit*.log, before-result.json (stack), after-result.json, source-audit.json, regression/result.json, ảnh desktop/mobile, role-*-trace.zip, log Odoo/concurrency. Không commit credential, cookie, trace hoặc dữ liệu doanh nghiệp.
+
+## DEV / Production / bảo vệ hạ tầng
+
+PENDING: commit/SHA, DEV exact SHA + kiểm browser, tag/main, backup/hash/TOC, public health/asset/log/dữ liệu, postrelease read-only UI và cleanup QA.
+
+Căn cứ phát hành: USER-STANDING-20261208-TPD-AUTO. Chỉ upgrade/recreate app Odoo liên quan; không restore DEV sang Production. Rollback dự kiến app-only về rel-20261210-004 do không đổi schema; nếu cần restore dữ liệu phải theo runbook và phê duyệt riêng.
+
+Preflight server chỉ đọc: VM admin Running / Operating normally, 6 GiB/2 vCPU; Enti/ServerWatchdog và TPD-ENTI-Autostart đang chạy; tp-9router StartedAt 2026-12-09T08:34:33.172599791Z / RestartCount 0; local 9router HTTP 200. Không truy cập VM/C:\VMs\admin; không reboot/restart host/Docker Desktop/WSL/Hyper-V/mạng chung. Postflight PENDING.
+
+Trình duyệt Cốc Cốc hiện có bị công cụ Computer Use chặn vì chưa hỗ trợ URL policy trên browser Windows này; đã dừng phiên Computer Use. Các kiểm browser trên test/DEV dùng Playwright riêng; không mạo nhận đã thao tác UI Production đang đăng nhập.

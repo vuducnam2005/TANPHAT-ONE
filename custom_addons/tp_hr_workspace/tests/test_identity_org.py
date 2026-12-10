@@ -94,6 +94,8 @@ class TestIdentityOrg(TransactionCase):
             wizard.action_apply()
 
     def test_transfer_in_staff_empty_without_money_or_admin(self):
+        # Exercise both release modes independently of the database's DEV setting.
+        self.env['ir.config_parameter'].sudo().set_str('tp_env.mode', 'production')
         old_version = self.employee.current_version_id
         self.move()
         self.assertEqual(self.employee.department_id, self.kd)

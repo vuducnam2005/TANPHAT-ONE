@@ -1,4 +1,4 @@
-import { Component, onWillStart, onWillUpdateProps, onWillUnmount, proxy, useProps } from "@odoo/owl";
+import { useScope, Component, onWillStart, onWillUpdateProps, onWillDestroy, proxy, useProps } from "@odoo/owl";
 import { useService } from "@web/core/utils/hooks";
 
 const MAX_INLINE_CHIPS = 6;
@@ -39,6 +39,7 @@ export class TpMeetingParticipantPicker extends Component {
     props = useProps();
 
     setup() {
+        this.tpScope = useScope();
         this.orm = useService("orm");
         this.tpIdentity = this.env.services?.tp_identity || null;
 
@@ -71,25 +72,35 @@ export class TpMeetingParticipantPicker extends Component {
         this._empSeq = 0;
         this._previewSeq = 0;
         this._deptSeq = 0;
+        this._optionsSeq = 0;
 
         onWillStart(async () => {
             await this._loadTabOptions(this.state.tab);
+            if (this.tpScope.isDestroyed()) { return; }
             if (!this.state.summary && (this.state.selection.mode === "company" || this.state.selection.department_ids.length || this.state.selection.employee_ids.length)) {
                 await this._refreshPreview();
+                if (this.tpScope.isDestroyed()) { return; }
             }
         });
 
         onWillUpdateProps(async (nextProps) => {
             const roomChanged = Number(nextProps.roomId || 0) !== Number(this.props.roomId || 0);
             if (roomChanged) {
+                this._empSeq++;
+                this._previewSeq++;
                 await this._loadTabOptions(this.state.tab, Number(nextProps.roomId || 0));
+                if (this.tpScope.isDestroyed()) { return; }
                 if (this.state.selection.mode === "company" || this.state.selection.department_ids.length || this.state.selection.employee_ids.length) {
                     await this._refreshPreview(Number(nextProps.roomId || 0));
+                    if (this.tpScope.isDestroyed()) { return; }
                 }
             }
         });
 
-        onWillUnmount(() => {
+        onWillDestroy(() => {
+            this._empSeq++;
+            this._previewSeq++;
+            this._deptSeq++;
             if (this._empTimer) {
                 clearTimeout(this._empTimer);
             }
@@ -170,15 +181,19 @@ export class TpMeetingParticipantPicker extends Component {
     }
 
     async setTab(tab) {
+        if (this.tpScope.isDestroyed()) { return; }
         if (this.props.disabled || this.state.tab === tab) {
             return;
         }
         this.state.tab = tab;
         this.state.empDropdownOpen = false;
         await this._loadTabOptions(tab);
+        if (this.tpScope.isDestroyed()) { return; }
     }
 
     async _loadTabOptions(tab, roomOverride = null) {
+        if (this.tpScope.isDestroyed()) { return; }
+        const optionsSeq = ++this._optionsSeq;
         const rid = roomOverride !== null ? roomOverride : this.roomId;
         this.state.error = "";
         if (tab === "department") {
@@ -186,47 +201,59 @@ export class TpMeetingParticipantPicker extends Component {
             this.state.deptLoading = true;
             try {
                 const res = await this.orm.call("calendar.event", "tp_meeting_participant_options", [rid, "departments", "", 100]);
+                if (this.tpScope.isDestroyed()) { return; }
                 if (seq === this._deptSeq) {
                     this.state.departments = res?.departments || [];
                 }
             } catch (err) {
+                if (this.tpScope.isDestroyed()) { return; }
                 if (seq === this._deptSeq) {
                     this.state.error = err?.data?.message || "Không tải được danh sách phòng ban.";
                 }
             } finally {
+            if (this.tpScope.isDestroyed()) { return; }
                 if (seq === this._deptSeq) {
                     this.state.deptLoading = false;
                 }
             }
         } else if (tab === "individual") {
             await this._searchEmployees(this.state.empQuery, rid);
+            if (this.tpScope.isDestroyed()) { return; }
         } else if (tab === "company") {
             this.state.companyLoading = true;
             try {
                 const res = await this.orm.call("calendar.event", "tp_meeting_participant_options", [rid, "company", "", 1]);
+                if (this.tpScope.isDestroyed()) { return; }
+                if (optionsSeq !== this._optionsSeq) { return; }
                 this.state.companyInfo = res?.company || null;
             } catch (err) {
+                if (this.tpScope.isDestroyed() || optionsSeq !== this._optionsSeq) { return; }
                 this.state.error = err?.data?.message || "Không tải được thông tin công ty.";
             } finally {
+                if (this.tpScope.isDestroyed() || optionsSeq !== this._optionsSeq) { return; }
                 this.state.companyLoading = false;
             }
         }
     }
 
     async _searchEmployees(query, roomOverride = null) {
+        if (this.tpScope.isDestroyed()) { return; }
         const rid = roomOverride !== null ? roomOverride : this.roomId;
         const seq = ++this._empSeq;
         this.state.empLoading = true;
         try {
             const res = await this.orm.call("calendar.event", "tp_meeting_participant_options", [rid, "employees", query || "", 25]);
+            if (this.tpScope.isDestroyed()) { return; }
             if (seq === this._empSeq) {
                 this.state.empResults = res?.employees || [];
             }
-        } catch {
+        } catch (err) {
+            if (this.tpScope.isDestroyed()) { return; }
             if (seq === this._empSeq) {
-                this.state.empResults = [];
+                this.state.error = err?.data?.message || "Không tải được danh sách người tham dự.";
             }
         } finally {
+            if (this.tpScope.isDestroyed()) { return; }
             if (seq === this._empSeq) {
                 this.state.empLoading = false;
             }
@@ -234,12 +261,14 @@ export class TpMeetingParticipantPicker extends Component {
     }
 
     onEmpInput(ev) {
+        this._empSeq++;
         this.state.empQuery = ev.target.value || "";
         this.state.empDropdownOpen = true;
         if (this._empTimer) {
             clearTimeout(this._empTimer);
         }
         this._empTimer = setTimeout(() => {
+            if (this.tpScope.isDestroyed()) { return; }
             this._searchEmployees(this.state.empQuery);
         }, 200);
     }
@@ -255,6 +284,7 @@ export class TpMeetingParticipantPicker extends Component {
     }
 
     async toggleDepartment(dept) {
+        if (this.tpScope.isDestroyed()) { return; }
         if (this.props.disabled) {
             return;
         }
@@ -273,9 +303,11 @@ export class TpMeetingParticipantPicker extends Component {
             department_ids: nextDepts,
         };
         await this._refreshPreview();
+        if (this.tpScope.isDestroyed()) { return; }
     }
 
     async toggleEmployee(emp) {
+        if (this.tpScope.isDestroyed()) { return; }
         if (this.props.disabled) {
             return;
         }
@@ -294,9 +326,11 @@ export class TpMeetingParticipantPicker extends Component {
             employee_ids: nextEmps,
         };
         await this._refreshPreview();
+        if (this.tpScope.isDestroyed()) { return; }
     }
 
     async selectAllCompany() {
+        if (this.tpScope.isDestroyed()) { return; }
         if (this.props.disabled) {
             return;
         }
@@ -307,9 +341,11 @@ export class TpMeetingParticipantPicker extends Component {
             company_id: this.state.companyInfo?.id || 0,
         };
         await this._refreshPreview();
+        if (this.tpScope.isDestroyed()) { return; }
     }
 
     async clearCompanyMode() {
+        if (this.tpScope.isDestroyed()) { return; }
         if (this.props.disabled) {
             return;
         }
@@ -320,9 +356,11 @@ export class TpMeetingParticipantPicker extends Component {
             company_id: 0,
         };
         await this._refreshPreview();
+        if (this.tpScope.isDestroyed()) { return; }
     }
 
     async clearAll() {
+        if (this.tpScope.isDestroyed()) { return; }
         if (this.props.disabled) {
             return;
         }
@@ -334,9 +372,11 @@ export class TpMeetingParticipantPicker extends Component {
         };
         this.state.rosterOpen = false;
         await this._refreshPreview();
+        if (this.tpScope.isDestroyed()) { return; }
     }
 
     async _refreshPreview(roomOverride = null) {
+        if (this.tpScope.isDestroyed()) { return; }
         const rid = roomOverride !== null ? roomOverride : this.roomId;
         const seq = ++this._previewSeq;
         this.state.error = "";
@@ -346,6 +386,7 @@ export class TpMeetingParticipantPicker extends Component {
                 this.state.selection,
                 this.state.rosterOpen,
             ]);
+            if (this.tpScope.isDestroyed()) { return; }
             if (seq !== this._previewSeq) {
                 return;
             }
@@ -355,6 +396,7 @@ export class TpMeetingParticipantPicker extends Component {
             }
             if (this.state.rosterOpen && Array.isArray(summary?.roster)) {
                 this.state.rosterItems = summary.roster;
+                this.state.rosterLoading = false;
             }
             this.props.onChange?.({
                 selection: this.state.selection,
@@ -362,6 +404,7 @@ export class TpMeetingParticipantPicker extends Component {
                 digest: summary?.digest || "",
             });
         } catch (err) {
+            if (this.tpScope.isDestroyed()) { return; }
             if (seq === this._previewSeq) {
                 this.state.error = err?.data?.message || "Không tính được danh sách người tham dự.";
             }
@@ -369,6 +412,8 @@ export class TpMeetingParticipantPicker extends Component {
     }
 
     async openRosterModal() {
+        if (this.tpScope.isDestroyed()) { return; }
+        const seq = ++this._previewSeq;
         this.state.rosterOpen = true;
         this.state.rosterQuery = "";
         this.state.rosterLoading = true;
@@ -378,16 +423,22 @@ export class TpMeetingParticipantPicker extends Component {
                 this.state.selection,
                 true,
             ]);
+            if (this.tpScope.isDestroyed()) { return; }
+            if (seq !== this._previewSeq || !this.state.rosterOpen) { return; }
             this.state.summary = summary;
             this.state.rosterItems = summary?.roster || [];
         } catch (err) {
+            if (this.tpScope.isDestroyed() || seq !== this._previewSeq) { return; }
             this.state.error = err?.data?.message || "Không tải được danh sách người tham dự.";
         } finally {
+            if (this.tpScope.isDestroyed() || seq !== this._previewSeq) { return; }
             this.state.rosterLoading = false;
         }
     }
 
     closeRosterModal() {
+        this._previewSeq++;
+        this.state.rosterLoading = false;
         this.state.rosterOpen = false;
     }
 
