@@ -71,6 +71,7 @@ export class TpMeetingParticipantPicker extends Component {
         this._empTimer = null;
         this._empSeq = 0;
         this._previewSeq = 0;
+        this._rosterSeq = 0;
         this._deptSeq = 0;
         this._optionsSeq = 0;
 
@@ -100,6 +101,7 @@ export class TpMeetingParticipantPicker extends Component {
         onWillDestroy(() => {
             this._empSeq++;
             this._previewSeq++;
+            this._rosterSeq++;
             this._deptSeq++;
             if (this._empTimer) {
                 clearTimeout(this._empTimer);
@@ -413,7 +415,8 @@ export class TpMeetingParticipantPicker extends Component {
 
     async openRosterModal() {
         if (this.tpScope.isDestroyed()) { return; }
-        const seq = ++this._previewSeq;
+        const previewSeq = this._previewSeq;
+        const seq = ++this._rosterSeq;
         this.state.rosterOpen = true;
         this.state.rosterQuery = "";
         this.state.rosterLoading = true;
@@ -424,20 +427,20 @@ export class TpMeetingParticipantPicker extends Component {
                 true,
             ]);
             if (this.tpScope.isDestroyed()) { return; }
-            if (seq !== this._previewSeq || !this.state.rosterOpen) { return; }
+            if (seq !== this._rosterSeq || previewSeq !== this._previewSeq || !this.state.rosterOpen) { return; }
             this.state.summary = summary;
             this.state.rosterItems = summary?.roster || [];
         } catch (err) {
-            if (this.tpScope.isDestroyed() || seq !== this._previewSeq) { return; }
+            if (this.tpScope.isDestroyed() || seq !== this._rosterSeq || previewSeq !== this._previewSeq) { return; }
             this.state.error = err?.data?.message || "Không tải được danh sách người tham dự.";
         } finally {
-            if (this.tpScope.isDestroyed() || seq !== this._previewSeq) { return; }
+            if (this.tpScope.isDestroyed() || seq !== this._rosterSeq || previewSeq !== this._previewSeq) { return; }
             this.state.rosterLoading = false;
         }
     }
 
     closeRosterModal() {
-        this._previewSeq++;
+        this._rosterSeq++;
         this.state.rosterLoading = false;
         this.state.rosterOpen = false;
     }

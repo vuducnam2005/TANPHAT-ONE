@@ -1,18 +1,18 @@
 {
   "schema_version": 1,
   "scope_version": 1,
-  "updated_at": "2026-12-10T17:38:24.471701+00:00",
-  "last_change_id": "CHG-20261211-002",
-  "code_digest": "3df43ff69a3939dab6baefc0ad336356cd2cc4f4f87811e559cf75a18375c191",
+  "updated_at": "2026-12-10T17:45:35.244917+00:00",
+  "last_change_id": "CHG-20261211-003",
+  "code_digest": "4513be9043b8a0c5cd8da4323307bdf9f1e644558c02ddf172ccd3d60d3d0094",
   "code_file_count": 998,
   "documentation": {
-    "docs/PROJECT_STATUS.md": "7ca0704b0ad5fb8d9cd43747461ed86f3a8b1a64c2434eb4b97ef9da9d5d405a",
-    "docs/CHANGELOG.md": "7554d7e4a87d5603db2d9285b94362860bf4bb05150387503056d1d185bab134",
+    "docs/PROJECT_STATUS.md": "dd0b529a9f55883eed7c65c1ba1ed676a3a49ba513c3500561209c3d26482060",
+    "docs/CHANGELOG.md": "a6b6d041090afea0a936565513130ea90c9db9ed48a04ff86c0b070ed60bfd5c",
     "AGENTS.md": "a2663b4bb80336bd94814fff6af458594046b409d08ccdff70d51798c4c51c28",
     "README_TANPHAT.md": "405fa341eb32b5cfa3d590f5ba8c68dc181026c7cfc2a851dbfd37fb27bc9bf2",
     "docs/AI_CHANGE_WORKFLOW.md": "4ddfe38288530a0998e9e298d567046a8365281eb59d3c5f0cb7573d3949992d",
     "docs/ROADMAP.md": "94d80e67a9a67acf82a35cf7bce4d78cbeb2a3e00cd1bac71204ecb6a29c853e",
-    "docs/DECISIONS.md": "b3936350c7b650a159a088bcb1b85d4ff6e40b1a10d63f61dafef40e07c3fbdd",
+    "docs/DECISIONS.md": "083bedd903e27731cd97a1e4a242157adfeda57c78625658622c43504d9266e0",
     "docs/HANDOFF_TEMPLATE.md": "c7f2182efec0f0f66ac133dc7926f619b5935db5ba65d477b88830a3b2346471",
     "docs/architecture/TP_BUSINESS_WORKFLOW.md": "19ebb25e053b977c4b31763f55c960941c2ac00df58b782aba39fc5302bef326",
     "docs/architecture/TP_DATABASE_DESIGN.md": "a5f098aa502f1cac3e0e9465c692c6cfed643dce869753eecea3b4d0ed99526a",
@@ -20,6 +20,6 @@
     "docs/architecture/TP_PRODUCT_NAMING.md": "fee6aa742efdf781e2aa78ae3110630aac25b36e179b650dbe330e0577636e5c"
   },
   "reported_checks": [
-    "Production package custom_addons and scripts equal tested DEV runtime 3047176b; DEV exact runtime browser 21 role/module cases PASS; re-record branch-specific historical policy/handoff hashes after cherry-pick; no application changes"
+    "New deferred roster/selection regression red before fix, 15/15 PASS after independent roster sequence; JS syntax and diff-check PASS; 001 own build stopped before Production upgrade, current97bef045 healthy; final DEV retest pending"
   ]
 }

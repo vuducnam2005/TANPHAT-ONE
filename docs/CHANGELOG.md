@@ -1,5 +1,10 @@
 # TPD Holding — Nhật ký thay đổi
 
+## CHG-20261211-003 — 2026-12-11 — ASYNC-LIFECYCLE-001: tách generation roster, giữ callback lựa chọn đang chờ
+
+- Deferred regression chứng minh mở/đóng roster có thể bỏ onChange của lựa chọn đang chờ; tách roster sequence khỏi preview, vẫn chặn roster cũ. tp_personal_tools 20.0.2.4.2, test 15/15 PASS, syntax/diff-check PASS.
+- Gói rel-20261211-001 / bb985f2a dừng riêng build PID 17100 trước module upgrade/image switch, exit 1 chủ động; tag/source/backup giữ nguyên để truy vết. Production vẫn 97bef045 / rel-20261210-004. Chuẩn bị kiểm source cuối trên DEV và phát hành bằng tag mới 002; không tái dùng tag 001.
+
 ## CHG-20261211-002 — 2026-12-11 — ASYNC-LIFECYCLE-001: kiểm đúng DEV 3047176b và chuẩn bị gói Production cô lập
 
 - Browser DEV origin riêng 8079: 21 module/role cases, 2 QA contexts, 20 điều hướng/context, 0 lỗi ứng dụng; 2 resource error do offline chủ động tách riêng. Lượt đầu timeout 45 s do cold app/assets, retry script riêng timeout 180 s/DOMContentLoaded đạt; không sửa runtime thêm.
