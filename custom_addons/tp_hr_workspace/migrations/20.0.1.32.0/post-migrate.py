@@ -45,7 +45,7 @@ def migrate(cr, version):
         })
 
     _logger.info(
-        "tp_hr_workspace migration 20.0.1.29.0 completed: %d employees and %d extra partners initialized.",
+        "tp_hr_workspace migration 20.0.1.32.0 completed: %d employees and %d extra partners initialized.",
         len(emps),
         len(partners),
     )

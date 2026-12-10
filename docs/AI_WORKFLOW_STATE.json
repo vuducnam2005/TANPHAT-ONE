@@ -1,13 +1,13 @@
 {
   "schema_version": 1,
   "scope_version": 1,
-  "updated_at": "2026-12-10T08:07:30.053958+00:00",
-  "last_change_id": "CHG-20261210-003",
-  "code_digest": "77a3e37be72711c892cfca57d0920c298ec3e0d58bfc09336d1b42c45a6dce54",
+  "updated_at": "2026-12-10T09:15:22.009477+00:00",
+  "last_change_id": "CHG-20261210-006",
+  "code_digest": "64e192edb227dc43cfa8012c43b78515396c09f45f5117c0131528ce2b50dc4e",
   "code_file_count": 998,
   "documentation": {
-    "docs/PROJECT_STATUS.md": "67c1fa354613519a561114183841b7a6253b1c9be852ecc3e4bf17180e0764e6",
-    "docs/CHANGELOG.md": "7e1096e9c8c1a420b429d87832adc4eac0c77a6ca3d8569bea2964ec107cbc40",
+    "docs/PROJECT_STATUS.md": "3bf6b28cd318944bf5470fd386eebf616d68d2498d098c5f001cf8fd51d82ce0",
+    "docs/CHANGELOG.md": "8e223fde265d37a6d3fc7c7422a3622a8d627299014135f5005306db9d6c209b",
     "AGENTS.md": "a2663b4bb80336bd94814fff6af458594046b409d08ccdff70d51798c4c51c28",
     "README_TANPHAT.md": "405fa341eb32b5cfa3d590f5ba8c68dc181026c7cfc2a851dbfd37fb27bc9bf2",
     "docs/AI_CHANGE_WORKFLOW.md": "4ddfe38288530a0998e9e298d567046a8365281eb59d3c5f0cb7573d3949992d",
@@ -20,6 +20,6 @@
     "docs/architecture/TP_PRODUCT_NAMING.md": "fee6aa742efdf781e2aa78ae3110630aac25b36e179b650dbe330e0577636e5c"
   },
   "reported_checks": [
-    "Release integration: git diff d7e8d02a -- custom_addons/ empty; 7 DEV modules installed; DEV login HTTP 200; functional suites and Chromium/Edge E2E referenced from CHG-20261210-002; Production pending, existing rel-20261210-001 command still running"
+    "DEV health 200, X-TP-Release 1cb12a45, dev-review and container healthy; tp_hr_workspace 20.0.1.32.0 installed, employee avatar tokens 39/39, neutralized=True; MIGRATION_AST_OK=2; addon tree exactly 1cb12a45; static assets unchanged from d7e8d02a verified CSS/JS HTTP200; avatar migration idempotency rollback OK; rel002 intentionally aborted at client image build before Production changed"
   ]
 }

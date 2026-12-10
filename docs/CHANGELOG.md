@@ -1,10 +1,27 @@
 # TPD Holding — Nhật ký thay đổi
 
-## CHG-20261210-003 — 2026-12-10 — Đóng gói 5 hạng mục trên main đã nhận đợt chấm công, tiếp tục cổng phát hành
+## CHG-20261210-006 — 2026-12-10 — Gộp 5 hạng mục với bản vá phiên bản migration avatar để phát hành `rel-20261210-003`
 
-- Tiếp tục yêu cầu hoàn tất bước warm/verify và phát hành; cherry-pick `2aa0f066` trên `77e25565`, đối chiếu toàn bộ `custom_addons/` khớp `d7e8d02a` đang ở DEV. Giữ nguyên diff chưa commit ở workspace chính.
-- DEV: 7 module installed, login 200; tiếp tục kiểm bundle. Test chức năng trước đó: [TPD_FIVE_20261210_ACCEPTANCE.md](demo/TPD_FIVE_20261210_ACCEPTANCE.md).
-- Chờ lệnh Production `rel-20261210-001` đang chạy kết thúc; bản 5 hạng mục dùng `rel-20261210-002`, backup và kiểm public theo runbook, căn cứ `USER-STANDING-20261208-TPD-AUTO`. Chưa ghi nhận hoàn tất Production ở mục này.
+- Tích hợp bản vá đã commit `1cb12a45` trên `7bb6981f`; addon tree khớp `1cb12a45`, không thêm logic ứng dụng. Bản vá chuyển migration khởi tạo token ảnh lên `20.0.1.32.0` để Odoo chạy trên Production đã ở `20.0.1.31.0`.
+- Người dùng xác nhận đã dừng phiên Claude cũ; dừng riêng build của 002 khi Production vẫn `77e25565` / health 200, trước bước nâng cấp. `rel-20261210-002` không phát hành; mã thoát 1 là kết quả dừng build có chủ đích. Backup chuẩn bị 002 giữ tại `prod-env\20261210T154859`; bản 003 sẽ backup mới.
+- DEV trước tích hợp: bundle CSS/JS HTTP 200, đủ marker; migration chạy lại an toàn, token còn thiếu 0, rollback lượt kiểm. Test chức năng gốc tham chiếu [nghiệm thu](demo/TPD_FIVE_20261210_ACCEPTANCE.md); tiếp tục cổng DEV/Production, chưa ghi nhận phát hành 003 ở mục này.
+- Giữ biên nhận 001 từ `f92b5282`. Hai phiên đã dùng trùng ID 003; hợp nhất nội dung có nguồn dưới mục 003, không đổi ID lịch sử để tạo lần nghiệm thu mới.
+- Cổng DEV thực chạy: health `200` / SHA `1cb12a45` / `dev-review`, container healthy, HR `20.0.1.32.0` installed, token nhân viên `39/39`, neutralized=True; AST manifest/migration `2/2`, static assets không đổi so với bản đã warm/verify.
+
+## CHG-20261210-004 — 2026-12-10 — Cho migration ảnh đại diện của CHG-20261210-002 chạy được trên Production (`tp_hr_workspace 20.0.1.32.0`)
+
+- Production đã ở `tp_hr_workspace 20.0.1.31.0` sau `rel-20261210-001`, nên `migrations/20.0.1.30.0` (gán `tp_avatar_seq`/`tp_avatar_version` cho nhân viên và đối tác chưa có) sẽ bị Odoo bỏ qua. Chuyển thư mục sang `migrations/20.0.1.32.0`, nâng manifest lên `20.0.1.32.0`; nội dung migration giữ nguyên (chỉ sửa nhãn log), chỉ ghi bản ghi còn trống nên chạy lại an toàn trên DEV.
+- Kiểm local: nâng `20.0.1.31.0 → 20.0.1.32.0` trên `tp_tanphat_test` `rc=0`, 83 nhân viên + 43 đối tác được gán, còn trống `0`. Test `TestAvatarSyncAndOrgMenu` không chạy được trên DB test vì mã TP901 đang bị hồ sơ QA của CHG-20261210-002 giữ (dữ liệu DB test, không do thay đổi này).
+- Trong lúc chưa phát hành, code vẫn chạy nhờ dự phòng theo `write_date` khi token trống.
+
+## CHG-20261210-003 — 2026-12-10 — Biên nhận Production `rel-20261210-001` và ghi chú chuẩn bị 5 hạng mục từ hai phiên
+
+- **Nguồn bị trùng ID, đã hợp nhất:** `f92b5282` ghi biên nhận 001; `7bb6981f` ghi bước đóng gói 5 hạng mục. Ở thời điểm chuẩn bị, cherry-pick `2aa0f066` trên `77e25565`, đối chiếu addon tree khớp DEV `d7e8d02a`, giữ diff chưa commit của workspace chính; 7 module DEV installed, login 200, test gốc tại [nghiệm thu](demo/TPD_FIVE_20261210_ACCEPTANCE.md). Ghi chú cũ chờ 001 rồi phát hành 002 đã được thay bằng diễn biến thực tại CHG-20261210-006.
+
+- `main` `77e25565` (chỉ CHG-20261210-001), 7 module, backup `C:\TANPHAT-backups\prod-env\20261210T150250` đã kiểm (dump SHA-256 `E4A13365…`, filestore `9B8AFCF4…`), health `200`, `X-TP-Release: 77e25565`; DEV `d7e8d02a`.
+- Đối soát ngày < 10/12 giống hệt trên cả hai môi trường; 39 mã máy chuyển sang `source.code`; bảng/model cũ và metadata mồ côi `0`; tên công ty Production `Công ty cổ phần Tấn Phát` (id 1 giữ nguyên); đồng bộ tự động chạy lại bình thường.
+- CSDL 114 → 107 MB, bảng chấm công 30 → 14 (11,1 → 4,7 MB), chỉ mục 2 267 → 2 187. Chi tiết: [nghiệm thu](demo/ATT_PRUNE_001_ACCEPTANCE.md).
+- Rollback: schema đã đổi nên chỉ khôi phục backup trên + `TP_RELEASE_TAG=rel-20261209-005`; CHG-20261210-002 vẫn chỉ ở DEV.
 
 ## CHG-20261210-001 — 2026-12-10 — ATT-PRUNE-001 + TPD-COMPANY-NAME-001: Gỡ hẳn 10 tính năng chấm công cũ, bỏ tên nhà cung cấp khỏi giao diện, tên công ty một nguồn sửa từ Tổ chức (`tp_hr_attendance 20.0.5.2.0`, `tp_organization 20.0.2.6.0`, `tp_hr_workspace 20.0.1.31.0`, `tp_branding 20.0.2.10.2`, `tp_request 20.0.2.9.3`, `tp_data_admin 20.0.1.3.0`, `tp_enterprise_ops 20.0.1.2.2`)
 
