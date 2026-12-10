@@ -1,5 +1,13 @@
 # TPD Holding — Nhật ký thay đổi
 
+## CHG-20261210-007 — 2026-12-10 — Biên nhận Production `rel-20261210-003`: 5 hạng mục và migration avatar `20.0.1.32.0`
+
+- `6a066c72bbefd892b52c9c73407d43c70ddb9c5b`, image `tanphat-one-prod:rel-20261210-003`, `RELEASE_003_EXIT=0`, `USER-STANDING-20261208-TPD-AUTO`; nguồn runtime khớp DEV `1cb12a45`. `rel-20261210-002` đã hủy ở lệnh build, không phát hành.
+- Backup `prod-env\20261210T161609`: dump `10672686` B, TOC `17413`, pause `41.4s`; PRE/POST số đếm 9 bảng khớp `10|45|2|33|1|31|1559|27|3`. Token avatar `45/45` nhân viên, `33/33` đối tác tài khoản; queue email cuộc họp/email alarm `0`.
+- Public health/login và CSS/JS `200`, SHA đúng; marker banner/picker/avatar đủ, 4 route nội bộ ẩn danh `303`; log sau warm `0` lỗi. VM admin Running/Operating normally, server router healthy, laptop router `307`, container ngoài phạm vi không đổi StartedAt/RestartCount.
+- Bổ sung [biên nhận đầy đủ](demo/TPD_FIVE_20261210_ACCEPTANCE.md) và inventory PT-MEETSEL01/02 (scope/count/search, N/A pager/export, preview tối đa 500); không chạy lại test fixture trên Production. Lượt biên nhận chỉ sửa tài liệu, không đổi runtime sau SHA phát hành.
+- Người dùng giao trực tiếp phiên này kiểm tra và sửa lỗi mất CSS bảng chấm công tại `/app/cham-cong/bang-cong`; đây là bước kế tiếp sau khi đóng biên nhận, không coi health/bundle PASS là nghiệm thu toàn bộ giao diện.
+
 ## CHG-20261210-006 — 2026-12-10 — Gộp 5 hạng mục với bản vá phiên bản migration avatar để phát hành `rel-20261210-003`
 
 - Tích hợp bản vá đã commit `1cb12a45` trên `7bb6981f`; addon tree khớp `1cb12a45`, không thêm logic ứng dụng. Bản vá chuyển migration khởi tạo token ảnh lên `20.0.1.32.0` để Odoo chạy trên Production đã ở `20.0.1.31.0`.
