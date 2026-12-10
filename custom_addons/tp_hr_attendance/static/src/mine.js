@@ -332,8 +332,8 @@ export class MyAttendance extends Component {
                             this.load({ silent: true });
                         }
                     };
-                    unsubCorrection = bus.subscribe(CORRECTION_BUS_TYPE, silentReload);
-                    unsubRequest = bus.subscribe(REQUEST_BUS_TYPE, silentReload);
+                    unsubCorrection = bus.subscribe(CORRECTION_BUS_TYPE, (...args) => silentReload(...args));
+                    unsubRequest = bus.subscribe(REQUEST_BUS_TYPE, (...args) => silentReload(...args));
                     bus.start();
                 } catch {
                     unsubCorrection = null;

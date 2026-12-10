@@ -490,14 +490,14 @@ export class HomeLauncher extends Component {
                 "tp_digital_office/announcement_updated",
                 "tp_organization/work_info_updated",
             ]) {
-                const fn = bus.subscribe(ch, scheduleRefresh);
+                const fn = bus.subscribe(ch, (...args) => scheduleRefresh(...args));
                 if (typeof fn === "function") {
                     unsubs.push(fn);
                 }
             }
             if (typeof bus.addEventListener === "function") {
-                bus.addEventListener("connect", scheduleRefresh);
-                bus.addEventListener("reconnect", scheduleRefresh);
+                bus.addEventListener("BUS:CONNECT", scheduleRefresh);
+                bus.addEventListener("BUS:RECONNECT", scheduleRefresh);
             }
             try {
                 bus.start?.();
@@ -516,6 +516,10 @@ export class HomeLauncher extends Component {
             window.addEventListener("online", onOnline);
         }
         this._unsubscribeBus = () => {
+            if (bus && typeof bus.removeEventListener === "function") {
+                bus.removeEventListener("BUS:CONNECT", scheduleRefresh);
+                bus.removeEventListener("BUS:RECONNECT", scheduleRefresh);
+            }
             for (const fn of unsubs) {
                 fn();
             }

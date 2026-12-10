@@ -42,16 +42,18 @@ export const tpRequestLiveService = {
 
         let sidebarSeq = 0;
         let attSeq = 0;
+        let destroyed = false;
         let debounceTimer = null;
         let pollTimer = null;
         let lastEventPayload = {};
         const listeners = new Set();
 
         async function refreshSidebar() {
+            if (destroyed) return;
             const seq = ++sidebarSeq;
             try {
                 const counts = await orm.silent.call("tp.request", "tp_sidebar_counts", []);
-                if (seq !== sidebarSeq || !counts) {
+                if (destroyed || seq !== sidebarSeq || !counts) {
                     return state.sidebar;
                 }
                 state.sidebar.to_approve = clampNonNegative(counts.to_approve);
@@ -68,10 +70,11 @@ export const tpRequestLiveService = {
         }
 
         async function refreshAttendance() {
+            if (destroyed) return;
             const seq = ++attSeq;
             try {
                 const counts = await orm.silent.call("tp.request", "tp_attendance_request_counts", []);
-                if (seq !== attSeq || !counts) {
+                if (destroyed || seq !== attSeq || !counts) {
                     return state.attendance;
                 }
                 const toApprove = clampNonNegative(counts.to_approve);
@@ -92,6 +95,7 @@ export const tpRequestLiveService = {
         }
 
         function emitInvalidate(payload = {}) {
+            if (destroyed) return;
             const detail = payload && typeof payload === "object" ? payload : {};
             for (const cb of [...listeners]) {
                 try {
@@ -116,6 +120,7 @@ export const tpRequestLiveService = {
         }
 
         function scheduleInvalidate(payload = {}) {
+            if (destroyed) return;
             lastEventPayload = payload && typeof payload === "object" ? payload : {};
             browser.clearTimeout(debounceTimer);
             debounceTimer = browser.setTimeout(() => {
@@ -153,8 +158,12 @@ export const tpRequestLiveService = {
                     const onBusReconnect = () => {
                         refreshAll({ event: "bus_reconnect" }, { notify: true });
                     };
-                    busService.addEventListener("connect", onBusReconnect);
-                    busService.addEventListener("reconnect", onBusReconnect);
+                    busService.addEventListener("BUS:CONNECT", onBusReconnect);
+                    busService.addEventListener("BUS:RECONNECT", onBusReconnect);
+                    unsubs.push(() => {
+                        busService.removeEventListener("BUS:CONNECT", onBusReconnect);
+                        busService.removeEventListener("BUS:RECONNECT", onBusReconnect);
+                    });
                 }
                 busService.start?.();
             } catch {
@@ -192,6 +201,9 @@ export const tpRequestLiveService = {
                 return () => listeners.delete(callback);
             },
             destroy() {
+                destroyed = true;
+                sidebarSeq++;
+                attSeq++;
                 browser.clearTimeout(debounceTimer);
                 browser.clearInterval(pollTimer);
                 for (const fn of unsubs) {

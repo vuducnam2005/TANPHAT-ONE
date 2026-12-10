@@ -1,4 +1,4 @@
-import { Component, onWillUnmount, proxy, useListener, useProps } from "@odoo/owl";
+import { useScope, Component, onWillDestroy, proxy, useListener, useProps } from "@odoo/owl";
 import { useService } from "@web/core/utils/hooks";
 
 /**
@@ -10,6 +10,7 @@ export class TpColleaguePicker extends Component {
     props = useProps();
 
     setup() {
+        this.tpScope = useScope();
         this.orm = useService("orm");
         this.tpIdentity = this.env.services?.tp_identity || null;
         this.debounceTimer = null;
@@ -20,6 +21,7 @@ export class TpColleaguePicker extends Component {
             loading: false,
             results: [],
             chipsExpanded: false,
+            error: "",
         });
 
         useListener(window, "pointerdown", (ev) => {
@@ -31,7 +33,8 @@ export class TpColleaguePicker extends Component {
             }
         });
 
-        onWillUnmount(() => {
+        onWillDestroy(() => {
+            this.reqSeq++;
             if (this.debounceTimer) {
                 clearTimeout(this.debounceTimer);
             }
@@ -75,22 +78,27 @@ export class TpColleaguePicker extends Component {
     }
 
     async fetchColleagues(q) {
+        if (this.tpScope.isDestroyed()) { return; }
         const seq = ++this.reqSeq;
         this.state.loading = true;
+        this.state.error = "";
         try {
             const rows = await this.orm.call("res.users", "tp_search_colleagues", [
                 q || "",
                 25,
                 Boolean(this.props.includeSelf),
             ]);
+            if (this.tpScope.isDestroyed()) { return; }
             if (seq === this.reqSeq) {
                 this.state.results = Array.isArray(rows) ? rows : [];
             }
-        } catch {
+        } catch (err) {
+            if (this.tpScope.isDestroyed()) { return; }
             if (seq === this.reqSeq) {
-                this.state.results = [];
+                this.state.error = err?.data?.message || "Không tải được đồng nghiệp. Vui lòng thử lại.";
             }
         } finally {
+            if (this.tpScope.isDestroyed()) { return; }
             if (seq === this.reqSeq) {
                 this.state.loading = false;
             }
@@ -108,12 +116,14 @@ export class TpColleaguePicker extends Component {
     }
 
     onInput(ev) {
+        this.reqSeq++;
         this.state.query = ev.target.value || "";
         this.state.open = true;
         if (this.debounceTimer) {
             clearTimeout(this.debounceTimer);
         }
         this.debounceTimer = setTimeout(() => {
+            if (this.tpScope.isDestroyed()) { return; }
             this.fetchColleagues(this.state.query);
         }, 200);
     }
@@ -129,6 +139,8 @@ export class TpColleaguePicker extends Component {
         if (this.props.disabled) {
             return;
         }
+        this.reqSeq++;
+        clearTimeout(this.debounceTimer);
         this.state.query = "";
         if (this.props.multiple === false) {
             this.state.open = false;

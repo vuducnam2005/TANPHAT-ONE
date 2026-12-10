@@ -1,4 +1,4 @@
-import { Component, computed, onMounted, onWillStart, onWillUnmount, proxy, useProps } from "@odoo/owl";
+import { Component, computed, onMounted, onWillStart, onWillDestroy, proxy, useProps, useScope } from "@odoo/owl";
 import { registry } from "@web/core/registry";
 import { useService } from "@web/core/utils/hooks";
 import {
@@ -26,9 +26,10 @@ export class TpNavPage extends Component {
     props = useProps();
 
     setup() {
+        this.tpScope = useScope();
         this.menu = useService("menu");
         this.action = useService("action");
-        this.orm = this.env.services?.orm || null;
+        this.orm = useService("orm");
         this.summaryState = proxy({
             loading: false,
             error: "",
@@ -51,6 +52,7 @@ export class TpNavPage extends Component {
                 return;
             }
             const schedule = () => {
+                if (this.tpScope.isDestroyed()) { return; }
                 if (this._refreshTimer) {
                     clearTimeout(this._refreshTimer);
                 }
@@ -61,9 +63,9 @@ export class TpNavPage extends Component {
             const busService = this.env.services?.bus_service;
             if (busService && typeof busService.subscribe === "function") {
                 try {
-                    const u1 = busService.subscribe("tp_request/updated", schedule);
-                    const u2 = busService.subscribe("tp_organization/work_info_updated", schedule);
-                    const u3 = busService.subscribe("tp_hr_attendance/correction_updated", schedule);
+                    const u1 = busService.subscribe("tp_request/updated", (...args) => schedule(...args));
+                    const u2 = busService.subscribe("tp_organization/work_info_updated", (...args) => schedule(...args));
+                    const u3 = busService.subscribe("tp_hr_attendance/correction_updated", (...args) => schedule(...args));
                     this._unsubBus = [u1, u2, u3].filter((fn) => typeof fn === "function");
                     busService.start?.();
                 } catch {
@@ -80,7 +82,8 @@ export class TpNavPage extends Component {
             window.addEventListener("online", this._onOnline);
         });
 
-        onWillUnmount(() => {
+        onWillDestroy(() => {
+            this._summarySeq++;
             if (this._refreshTimer) {
                 clearTimeout(this._refreshTimer);
             }
@@ -123,7 +126,7 @@ export class TpNavPage extends Component {
     }
 
     async loadHrSummary({ silent = false } = {}) {
-        if (!this.orm || !this.hasHrSummaryBackend) {
+        if (this.tpScope.isDestroyed() || !this.hasHrSummaryBackend) {
             return;
         }
         const seq = ++this._summarySeq;
@@ -137,19 +140,19 @@ export class TpNavPage extends Component {
                 "get_hr_admin_group_summary",
                 []
             );
-            if (seq !== this._summarySeq) {
+            if (this.tpScope.isDestroyed() || seq !== this._summarySeq) {
                 return;
             }
             this.summaryState.data = payload;
         } catch (err) {
-            if (seq !== this._summarySeq) {
+            if (this.tpScope.isDestroyed() || seq !== this._summarySeq) {
                 return;
             }
             if (!silent || !this.summaryState.data) {
                 this.summaryState.error = err?.data?.message || "Không tải được số liệu tổng hợp.";
             }
         } finally {
-            if (seq === this._summarySeq) {
+            if (!this.tpScope.isDestroyed() && seq === this._summarySeq) {
                 this.summaryState.loading = false;
             }
         }

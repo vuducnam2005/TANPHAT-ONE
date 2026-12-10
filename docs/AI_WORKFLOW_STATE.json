@@ -1,17 +1,17 @@
 {
   "schema_version": 1,
   "scope_version": 1,
-  "updated_at": "2026-12-10T11:50:23.905419+00:00",
-  "last_change_id": "CHG-20261210-010",
-  "code_digest": "2707998d120b50749710fe1c6404244acef85ba2bd8729462bbeaf7bdd150233",
-  "code_file_count": 1004,
+  "updated_at": "2026-12-10T17:19:14.025391+00:00",
+  "last_change_id": "CHG-20261211-001",
+  "code_digest": "3df43ff69a3939dab6baefc0ad336356cd2cc4f4f87811e559cf75a18375c191",
+  "code_file_count": 998,
   "documentation": {
-    "docs/PROJECT_STATUS.md": "e252b14acb63ec7b3c52aa360398e2878cbfa4c8d25f32d4e55865d07ac6a588",
-    "docs/CHANGELOG.md": "e9a7d8dfda252bd10dfe248f985d22f3b5e8b825af6bcc0de69450ff44877691",
+    "docs/PROJECT_STATUS.md": "da6a93eaeccfe1b9852b3e1265fb2a791a07ae59450f24c44d474f1305984378",
+    "docs/CHANGELOG.md": "f02bf44cbe779f63f1b15d9876d9b3c5fa80b88efed86c486e232810e61707d3",
     "AGENTS.md": "a2663b4bb80336bd94814fff6af458594046b409d08ccdff70d51798c4c51c28",
     "README_TANPHAT.md": "405fa341eb32b5cfa3d590f5ba8c68dc181026c7cfc2a851dbfd37fb27bc9bf2",
     "docs/AI_CHANGE_WORKFLOW.md": "4ddfe38288530a0998e9e298d567046a8365281eb59d3c5f0cb7573d3949992d",
-    "docs/ROADMAP.md": "eb762826b3aa52ff6c476bcf4a61100e2b1a1ff2c685680a9f0b5771b4b8aeca",
+    "docs/ROADMAP.md": "94d80e67a9a67acf82a35cf7bce4d78cbeb2a3e00cd1bac71204ecb6a29c853e",
     "docs/DECISIONS.md": "083bedd903e27731cd97a1e4a242157adfeda57c78625658622c43504d9266e0",
     "docs/HANDOFF_TEMPLATE.md": "c7f2182efec0f0f66ac133dc7926f619b5935db5ba65d477b88830a3b2346471",
     "docs/architecture/TP_BUSINESS_WORKFLOW.md": "19ebb25e053b977c4b31763f55c960941c2ac00df58b782aba39fc5302bef326",
@@ -20,6 +20,6 @@
     "docs/architecture/TP_PRODUCT_NAMING.md": "fee6aa742efdf781e2aa78ae3110630aac25b36e179b650dbe330e0577636e5c"
   },
   "reported_checks": [
-    "Production rel-20261210-004 (97bef045): health 200, backup SHA verified, public CSS bundle d1bcf05 has 47 .o_tp_att_board rules, attendance recon identical, avatar null 0, logs 0 ERROR for 45 min, sync running, host/VM/9router normal; visual board check on a real account not done (no session)"
+    "Lifecycle actual component/bus 14/14 PASS (baseline 14 FAIL); Playwright local 2 contexts 21 module/role cases PASS, intentional offline resource errors separate; Odoo personal/Request 37/37 PASS; Identity/Avatar 16/16 PASS after fixture fixes; concurrency 5/5 zero overlap cleanup PASS; JS/XML/5 manifests/ruff/diff-check PASS; DEV/PROD pending"
   ]
 }

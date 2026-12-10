@@ -1,7 +1,7 @@
-import {
+import { useScope,
     onMounted,
     onWillStart,
-    onWillUnmount,
+    onWillDestroy,
     proxy,
     t,
     useListener,
@@ -84,6 +84,7 @@ export class TpPersonalCalendarCommonRenderer extends AttendeeCalendarCommonRend
 
     setup() {
         super.setup();
+        this.tpScope = useScope();
         // Force 24-hour clock across all TANPHAT ONE Calendar views
         this.timeFormat = "HH:mm";
     }
@@ -134,12 +135,14 @@ export class TpPersonalCalendarCommonRenderer extends AttendeeCalendarCommonRend
         this.props.model
             .updateRecord(recordPayload)
             .then((res) => {
+                if (this.tpScope.isDestroyed()) { return; }
                 // If user cancelled recurrence scope dialog, revert visual position cleanly
                 if (res === false) {
                     info.revert();
                 }
             })
             .catch((err) => {
+                if (this.tpScope.isDestroyed()) { return; }
                 info.revert();
                 this.props.onDragResizeError?.(err);
             });
@@ -151,11 +154,13 @@ export class TpPersonalCalendarCommonRenderer extends AttendeeCalendarCommonRend
         this.props.model
             .updateRecord(recordPayload)
             .then((res) => {
+                if (this.tpScope.isDestroyed()) { return; }
                 if (res === false) {
                     info.revert();
                 }
             })
             .catch((err) => {
+                if (this.tpScope.isDestroyed()) { return; }
                 info.revert();
                 this.props.onDragResizeError?.(err);
             });
@@ -181,6 +186,7 @@ export class TpPersonalCalendarController extends AttendeeCalendarController {
 
     setup() {
         super.setup();
+        this.tpScope = useScope();
         this.dialogService = useService("dialog");
         this.notification = useService("notification");
         this.actionService = useService("action");
@@ -202,6 +208,7 @@ export class TpPersonalCalendarController extends AttendeeCalendarController {
             savedShowDeadlines =
                 browser.localStorage.getItem("tp_personal_calendar_show_deadlines") === "1";
         } catch {
+            if (this.tpScope.isDestroyed()) { return; }
             savedShowDeadlines = false;
         }
 
@@ -258,11 +265,14 @@ export class TpPersonalCalendarController extends AttendeeCalendarController {
 
         onWillStart(async () => {
             await this.refreshSidebarBootstrap();
+            if (this.tpScope.isDestroyed()) { return; }
             if (this.tpState.viewMode === "agenda") {
                 await this.loadAgenda();
+                if (this.tpScope.isDestroyed()) { return; }
             }
             if (this.tpState.showTaskDeadlines) {
                 await this.loadTaskDeadlines();
+                if (this.tpScope.isDestroyed()) { return; }
             }
         });
 
@@ -272,7 +282,11 @@ export class TpPersonalCalendarController extends AttendeeCalendarController {
                 ["day", "week", "month"].includes(this.tpState.viewMode) &&
                 this.model.scale !== this.tpState.viewMode
             ) {
-                this.model.load({ scale: this.tpState.viewMode });
+                this.model.load({ scale: this.tpState.viewMode }).catch((err) => {
+                    if (!this.tpScope.isDestroyed()) {
+                        this.tpState.bannerError = saveError(err, { verb: "tải lịch làm việc", write: false });
+                    }
+                });
             }
             const deepEventId = extractDeepLinkEventId(this.props);
             if (deepEventId > 0) {
@@ -281,8 +295,8 @@ export class TpPersonalCalendarController extends AttendeeCalendarController {
             if (this.busService) {
                 this._calBusHandler = () => this._scheduleLiveReload();
                 this._calReconnectHandler = () => this._scheduleLiveReload(0);
-                this._calUnsubA = this.busService.subscribe("tp_personal_tools/calendar_updated", this._calBusHandler);
-                this._calUnsubB = this.busService.subscribe("tp_personal_tools/room_booking_updated", this._calBusHandler);
+                this._calUnsubA = this.busService.subscribe("tp_personal_tools/calendar_updated", (...args) => this._calBusHandler(...args));
+                this._calUnsubB = this.busService.subscribe("tp_personal_tools/room_booking_updated", (...args) => this._calBusHandler(...args));
                 this.busService.addEventListener?.("BUS:RECONNECT", this._calReconnectHandler);
                 this.busService.start?.();
             }
@@ -295,16 +309,18 @@ export class TpPersonalCalendarController extends AttendeeCalendarController {
             window.addEventListener("online", this._calVisibleHandler);
         });
 
-        onWillUnmount(() => {
+        onWillDestroy(() => {
             document.body.classList.remove("o_tp_personal_calendar_active");
+            this.agendaSeq++;
+            this.deadlineSeq++;
             if (this.searchTimer) {
                 clearTimeout(this.searchTimer);
             }
             if (this._calReloadTimer) {
                 clearTimeout(this._calReloadTimer);
             }
-            this._calUnsubA?.();
-            this._calUnsubB?.();
+            if (this._calUnsubA) { this._calUnsubA(); }
+            if (this._calUnsubB) { this._calUnsubB(); }
             this.busService?.removeEventListener?.("BUS:RECONNECT", this._calReconnectHandler);
             if (this._calVisibleHandler) {
                 document.removeEventListener("visibilitychange", this._calVisibleHandler);
@@ -336,11 +352,16 @@ export class TpPersonalCalendarController extends AttendeeCalendarController {
     }
 
     _scheduleLiveReload(delay = 180) {
+        if (this.tpScope.isDestroyed()) { return; }
         if (this._calReloadTimer) {
             clearTimeout(this._calReloadTimer);
         }
         this._calReloadTimer = setTimeout(() => {
-            this.reloadCurrentView();
+            this.reloadCurrentView().catch((err) => {
+                if (!this.tpScope.isDestroyed()) {
+                    this.tpState.bannerError = saveError(err, { verb: "tải lịch làm việc", write: false });
+                }
+            });
         }, delay);
     }
 
@@ -349,14 +370,17 @@ export class TpPersonalCalendarController extends AttendeeCalendarController {
     }
 
     async refreshSidebarBootstrap() {
+        if (this.tpScope.isDestroyed()) { return; }
         try {
             const boot = await this.orm.call("calendar.event", "tp_get_calendar_bootstrap", []);
+            if (this.tpScope.isDestroyed()) { return; }
             this.tpState.myCalendars = boot?.my_calendars || [];
             this.tpState.sharedCalendars = boot?.shared_calendars || [];
             this.tpState.colleagueFilters = boot?.colleague_filters || [];
             this.tpState.rooms = boot?.rooms || [];
-        } catch {
-            // Keep existing state on transient error
+        } catch (err) {
+            if (this.tpScope.isDestroyed()) { return; }
+            this.tpState.bannerError = saveError(err, { verb: "tải bộ lọc lịch", write: false });
         }
     }
 
@@ -437,6 +461,7 @@ export class TpPersonalCalendarController extends AttendeeCalendarController {
     }
 
     async onSelectMiniDate(iso) {
+        if (this.tpScope.isDestroyed()) { return; }
         const target = DateTime.fromISO(iso).startOf("day");
         this.tpState.miniCursorIso = target.startOf("month").toISODate();
         this.tpState.sidebarOpenMobile = false;
@@ -445,12 +470,15 @@ export class TpPersonalCalendarController extends AttendeeCalendarController {
             this.tpState.agendaDateTo = target.plus({ days: 14 }).toISODate();
             this.tpState.agendaPage = 1;
             await this.loadAgenda();
+            if (this.tpScope.isDestroyed()) { return; }
             return;
         }
         await this.model.load({ date: target });
+        if (this.tpScope.isDestroyed()) { return; }
     }
 
     async switchViewMode(mode) {
+        if (this.tpScope.isDestroyed()) { return; }
         if (!["day", "week", "month", "agenda"].includes(mode)) {
             return;
         }
@@ -458,15 +486,19 @@ export class TpPersonalCalendarController extends AttendeeCalendarController {
         browser.localStorage.setItem("tp_personal_calendar_mode", mode);
         if (mode === "agenda") {
             await this.loadAgenda();
+            if (this.tpScope.isDestroyed()) { return; }
         } else {
             await this.model.load({ scale: mode });
+            if (this.tpScope.isDestroyed()) { return; }
         }
         if (this.tpState.showTaskDeadlines) {
             await this.loadTaskDeadlines();
+            if (this.tpScope.isDestroyed()) { return; }
         }
     }
 
     async navigatePeriod(direction) {
+        if (this.tpScope.isDestroyed()) { return; }
         if (this.tpState.viewMode === "agenda") {
             const today = DateTime.local();
             if (direction === "today") {
@@ -483,8 +515,10 @@ export class TpPersonalCalendarController extends AttendeeCalendarController {
             }
             this.tpState.agendaPage = 1;
             await this.loadAgenda();
+            if (this.tpScope.isDestroyed()) { return; }
             if (this.tpState.showTaskDeadlines) {
                 await this.loadTaskDeadlines();
+                if (this.tpScope.isDestroyed()) { return; }
             }
             return;
         }
@@ -498,25 +532,30 @@ export class TpPersonalCalendarController extends AttendeeCalendarController {
         this.tpState.miniCursorIso = nextDt.startOf("month").toISODate();
         if (this.tpState.showTaskDeadlines) {
             await this.loadTaskDeadlines(nextDt);
+            if (this.tpScope.isDestroyed()) { return; }
         }
     }
 
     async toggleTaskDeadlines() {
+        if (this.tpScope.isDestroyed()) { return; }
         const next = !this.tpState.showTaskDeadlines;
         this.tpState.showTaskDeadlines = next;
         try {
             browser.localStorage.setItem("tp_personal_calendar_show_deadlines", next ? "1" : "0");
         } catch {
+            if (this.tpScope.isDestroyed()) { return; }
             // ignore storage errors
         }
         if (next) {
             await this.loadTaskDeadlines();
+            if (this.tpScope.isDestroyed()) { return; }
         } else {
             this.tpState.taskDeadlines = [];
         }
     }
 
     async loadTaskDeadlines(anchorDt = null) {
+        if (this.tpScope.isDestroyed()) { return; }
         if (!this.tpState.showTaskDeadlines) {
             return;
         }
@@ -547,14 +586,17 @@ export class TpPersonalCalendarController extends AttendeeCalendarController {
                 fromIso,
                 toIso,
             ]);
-            if (seq === this.deadlineSeq) {
+            if (this.tpScope.isDestroyed()) { return; }
+            if (!this.tpScope.isDestroyed() && seq === this.deadlineSeq) {
                 this.tpState.taskDeadlines = Array.isArray(list) ? list : [];
             }
-        } catch {
+        } catch (err) {
+            if (this.tpScope.isDestroyed()) { return; }
             if (seq === this.deadlineSeq) {
-                this.tpState.taskDeadlines = [];
+                this.tpState.bannerError = saveError(err, { verb: "tải hạn công việc", write: false });
             }
         } finally {
+            if (this.tpScope.isDestroyed()) { return; }
             if (seq === this.deadlineSeq) {
                 this.tpState.deadlinesLoading = false;
             }
@@ -562,6 +604,7 @@ export class TpPersonalCalendarController extends AttendeeCalendarController {
     }
 
     async openDeadlineTask(taskId) {
+        if (this.tpScope.isDestroyed()) { return; }
         const tid = Number(taskId || 0);
         if (!tid) {
             return;
@@ -571,6 +614,7 @@ export class TpPersonalCalendarController extends AttendeeCalendarController {
             additionalContext: { active_id: tid, default_task_id: tid },
             props: { resId: tid },
         });
+        if (this.tpScope.isDestroyed()) { return; }
     }
 
     toggleSidebarButton() {
@@ -587,14 +631,17 @@ export class TpPersonalCalendarController extends AttendeeCalendarController {
             clearTimeout(this.searchTimer);
         }
         this.searchTimer = setTimeout(async () => {
+            if (this.tpScope.isDestroyed()) { return; }
             if (this.tpState.viewMode === "agenda") {
                 this.tpState.agendaPage = 1;
                 await this.loadAgenda();
+                if (this.tpScope.isDestroyed()) { return; }
             } else if (this.tpState.searchQuery.trim()) {
                 // Switch seamlessly to Agenda search results when searching by keyword
                 this.tpState.viewMode = "agenda";
                 this.tpState.agendaPage = 1;
                 await this.loadAgenda();
+                if (this.tpScope.isDestroyed()) { return; }
             }
         }, 240);
     }
@@ -608,6 +655,7 @@ export class TpPersonalCalendarController extends AttendeeCalendarController {
     }
 
     async onToggleCalendarItem(calItem, ev) {
+        if (this.tpScope.isDestroyed()) { return; }
         const checked = Boolean(ev.target.checked);
         calItem.checked = checked;
         try {
@@ -615,14 +663,18 @@ export class TpPersonalCalendarController extends AttendeeCalendarController {
                 calItem.calendar_user_id,
                 checked,
             ]);
+            if (this.tpScope.isDestroyed()) { return; }
             await this.reloadCurrentView();
+            if (this.tpScope.isDestroyed()) { return; }
         } catch (err) {
+            if (this.tpScope.isDestroyed()) { return; }
             calItem.checked = !checked;
             this.tpState.bannerError = saveError(err, { verb: "bật/tắt hiển thị lịch" });
         }
     }
 
     async onAddColleagueFilter(items) {
+        if (this.tpScope.isDestroyed()) { return; }
         const picked = items?.[0];
         if (!picked?.partner_id) {
             return;
@@ -633,14 +685,19 @@ export class TpPersonalCalendarController extends AttendeeCalendarController {
                 picked.partner_id,
                 true,
             ]);
+            if (this.tpScope.isDestroyed()) { return; }
             await this.refreshSidebarBootstrap();
+            if (this.tpScope.isDestroyed()) { return; }
             await this.reloadCurrentView();
+            if (this.tpScope.isDestroyed()) { return; }
         } catch (err) {
+            if (this.tpScope.isDestroyed()) { return; }
             this.tpState.bannerError = saveError(err, { verb: "thêm bộ lọc đồng nghiệp" });
         }
     }
 
     async onToggleColleagueFilter(colItem, ev) {
+        if (this.tpScope.isDestroyed()) { return; }
         const active = Boolean(ev.target.checked);
         colItem.active = active;
         try {
@@ -649,28 +706,37 @@ export class TpPersonalCalendarController extends AttendeeCalendarController {
                 colItem.partner_id,
                 active,
             ]);
+            if (this.tpScope.isDestroyed()) { return; }
             await this.reloadCurrentView();
+            if (this.tpScope.isDestroyed()) { return; }
         } catch (err) {
+            if (this.tpScope.isDestroyed()) { return; }
             colItem.active = !active;
             this.tpState.bannerError = saveError(err, { verb: "bật/tắt lịch đồng nghiệp" });
         }
     }
 
     async onRemoveColleagueFilter(colItem) {
+        if (this.tpScope.isDestroyed()) { return; }
         try {
             await this.orm.call("calendar.event", "tp_manage_colleague_filter", [
                 "remove",
                 colItem.partner_id,
                 false,
             ]);
+            if (this.tpScope.isDestroyed()) { return; }
             await this.refreshSidebarBootstrap();
+            if (this.tpScope.isDestroyed()) { return; }
             await this.reloadCurrentView();
+            if (this.tpScope.isDestroyed()) { return; }
         } catch (err) {
+            if (this.tpScope.isDestroyed()) { return; }
             this.tpState.bannerError = saveError(err, { verb: "gỡ đồng nghiệp khỏi bộ lọc" });
         }
     }
 
     async onCreateNewCalendar() {
+        if (this.tpScope.isDestroyed()) { return; }
         const clean = this.tpState.newCalName.trim();
         if (!clean || this.tpState.creatingCal) {
             return;
@@ -684,6 +750,7 @@ export class TpPersonalCalendarController extends AttendeeCalendarController {
                 this.tpState.newCalPrivacy || "public",
                 this.tpState.newCalShareUsers.map((u) => u.user_id),
             ]);
+            if (this.tpScope.isDestroyed()) { return; }
             this.tpState.myCalendars = boot?.my_calendars || [];
             this.tpState.sharedCalendars = boot?.shared_calendars || [];
             this.tpState.newCalName = "";
@@ -691,22 +758,33 @@ export class TpPersonalCalendarController extends AttendeeCalendarController {
             this.tpState.showNewCalForm = false;
             this.notification.add(`Đã tạo lịch "${clean}".`, { type: "success" });
             await this.reloadCurrentView();
+            if (this.tpScope.isDestroyed()) { return; }
         } catch (err) {
+            if (this.tpScope.isDestroyed()) { return; }
             this.tpState.bannerError = saveError(err, { verb: "tạo lịch mới" });
         } finally {
+            if (this.tpScope.isDestroyed()) { return; }
             this.tpState.creatingCal = false;
         }
     }
 
     async reloadCurrentView() {
-        if (this.tpState.viewMode === "agenda") {
-            await this.loadAgenda();
-        } else {
-            await this.model.load();
+        if (this.tpScope.isDestroyed()) { return; }
+        try {
+            if (this.tpState.viewMode === "agenda") {
+                await this.loadAgenda();
+            } else {
+                await this.model.load();
+            }
+        } catch (err) {
+            if (!this.tpScope.isDestroyed()) {
+                this.tpState.bannerError = saveError(err, { verb: "tải lịch làm việc", write: false });
+            }
         }
     }
 
     async loadAgenda() {
+        if (this.tpScope.isDestroyed()) { return; }
         const seq = ++this.agendaSeq;
         this.tpState.agendaLoading = true;
         this.tpState.bannerError = null;
@@ -734,6 +812,7 @@ export class TpPersonalCalendarController extends AttendeeCalendarController {
                     page_size: this.tpState.agendaPageSize,
                 },
             ]);
+            if (this.tpScope.isDestroyed()) { return; }
             if (seq !== this.agendaSeq) {
                 return;
             }
@@ -747,13 +826,15 @@ export class TpPersonalCalendarController extends AttendeeCalendarController {
                 this.tpState.agendaDateTo = res.date_to;
             }
         } catch (err) {
-            if (seq === this.agendaSeq) {
+            if (this.tpScope.isDestroyed()) { return; }
+            if (!this.tpScope.isDestroyed() && seq === this.agendaSeq) {
                 this.tpState.bannerError = saveError(err, {
                     verb: "tải danh sách lịch làm việc",
                     write: false,
                 });
             }
         } finally {
+            if (this.tpScope.isDestroyed()) { return; }
             if (seq === this.agendaSeq) {
                 this.tpState.agendaLoading = false;
             }
@@ -840,12 +921,15 @@ export class TpPersonalCalendarController extends AttendeeCalendarController {
     }
 
     async removeAgendaChip(chip) {
+        if (this.tpScope.isDestroyed()) { return; }
         chip.clear();
         this.tpState.agendaPage = 1;
         await this.loadAgenda();
+        if (this.tpScope.isDestroyed()) { return; }
     }
 
     async resetAgendaFilters() {
+        if (this.tpScope.isDestroyed()) { return; }
         const today = DateTime.local();
         this.tpState.searchQuery = "";
         this.tpState.agendaEventKind = "";
@@ -857,6 +941,7 @@ export class TpPersonalCalendarController extends AttendeeCalendarController {
         this.tpState.agendaDateTo = today.plus({ days: 30 }).toISODate();
         this.tpState.agendaPage = 1;
         await this.loadAgenda();
+        if (this.tpScope.isDestroyed()) { return; }
     }
 
     get agendaTotalPages() {
@@ -864,18 +949,22 @@ export class TpPersonalCalendarController extends AttendeeCalendarController {
     }
 
     async changeAgendaPage(nextPage) {
+        if (this.tpScope.isDestroyed()) { return; }
         const clamped = Math.max(1, Math.min(nextPage, this.agendaTotalPages));
         if (clamped === this.tpState.agendaPage) {
             return;
         }
         this.tpState.agendaPage = clamped;
         await this.loadAgenda();
+        if (this.tpScope.isDestroyed()) { return; }
     }
 
     async changeAgendaPageSize(ev) {
+        if (this.tpScope.isDestroyed()) { return; }
         this.tpState.agendaPageSize = Number(ev.target.value) || 20;
         this.tpState.agendaPage = 1;
         await this.loadAgenda();
+        if (this.tpScope.isDestroyed()) { return; }
     }
 
     // ------------------------------------------------------------------
@@ -919,6 +1008,7 @@ export class TpPersonalCalendarController extends AttendeeCalendarController {
     }
 
     async editRecord(record) {
+        if (this.tpScope.isDestroyed()) { return; }
         const id = Number(record?.id || 0);
         if (!id) {
             return this.createRecord(record);
@@ -927,15 +1017,20 @@ export class TpPersonalCalendarController extends AttendeeCalendarController {
     }
 
     async openDeepLinkedEvent(eventId) {
+        if (this.tpScope.isDestroyed()) { return; }
         try {
             const card = await this.orm.call("calendar.event", "tp_get_event_detail_card", [
                 eventId,
             ]);
+            if (this.tpScope.isDestroyed()) { return; }
             if (card?.day_key && ["day", "week", "month"].includes(this.tpState.viewMode)) {
                 await this.model.load({ date: DateTime.fromISO(card.day_key) });
+                if (this.tpScope.isDestroyed()) { return; }
             }
             await this.openEventDialog(eventId, null, true);
+            if (this.tpScope.isDestroyed()) { return; }
         } catch (err) {
+            if (this.tpScope.isDestroyed()) { return; }
             this.tpState.bannerError = saveError(err, {
                 verb: "mở liên kết lịch làm việc",
                 write: false,
@@ -944,6 +1039,7 @@ export class TpPersonalCalendarController extends AttendeeCalendarController {
     }
 
     openEventDialog(eventId, initialSlot = null, clearDeepLinkOnClose = false) {
+        if (this.tpScope.isDestroyed()) { return Promise.resolve(); }
         if (this.tpRoomBooking && !Number(eventId || 0)) {
             initialSlot = { ...(initialSlot || {}), eventKind: "meeting" };
         }
@@ -955,13 +1051,16 @@ export class TpPersonalCalendarController extends AttendeeCalendarController {
                     initialSlot,
                     onSaved: async () => {
                         await this.reloadCurrentView();
+                        if (this.tpScope.isDestroyed()) { return; }
                     },
                     onDeleted: async () => {
                         await this.reloadCurrentView();
+                        if (this.tpScope.isDestroyed()) { return; }
                     },
                 },
                 {
                     onClose: () => {
+                        if (this.tpScope.isDestroyed()) { resolve(); return; }
                         if (
                             clearDeepLinkOnClose &&
                             /\/app\/ca-nhan\/lich-lam-viec\/\d+/.test(
@@ -978,6 +1077,7 @@ export class TpPersonalCalendarController extends AttendeeCalendarController {
     }
 
     async deleteRecord(record) {
+        if (this.tpScope.isDestroyed()) { return; }
         const id = Number(record?.id || 0);
         if (!id) {
             return;
@@ -993,6 +1093,7 @@ export class TpPersonalCalendarController extends AttendeeCalendarController {
         let recurrenceScope = "self_only";
         if (record?.rawRecord?.recurrency) {
             recurrenceScope = await this.askRecurrenceUpdatePolicy();
+            if (this.tpScope.isDestroyed()) { return; }
             if (!recurrenceScope) {
                 return;
             }
@@ -1004,14 +1105,18 @@ export class TpPersonalCalendarController extends AttendeeCalendarController {
             confirmClass: "btn-danger",
             cancelLabel: "Giữ lại",
             confirm: async () => {
+                if (this.tpScope.isDestroyed()) { return; }
                 try {
                     await this.orm.call("calendar.event", "tp_delete_calendar_event", [
                         id,
                         recurrenceScope,
                     ]);
+                    if (this.tpScope.isDestroyed()) { return; }
                     this.notification.add("Đã xóa sự kiện.", { type: "success" });
                     await this.reloadCurrentView();
+                    if (this.tpScope.isDestroyed()) { return; }
                 } catch (err) {
+                    if (this.tpScope.isDestroyed()) { return; }
                     this.tpState.bannerError = saveError(err, { verb: "xóa sự kiện" });
                 }
             },
@@ -1035,22 +1140,39 @@ export class TpPersonalCalendarController extends AttendeeCalendarController {
     }
 
     async onQuickAgendaRsvp(card, statusKey) {
+        if (this.tpScope.isDestroyed()) { return; }
         try {
             await this.orm.call("calendar.event", "change_attendee_status", [
                 [card.id],
                 statusKey,
                 card.recurrency ? "self_only" : false,
             ]);
+            if (this.tpScope.isDestroyed()) { return; }
             this.notification.add("Đã cập nhật phản hồi lời mời.", { type: "success" });
             await this.loadAgenda();
+            if (this.tpScope.isDestroyed()) { return; }
         } catch (err) {
+            if (this.tpScope.isDestroyed()) { return; }
             this.tpState.bannerError = saveError(err, { verb: "phản hồi lời mời" });
         }
     }
 }
 
+export class TpPersonalCalendarModel extends attendeeCalendarView.Model {
+    setup() {
+        super.setup(...arguments);
+        this.tpScope = useScope();
+    }
+
+    load() {
+        if (this.tpScope.isDestroyed()) { return Promise.resolve(); }
+        return super.load(...arguments);
+    }
+}
+
 export const tpPersonalCalendarView = {
     ...attendeeCalendarView,
+    Model: TpPersonalCalendarModel,
     Controller: TpPersonalCalendarController,
     Renderer: TpPersonalCalendarRenderer,
 };

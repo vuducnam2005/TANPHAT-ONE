@@ -1,4 +1,4 @@
-import { Component, proxy, onMounted, onWillStart, onWillUnmount } from "@odoo/owl";
+import { Component, proxy, onMounted, onWillStart, onWillDestroy, useScope } from "@odoo/owl";
 import { registry } from "@web/core/registry";
 import { session } from "@web/session";
 import { useService } from "@web/core/utils/hooks";
@@ -36,6 +36,7 @@ export function chartSegments(rows, total, catalog = []) {
 export class HrOverview extends Component {
     static template = "tp_hr_workspace.Overview";
     setup() {
+        this.tpScope = useScope();
         this.orm = useService("orm"); this.action = useService("action");
         this.state = proxy({loading: true, error: "", data: null, department: "", job: "", status: "active", employment: "", catalog: [], jobs: [], search: "", page: 1, pageSize: 100, highlight: null, tooltip: null});
         this.request = 0; this.loadedFilters = null;
@@ -46,8 +47,8 @@ export class HrOverview extends Component {
             if (busService && typeof busService.subscribe === "function") {
                 try {
                     const reload = () => this.load();
-                    const u1 = busService.subscribe("tp_organization/work_info_updated", reload);
-                    const u2 = busService.subscribe("tp_request/updated", reload);
+                    const u1 = busService.subscribe("tp_organization/work_info_updated", (...args) => reload(...args));
+                    const u2 = busService.subscribe("tp_request/updated", (...args) => reload(...args));
                     this._unsubBus = [u1, u2].filter((fn) => typeof fn === "function");
                     busService.start?.();
                 } catch {
@@ -55,7 +56,8 @@ export class HrOverview extends Component {
                 }
             }
         });
-        onWillUnmount(() => {
+        onWillDestroy(() => {
+            this.request++;
             for (const fn of this._unsubBus) {
                 fn();
             }
@@ -98,22 +100,23 @@ export class HrOverview extends Component {
         ].map(item => ({...item, count:this.state.data?.[item.key] || 0}));
     }
     async load() {
+        if (this.tpScope.isDestroyed()) return;
         const request = ++this.request; const filters = {...this.filters};
         this.state.loading = true; this.state.error = "";
         this.clearHighlight();
         try {
             const method = this.isReadonly ? "get_public_overview" : "get_overview";
             const data = await this.orm.call("tp.hr.workspace", method, [filters]);
-            if (request !== this.request) return;
+            if (this.tpScope.isDestroyed() || request !== this.request) return;
             this.state.data = data; this.loadedFilters = filters;
             this.state.catalog = data.catalog_departments || data.departments;
             this.state.jobs = data.catalog_jobs || data.jobs || [];
             this.state.page = 1;
         } catch (error) {
-            if (request !== this.request) return;
+            if (this.tpScope.isDestroyed() || request !== this.request) return;
             if (/SessionExpired/.test(error.data?.name || error.name || '')) throw error;
             this.state.error = error.data?.name === 'odoo.exceptions.AccessError' ? 'Bạn không có quyền xem tổng quan nhân sự.' : 'Không tải được tổng quan. Vui lòng thử lại.';
-        } finally { if (request === this.request) this.state.loading = false; }
+        } finally { if (!this.tpScope.isDestroyed() && request === this.request) this.state.loading = false; }
     }
     async changeFilter(ev, key) { this.state[key] = ev.target.value; await this.load(); }
     resetFilters() { Object.assign(this.state, {department:'',job:'',status:'active',employment:'',search:'',page:1}); return this.load(); }

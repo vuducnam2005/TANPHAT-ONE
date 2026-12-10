@@ -1,4 +1,4 @@
-import { onWillStart, proxy } from "@odoo/owl";
+import { useScope, onWillStart, proxy } from "@odoo/owl";
 import { useAskRecurrenceUpdatePolicy } from "@calendar/views/ask_recurrence_update_policy_hook";
 import { CalendarCommonPopover } from "@web/views/calendar/calendar_common/calendar_common_popover";
 import { useService } from "@web/core/utils/hooks";
@@ -22,6 +22,7 @@ export class TpCalendarPopover extends CalendarCommonPopover {
 
     setup() {
         super.setup();
+        this.tpScope = useScope();
         this.orm = useService("orm");
         this.dialog = useService("dialog");
         this.notification = useService("notification");
@@ -46,13 +47,17 @@ export class TpCalendarPopover extends CalendarCommonPopover {
     }
 
     async loadCard() {
+        if (this.tpScope.isDestroyed()) { return; }
         this.state.loading = true;
         try {
             const card = await this.orm.call("calendar.event", "tp_get_event_detail_card", [
                 Number(this.props.record.id),
             ]);
+            if (this.tpScope.isDestroyed()) { return; }
             this.state.card = card;
-        } catch {
+        } catch (err) {
+            if (this.tpScope.isDestroyed()) { return; }
+            this.state.serverError = saveError(err, { verb: "tải chi tiết lịch", write: false });
             // Fallback to safe minimal record data if offline/transient error
             const rec = this.props.record;
             const isPriv = rec.rawRecord?.privacy === "private" && !rec.rawRecord?.user_can_edit;
@@ -72,6 +77,7 @@ export class TpCalendarPopover extends CalendarCommonPopover {
                 recurrency: Boolean(rec.rawRecord?.recurrency),
             };
         } finally {
+            if (this.tpScope.isDestroyed()) { return; }
             this.state.loading = false;
         }
     }
@@ -86,6 +92,7 @@ export class TpCalendarPopover extends CalendarCommonPopover {
     }
 
     async onRespondStatus(nextStatus) {
+        if (this.tpScope.isDestroyed()) { return; }
         const card = this.state.card;
         if (!card || this.state.rsvpBusy || card.my_status === nextStatus) {
             return;
@@ -93,6 +100,7 @@ export class TpCalendarPopover extends CalendarCommonPopover {
         let recurrenceUpdate = false;
         if (card.recurrency) {
             recurrenceUpdate = await this.askRecurrenceUpdatePolicy();
+            if (this.tpScope.isDestroyed()) { return; }
             if (!recurrenceUpdate) {
                 return;
             }
@@ -105,12 +113,16 @@ export class TpCalendarPopover extends CalendarCommonPopover {
                 nextStatus,
                 recurrenceUpdate,
             ]);
+            if (this.tpScope.isDestroyed()) { return; }
             this.notification.add("Đã cập nhật phản hồi lời mời.", { type: "success" });
             await this.props.model.load();
+            if (this.tpScope.isDestroyed()) { return; }
             this.props.close();
         } catch (err) {
+            if (this.tpScope.isDestroyed()) { return; }
             this.state.serverError = saveError(err, { verb: "cập nhật phản hồi lời mời" });
         } finally {
+            if (this.tpScope.isDestroyed()) { return; }
             this.state.rsvpBusy = false;
         }
     }
@@ -120,6 +132,7 @@ export class TpCalendarPopover extends CalendarCommonPopover {
     }
 
     async onOpenLinkedTask(ev) {
+        if (this.tpScope.isDestroyed()) { return; }
         const lt = this.state.card?.linked_task;
         if (!lt?.id || ev?.ctrlKey || ev?.metaKey || ev?.button === 1) {
             return;
@@ -131,6 +144,7 @@ export class TpCalendarPopover extends CalendarCommonPopover {
             additionalContext: { active_id: lt.id, default_task_id: lt.id },
             props: { resId: lt.id },
         });
+        if (this.tpScope.isDestroyed()) { return; }
     }
 
     onShareToDiscuss() {

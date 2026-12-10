@@ -25,6 +25,7 @@
                     Thu gọn
                 </button>
             </div>
+            <div t-if="this.state.error" class="text-danger small" role="alert" t-out="this.state.error"/>
             <input t-if="!this.props.disabled"
                    type="text"
                    class="tp-pt-input"
