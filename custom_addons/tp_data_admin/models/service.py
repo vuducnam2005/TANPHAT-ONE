@@ -224,7 +224,7 @@ class DataAdminService(models.AbstractModel):
         opts = self._tp_options(adapter, options)
         if operation == 'purge' and (confirm_text or '').strip() != PURGE_CONFIRM_TEXT:
             raise UserError(self.env._('Gõ chính xác "%(text)s" để xác nhận xóa vĩnh viễn.', text=PURGE_CONFIRM_TEXT))
-        # Serialize concurrent admins on the same rows, and attendance with ENTI sync / imports / period locks.
+        # Serialize concurrent admins on the same rows, and attendance with the automatic sync.
         adapter.lock(records)
         if entries:
             self.env.cr.execute('SELECT id FROM tp_data_trash WHERE id IN %s FOR UPDATE NOWAIT', [tuple(entries.ids)])
@@ -351,7 +351,7 @@ class DataAdminService(models.AbstractModel):
             'res_code': tomb.employee_code or '', 'res_name': f"{tomb.employee_name or ''} · {tomb.work_date.strftime('%d/%m/%Y')}",
             'company_id': tomb.company_id.id, 'mechanism': 'clear_day', 'deleted_by_id': self.env.uid,
             'deleted_at': fields.Datetime.now(), 'reason': reason,
-            'impact': 'Xóa công ngày từ màn hình chấm công (phiếu xóa công chống ENTI khôi phục).',
+            'impact': 'Xóa công ngày từ màn hình chấm công (phiếu xóa công giữ ngày đã xóa không bị đồng bộ tự động khôi phục).',
             'detail': {'tombstone_id': tomb.id, 'tombstone_name': tomb.name, 'employee_id': tomb.employee_id.id,
                        'work_date': tomb.work_date.isoformat(), 'source': 'attendance_dashboard'},
         })

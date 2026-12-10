@@ -12,8 +12,16 @@ from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.tests import tagged
 from odoo.tools import mute_logger
 
-from odoo.addons.tp_data_admin.models.common import INCLUDE_TRASHED, MAX_BATCH, PURGE_CONFIRM_TEXT
-from odoo.addons.tp_hr_attendance.models.attendance_common import DEFAULT_TZ, internal, local_to_utc
+from odoo.addons.tp_data_admin.models.common import (
+    INCLUDE_TRASHED,
+    MAX_BATCH,
+    PURGE_CONFIRM_TEXT,
+)
+from odoo.addons.tp_hr_attendance.models.attendance_common import (
+    DEFAULT_TZ,
+    internal,
+    local_to_utc,
+)
 from odoo.addons.tp_hr_attendance.tests.common import AttendanceCase
 from odoo.addons.tp_organization.models.hr_employee import _ROSTER_WRITE
 from odoo.addons.tp_request.models.request_common import internal as req_internal
@@ -119,11 +127,18 @@ class TestDataAdmin(AttendanceCase):
                                                                       'Synthetic sửa công')
         return self.env['tp.hr.attendance.correction'].sudo().browse(res['id'])
 
-    def att_log(self, company=None, action='synthetic_log'):
+    def att_log(self, company=None):
+        """One approval-history row (a 'hide' mechanism record) of a synthetic request in ``company``.
+
+        ATT-PRUNE-001: the attendance log model is gone; request history is the remaining log-like target.
+        """
         company = company or self.company
-        return internal(self.env['tp.hr.attendance.log']).create({
-            'model': 'res.company', 'res_id': company.id, 'action': action, 'actor_id': self.supreme.id,
-            'company_id': company.id, 'detail': '{}'})
+        rtype = self.env.ref('tp_request.type_equipment_repair')
+        req = req_internal(self.env['tp.request']).create({
+            'title': 'Synthetic DA lịch sử', 'type_id': rtype.id, 'company_id': company.id,
+            'requester_user_id': self.supreme.id, 'requester_name_snap': 'Synthetic Người Một'})
+        return req_internal(self.env['tp.request.history']).create({
+            'request_id': req.id, 'actor_id': self.supreme.id, 'actor_name': 'Synthetic Admin', 'action': 'update'})
 
     def request(self, state='draft', user=None):
         rtype = self.env.ref('tp_request.type_equipment_repair')
@@ -196,11 +211,11 @@ class TestDataAdmin(AttendanceCase):
         self.run_op(self.supreme, 'project.task', task.ids, 'purge')
         self.assertFalse(task.exists())
         log = self.att_log()
-        self.run_op(self.supreme, 'tp.hr.attendance.log', log.ids, 'trash')
-        self.assertFalse(self.env['tp.hr.attendance.log'].sudo().search([('id', '=', log.id)]))
-        self.run_op(self.supreme, 'tp.hr.attendance.log', log.ids, 'purge')
-        self.assertFalse(self.env['tp.hr.attendance.log'].sudo().with_context(**{INCLUDE_TRASHED: True}).browse(log.id).exists())
-        self.assertEqual(self.entry('tp.hr.attendance.log', log.id).state, 'purged')
+        self.run_op(self.supreme, 'tp.request.history', log.ids, 'trash')
+        self.assertFalse(self.env['tp.request.history'].sudo().search([('id', '=', log.id)]))
+        self.run_op(self.supreme, 'tp.request.history', log.ids, 'purge')
+        self.assertFalse(self.env['tp.request.history'].sudo().with_context(**{INCLUDE_TRASHED: True}).browse(log.id).exists())
+        self.assertEqual(self.entry('tp.request.history', log.id).state, 'purged')
         logs = self.env['tp.data.admin.log'].sudo().search([('actor_id', '=', self.supreme.id), ('result', '=', 'ok')])
         self.assertGreaterEqual(len(logs), 9)
         self.assertEqual(logs[:1].actor_tier, 'supreme_admin')
@@ -211,10 +226,10 @@ class TestDataAdmin(AttendanceCase):
         sysadm = self._sys_admin()
         self.assertTrue(self.svc(sysadm).tp_capabilities()['can_manage'])
         log = self.att_log()
-        self.run_op(sysadm, 'tp.hr.attendance.log', log.ids, 'trash')
-        entry = self.entry('tp.hr.attendance.log', log.id, 'trashed')
+        self.run_op(sysadm, 'tp.request.history', log.ids, 'trash')
+        entry = self.entry('tp.request.history', log.id, 'trashed')
         self.run_op(sysadm, 'tp.data.trash', entry.ids, 'restore')
-        self.run_op(sysadm, 'tp.hr.attendance.log', log.ids, 'purge')
+        self.run_op(sysadm, 'tp.request.history', log.ids, 'purge')
         self.assertFalse(log.exists())
         self.seed_enti(self.emp_b, TUE_DAY)
         day = self.day(self.emp_b, TUE_DAY)
@@ -232,18 +247,18 @@ class TestDataAdmin(AttendanceCase):
         self.assertFalse(svc.tp_capabilities()['can_manage'])
         for op in ('trash', 'purge'):
             with self.assertRaises(AccessError):
-                svc.tp_preview('tp.hr.attendance.log', log.ids, op)
+                svc.tp_preview('tp.request.history', log.ids, op)
             with self.assertRaises(AccessError):
-                svc.tp_execute('tp.hr.attendance.log', log.ids, op, 'x', confirm_text=PURGE_CONFIRM_TEXT)
+                svc.tp_execute('tp.request.history', log.ids, op, 'x', confirm_text=PURGE_CONFIRM_TEXT)
         with self.assertRaises(AccessError):
-            self.env_for(reg)['tp.data.admin.wizard'].tp_open('tp.hr.attendance.log', log.ids, 'trash')
+            self.env_for(reg)['tp.data.admin.wizard'].tp_open('tp.request.history', log.ids, 'trash')
         with self.assertRaises(AccessError):
             self.env_for(reg)['tp.data.trash'].search([])
         with self.assertRaises(AccessError):
-            self.env_for(reg)['tp.hr.attendance.log'].browse(log.id).unlink()
+            self.env_for(reg)['tp.request.history'].browse(log.id).unlink()
         group = self.env.ref('tp_admin_delegation.group_original_admin')
         self.assertNotIn(group, reg.all_group_ids)
-        bound = self.env.ref('tp_data_admin.action_bind_att_log_trash')
+        bound = self.env.ref('tp_data_admin.action_bind_request_history_trash')
         self.assertEqual(bound.group_ids, group)
         self.assertTrue(log.exists())
 
@@ -254,12 +269,12 @@ class TestDataAdmin(AttendanceCase):
         svc = self.svc(self.viewer)
         self.assertFalse(svc.tp_capabilities()['can_manage'])
         with self.assertRaises(AccessError):
-            svc.tp_preview('tp.hr.attendance.log', log.ids, 'trash')
+            svc.tp_preview('tp.request.history', log.ids, 'trash')
         with self.assertRaises(AccessError):
-            svc.with_context(_tp_data_admin=True).tp_execute('tp.hr.attendance.log', log.ids, 'trash', 'x')
+            svc.with_context(_tp_data_admin=True).tp_execute('tp.request.history', log.ids, 'trash', 'x')
         with self.assertRaises(AccessError):
             self.env_for(self.viewer)['tp.data.trash'].with_context(_tp_data_admin=True).create({
-                'res_model': 'tp.hr.attendance.log', 'res_id': log.id, 'mechanism': 'hide'})
+                'res_model': 'tp.request.history', 'res_id': log.id, 'mechanism': 'hide'})
         with self.assertRaises(AccessError):
             self.env['tp.data.admin.log'].with_context(_tp_data_admin='x').create({
                 'actor_id': self.viewer.id, 'operation': 'trash', 'result': 'ok'})
@@ -323,13 +338,13 @@ class TestDataAdmin(AttendanceCase):
         svc = self.svc(self.supreme)
         target = logs[:2]
         with self.assertRaises(UserError):
-            svc.tp_execute('tp.hr.attendance.log', target.ids, 'purge', 'Synthetic', confirm_text='xoa')
+            svc.tp_execute('tp.request.history', target.ids, 'purge', 'Synthetic', confirm_text='xoa')
         with self.assertRaises(UserError):
-            svc.tp_execute('tp.hr.attendance.log', target.ids, 'purge', '   ', confirm_text=PURGE_CONFIRM_TEXT)
-        self.run_op(self.supreme, 'tp.hr.attendance.log', target.ids, 'purge')
+            svc.tp_execute('tp.request.history', target.ids, 'purge', '   ', confirm_text=PURGE_CONFIRM_TEXT)
+        self.run_op(self.supreme, 'tp.request.history', target.ids, 'purge')
         self.assertFalse(target.exists())
         self.assertTrue(keep.exists())
-        entry = self.entry('tp.hr.attendance.log', target[0].id)
+        entry = self.entry('tp.request.history', target[0].id)
         self.assertEqual(entry.state, 'purged')
         self.assertFalse(entry.can_restore)
         self.assertFalse(entry.can_purge)
@@ -367,20 +382,6 @@ class TestDataAdmin(AttendanceCase):
         self.assertFalse(corr.exists())
         other.invalidate_recordset()
         self.assertEqual(bytes(getattr(other.raw, 'content', other.raw)), b'synthetic-shared-bytes')
-
-        # Import batch still proving sessions: physical purge refused with the dependency named; hiding is display-only.
-        from odoo.addons.tp_hr_attendance.tests.common import report
-        batch = self.run_batch(report([{'code': '991', 'name': 'Synthetic Người Một', 'times': [('07:55', '17:02')]}],
-                                      WED_DAY, 1))
-        self.assertTrue(self.env['tp.hr.attendance.session'].sudo().search_count([('batch_id', '=', batch.id)]))
-        blockers = svc.tp_preview('tp.hr.attendance.batch', batch.ids, 'purge')['blockers']
-        self.assertTrue(any(batch.batch_code in b for b in blockers), blockers)
-        before = self.fingerprint(self.emp_a, WED_DAY)
-        self.run_op(self.supreme, 'tp.hr.attendance.batch', batch.ids, 'trash')
-        listed = self.env_for(self.supreme)['tp.hr.attendance.batch'].web_search_read([('id', '=', batch.id)], {'id': {}})
-        self.assertEqual(listed['length'], 0)
-        self.assertTrue(self.env['tp.hr.attendance.batch'].sudo().search([('id', '=', batch.id)]))
-        self.assertEqual(self.fingerprint(self.emp_a, WED_DAY), before)
 
     # ------------------------------------------------------------------ 9
     def test_09_history_delete_keeps_effective_attendance(self):
@@ -484,14 +485,14 @@ class TestDataAdmin(AttendanceCase):
         """Thu hồi quyền khi popup đang mở: lần xác nhận kế tiếp bị từ chối, dữ liệu nguyên vẹn."""
         sysadm = self._sys_admin()
         log = self.att_log()
-        action = self.env_for(sysadm)['tp.data.admin.wizard'].tp_open('tp.hr.attendance.log', log.ids, 'trash')
+        action = self.env_for(sysadm)['tp.data.admin.wizard'].tp_open('tp.request.history', log.ids, 'trash')
         wizard = self.env_for(sysadm)['tp.data.admin.wizard'].browse(action['res_id'])
         wizard.reason = 'Synthetic'
         self._delegate(sysadm, 'system_admin', operation='revoke')
         with self.assertRaises(AccessError):
             wizard.action_confirm()
-        self.assertTrue(self.env['tp.hr.attendance.log'].sudo().search([('id', '=', log.id)]))
-        self.assertFalse(self.entry('tp.hr.attendance.log', log.id))
+        self.assertTrue(self.env['tp.request.history'].sudo().search([('id', '=', log.id)]))
+        self.assertFalse(self.entry('tp.request.history', log.id))
 
     # ------------------------------------------------------------------ 13
     def test_13_two_admins_concurrently(self):
@@ -499,22 +500,22 @@ class TestDataAdmin(AttendanceCase):
         sysadm = self._sys_admin()
         log = self.att_log()
         svc_b = self.svc(sysadm)
-        preview_b = svc_b.tp_preview('tp.hr.attendance.log', log.ids, 'trash')
-        self.run_op(self.supreme, 'tp.hr.attendance.log', log.ids, 'trash')
+        preview_b = svc_b.tp_preview('tp.request.history', log.ids, 'trash')
+        self.run_op(self.supreme, 'tp.request.history', log.ids, 'trash')
         with self.assertRaises(UserError):
-            svc_b.tp_execute('tp.hr.attendance.log', log.ids, 'trash', 'B cũng xóa', expected_digest=preview_b['digest'])
-        entry = self.entry('tp.hr.attendance.log', log.id, 'trashed')
+            svc_b.tp_execute('tp.request.history', log.ids, 'trash', 'B cũng xóa', expected_digest=preview_b['digest'])
+        entry = self.entry('tp.request.history', log.id, 'trashed')
         prev_restore_b = svc_b.tp_preview('tp.data.trash', entry.ids, 'restore')
         self.run_op(self.supreme, 'tp.data.trash', entry.ids, 'restore')
         with self.assertRaises(UserError):
             svc_b.tp_execute('tp.data.trash', entry.ids, 'restore', 'B khôi phục', expected_digest=prev_restore_b['digest'])
-        self.assertEqual(self.env['tp.data.trash'].sudo().search_count([('res_model', '=', 'tp.hr.attendance.log'),
+        self.assertEqual(self.env['tp.data.trash'].sudo().search_count([('res_model', '=', 'tp.request.history'),
                                                                         ('res_id', '=', log.id)]), 1)
         with mute_logger('odoo.sql_db'), self.assertRaises(Exception), self.env.cr.savepoint():
             from odoo.addons.tp_data_admin.models.common import data_admin
             data_admin(self.env['tp.data.trash']).create([
-                {'res_model': 'tp.hr.attendance.log', 'res_id': log.id, 'mechanism': 'hide'},
-                {'res_model': 'tp.hr.attendance.log', 'res_id': log.id, 'mechanism': 'hide'},
+                {'res_model': 'tp.request.history', 'res_id': log.id, 'mechanism': 'hide'},
+                {'res_model': 'tp.request.history', 'res_id': log.id, 'mechanism': 'hide'},
             ])
 
     # ------------------------------------------------------------------ 14
@@ -522,35 +523,35 @@ class TestDataAdmin(AttendanceCase):
         """Nhiều dòng + thử lại cùng mã thao tác: không trùng, không vượt phạm vi, không xử lý một nửa."""
         logs = self.att_log() | self.att_log() | self.att_log()
         key = 'a' * 32
-        first = self.run_op(self.supreme, 'tp.hr.attendance.log', logs.ids, 'trash', key=key)
+        first = self.run_op(self.supreme, 'tp.request.history', logs.ids, 'trash', key=key)
         self.assertEqual(first['count'], 3)
-        again = self.svc(self.supreme).tp_execute('tp.hr.attendance.log', logs.ids, 'trash', 'Synthetic lý do', operation_key=key)
+        again = self.svc(self.supreme).tp_execute('tp.request.history', logs.ids, 'trash', 'Synthetic lý do', operation_key=key)
         self.assertTrue(again['replayed'])
         self.assertEqual(self.env['tp.data.trash'].sudo().search_count([
-            ('res_model', '=', 'tp.hr.attendance.log'), ('res_id', 'in', logs.ids)]), 3)
+            ('res_model', '=', 'tp.request.history'), ('res_id', 'in', logs.ids)]), 3)
         with self.assertRaises(UserError):
-            self.svc(self.supreme).tp_preview('tp.hr.attendance.log', list(range(1, MAX_BATCH + 2)), 'trash')
+            self.svc(self.supreme).tp_preview('tp.request.history', list(range(1, MAX_BATCH + 2)), 'trash')
         with self.assertRaises(UserError):
-            self.svc(self.supreme).tp_execute('tp.hr.attendance.log', logs.ids, 'trash', 'x', operation_key='not-a-key')
+            self.svc(self.supreme).tp_execute('tp.request.history', logs.ids, 'trash', 'x', operation_key='not-a-key')
         # A mixed selection with one foreign-company row is refused as a whole.
         mine = self.att_log()
         foreign = self.att_log(company=self.company_b)
         with self.assertRaises(AccessError):
-            self.svc(self.supreme).tp_execute('tp.hr.attendance.log', (mine | foreign).ids, 'trash', 'x')
-        self.assertFalse(self.entry('tp.hr.attendance.log', mine.id))
+            self.svc(self.supreme).tp_execute('tp.request.history', (mine | foreign).ids, 'trash', 'x')
+        self.assertFalse(self.entry('tp.request.history', mine.id))
 
     # ------------------------------------------------------------------ 15
     def test_15_other_company_blocked(self):
         """Khác công ty bị chặn kể cả với Admin hệ thống có công ty đó nhưng không mở trong phiên."""
         foreign = self.att_log(company=self.company_b)
         with self.assertRaises(AccessError):
-            self.svc(self.supreme).tp_preview('tp.hr.attendance.log', foreign.ids, 'trash')
+            self.svc(self.supreme).tp_preview('tp.request.history', foreign.ids, 'trash')
         multi = self._user('da001.synthetic.multi')
         self._delegate(multi, 'system_admin')
         # Later given access to company B (no delegation there): still no data-admin rights on B.
         multi.sudo().write({'company_ids': [Command.link(self.company_b.id)]})
         with self.assertRaises(AccessError):
-            self.svc(multi).tp_preview('tp.hr.attendance.log', foreign.ids, 'trash')
+            self.svc(multi).tp_preview('tp.request.history', foreign.ids, 'trash')
         self.assertTrue(foreign.exists())
 
     # ------------------------------------------------------------------ 16
@@ -579,7 +580,7 @@ class TestDataAdmin(AttendanceCase):
             wizard.action_confirm()
         self.assertEqual(wizard.reason, 'Lý do giữ nguyên')
         self.assertFalse(pending.sudo().tp_history_hidden)
-        purge = self.env_for(self.supreme)['tp.data.admin.wizard'].tp_open('tp.hr.attendance.log', self.att_log().ids, 'purge')
+        purge = self.env_for(self.supreme)['tp.data.admin.wizard'].tp_open('tp.request.history', self.att_log().ids, 'purge')
         purge_wiz = self.env_for(self.supreme)['tp.data.admin.wizard'].browse(purge['res_id'])
         self.assertTrue(purge_wiz.is_purge)
         self.assertIn(PURGE_CONFIRM_TEXT, purge_wiz.preview_html)

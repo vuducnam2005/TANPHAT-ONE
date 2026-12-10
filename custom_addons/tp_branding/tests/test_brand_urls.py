@@ -222,8 +222,10 @@ class TestBrandUrls(BaseCase):
         self.assertFalse(
             get_route_by_action_xml_id('tp_equipment.action_inventory_lines')['has_detail'],
         )
-        self.assertFalse(get_route_by_action_xml_id('tp_hr_attendance.action_late')['has_detail'])
-        self.assertFalse(get_route_by_action_xml_id('tp_hr_attendance.action_logs')['has_detail'])
+        # ATT-PRUNE-001: removed attendance features have no route; their old URLs land on the overview.
+        self.assertIsNone(get_route_by_action_xml_id('tp_hr_attendance.action_late'))
+        self.assertIsNone(get_route_by_action_xml_id('tp_hr_attendance.action_logs'))
+        self.assertFalse(get_route_by_action_xml_id('tp_hr_attendance.action_sources')['has_detail'])
         self.assertEqual(get_route_by_native_slug('ho-so-thiet-bi')['url'], '/app/thiet-bi/tat-ca')
         self.assertIsNone(
             get_route_by_action_xml_id('tp_hr_workspace.action_public_overview').get('action_tag'),

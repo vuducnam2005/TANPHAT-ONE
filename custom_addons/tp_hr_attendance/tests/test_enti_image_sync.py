@@ -9,7 +9,7 @@ Covers every required verification scenario:
 6. Oversized image exceeding configured max bytes -> rejected safely, state=failed.
 7. Unchanged image hash -> state=unchanged, skips rewriting employee.
 8. Changed image hash -> state=downloaded, updates employee & partner.
-9. Unmapped employee -> status_label="Chưa đối chiếu", hr.employee.image_1920 untouched.
+9. Unmapped employee -> status_label="Chưa xác định nhân viên", hr.employee.image_1920 untouched.
 10. Two keyNV pointing to the same hr.employee -> blocked with conflict error, state=failed.
 11. Keep existing Odoo employee photo when ENTI fails or returns empty; prefer_manual_image keeps manual photo.
 12. Regular user denied image sync / config / private image_url access; HR Manager & Admins allowed; host allowlist blocks SSRF.
@@ -244,10 +244,16 @@ class TestEntiImageSync(AttendanceCase):
         self.patch(enti_client_module, "time", SimpleNamespace(sleep=self.sleeps.append))
 
         self.ImageModel = self.env["tp.hr.attendance.enti.employee.image"].sudo()
-        self.Mapping = self.env["tp.hr.attendance.enti.mapping"].sudo()
+        # ATT-PRUNE-001: identity only from the device codes HR declares on the source, never by name.
+        self.Code = internal(self.env["tp.hr.attendance.source.code"])
+        self.declare("k-a", self.emp_a)
+        self.declare("k-b", self.emp_b)
 
         # Pre-seed an unmapped third employee record in Odoo only if needed, or leave emp_a/emp_b in company
         self.emp_a.sudo().write({"user_id": self.viewer.id})
+
+    def declare(self, key, employee):
+        return self.Code.create({"source_id": self.source.id, "external_code": key, "employee_id": employee.id})
 
     def _run_profiles(self, profiles, *, only_failed=False):
         self.client.get_employee_profiles = lambda: copy.deepcopy(profiles)
@@ -276,6 +282,7 @@ class TestEntiImageSync(AttendanceCase):
             "company_id": self.company.id,
             "department_id": self.dept.id,
         })
+        self.declare("k-c", emp_c)
 
         res = self._run_profiles([
             {"keyNV": "k-a", "maNV": "E1", "tenNV": "Synthetic Người Một", "tenBP": "Phòng A", "anh": f"{ENTI_BASE}/avatars/a.jpg"},
@@ -405,32 +412,20 @@ class TestEntiImageSync(AttendanceCase):
             {"keyNV": "k-u", "maNV": "EU", "tenNV": "Synthetic Nguoi Mot", "anh": uri_unmapped},
         ])
         img_u = self.ImageModel.search([("source_id", "=", self.source.id), ("key_nv", "=", "k-u")])
-        self.assertEqual((img_u.state, img_u.status_label, img_u.employee_id.id), ("pending", "Chưa đối chiếu", False))
+        self.assertEqual((img_u.state, img_u.status_label, img_u.employee_id.id), ("pending", "Chưa xác định nhân viên", False))
         # Staging preview is saved, but no hr.employee record was modified for unmapped
         self.assertTrue(img_u.with_context(bin_size=True).enti_image_1920)
         saved_a = bytes(self.emp_a.sudo().with_context(bin_size=False).image_1920 or b"")
 
-        # A second keyNV "k-a2" manually mapped or colliding with emp_a is blocked cleanly
-        twin = self.Mapping.create({
-            "source_id": self.source.id,
-            "key_nv": "k-a2",
-            "ma_nv": "E1-DUP",
-            "ten_nv": "Synthetic Người Một",
-            "state": "suggested",
-        })
-        # Simulate another key with same name in profile run: it stays suggested/unmapped or conflicts if mapped
+        # A second keyNV "k-a2" with the exact name of emp_a but no declared code never reaches emp_a
         res_dup = self._run_profiles([
             {"keyNV": "k-a", "maNV": "E1", "tenNV": "Synthetic Người Một", "anh": _make_data_uri(color=(1, 2, 3))},
             {"keyNV": "k-a2", "maNV": "E1-DUP", "tenNV": "Synthetic Người Một", "anh": _make_data_uri(color=(255, 0, 0))},
         ])
         img_a2 = self.ImageModel.search([("source_id", "=", self.source.id), ("key_nv", "=", "k-a2")])
         self.assertNotEqual(img_a2.employee_id.id, self.emp_a.id)
-        self.assertEqual(img_a2.status_label, "Chưa đối chiếu")
+        self.assertEqual((img_a2.status_label, img_a2.mapping_state), ("Chưa xác định nhân viên", "unmapped"))
         self.assertEqual(bytes(self.emp_a.sudo().with_context(bin_size=False).image_1920 or b""), saved_a)
-        # Even if HR forces employee_id on twin and tries to update, mapping conflict blocks it
-        twin.sudo().write({"employee_id": self.emp_a.id})
-        with self.assertRaises(Exception):
-            twin.with_user(self.manager).action_confirm_mapping()
         self.assertTrue(res_dup["success"])
 
     def test_11_keep_old_photo_on_error_and_prefer_manual_image(self):
@@ -582,7 +577,7 @@ class TestEntiImageSync(AttendanceCase):
         admin = self.env.ref("base.user_admin")
         admin.sudo().write({"company_ids": [(4, self.company.id)]})
         act = self.env.ref("tp_hr_attendance.action_enti_employee_images")
-        self.assertEqual(act.path, "cham-cong-anh-enti")
+        self.assertEqual(act.path, "cham-cong-anh-ho-so")
 
         # Admin & HR Manager can search_read, while direct UI write/unlink is blocked (only internal sync / apply action writes)
         admin_rows = self.env_for(admin)["tp.hr.attendance.enti.employee.image"].search_read([], ["key_nv", "state"])
@@ -592,14 +587,11 @@ class TestEntiImageSync(AttendanceCase):
         with self.assertRaises(AccessError):
             self.env_for(self.manager)["tp.hr.attendance.enti.employee.image"].browse(mgr_rows[0]["id"]).write({"ten_nv": "Forged"})
 
-        # Attendance Officer can read but cannot unlink/create
-        att_officer_grp = self.env.ref("tp_hr_attendance.group_attendance_officer")
-        self.officer.sudo().write({"group_ids": [(4, att_officer_grp.id)]})
-        off_model = self.env_for(self.officer)["tp.hr.attendance.enti.employee.image"]
-        self.assertTrue(off_model.search_read([], ["key_nv"]))
+        # The attendance officer group is gone (ATT-PRUNE-001): a plain account gains no read right
+        self.assertFalse(self.env.ref("tp_hr_attendance.group_attendance_officer", raise_if_not_found=False))
         with self.assertRaises(AccessError):
-            off_model.browse(admin_rows[0]["id"]).unlink()
+            self.env_for(self.officer)["tp.hr.attendance.enti.employee.image"].search_read([], ["key_nv"])
 
-        # Regular employee without HR/Attendance group cannot read ENTI sync logs
+        # Regular employee without HR rights cannot read profile image rows
         with self.assertRaises(AccessError):
             self.env_for(self.viewer)["tp.hr.attendance.enti.employee.image"].search_read([], ["key_nv"])

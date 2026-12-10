@@ -6,7 +6,7 @@ import { saveError } from "@tp_web_home/validation/validation";
 import { AdminDeleteDayDialog, AdminEditDayDialog } from "./admin_edit";
 import { PAGE_SIZES, cellNote, formatDate, lateText, pagerText } from "./common";
 
-// ATT-ENTI-NOTES-001: the sync source strip ("Đồng bộ tự động… / Cập nhật… / Dữ liệu đến… / ENTI…") was removed
+// ATT-ENTI-NOTES-001: the sync source strip ("Đồng bộ tự động… / Cập nhật… / Dữ liệu đến… / máy chấm công…") was removed
 // from every attendance screen at the user's request; sync health stays on the admin pages.
 
 export class AttPager extends Component {
@@ -44,7 +44,7 @@ export class PersonDetail extends Component {
     get late() {
         return this.props.data.late;
     }
-    /** Excel history periods keep their source; day sums from the attendance machine carry no note. */
+    /** Day sums from the attendance device carry no note. */
     get lateNote() {
         const late = this.late;
         if (late.state !== "exact") {
@@ -53,7 +53,7 @@ export class PersonDetail extends Component {
         if (late.note) {
             return late.note;
         }
-        return late.source && late.source !== "ENTI" ? `Theo Excel máy · kỳ ${late.source}` : "";
+        return "";
     }
     /** "Sửa" column: Original Admin only (server flag ``can_admin_edit``) and a handler from the dialog. */
     get canEdit() {
@@ -111,40 +111,5 @@ export class PersonDialog extends Component {
             this.state.serverError = saveError(error, { verb: "tải giờ theo ngày" });
             this.state.attempt++;
         }
-    }
-}
-
-/** Machine late totals of a source period, opened from a day view without changing the day filter. */
-export class LateDialog extends Component {
-    static template = "tp_hr_attendance.LateDialog";
-    static components = { Dialog, InlineErrors, PeriodTable, AttPager };
-    props = useProps();
-    setup() {
-        this.orm = useService("orm");
-        this.dialog = useService("dialog");
-        this.state = proxy({ data: null, serverError: null, attempt: 0, page: 1, pageSize: 100 });
-        onWillStart(() => this.load());
-    }
-    async load() {
-        try {
-            this.state.data = await this.orm.call("tp.hr.attendance.day", "tp_sheet", [{
-                ...this.props.params, mode: "range", page: this.state.page, page_size: this.state.pageSize,
-            }]);
-            this.state.serverError = null;
-        } catch (error) {
-            this.state.serverError = saveError(error, { verb: "tải tổng đi muộn" });
-            this.state.attempt++;
-        }
-    }
-    setPage(page) {
-        this.state.page = page;
-        return this.load();
-    }
-    setSize(size) {
-        Object.assign(this.state, { pageSize: size, page: 1 });
-        return this.load();
-    }
-    openPerson(row) {
-        this.dialog.add(PersonDialog, { params: { employee_id: row.id, mode: "range", from: this.state.data.start, to: this.state.data.end } });
     }
 }

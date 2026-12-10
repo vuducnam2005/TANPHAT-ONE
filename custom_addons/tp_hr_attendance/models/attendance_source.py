@@ -5,6 +5,7 @@ A future adapter calls ``tp.hr.attendance.source.tp_ingest`` from server code; r
 immutable in a small staging table, deduplicated by fingerprint, mapped to employees only through the
 source namespace code table, and the watermark moves in the same transaction as the events.
 """
+import logging
 import re
 from zoneinfo import ZoneInfo
 
@@ -14,7 +15,6 @@ from odoo.exceptions import AccessError, UserError, ValidationError
 from .attendance_common import (
     DEFAULT_TZ,
     HR_MANAGER,
-    can,
     can_manage_enti_images,
     deny_direct,
     internal,
@@ -23,10 +23,12 @@ from .attendance_common import (
     is_original_admin,
     local_today,
     normalize_location,
-    require,
+    require_manage,
     require_original_admin,
 )
 from .attendance_logic import CODE_MAX, EventError, fingerprint, normalize_event
+
+_logger = logging.getLogger(__name__)
 
 ADVISORY_KEY = 761121
 INGEST_MAX = 5000
@@ -86,7 +88,7 @@ class AttendanceSource(models.Model):
 
     name = fields.Char('Tên nguồn', required=True)
     company_id = fields.Many2one('res.company', 'Công ty', required=True, default=lambda self: self.env.company, index=True)
-    kind = fields.Selection([('device_api', 'API máy chấm công'), ('enti_api', 'API chấm công ENTI')], 'Loại', required=True, default='device_api')
+    kind = fields.Selection([('device_api', 'API máy chấm công'), ('enti_api', 'API chấm công')], 'Loại', required=True, default='device_api')
     namespace = fields.Char('Không gian mã', required=True,
                             help='Mã nhân viên trên máy chỉ có nghĩa trong không gian này (vd. may-van-phong-1).')
     state = fields.Selection(SOURCE_STATES, 'Trạng thái', required=True, default='not_configured')
@@ -105,7 +107,7 @@ class AttendanceSource(models.Model):
     prefer_manual_image = fields.Boolean(
         'Ưu tiên ảnh thủ công',
         default=False,
-        help='Khi bật, đồng bộ ảnh ENTI sẽ không ghi đè ảnh đã được tải lên thủ công trong Odoo.',
+        help='Khi bật, đồng bộ ảnh từ máy chấm công sẽ không ghi đè ảnh đã được tải lên thủ công trong Odoo.',
     )
     last_image_sync_at = fields.Datetime('Đồng bộ ảnh gần nhất', readonly=True)
     last_image_sync_state = fields.Selection(
@@ -234,14 +236,8 @@ class AttendanceSource(models.Model):
             internal(source.with_context(_tp_skip_day_loc_sync=True)).write({'location_name': clean or False})
         updated_days = source._tp_sync_day_locations(clean, apply_all=bool(apply_all))
         if changed or updated_days:
-            self.env['tp.hr.attendance.log']._tp_log(
-                source, 'source_location_update', {
-                    'old': old,
-                    'new': clean,
-                    'apply_all': bool(apply_all),
-                    'updated_days': updated_days,
-                },
-            )
+            _logger.info('Attendance source %s location updated by uid=%s (apply_all=%s, %s days)',
+                         source.id, self.env.uid, bool(apply_all), updated_days)
             group = self.env.ref('base.group_user', raise_if_not_found=False)
             if group:
                 self.env['bus.bus'].sudo()._sendone(group, 'tp_hr_attendance/updated', {
@@ -273,7 +269,7 @@ class AttendanceSource(models.Model):
         events are reported, never guessed; the watermark only moves when this transaction commits.
         """
         self.ensure_one()
-        require(self.env, 'import', self.company_id)
+        require_manage(self.env, self.company_id)
         if self.state != 'ready':
             raise UserError(self.env._('Nguồn dữ liệu chưa ở trạng thái sẵn sàng nhận.'))
         if not isinstance(events, (list, tuple)):
@@ -316,7 +312,7 @@ class AttendanceSource(models.Model):
         internal(self).write(vals)
         result = {'received': len(events), 'created': len(fresh), 'duplicate': duplicate, 'rejected': len(rejected),
                   'unmapped': sum(1 for event in fresh if event['state'] == 'unmapped'), 'errors': rejected[:50]}
-        self.env['tp.hr.attendance.log']._tp_log(self, 'source_ingest', {key: value for key, value in result.items() if key != 'errors'})
+        _logger.info('Attendance source %s ingest: %s', self.id, {key: value for key, value in result.items() if key != 'errors'})
         return result
 
     def _tp_record_error(self, message):
@@ -334,17 +330,16 @@ class AttendanceSource(models.Model):
 
     @api.model
     def tp_sources_overview(self, params=None):
-        """Administration: connection health, pending mapping, bounded sync log and export scope.
+        """Administration: connection health, people not yet identified, photo sync and export scope.
 
         Existing backend rights and canonical attendance calculations remain authoritative.
         """
         company = self.env.company
         if not is_correction_admin(self.env, company):
-            require(self.env, 'import', company)
+            require_manage(self.env, company)
         Day = self.env['tp.hr.attendance.day']
         sources = self.sudo().search([('company_id', '=', company.id)])
         Event = self.env['tp.hr.attendance.event'].sudo()
-        Mapping = self.env['tp.hr.attendance.enti.mapping'].sudo()
         EntiDay = self.env['tp.hr.attendance.enti.day'].sudo()
         enti_sources = sources.filtered(lambda s: s.kind == 'enti_api')
         tz_name = enti_sources[:1].timezone if enti_sources else DEFAULT_TZ
@@ -358,16 +353,11 @@ class AttendanceSource(models.Model):
 
         states = dict(self._fields['state'].selection)
         live_active = any(s.live_enabled for s in sources)
-        mapped_count = Mapping.search_count([('company_id', '=', company.id), ('state', '=', 'mapped')])
-        unmapped_count = Mapping.search_count([('company_id', '=', company.id), ('state', '!=', 'mapped')])
+        mapped_count = len(enti_sources.sudo().code_ids)
         enti_days_count = EntiDay.search_count([('company_id', '=', company.id)])
         enti_latest_day = EntiDay.search([('company_id', '=', company.id)], order='work_date desc', limit=1)
-        mapping_states = dict(Mapping._fields['state'].selection)
-        unmapped_people = [{
-            'id': row.id, 'code': row.ma_nv or '', 'name': row.ten_nv or '', 'department': row.ten_bp or '',
-            'state': row.state, 'state_label': mapping_states.get(row.state, ''), 'reason': row.match_reason or '',
-            'candidate': row.employee_id.name or '',
-        } for row in Mapping.search([('company_id', '=', company.id), ('state', '!=', 'mapped')], order='state desc, ten_nv, id', limit=30)]
+        unmapped_people = self._tp_unidentified_people(company)
+        unmapped_count = len(unmapped_people)
 
         today = local_today(DEFAULT_TZ)
         strip = Day._tp_source_strip(company, today)
@@ -390,36 +380,6 @@ class AttendanceSource(models.Model):
         elif sources:
             api_label = f'{len(sources)} nguồn đã khai báo'
 
-        # The administration preview uses the same company and read ACLs as the full native log.
-        Log = self.env['tp.hr.attendance.enti.sync.log']
-        sync_logs = []
-        last_duration_seconds = 0.0
-        if Log.has_access('read'):
-            recent_logs = Log.search([('company_id', '=', company.id)], order='synced_at desc, id desc', limit=5)
-            if recent_logs:
-                last_duration_seconds = round(recent_logs[0].duration_seconds or 0.0, 2)
-            for log in recent_logs:
-                has_img_warn = bool(log.message and ' lỗi,' in log.message and ' 0 lỗi,' not in log.message)
-                is_warn = log.state == 'success' and (bool(log.kept_count) or has_img_warn)
-                dur = round(log.duration_seconds or 0.0, 2)
-                sync_logs.append({
-                    'id': log.id,
-                    'at': stamp(log.synced_at),
-                    'status': 'partial' if is_warn else log.state,
-                    'status_label': (
-                        'Hoàn tất (Có lưu ý)' if is_warn
-                        else ('Thành công' if log.state == 'success' else 'Chưa thành công')
-                    ),
-                    'days_received': log.days_received,
-                    'days_applied': log.days_applied,
-                    'changed_count': log.changed_count,
-                    'kept_count': log.kept_count,
-                    'unmapped': log.unmapped_count,
-                    'duration_seconds': dur,
-                    'has_warning': is_warn,
-                    'from': day(log.start_date),
-                    'to': day(log.end_date),
-                })
         can_manage_img = can_manage_enti_images(self.env, company)
         can_admin_edit = is_original_admin(self.env, company)
         image_sync = self._tp_build_image_sync_overview(company, enti_sources, tz_env, params=params)
@@ -437,15 +397,9 @@ class AttendanceSource(models.Model):
             'can_admin_edit': can_admin_edit,
             'health': health,
             'cron_active': cron_active,
-            'mapping': {
-                'suggested': Mapping.search_count([('company_id', '=', company.id), ('state', '=', 'suggested')]),
-                'unmapped': Mapping.search_count([('company_id', '=', company.id), ('state', '=', 'unmapped')]),
-            },
-            'sync_logs': sync_logs,
+            'mapping': {'unmapped': unmapped_count},
             'image_sync': image_sync,
-            'can_view_logs': Log.has_access('read'),
             'can_review': is_correction_admin(self.env, company),
-            'can_lock': can(self.env, 'lock', company),
             'can_export': Day._tp_can_export_shared(company),
             'api': {'label': api_label, 'live': live_active and cron_active,
                     'events': Event.search_count([('company_id', '=', company.id)]),
@@ -459,7 +413,6 @@ class AttendanceSource(models.Model):
                         'last_error': enti_sources[:1].last_error or '' if enti_sources else '',
                         'source_id': enti_sources[:1].id if enti_sources else False,
                         'location_name': self._tp_default_location(company),
-                        'last_duration_seconds': last_duration_seconds,
                         'mapped_count': mapped_count,
                         'unmapped_count': unmapped_count,
                         'days_count': enti_days_count,
@@ -478,11 +431,44 @@ class AttendanceSource(models.Model):
         }
 
     @api.model
+    def _tp_unidentified_people(self, company, limit=30):
+        """People the attendance device reports but HR has not linked to an employee code yet.
+
+        Minimal status only: external key, how many days wait and the latest one. Nothing is guessed by name.
+        """
+        self.env['tp.hr.attendance.enti.day'].flush_model(['company_id', 'employee_id', 'source_id', 'key_nv', 'work_date'])
+        self.env.cr.execute("""
+            SELECT d.source_id, d.key_nv, COUNT(*), MAX(d.work_date)
+              FROM tp_hr_attendance_enti_day d
+             WHERE d.company_id = %s AND d.employee_id IS NULL
+          GROUP BY d.source_id, d.key_nv
+          ORDER BY MAX(d.work_date) DESC, d.key_nv
+             LIMIT %s
+        """, [company.id, limit])
+        rows = self.env.cr.fetchall()
+        images = {
+            (img.source_id.id, img.key_nv): img
+            for img in self.env['tp.hr.attendance.enti.employee.image'].sudo().search([
+                ('company_id', '=', company.id), ('key_nv', 'in', [row[1] for row in rows]),
+            ])
+        }
+        result = []
+        for source_id, key_nv, days, latest in rows:
+            img = images.get((source_id, key_nv))
+            result.append({
+                'id': f'{source_id}:{key_nv}', 'key': key_nv, 'code': (img.ma_nv if img else '') or key_nv,
+                'name': (img.ten_nv if img else '') or '', 'department': (img.ten_bp if img else '') or '',
+                'state': 'unmapped', 'state_label': 'Chưa xác định nhân viên',
+                'reason': f'{days} ngày công đang chờ, gần nhất {latest:%d/%m/%Y}', 'candidate': '',
+            })
+        return result
+
+    @api.model
     def tp_enti_image_logs(self, params=None):
         """Return filtered ENTI employee image sync overview and rows for the Admin UI."""
         company = self.env.company
         if not is_correction_admin(self.env, company):
-            require(self.env, 'import', company)
+            require_manage(self.env, company)
         Day = self.env['tp.hr.attendance.day']
         enti_sources = self.sudo().search([('company_id', '=', company.id), ('kind', '=', 'enti_api')])
         tz_name = enti_sources[:1].timezone if enti_sources else DEFAULT_TZ
@@ -495,12 +481,11 @@ class AttendanceSource(models.Model):
             return fields.Datetime.context_timestamp(tz_env, value).strftime('%d/%m/%Y %H:%M') if value else ''
 
         ImageModel = self.env['tp.hr.attendance.enti.employee.image'].sudo()
-        Mapping = self.env['tp.hr.attendance.enti.mapping'].sudo()
         first_enti = enti_sources[:1]
         sync_states = dict(IMAGE_SYNC_STATES)
         sync_state = first_enti.last_image_sync_state if first_enti else 'idle'
 
-        total_mappings = Mapping.search_count([('company_id', '=', company.id)])
+        total_mappings = len(enti_sources.sudo().code_ids)
         total_images = ImageModel.search_count([('company_id', '=', company.id)])
         total_employees = max(total_mappings, total_images)
         synced_count = ImageModel.search_count([
@@ -526,9 +511,9 @@ class AttendanceSource(models.Model):
             ('company_id', '=', company.id),
             ('state', '=', 'failed'),
         ])
-        unmapped_count = Mapping.search_count([
+        unmapped_count = ImageModel.search_count([
             ('company_id', '=', company.id),
-            ('state', '!=', 'mapped'),
+            ('mapping_state', '!=', 'mapped'),
         ])
 
         p = params or {}
@@ -563,7 +548,6 @@ class AttendanceSource(models.Model):
         records = ImageModel.search(domain, order='state asc, ten_nv asc, id asc', limit=200)
         rows = [{
             'id': rec.id,
-            'mapping_id': rec.mapping_id.id or False,
             'key_nv': rec.key_nv or '',
             'ma_nv': rec.ma_nv or '',
             'ten_nv': rec.ten_nv or '',

@@ -70,12 +70,11 @@ class TestAiAssistantHrAttendance(TransactionCase):
         base_user = cls.env.ref('base.group_user')
         hr_user = cls.env.ref('hr.group_hr_user')
         hr_mgr = cls.env.ref('hr.group_hr_manager')
-        att_officer = cls.env.ref('tp_hr_attendance.group_attendance_officer')
 
         cls.user_emp_a = cls._make_user('ai.test.empa', 'Nguyễn Văn An', [base_user.id])
         cls.user_emp_b = cls._make_user('ai.test.empb', 'Nguyễn Văn An', [base_user.id])
         cls.user_hr = cls._make_user('ai.test.hrmgr', 'Trần Thị HR', [base_user.id, hr_user.id, hr_mgr.id])
-        cls.user_officer = cls._make_user('ai.test.officer', 'Lê Văn Chấm Công', [base_user.id, att_officer.id])
+        cls.user_officer = cls._make_user('ai.test.officer', 'Lê Văn Chấm Công', [base_user.id])
         cls.user_del_admin = cls._make_user('ai.test.deladm', 'Phạm Admin Ủy Quyền', [base_user.id])
 
         cls.job_bridge = cls.env['hr.job'].create({'name': 'Kỹ sư cầu AI'})
@@ -96,7 +95,7 @@ class TestAiAssistantHrAttendance(TransactionCase):
 
         # Create realistic attendance rule & sessions for Employee A
         cls.today = local_today()
-        m_start, m_end = month_range(cls.today)
+        m_start, _m_end = month_range(cls.today)
         cls.rule = cls.env['tp.hr.attendance.rule'].sudo().create({
             'name': 'Ca hành chính AI Test',
             'company_id': cls.company.id,
@@ -120,15 +119,6 @@ class TestAiAssistantHrAttendance(TransactionCase):
         cls.d_full = d1
         cls.d_missing = d2
 
-        cls.batch = att_internal(cls.env['tp.hr.attendance.batch']).with_user(cls.admin).create({
-            'name': 'Lô công AI Test',
-            'company_id': cls.company.id,
-        })
-        att_internal(cls.batch).write({
-            'state': 'applied',
-            'period_from': m_start,
-            'period_to': m_end,
-        })
         day_vals = [
             {
                 'employee_id': cls.emp_a.id,
@@ -165,15 +155,13 @@ class TestAiAssistantHrAttendance(TransactionCase):
                 'source_kind': 'enti',
             })
         att_internal(cls.env['tp.hr.attendance.day']).create(day_vals)
-        att_internal(cls.env['tp.hr.attendance.late']).create({
-            'batch_id': cls.batch.id,
-            'employee_id': cls.emp_a.id,
-            'date_from': m_start,
-            'date_to': m_end,
-            'late_count': 1,
-            'late_minutes': 12,
-            'source_state': 'ok',
-            'state': 'applied',
+        # ATT-PRUNE-001: late minutes come from the device day (diMuon), not a per-period late table.
+        cls.att_source = att_internal(cls.env['tp.hr.attendance.source']).create({
+            'name': 'Synthetic device AI', 'namespace': f'synthetic-device-ai-{cls.company.id}', 'kind': 'enti_api',
+            'company_id': cls.company.id, 'state': 'ready'})
+        att_internal(cls.env['tp.hr.attendance.enti.day']).create({
+            'source_id': cls.att_source.id, 'key_nv': 'syn-ai-a', 'work_date': cls.d_full, 'employee_id': cls.emp_a.id,
+            'vao_dau': '08:12', 'ra_cuoi': '17:35', 'di_muon': 12, 'state': 'applied',
         })
         # Create an incomplete HR profile in Dept Survey (missing code + job)
         cls.emp_incomplete = cls.env['hr.employee'].create({
@@ -192,7 +180,7 @@ class TestAiAssistantHrAttendance(TransactionCase):
             'service_start': cls.today - timedelta(days=90),
             'service_end': cls.today + timedelta(days=15),
         })
-        # Create an unmapped ENTI mapping
+        # A person the device reports without a declared employee code (ATT-PRUNE-001: a waiting device day)
         cls.source = cls.env['tp.hr.attendance.source'].sudo().create({
             'name': 'ENTI Test Source AI',
             'namespace': 'enti-ai-test',
@@ -200,13 +188,12 @@ class TestAiAssistantHrAttendance(TransactionCase):
             'company_id': cls.company.id,
             'state': 'ready',
         })
-        cls.env['tp.hr.attendance.enti.mapping'].sudo().create({
+        cls.env['tp.hr.attendance.enti.day'].sudo().create({
             'source_id': cls.source.id,
             'key_nv': 'ENTI-9999',
-            'ma_nv': '9999',
-            'ten_nv': 'Chưa Ghép ENTI',
-            'state': 'unmapped',
-            'match_reason': 'Không khớp mã hoặc tên',
+            'work_date': cls.today - timedelta(days=1),
+            'vao_dau': '08:00',
+            'state': 'pending_map',
         })
 
     @classmethod
@@ -473,7 +460,7 @@ class TestAiAssistantHrAttendance(TransactionCase):
             # Public caller does NOT see tp_account_status or CCCD
             self.assertNotIn('Chưa có tài khoản', dir_txt)
 
-            # Group B: Attendance officer sees unmapped ENTI count cleanly without blaming employees
+            # Group B: a plain account asking about missing hours is never told to blame employees
             off_res = self.env['tp.ai.assistant'].with_user(self.user_officer).tp_send_message(
                 False, 'Kiểm tra các trường hợp thiếu giờ và hồ sơ chưa ghép tháng này', 'attendance', {}, 'tok_off_1',
             )

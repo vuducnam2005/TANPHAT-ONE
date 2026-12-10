@@ -48,9 +48,6 @@
             <div t-elif="this.state.info?.future" class="alert alert-danger mb-3" role="alert">
                 Ngày chưa đến: chỉ sửa được ngày đã qua hoặc hôm nay.
             </div>
-            <div t-elif="this.state.info?.locked" class="alert alert-info mb-3" role="note">
-                Ngày thuộc kỳ công đã chốt (<strong t-out="this.state.info.period_name or 'Kỳ chốt'"/>): bản sửa được ghi là đính chính kỳ, lý do là căn cứ đính chính.
-            </div>
             <div t-if="this.state.info?.is_cleared" class="alert alert-secondary mb-3" role="status">
                 <strong>Công ngày này đã được xóa trước đó.</strong>
                 <t t-if="this.state.info.cleared_reason"> Lý do: <t t-out="this.state.info.cleared_reason"/>.</t>
@@ -221,20 +218,6 @@
                         <strong>Phạm vi tác động:</strong> chỉ xóa toàn bộ công của nhân viên này trong đúng ngày
                         <strong t-out="this.state.info.date_display"/>; không ảnh hưởng nhân viên khác hoặc ngày khác.
                         Sau khi xóa, giờ vào/ra, phiên công và số phút đi muộn của ngày này sẽ không còn tính vào bảng công hay thống kê, và đồng bộ máy chấm công sẽ không tự khôi phục lại. Dữ liệu gốc được lưu vết trong nhật ký kiểm toán.
-                    </div>
-                    <div t-if="this.state.info.locked" class="alert alert-warning mb-3" role="alert">
-                        <div class="mb-2">
-                            <strong>Kỳ công đã chốt (<t t-out="this.state.info.period_name or 'Kỳ chốt'"/>):</strong>
-                            thao tác xóa công này sẽ được ghi nhận là đính chính sau chốt kỳ và tăng phiên bản kỳ công.
-                        </div>
-                        <div class="form-check mb-0">
-                            <input id="tp_att_admin_delete_confirm_locked" type="checkbox" class="form-check-input"
-                                t-att-class="{'is-invalid': this.hasFieldError('tp_att_admin_delete_confirm_locked')}"
-                                t-model.proxy="this.state.confirmLocked" t-att-disabled="this.state.busy"/>
-                            <label for="tp_att_admin_delete_confirm_locked" class="form-check-label fw-semibold">
-                                Tôi xác nhận xóa công thuộc kỳ đã chốt
-                            </label>
-                        </div>
                     </div>
                     <div class="mb-2">
                         <label for="tp_att_admin_delete_reason" class="form-label fw-semibold">

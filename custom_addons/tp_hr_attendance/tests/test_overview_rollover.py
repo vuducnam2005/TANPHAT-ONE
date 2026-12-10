@@ -50,6 +50,10 @@ class TestOverviewRollover(AttendanceCase):
             'last_success_at': datetime(2026, 12, 8, 16, 55, 0),
         })
         self.addCleanup(enti_sync_module._PACE.pop, (self.env.cr.dbname, self.source.id), None)
+        # ATT-PRUNE-001: identity is the declared device code only (no name matching).
+        for key, employee in (('roll-a', self.emp_a), ('roll-b', self.emp_b)):
+            self.env['tp.hr.attendance.source.code'].sudo().create(
+                {'source_id': self.source.id, 'external_code': key, 'employee_id': employee.id})
         self.fake = _FakeEnti([])
         entry = {'client': self.fake, 'lock': threading.Lock(), 'app_key': 'synthetic-rollover'}
         Source = type(self.source)

@@ -23,7 +23,7 @@ from .enti_sync import _get_enti_credentials, _save_enti_credentials
 
 class AttendanceEntiConfigWizard(models.TransientModel):
     _name = "tp.hr.attendance.enti.config.wizard"
-    _description = "Cấu hình kết nối chấm công ENTI"
+    _description = "Kết nối chấm công"
 
     company_id = fields.Many2one(
         "res.company",
@@ -31,8 +31,8 @@ class AttendanceEntiConfigWizard(models.TransientModel):
         required=True,
         default=lambda self: self.env.company,
     )
-    phone = fields.Char("Số điện thoại tài khoản ENTI")
-    password = fields.Char("Mật khẩu tài khoản ENTI")
+    phone = fields.Char("Số điện thoại tài khoản kết nối chấm công")
+    password = fields.Char("Mật khẩu tài khoản kết nối chấm công")
     app_key = fields.Char("Khóa ứng dụng (Tùy chọn)")
 
     is_configured = fields.Boolean("Đã cấu hình", compute="_compute_status")
@@ -92,7 +92,7 @@ class AttendanceEntiConfigWizard(models.TransientModel):
             test_pass = test_pass or saved_pass
 
         if not test_phone or not test_pass:
-            raise UserError(self.env._("Vui lòng nhập số điện thoại và mật khẩu ENTI để kiểm tra."))
+            raise UserError(self.env._("Vui lòng nhập số điện thoại và mật khẩu máy chấm công để kiểm tra."))
 
         client = EntiClient()
         try:
@@ -105,7 +105,7 @@ class AttendanceEntiConfigWizard(models.TransientModel):
             app_key = matched_app.get("app_key") or matched_app.get("key") or matched_app.get("id") if matched_app else ""
 
             msg = (
-                f"✓ Đăng nhập ENTI thành công!\n"
+                f"✓ Đăng nhập máy chấm công thành công!\n"
                 f"• Tài khoản: {user_data.get('data', {}).get('phone') or user_data.get('data', {}).get('name') or 'Hợp lệ'}\n"
                 f"• Token hiệu lực: {login_data.get('expires_in', 900)} giây\n"
                 f"• Số ứng dụng tìm thấy: {len(apps)}\n"
@@ -124,7 +124,7 @@ class AttendanceEntiConfigWizard(models.TransientModel):
                 "target": "new",
             }
         except Exception as exc:  # noqa: BLE001
-            self.write({"last_test_result": f"✗ Lỗi kết nối ENTI: {exc}"})
+            self.write({"last_test_result": f"✗ Lỗi kết nối chấm công: {exc}"})
             return {
                 "type": "ir.actions.act_window",
                 "res_model": self._name,
@@ -169,11 +169,11 @@ class AttendanceEntiConfigWizard(models.TransientModel):
             )
 
         vals = {
-            "name": "API máy chấm công ENTI",
+            "name": "API máy chấm công",
             "company_id": self.company_id.id,
             "kind": "enti_api",
             "namespace": "enti-tanphat",
-            "vendor": "ENTI",
+            "vendor": False,
             "device_model": "Cloud API (enti.vn)",
             "timezone": DEFAULT_TZ,
             "state": "ready",
@@ -194,7 +194,7 @@ class AttendanceEntiConfigWizard(models.TransientModel):
             "tag": "display_notification",
             "params": {
                 "title": "Cấu hình thành công",
-                "message": "Thông tin xác thực ENTI đã được lưu bảo mật và nguồn kết nối đã sẵn sàng.",
+                "message": "Thông tin xác thực máy chấm công đã được lưu bảo mật và nguồn kết nối đã sẵn sàng.",
                 "type": "success",
                 "sticky": False,
             },
@@ -218,11 +218,11 @@ class AttendanceEntiConfigWizard(models.TransientModel):
             if not phone or not password:
                 raise UserError(self.env._("Vui lòng lưu thông tin xác thực trước khi đồng bộ."))
             source = Source.create({
-                "name": "API máy chấm công ENTI",
+                "name": "API máy chấm công",
                 "company_id": self.company_id.id,
                 "kind": "enti_api",
                 "namespace": "enti-tanphat",
-                "vendor": "ENTI",
+                "vendor": False,
                 "device_model": "Cloud API (enti.vn)",
                 "location_name": DEFAULT_ATTENDANCE_LOCATION,
                 "timezone": DEFAULT_TZ,
@@ -234,11 +234,11 @@ class AttendanceEntiConfigWizard(models.TransientModel):
         if not res.get("success"):
             raise UserError(self.env._(
                 "%(msg)s Dữ liệu công đã có được giữ nguyên.",
-                msg=res.get("message") or "Đồng bộ ENTI chưa thành công.",
+                msg=res.get("message") or "Đồng bộ chấm công chưa thành công.",
             ))
         msg = (
-            f"Đồng bộ ENTI thành công:\n"
-            f"• Nhân viên ENTI: {res.get('employees')}\n"
+            f"Đồng bộ chấm công thành công:\n"
+            f"• Nhân viên trên máy chấm công: {res.get('employees')}\n"
             f"• Đã khớp Odoo: {res.get('mapped')}\n"
             f"• Chưa đối chiếu: {res.get('unmapped')}\n"
             f"• Ngày công áp dụng: {res.get('days_applied')}\n"

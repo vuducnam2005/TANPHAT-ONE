@@ -676,51 +676,15 @@ class TestAttendanceLeaveLate(TransactionCase):
         self.assertEqual(sat_row['in'], '')
 
     # ------------------------------------------------------------------ Cases 20, 22, 24
-    def test_06_locked_period_privacy_menu_visibility_and_other_types_unchanged(self):
-        """Cases 20, 22, 24: Locked period protection, employee privacy & menu gating, zero change to other types."""
-        # Case 20: Lock period covering NEXT_MON
-        Period = self.env['tp.hr.attendance.period'].with_user(self.supreme).with_context(
-            allowed_company_ids=[self.company.id],
-        )
-        period = Period.create({
-            'name': 'Kỳ công tuần 16/11 (Test)',
-            'company_id': self.company.id,
-            'date_from': self.NEXT_MON,
-            'date_to': self.NEXT_MON + timedelta(days=5),
-        })
-        # Create a pending request BEFORE locking so we can also test locked-period approval guard
+    def test_06_approval_privacy_menu_visibility_and_other_types_unchanged(self):
+        """Cases 20, 22, 24: normal approval without period lock, employee privacy & menu gating, other types unchanged."""
+        # Case 20 (ATT-PRUNE-001): no attendance period lock exists; a pending request is approved on its normal route.
+        self.assertNotIn('tp.hr.attendance.period', self.env)
         r_pre = self._submit_leave(self.u_emp, self.NEXT_MON, self.NEXT_MON)
         self.assertTrue(r_pre['ok'])
         rec_pre = self.env['tp.request'].browse(r_pre['id'])
-
-        # Lock the period
-        period._tp_lock('Chốt kỳ test')
-        self.assertEqual(period.state, 'locked')
-        v_before = period.version
-
-        # Employee CANNOT submit a new leave or late request inside the locked period
-        r_locked = self._submit_late(self.u_emp, self.NEXT_MON + timedelta(days=1), '09:00')
-        self.assertFalse(r_locked['ok'])
-        self.assertTrue(any('đã chốt' in e['message'].lower() for e in r_locked['field_errors']))
-
-        # Direct Manager (non-System-Admin) CANNOT approve pending request into locked period!
-        with self.assertRaises(UserError):
-            rec_pre.with_user(self.u_biz_mgr).action_approve_step(note='QL duyệt kỳ chốt')
-
-        # System Admin MUST provide a reason; with reason -> approved, period STAYS locked, version bumped, log written!
-        with self.assertRaises(UserError):
-            rec_pre.with_user(self.supreme).action_approve_step(note='')
-        rec_pre.with_user(self.supreme).action_approve_step(note='Bổ sung đơn kỳ đã chốt theo xác nhận lãnh đạo')
+        rec_pre.with_user(self.supreme).action_approve_step(note='Duyệt đơn tuần 16/11')
         self.assertEqual(rec_pre.approval_state, 'approved')
-        period.invalidate_recordset()
-        self.assertEqual(period.state, 'locked')
-        self.assertEqual(period.version, v_before + 1)
-        amend_log = self.env['tp.hr.attendance.log'].sudo().search([
-            ('company_id', '=', self.company.id),
-            ('action', '=', 'period_amend'),
-            ('res_id', '=', period.id),
-        ], limit=1)
-        self.assertTrue(amend_log)
 
         # Case 22a: Privacy — peer employee cannot read u_emp's leave/late request or private reasons
         with self.assertRaises(AccessError):

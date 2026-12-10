@@ -2,7 +2,6 @@
 
 Synthetic fixtures only: run in an explicitly authorized test DB; nothing here touches real employees.
 """
-import base64
 from datetime import date, datetime, time
 from unittest.mock import patch
 
@@ -10,7 +9,7 @@ from odoo import Command, fields
 from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.tests import tagged
 
-from .common import AttendanceCase, report
+from .common import AttendanceCase
 from odoo.addons.tp_hr_attendance.models.attendance_common import (
     DEFAULT_TZ,
     correction_admins,
@@ -57,10 +56,6 @@ class TestAttendanceCorrection(AttendanceCase):
         return self.env_for(user or self.viewer)['tp.hr.attendance.correction'].create(dict(
             work_date=DAY, requested_in=8.0, requested_out=17.0, reason='Synthetic private reason', **vals))
 
-    def assign(self, **vals):
-        return self.env['tp.hr.attendance.assignment'].with_company(self.company).create(dict(
-            dict(user_id=self.officer.id, company_id=self.company.id, can_review=True), **vals))
-
     def employee(self, **vals):
         return self.env['hr.employee'].with_company(self.company).with_context(_tp_roster_write=_ROSTER_WRITE).create(
             dict(company_id=self.company.id, **vals))
@@ -69,11 +64,8 @@ class TestAttendanceCorrection(AttendanceCase):
         return self.env_for(user)['tp.hr.attendance.correction'].browse(request.id)
 
     def upload(self, clock_in, clock_out):
-        raw = report([{'code': '991', 'name': 'Synthetic Người Một', 'times': [(clock_in, clock_out)], 'late': (1, 7)}],
-                     DAY, 1, late=True)
-        result = self.env_for(self.manager)['tp.hr.attendance.batch']._tp_upload_files({
-            'files': [{'file_name': 'synthetic.xlsx', 'data': base64.b64encode(raw).decode()}]})
-        self.assertEqual(result['error_count'], 0, result)
+        """A device day for emp_a on DAY with 7 late minutes (the sync path, ATT-PRUNE-001)."""
+        self.seed(self.emp_a, DAY, clock_in, clock_out, late=7)
 
     def delegate(self, login='att005.synthetic.delegate', companies=None, admin_level='admin'):
         """An Admin (Business or System Admin) granted through tp_admin_delegation by the synthetic Original Admin."""
@@ -96,8 +88,8 @@ class TestAttendanceCorrection(AttendanceCase):
 
     # ----------------------------------------------------------------- owner
     def test_at06a_owner_is_session_even_with_foreign_id(self):
-        own = self.env_for(self.viewer)['tp.hr.attendance.day'].tp_my_attendance({'employee_id': self.emp_b.id, 'month': '2026-11'})
-        self.assertEqual(own['employee']['code'], self.emp_a.tp_employee_code)
+        own = self.env_for(self.viewer)['tp.hr.attendance.day'].tp_mine({'employee_id': self.emp_b.id, 'mode': 'month', 'date': '2026-11-01'})
+        self.assertEqual(own['employee']['id'], self.emp_a.id)
         with self.assertRaises(AccessError):
             self.request(employee_id=self.emp_b.id)
         with self.assertRaises(AccessError):
@@ -117,7 +109,6 @@ class TestAttendanceCorrection(AttendanceCase):
         # DEC-081: Missing valid Direct Manager blocks submission even when System Admins & attendance officers exist.
         self.emp_a.sudo().write({'parent_id': False})
         self.dept.sudo().write({'manager_id': False})
-        self.assign()
         request = self.request()
         with self.assertRaisesRegex(UserError, 'Quản lý trực tiếp'):
             request.action_submit()
@@ -149,8 +140,7 @@ class TestAttendanceCorrection(AttendanceCase):
 
     # ------------------------------------------------------- who may approve
     def test_at03c_roles_never_approve_only_admins(self):
-        """DEC-081: HR manager, review assignee, and unrelated Business Admin are refused; Direct Manager & System Admin approve (ANY/OR)."""
-        self.assign()
+        """DEC-081: HR manager, a plain officer account, and unrelated Business Admin are refused; Direct Manager & System Admin approve (ANY/OR)."""
         head_user = self.env['res.users'].with_context(no_reset_password=True).create({
             'name': 'att005.synthetic.head', 'login': 'att005.synthetic.head', 'company_id': self.company.id,
             'company_ids': [Command.set([self.company.id])], 'group_ids': [Command.set([self.env.ref('base.group_user').id])]})
@@ -189,7 +179,7 @@ class TestAttendanceCorrection(AttendanceCase):
         request.invalidate_recordset()
         self.assertEqual((request.state, request.reviewer_id), ('approved', head_user))
         self.assertEqual(request.session_id.source, 'correction')
-        with self.assertRaisesRegex(UserError, 'không còn chờ duyệt'):
+        with self.assertRaisesRegex(UserError, 'trước thao tác này|không còn chờ duyệt'):
             self.as_user(self.root, request).action_approve()
 
     def test_admin012_delegate_returns_own_blocked_and_revoke_is_immediate(self):
@@ -239,7 +229,6 @@ class TestAttendanceCorrection(AttendanceCase):
 
     def test_admin005_menu_follows_admin_right(self):
         menu = self.env.ref('tp_hr_attendance.menu_review')
-        self.assign()
         self.assertNotIn(menu.id, self.env_for(self.officer)['ir.ui.menu']._visible_menu_ids())
         self.assertIn(menu.id, self.env_for(self.root)['ir.ui.menu']._visible_menu_ids())
         self.assertIn(menu.id, self.env_for(self.delegate())['ir.ui.menu']._visible_menu_ids())
@@ -288,7 +277,7 @@ class TestAttendanceCorrection(AttendanceCase):
             request.unlink()
 
     def test_at06c_self_approval_retry_and_preserved_punch(self):
-        self.run_batch(report([{'code': '991', 'name': 'Synthetic Người Một', 'times': [('07:37', '17:05')]}], DAY, 1))
+        self.seed(self.emp_a, DAY, '07:37', '17:05')
         # The Original Admin's own request requires a valid Direct Manager & cannot go to themselves.
         emp_root = self.employee(name='Synthetic Admin Chính', department_id=self.dept_other.id, user_id=self.root.id)
         own = self.request(user=self.root)
@@ -316,9 +305,7 @@ class TestAttendanceCorrection(AttendanceCase):
         self.assertEqual(sessions.filtered('active').source, 'correction')
 
     def test_admin005_approval_persists_and_every_screen_reads_it(self):
-        Late = self.env['tp.hr.attendance.late'].sudo()
         self.upload('07:37', '17:05')
-        late_before = Late.search([('employee_id', '=', self.emp_a.id), ('state', '=', 'applied')]).read(['late_count', 'late_minutes'])
         request = self.request()
         self.assertEqual(self.day(self.emp_a, DAY).in_time, '07:37')  # A draft never changes the sheet.
         request.action_submit()
@@ -340,21 +327,16 @@ class TestAttendanceCorrection(AttendanceCase):
         cell = next(row for row in sheet['rows'] if row['id'] == self.emp_a.id)
         self.assertEqual((cell['in'], cell['out']), ('08:00', '17:00'))
         self.assertTrue(self.env_for(self.viewer)['tp.hr.attendance.day'].tp_overview({'mode': 'day', 'date': DAY.isoformat()}))
-        # Late totals stay those of the file; a later Excel never overwrites the approved correction.
-        self.assertEqual(Late.search([('employee_id', '=', self.emp_a.id), ('state', '=', 'applied')]).read(
-            ['late_count', 'late_minutes']), late_before)
+        # A later device sync never overwrites the approved correction.
         self.upload('07:50', '17:20')
         day.invalidate_recordset()
         self.assertEqual((day.in_time, day.out_time), ('08:00', '17:00'))
         active = self.env['tp.hr.attendance.session'].search([('employee_id', '=', self.emp_a.id), ('work_date', '=', DAY)])
         self.assertEqual(active.source, 'correction')
-        logs = self.env['tp.hr.attendance.log'].sudo().search([('model', '=', request._name), ('res_id', '=', request.id)])
-        self.assertIn('correction_approve', logs.mapped('action'))
 
     def test_dec068_only_original_admin_edits_attendance_directly(self):
-        """DEC-068: the system admin sets another person's in/out at once; delegated admin, HR, assignee, owner refused."""
+        """DEC-068: the system admin sets another person's in/out at once; delegated admin, HR, a plain officer account, owner refused."""
         self.upload('07:37', '17:05')
-        self.assign()
         delegate = self.delegate()
         edit_args = (self.emp_a.id, DAY.isoformat(), 8.0, 17.5, 'Synthetic máy chấm công lỗi')
         for user in (delegate, self.manager, self.officer, self.viewer, self.colleague):
@@ -385,8 +367,6 @@ class TestAttendanceCorrection(AttendanceCase):
         self.assertEqual((day.in_time, day.out_time), ('08:00', '17:30'))
         active = self.env['tp.hr.attendance.session'].search([('employee_id', '=', self.emp_a.id), ('work_date', '=', DAY)])
         self.assertEqual((len(active), active.source), (1, 'correction'))
-        logs = self.env['tp.hr.attendance.log'].sudo().search([('model', '=', edits._name), ('res_id', '=', edits.id)])
-        self.assertIn('correction_admin_edit', logs.mapped('action'))
 
         # The employee sees the edit and its reason; the sheet shows the new times; a later import keeps them.
         mine = self.env_for(self.viewer)['tp.hr.attendance.day'].tp_mine({'mode': 'month', 'date': DAY.isoformat()})
@@ -436,7 +416,8 @@ class TestAttendanceCorrection(AttendanceCase):
 
         Admin = self.env_for(self.root)['tp.hr.attendance.correction']
         info = Admin.tp_admin_edit_info(self.emp_a.id, DAY.isoformat())
-        self.assertEqual((info['in'], info['out'], info['future'], info['pending'], info['locked']), ('07:37', '17:05', False, '', False))
+        self.assertEqual((info['in'], info['out'], info['future'], info['pending']), ('07:37', '17:05', False, ''))
+        self.assertNotIn('locked', info)
         self.assertTrue(Admin.tp_admin_edit_info(self.emp_a.id, date(2999, 1, 4).isoformat())['future'])
         with self.assertRaises(AccessError):
             self.env_for(delegate)['tp.hr.attendance.correction'].tp_admin_edit_info(self.emp_a.id, DAY.isoformat())
@@ -456,21 +437,6 @@ class TestAttendanceCorrection(AttendanceCase):
         self.assertEqual((created.in_time, created.out_time), ('07:30', '16:45'))
         info = Admin.tp_admin_edit_info(self.emp_b.id, old_day.isoformat())
         self.assertEqual((info['in'], info['out'], info['corrected']), ('07:30', '16:45', True))
-
-    def test_dec068_admin_edit_in_locked_period_is_an_amendment(self):
-        self.upload('07:37', '17:05')
-        period = self.env_for(self.root)['tp.hr.attendance.period'].create({
-            'name': 'Synthetic locked period', 'company_id': self.company.id, 'date_from': DAY, 'date_to': DAY})
-        self.env_for(self.root)['tp.hr.attendance.period.wizard'].create({
-            'period_id': period.id, 'operation': 'lock', 'reason': 'Synthetic lock'}).action_confirm()
-        period.invalidate_recordset()
-        self.assertEqual(period.state, 'locked')
-        result = self.env_for(self.root)['tp.hr.attendance.correction'].tp_admin_edit_day(
-            self.emp_a.id, DAY.isoformat(), 8.0, 17.0, 'Synthetic amendment basis')
-        self.assertTrue(result['amendment'])
-        self.assertEqual(self.day(self.emp_a, DAY).in_time, '08:00')
-        period.invalidate_recordset()
-        self.assertEqual(period.state, 'locked')
 
     def test_dec068_admin_edit_out_is_optional(self):
         """The admin may set the in alone: no invented session or out; employees' requests still need both times."""
@@ -494,10 +460,11 @@ class TestAttendanceCorrection(AttendanceCase):
         mine = self.env_for(self.viewer)['tp.hr.attendance.day'].tp_mine({'mode': 'month', 'date': DAY.isoformat()})
         row = next(row for row in mine['rows'] if row['date'] == DAY.isoformat())
         self.assertEqual((row['in'], row['out'], row['requests'][0]['requested_out']), ('08:00', '', ''))
-        # A later file keeps the edit; a later edit with both times takes over.
+        # A later device sync keeps the admin's in and only completes the missing out (DEC-068);
+        # a later edit with both times takes over.
         self.upload('07:50', '17:20')
         day.invalidate_recordset()
-        self.assertEqual((day.in_time, day.out_time or ''), ('08:00', ''))
+        self.assertEqual((day.in_time, day.out_time or ''), ('08:00', '17:20'))
         Admin.tp_admin_edit_day(self.emp_a.id, DAY.isoformat(), 8.0, 17.25, 'Synthetic bổ sung giờ ra')
         day.invalidate_recordset()
         self.assertEqual((day.in_time, day.out_time, day.data_state, day.session_count), ('08:00', '17:15', 'ok', 1))
@@ -701,44 +668,6 @@ class TestAttendanceCorrection(AttendanceCase):
         self.assertFalse(self.env['tp.hr.attendance.session'].search([
             ('employee_id', '=', self.emp_a.id), ('work_date', '=', DAY), ('source', '=', 'correction')]))
 
-    def test_at06d_lock_amendment_and_reopen_require_reason(self):
-        self.assign(can_lock=True)
-        Period = self.env_for(self.officer)['tp.hr.attendance.period']
-        period = Period.create({'name': 'Synthetic period', 'company_id': self.company.id, 'date_from': DAY, 'date_to': DAY})
-        self.assertTrue(period.tp_can_lock)
-        self.assertFalse(self.env_for(self.manager)['tp.hr.attendance.period'].browse(period.id).tp_can_lock)
-        with self.assertRaises(AccessError):
-            self.env_for(self.manager)['tp.hr.attendance.period'].browse(period.id)._tp_lock('HR manager without lock right')
-        lock_wiz = self.env_for(self.root)['tp.hr.attendance.period.wizard'].create({
-            'period_id': period.id, 'operation': 'lock', 'reason': 'Synthetic lock with pending',
-        })
-        lock_res = lock_wiz.action_confirm()
-        self.assertEqual((lock_res['tag'], lock_res['params']['type']), ('display_notification', 'success'))
-        period.invalidate_recordset()
-        self.assertEqual(period.state, 'locked')
-        request = self.request()
-        request.action_submit()
-        # A lock assignee and HR manager are not approvers; Original Admin has full lock & amendment rights (DEC-053/061)
-        # and still requires a written amendment basis.
-        with self.assertRaises(AccessError):
-            self.as_user(self.officer, request).action_approve('Synthetic amendment basis')
-        with self.assertRaises(AccessError):
-            self.as_user(self.manager, request).action_approve('Synthetic amendment basis')
-        admin = self.as_user(self.root, request)
-        self.assertTrue(admin.tp_can_review)
-        with self.assertRaises(UserError):
-            admin.action_approve(' ')
-        admin.action_approve('Synthetic amendment basis')
-        period.invalidate_recordset()
-        self.assertEqual(period.version, 3)
-        self.assertTrue(admin.is_amendment)
-        with self.assertRaises(AccessError):
-            period.write({'state': 'open'})
-        with self.assertRaises(UserError):
-            period._tp_unlock(' ')
-        period._tp_unlock('Synthetic reopen basis')
-        self.assertEqual(period.state, 'open')
-
     def test_one_click_submit_withdraw_and_queue_rules(self):
         self.upload('07:37', '17:05')
         Corr = self.env_for(self.viewer)['tp.hr.attendance.correction']
@@ -779,8 +708,6 @@ class TestAttendanceCorrection(AttendanceCase):
         self.assertTrue(req.withdrawn_at)
         self.assertEqual(self.day(self.emp_a, DAY).in_time, '07:37')
         self.assertNotIn(req.id, self.env_for(self.root)['tp.hr.attendance.correction'].search(review_domain).ids)
-        logs = self.env['tp.hr.attendance.log'].sudo().search([('model', '=', req._name), ('res_id', '=', req.id)])
-        self.assertIn('correction_withdraw', logs.mapped('action'))
 
         # 6. From withdrawn, owner can reopen as draft, edit and resubmit, OR create a new request.
         req.action_reopen_draft()
@@ -789,20 +716,6 @@ class TestAttendanceCorrection(AttendanceCase):
         req.write({'requested_out': 17.5})
         req.action_submit()
         self.assertEqual(req.state, 'submitted')
-
-        # 7. Cannot withdraw when period is locked.
-        req.action_withdraw('Thu hồi trước khi chốt kỳ')
-        req.action_reopen_draft()
-        self.assign(can_lock=True)
-        period = self.env_for(self.officer)['tp.hr.attendance.period'].create({
-            'name': 'Synthetic lock withdraw', 'company_id': self.company.id, 'date_from': DAY, 'date_to': DAY,
-        })
-        period._tp_lock('Synthetic lock before submit')
-        req.action_submit()
-        self.assertFalse(req.tp_can_withdraw)
-        with self.assertRaisesRegex(UserError, 'kỳ công đã chốt'):
-            req.action_withdraw('Sau chốt kỳ')
-        period._tp_unlock('Synthetic reopen for approve test')
 
         # 8. Approved request cannot be withdrawn.
         self.as_user(self.root, req).action_approve()
@@ -857,16 +770,10 @@ class TestAttendanceCorrection(AttendanceCase):
         result = Corr.tp_save_and_submit(vals, False, True, token)
         record = Corr.browse(result['id'])
         self.assertEqual(result, Corr.tp_save_and_submit(vals, False, True, token))
-        self.assign()
         reason = 'Private withdrawal basis'
         record.action_withdraw(reason)
         self.assertEqual(record.withdraw_reason, reason)
         officer = self.env_for(self.officer)
-        log = officer['tp.hr.attendance.log'].search([
-            ('model', '=', record._name), ('res_id', '=', record.id), ('action', '=', 'correction_withdraw'),
-        ])
-        self.assertEqual(len(log), 1)
-        self.assertNotIn(reason, log.detail)
         with self.assertRaises(AccessError):
             officer[record._name].browse(record.id).read(['withdraw_reason'])
         replay = Corr.tp_save_and_submit(vals, False, True, token)

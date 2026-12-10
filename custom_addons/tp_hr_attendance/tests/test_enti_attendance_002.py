@@ -2,11 +2,10 @@
 
 - ENTI HTTP client with a fake session: nested login tokens, refresh before expiry, 401 renewal, 429 Retry-After,
   bounded 5xx / network retries, invalid JSON, full pagination with de-duplication, partial board refused.
-- One sync pass with a fake client: exact-name mapping only, date from ``ngay`` (never the slot), in-only day,
-  unchanged poll writes nothing and wakes no screen, empty punch keeps old times, errors keep data and report
-  health once, locked period untouched, mapping evidence and one ENTI key per employee.
-- Excel file import closed: every public write RPC refuses, private helpers are not callable remotely, the
-  history stays readable and exportable.
+- One sync pass with a fake client: identity only from the device codes HR declares on the source (never by
+  name, ATT-PRUNE-001), date from ``ngay`` (never the slot), in-only day, unchanged poll writes nothing and wakes
+  no screen, empty punch keeps old times, errors keep data and report health once, a code declared later brings
+  the waiting days onto the board.
 - Export template ("Bảng chấm công"): layout, time cells, symbols, totals, formula neutralisation; the employee
   note.
 - ATTENDANCE-DASH-004 dashboard: one group per person and day (in only → Đang làm, out → Đã về, nothing on a
@@ -14,7 +13,6 @@
   search / department / paging, the employee read scope, newest marks from the source's real clocks (seconds
   only when the source has them, no invented place) and the helpers behind them.
 """
-import base64
 import copy
 import threading
 from datetime import date, datetime, timedelta
@@ -24,13 +22,14 @@ from unittest.mock import patch
 
 import requests
 from openpyxl import load_workbook
+from psycopg2 import IntegrityError
 
-from odoo.exceptions import AccessError, UserError
-from odoo.models import get_public_method
+from odoo.exceptions import AccessError
 from odoo.tests import tagged
 from odoo.tests.common import BaseCase
+from odoo.tools import mute_logger
 
-from .common import AttendanceCase, report
+from .common import AttendanceCase
 from odoo.addons.tp_hr_attendance.models import enti_client as enti_client_module
 from odoo.addons.tp_hr_attendance.models import enti_sync as enti_sync_module
 from odoo.addons.tp_hr_attendance.models.attendance_common import DEFAULT_TZ, internal
@@ -48,7 +47,6 @@ from odoo.addons.tp_hr_attendance.models.attendance_figures import (
     group_counts,
     recent_marks,
 )
-from odoo.addons.tp_hr_attendance.models.attendance_import import IMPORT_CLOSED
 from odoo.addons.tp_hr_attendance.models.enti_client import (
     EntiAuthError,
     EntiClient,
@@ -216,8 +214,15 @@ class TestEntiSyncFake(AttendanceCase):
         self.patch(Source, '_tp_enti_ready', lambda rec, *args: self.fake)
         self.patch(Source, '_tp_enti_notify',
                    lambda rec, dates=(), health=None: self.notes.append((sorted(dates), health)))
-        self.Mapping = self.env['tp.hr.attendance.enti.mapping'].sudo()
+        self.Code = self.env['tp.hr.attendance.source.code']
+        self.declare('syn-a', self.emp_a)
+        self.declare('syn-b', self.emp_b)
         self.EntiDay = self.env['tp.hr.attendance.enti.day'].sudo()
+
+    def declare(self, key, employee, user=None):
+        """HR declares the device code of an employee on the source (the only identity path)."""
+        Code = self.env_for(user)['tp.hr.attendance.source.code'] if user else internal(self.Code)
+        return Code.create({'source_id': self.source.id, 'external_code': key, 'employee_id': employee.id})
 
     def sync(self, rows=None, error=None, start=D16, end=D18):
         if rows is not None:
@@ -227,8 +232,8 @@ class TestEntiSyncFake(AttendanceCase):
         self.source.invalidate_recordset()
         return result
 
-    def mapping(self, key):
-        return self.Mapping.search([('source_id', '=', self.source.id), ('key_nv', '=', key)])
+    def code(self, key):
+        return self.Code.sudo().search([('source_id', '=', self.source.id), ('external_code', '=', key)])
 
     def week_rows(self, late=12):
         # Slots on purpose out of date order: the work date always comes from "ngay".
@@ -238,16 +243,20 @@ class TestEntiSyncFake(AttendanceCase):
             enti_row('syn-x', 'Synthetic Nguoi Mot', [(D16, '08:00', '17:00', 0)], code='TP-X'),
         ]
 
-    def test_first_sync_maps_exact_names_and_projects_days(self):
-        result = self.sync(self.week_rows())
+    def test_first_sync_uses_declared_codes_only_and_projects_days(self):
+        # 'syn-n' carries exactly the name of emp_a but no declared code: never matched by name.
+        rows = self.week_rows() + [enti_row('syn-n', 'Synthetic Người Một', [(D16, '07:55', '17:00', 0)])]
+        result = self.sync(rows)
         self.assertTrue(result['success'], result)
-        exact, similar = self.mapping('syn-a'), self.mapping('syn-x')
-        self.assertEqual((exact.state, exact.employee_id), ('mapped', self.emp_a))
-        self.assertIn('Khớp chính xác', exact.match_reason)
-        # A name that only looks alike (no accents) is never matched automatically; the reason is shown to HR.
-        self.assertEqual((similar.state, similar.employee_id.id), ('unmapped', False))
-        self.assertIn('Không có nhân viên Odoo nào trùng chính xác', similar.match_reason)
-        self.assertEqual(self.EntiDay.search([('key_nv', '=', 'syn-x')]).state, 'pending_map')
+        self.assertEqual(self.code('syn-a').employee_id, self.emp_a)
+        for key in ('syn-x', 'syn-n'):
+            waiting = self.EntiDay.search([('key_nv', '=', key)])
+            self.assertEqual((waiting.state, waiting.employee_id.id), ('pending_map', False), key)
+            self.assertFalse(self.code(key), key)
+        self.assertEqual(self.day(self.emp_a, D16).in_time, '08:42')
+        unidentified = self.env['tp.hr.attendance.source'].sudo()._tp_unidentified_people(self.company)
+        self.assertEqual({row['key'] for row in unidentified}, {'syn-x', 'syn-n'})
+        self.assertTrue(all(row['state'] == 'unmapped' and not row['candidate'] for row in unidentified))
         self.assertEqual(self.EntiDay.search_count([('source_id', '=', self.source.id), ('work_date', '>', D18)]), 0)
 
         full, half = self.day(self.emp_a, D16), self.day(self.emp_a, D17)
@@ -397,43 +406,28 @@ class TestEntiSyncFake(AttendanceCase):
         self.assertTrue(self.sync(self.week_rows())['success'])
         self.assertFalse(self.source.last_error)
         self.assertEqual(self.notes[-1][1], 'ok')
-        logs = self.env['tp.hr.attendance.enti.sync.log'].sudo().search([('source_id', '=', self.source.id)])
-        self.assertIn('error', logs.mapped('state'))
 
-    def test_locked_period_keeps_its_values(self):
+    def test_declared_code_brings_waiting_days_and_stays_unique(self):
         self.sync(self.week_rows())
-        period = self.env['tp.hr.attendance.period'].sudo().create({
-            'name': 'Synthetic locked', 'company_id': self.company.id, 'date_from': D16, 'date_to': D16})
-        internal(period).write({'state': 'locked'})
-        rows = self.week_rows()
-        rows[0]['day3'].update(vaoDau='07:55', raCuoi='17:30')
-        self.assertTrue(self.sync(rows)['success'])
-        day = self.day(self.emp_a, D16)
-        self.assertEqual((day.in_time, day.out_time), ('08:42', '17:02'))
-        self.assertEqual(self.EntiDay.search([('key_nv', '=', 'syn-a'), ('work_date', '=', D16)]).state, 'locked_period')
-
-    def test_mapping_needs_evidence_and_one_key_per_employee(self):
-        self.sync(self.week_rows())
-        # Second ENTI key with the exact same name: never linked to an employee already linked.
-        self.sync(self.week_rows() + [enti_row('syn-a2', 'Synthetic Người Một', [(D16, '08:00', '17:00', 0)])])
-        twin = self.mapping('syn-a2')
-        self.assertEqual((twin.state, twin.employee_id.id), ('suggested', False))
-        self.assertIn('đã gắn với một mã ENTI khác', twin.match_reason)
-        Manager = self.env_for(self.manager)['tp.hr.attendance.enti.mapping']
-        twin_m = Manager.browse(twin.id)
-        twin_m.employee_id = self.emp_a
-        with self.assertRaises(UserError):
-            twin_m.action_confirm_mapping()
+        self.assertFalse(self.day(self.emp_b, D16))
+        # Only HR managers declare codes; a plain employee is refused.
         with self.assertRaises(AccessError):
-            self.env_for(self.viewer)['tp.hr.attendance.enti.mapping'].browse(self.mapping('syn-x').id).action_confirm_mapping()
-
-        # HR confirms the look-alike with written evidence (both inline match_reason and context work): ENTI days reach the board.
-        similar = Manager.browse(self.mapping('syn-x').id)
-        similar.write({'employee_id': self.emp_b.id, 'match_reason': 'Synthetic: HR xác nhận trực tiếp trên danh sách'})
-        similar.action_confirm_mapping()
-        self.assertEqual((similar.state, similar.match_reason), ('mapped', 'Synthetic: HR xác nhận trực tiếp trên danh sách'))
+            self.declare('syn-x', self.emp_b, user=self.viewer)
+        # One device key per source: a second declaration of the same key is refused.
+        with self.assertRaises(IntegrityError), mute_logger('odoo.sql_db'), self.env.cr.savepoint():
+            self.declare('syn-a', self.emp_b)
+        self.assertEqual(self.code('syn-a').employee_id, self.emp_a)
+        # HR declares the waiting key: its stored days reach the board at once and the screens are told.
+        self.declare('syn-x', self.emp_b, user=self.manager)
         self.assertEqual(self.day(self.emp_b, D16).in_time, '08:00')
+        self.assertEqual(self.EntiDay.search([('key_nv', '=', 'syn-x')]).state, 'applied')
         self.assertIn([D16], [note[0] for note in self.notes])
+        self.assertFalse(self.env['tp.hr.attendance.source'].sudo()._tp_unidentified_people(self.company))
+        # A repeated sync keeps one day per person and date (no duplicate, no reassignment).
+        self.assertTrue(self.sync(self.week_rows())['success'])
+        Day = self.env['tp.hr.attendance.day'].sudo()
+        self.assertEqual(Day.search_count([('employee_id', '=', self.emp_b.id), ('work_date', '=', D16)]), 1)
+        self.assertEqual(Day.search_count([('employee_id', '=', self.emp_a.id), ('work_date', '=', D16)]), 1)
 
     def test_approved_leave_and_punch_conflict_and_multiday_sheet_state_filter(self):
         """F-A04-0001 & F-A04-0009: approved leave without punch -> 'leave'; approved leave + machine punch -> 'review' + conflict_note; week state filter matches."""
@@ -468,14 +462,12 @@ class TestEntiSyncFake(AttendanceCase):
 
     # HR-EMPLOYEE-CODE-003 -------------------------------------------------------------------------------------
     def test_enti_code_never_picks_one_of_same_name_employees(self):
-        # ENTI maNV and internal TP codes are separate number spaces: an ENTI code equal to one candidate's
-        # internal code is not evidence, so two same-name employees stay "suggested" for HR.
+        # Device maNV and internal TP codes are separate number spaces: an equal code or name is not evidence,
+        # so the undeclared key waits for HR.
         twin = self.env['hr.employee'].with_company(self.company).create({
             'name': 'Synthetic Người Một', 'company_id': self.company.id, 'tp_employee_code': 'TP993'})
         self.sync([enti_row('syn-same', 'Synthetic Người Một', [(D16, '08:00', '17:00', 0)], code='TP993')])
-        same = self.mapping('syn-same')
-        self.assertEqual((same.state, same.employee_id.id), ('suggested', False))
-        self.assertIn('Có 2 nhân viên Odoo trùng họ tên', same.match_reason)
+        self.assertEqual(self.EntiDay.search([('key_nv', '=', 'syn-same')]).state, 'pending_map')
         self.assertFalse(self.day(twin, D16) or self.day(self.emp_a, D16))
         self.assertEqual((twin.tp_employee_code, self.emp_a.tp_employee_code), ('TP993', 'TP991'))
 
@@ -483,9 +475,6 @@ class TestEntiSyncFake(AttendanceCase):
         self.sync(self.week_rows())
         request = self.env_for(self.viewer)['tp.hr.attendance.correction'].create({
             'work_date': D18, 'requested_in': 8.0, 'requested_out': 17.0, 'reason': 'Synthetic private reason'})
-        period = self.env['tp.hr.attendance.period'].sudo().create({
-            'name': 'Synthetic locked', 'company_id': self.company.id, 'date_from': D16, 'date_to': D16})
-        internal(period).write({'state': 'locked'})
         Day = self.env['tp.hr.attendance.day'].sudo()
         days = Day.search([('employee_id', '=', self.emp_a.id)])
         self.assertEqual(set(days.mapped('employee_code')), {'TP991'})
@@ -506,77 +495,18 @@ class TestEntiSyncFake(AttendanceCase):
         self.assertEqual(set(Day.search([('employee_id', '=', self.emp_a.id)]).mapped('employee_code')), {'TP991'})
         self.assertEqual(request.sudo().employee_code, 'TP991')
         self.assertEqual(figures(), before)
-        self.assertEqual(period.state, 'locked')
         self.assertEqual(result['kept'], 1)
         self.assertEqual(self.emp_b.tp_employee_code, 'TP992')
         # The attendance upgrade step finds nothing left to refresh.
         self.assertEqual(self.env['hr.employee'].search([('company_id', '=', self.company.id)])._tp_sync_attendance_code(), 0)
         # ENTI keeps its own key: the next cycle lands on the same profile, with no duplicate day and the new code.
-        mapping = self.mapping('syn-a')
+        code = self.code('syn-a')
         self.assertTrue(self.sync(self.week_rows())['success'])
-        self.assertEqual((self.mapping('syn-a'), self.mapping('syn-a').employee_id), (mapping, self.emp_a))
+        self.assertEqual((self.code('syn-a'), self.code('syn-a').employee_id), (code, self.emp_a))
         self.assertEqual(set(figures()), set(before))
         self.assertFalse(Day.search_count([('employee_code', 'in', ['TP10991', 'TP10992'])]))
         overview = self.env_for(self.manager)['tp.hr.attendance.day'].tp_overview({'mode': 'day', 'date': D17.isoformat()})
         self.assertEqual({row['code'] for row in overview['recent'] if row['employee_id'] == self.emp_a.id}, {'TP991'})
-
-
-# ---------------------------------------------------------------------------------------------- Excel import closed
-@tagged('post_install', '-at_install')
-class TestExcelImportClosed(AttendanceCase):
-    def test_public_import_paths_refuse_and_history_stays_readable(self):
-        data = report([{'code': '991', 'name': 'Synthetic Người Một', 'times': [('07:37', '17:05')]}], date(2026, 11, 9), 1)
-        history = self.run_batch(data)
-        self.assertEqual(history.state, 'applied')
-        Batch = self.env_for(self.manager)['tp.hr.attendance.batch']
-        upload = {'file_name': 'synthetic.xlsx', 'data': base64.b64encode(data).decode()}
-        pair = {'batch_a_id': history.id, 'batch_b_id': 0}
-        refused = [
-            lambda: Batch.create({'name': 'Forged', 'company_id': self.company.id}),
-            lambda: Batch.browse(history.id).action_preview(),
-            lambda: Batch.browse(history.id).action_apply(),
-            lambda: Batch.tp_upload_preview(upload),
-            lambda: Batch.tp_upload_apply(history.id),
-            lambda: Batch.tp_upload_files({'files': [upload]}),
-            lambda: Batch.tp_apply_compare_valid(pair),
-            lambda: Batch.tp_resolve_compare(dict(pair, items=[])),
-            lambda: Batch.tp_resolve_compare_batch(dict(pair, items=[])),
-        ]
-        for call in refused:
-            with self.assertRaises(UserError) as caught:
-                call()
-            self.assertEqual(str(caught.exception), IMPORT_CLOSED)
-        for name in ('_tp_upload_files', '_tp_upload_preview', '_tp_upload_apply', '_tp_apply_file', '_tp_new_batch'):
-            with self.assertRaises(AccessError):
-                get_public_method(Batch, name)
-
-        # History: matrix, compare and their exports still work, read-only.
-        matrix = Batch.tp_matrix_data({'batch_id': history.id})
-        self.assertFalse(matrix['batch']['can_apply'])
-        self.assertFalse(matrix['can_import'])
-        self.assertTrue(Batch.tp_export_matrix({'batch_id': history.id})['filename'].endswith('.xlsx'))
-        compare = Batch.tp_compare_batches(pair)
-        self.assertFalse(compare['can_apply_valid'])
-        self.assertTrue(Batch.tp_export_compare(pair)['filename'].endswith('.xlsx'))
-        # Old Excel days stay in the Report export.
-        book = load_workbook(BytesIO(base64.b64decode(self.env_for(self.manager)['tp.hr.attendance.day'].tp_export_sheet(
-            {'mode': 'range', 'from': '2026-11-09', 'to': '2026-11-09'})['data'])))
-        self.assertEqual(book.sheetnames, ['Report'])
-        ws = book['Report']
-        vao_rows = [r for r in range(7, ws.max_row + 1) if ws.cell(r, 6).value == 'Vào']
-        self.assertTrue(any(ws.cell(r, 7).value == '07:37' and ws.cell(r + 1, 7).value == '17:05' for r in vao_rows))
-
-        # Import and history menu entries are retired; existing records remain readable and exportable.
-        menus = self.env['ir.ui.menu'].with_user(self.manager)._visible_menu_ids()
-        self.assertNotIn(self.env.ref('tp_hr_attendance.menu_import').id, menus)
-        self.assertFalse(self.env.ref('tp_hr_attendance.menu_file_matrix', raise_if_not_found=False))
-
-    def test_stale_preview_can_still_be_cancelled(self):
-        data = report([{'code': '991', 'name': 'Synthetic Người Một', 'times': [('07:37', '17:05')]}], date(2026, 11, 9), 1)
-        Batch = self.env_for(self.manager)['tp.hr.attendance.batch']
-        preview = Batch._tp_upload_preview({'file_name': 'synthetic.xlsx', 'data': base64.b64encode(data).decode()})
-        self.assertEqual(Batch.tp_upload_cancel(preview['batch_id'])['state'], 'cancelled')
-        self.assertFalse(self.env['tp.hr.attendance.session'].sudo().search([('employee_id', '=', self.emp_a.id)]))
 
 
 # ---------------------------------------------------------------------------------------------- export template

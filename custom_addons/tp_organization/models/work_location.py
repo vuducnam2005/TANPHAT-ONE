@@ -1,5 +1,15 @@
+import json
+import logging
+import unicodedata
+
 from odoo import Command, api, fields, models
-from odoo.exceptions import AccessError
+from odoo.exceptions import AccessError, ValidationError
+
+_logger = logging.getLogger(__name__)
+COMPANY_NAME_AUDIT_KEY = 'tp_organization.company_name_migration'
+COMPANY_NAME_PREFIXES = ('cong ty', 'cty', 'tong cong ty', 'tap doan')
+
+COMPANY_NAME_MAX = 160
 
 
 def _clean_text(value):
@@ -9,12 +19,34 @@ def _clean_text(value):
     return text or False
 
 
+def _clean_company_name(env, value):
+    """The canonical company name: single spaces, not empty, bounded length (TPD-COMPANY-NAME-001)."""
+    text = ' '.join(str(value or '').split())
+    if not text:
+        raise ValidationError(env._('Tên công ty không được để trống.'))
+    if len(text) > COMPANY_NAME_MAX:
+        raise ValidationError(env._('Tên công ty dài tối đa %(max)s ký tự.', max=COMPANY_NAME_MAX))
+    return text
+
+
+def _fold(text):
+    text = unicodedata.normalize('NFD', str(text or '')).replace('đ', 'd').replace('Đ', 'D')
+    return ' '.join(''.join(ch for ch in text if unicodedata.category(ch) != 'Mn').casefold().split())
+
+
+def _looks_like_company_name(text):
+    """The shared text was declared as a company name ("Công ty …"), not as an address."""
+    folded = _fold(text)
+    return any(folded == prefix or folded.startswith(prefix + ' ') for prefix in COMPANY_NAME_PREFIXES)
+
+
 class ResCompany(models.Model):
     _inherit = 'res.company'
 
     tp_shared_work_address = fields.Char(
-        string='Đơn vị / Địa chỉ dùng chung công ty',
-        help='Thông tin nơi làm việc hoặc địa chỉ dùng chung cho toàn bộ nhân sự và địa điểm thuộc công ty này.',
+        string='Địa chỉ dùng chung công ty',
+        help='Địa chỉ dùng chung cho toàn bộ nhân sự và địa điểm thuộc công ty này. '
+             'Tên công ty là trường riêng (Tên công ty), không nhập vào đây.',
     )
 
     def _tp_can_edit_shared_work_address(self, user=None):
@@ -52,11 +84,16 @@ class ResCompany(models.Model):
                     'tp_organization/work_info_updated',
                     {
                         'company_id': company.id,
+                        'name': company.name or '',
+                        'shared_work_address': company.tp_shared_work_address or '',
                     },
                 )
 
     def write(self, vals):
         vals = dict(vals)
+        if 'name' in vals:
+            vals['name'] = _clean_company_name(self.env, vals['name'])
+        renamed = self.filtered(lambda c: 'name' in vals and c.name != vals['name'])
         shared_updated = 'tp_shared_work_address' in vals
         if shared_updated:
             vals['tp_shared_work_address'] = _clean_text(vals.get('tp_shared_work_address'))
@@ -64,12 +101,61 @@ class ResCompany(models.Model):
                 for company in self:
                     if company not in self.env.companies or not company._tp_can_edit_shared_work_address():
                         raise AccessError(
-                            self.env._('Chỉ Quản lý nhân sự hoặc Quản trị viên mới được sửa thông tin dùng chung của công ty.')
+                            self.env._('Chỉ Quản lý nhân sự hoặc Quản trị viên mới được sửa thông tin dùng chung của công ty.'),
                         )
         res = super().write(vals)
         if shared_updated:
             self._tp_notify_work_info_bus()
+        elif renamed:
+            renamed._tp_notify_work_info_bus()
         return res
+
+    def _tp_check_company_scope(self):
+        """The caller may edit company information of this company (same right as the shared address)."""
+        self.ensure_one()
+        if not self.env.su and (self not in self.env.companies or not self._tp_can_edit_shared_work_address()):
+            raise AccessError(
+                self.env._('Chỉ Quản lý nhân sự hoặc Quản trị viên mới được sửa thông tin dùng chung của công ty.'),
+            )
+
+    @api.model
+    def _tp_migrate_company_name_from_shared(self):
+        """TPD-COMPANY-NAME-001, idempotent: the name HR declared in Tổ chức becomes ``res.company.name``.
+
+        Until now the only company field on Tổ chức was the shared text; where it holds a company name
+        ("Công ty …") that value moves into the canonical name and the shared field is emptied (it is for the
+        address). Ids, partner links and tax data are kept; a text that reads like an address is left alone.
+        The previous values are kept once in ``tp_organization.company_name_migration`` for audit/rollback.
+        """
+        Param = self.env['ir.config_parameter'].sudo()
+        audit = json.loads(Param.get_str(COMPANY_NAME_AUDIT_KEY) or '{}')
+        moved = []
+        for company in self.sudo().with_context(active_test=False).search([], order='id'):
+            declared = ' '.join(str(company.tp_shared_work_address or '').split())
+            if not declared:
+                continue
+            if not _looks_like_company_name(declared):
+                _logger.info('Company %s: shared text kept as address (not a company name).', company.id)
+                continue
+            audit.setdefault(str(company.id), {'name': company.name, 'shared_work_address': company.tp_shared_work_address})
+            company.write({'name': declared, 'tp_shared_work_address': False})
+            moved.append(company.id)
+        if moved:
+            Param.set_str(COMPANY_NAME_AUDIT_KEY, json.dumps(audit, ensure_ascii=False, sort_keys=True))
+            _logger.info('Company name taken from Tổ chức for companies %s.', moved)
+        return moved
+
+    @api.model
+    def tp_update_company_name(self, company_id, value):
+        """Rename one company from Tổ chức: keeps id, links and tax data; every open session is told at once."""
+        company = self.browse(int(company_id or self.env.company.id)).exists()
+        if not company or company not in self.env.companies:
+            raise AccessError(self.env._('Công ty không nằm trong phạm vi quyền hiện tại.'))
+        company._tp_check_company_scope()
+        name = _clean_company_name(self.env, value)
+        if company.name != name:
+            company.sudo().write({'name': name})
+        return {'company_id': company.id, 'name': company.name}
 
     @api.model
     def tp_update_shared_work_address(self, company_id, value):
@@ -78,7 +164,7 @@ class ResCompany(models.Model):
             raise AccessError(self.env._('Công ty không nằm trong phạm vi quyền hiện tại.'))
         if not company._tp_can_edit_shared_work_address():
             raise AccessError(
-                self.env._('Chỉ Quản lý nhân sự hoặc Quản trị viên mới được sửa thông tin dùng chung của công ty.')
+                self.env._('Chỉ Quản lý nhân sự hoặc Quản trị viên mới được sửa thông tin dùng chung của công ty.'),
             )
         cleaned = _clean_text(value)
         if (company.tp_shared_work_address or False) != cleaned:
@@ -99,12 +185,19 @@ class HrWorkLocation(models.Model):
         help='Địa chỉ riêng của địa điểm / văn phòng này (ví dụ: cơ sở Hà Nội hoặc TP.HCM). Không đồng bộ chéo sang địa điểm khác.',
     )
     tp_company_shared_address = fields.Char(
-        string='Thông tin đơn vị / địa chỉ dùng chung công ty',
+        string='Địa chỉ dùng chung công ty',
         compute='_compute_tp_company_shared_address',
         inverse='_inverse_tp_company_shared_address',
         search='_search_tp_company_shared_address',
         store=False,
         help='Lấy từ một nguồn chuẩn duy nhất cấp công ty. Lưu một lần để đồng bộ cho mọi nhân sự và địa điểm cùng công ty.',
+    )
+    tp_company_name = fields.Char(
+        string='Tên công ty',
+        compute='_compute_tp_company_name',
+        inverse='_inverse_tp_company_name',
+        store=False,
+        help='Tên chính thức của công ty (một nguồn duy nhất). Khác với tên nơi làm việc và địa chỉ.',
     )
     tp_can_edit_shared_address = fields.Boolean(
         compute='_compute_tp_can_edit_shared_address',
@@ -140,12 +233,29 @@ class HrWorkLocation(models.Model):
                 raise AccessError(self.env._('Không được chỉnh sửa thông tin dùng chung ngoài phạm vi công ty.'))
             if not comp._tp_can_edit_shared_work_address():
                 raise AccessError(
-                    self.env._('Chỉ Quản lý nhân sự hoặc Quản trị viên mới được sửa thông tin dùng chung của công ty.')
+                    self.env._('Chỉ Quản lý nhân sự hoặc Quản trị viên mới được sửa thông tin dùng chung của công ty.'),
                 )
             new_val = _clean_text(rec.tp_company_shared_address)
             old_val = _clean_text(comp.tp_shared_work_address)
             if new_val != old_val:
                 comp.sudo().write({'tp_shared_work_address': new_val})
+
+    @api.depends('company_id', 'company_id.name')
+    def _compute_tp_company_name(self):
+        allowed = set(self.env.companies.ids)
+        for rec in self:
+            comp = rec.company_id or self.env.company
+            rec.tp_company_name = comp.name if comp and (self.env.su or comp.id in allowed) else ''
+
+    def _inverse_tp_company_name(self):
+        for rec in self:
+            comp = rec.company_id or self.env.company
+            if not comp:
+                continue
+            comp._tp_check_company_scope()
+            name = _clean_company_name(self.env, rec.tp_company_name)
+            if comp.name != name:
+                comp.sudo().write({'name': name})
 
     def _search_tp_company_shared_address(self, operator, value):
         return [('company_id.tp_shared_work_address', operator, value)]
@@ -220,7 +330,7 @@ class HrWorkLocation(models.Model):
                 continue
             is_person = bool(
                 Users.search_count([('partner_id', '=', partner.id)])
-                or Employee.search_count(['|', ('work_contact_id', '=', partner.id), ('user_partner_id', '=', partner.id)])
+                or Employee.search_count(['|', ('work_contact_id', '=', partner.id), ('user_partner_id', '=', partner.id)]),
             )
             if is_person:
                 if not loc.tp_legacy_address_review:
@@ -271,7 +381,7 @@ class HrVersion(models.Model):
         domain="[('company_id', 'in', [False, company_id])]",
     )
     tp_company_work_address = fields.Char(
-        string='Thông tin dùng chung công ty',
+        string='Địa chỉ dùng chung công ty',
         compute='_compute_tp_work_address_fields',
         search='_search_tp_company_work_address',
         store=False,
@@ -309,7 +419,7 @@ class HrEmployeeWorkAddress(models.Model):
     _inherit = 'hr.employee'
 
     tp_company_work_address = fields.Char(
-        string='Thông tin dùng chung công ty',
+        string='Địa chỉ dùng chung công ty',
         compute='_compute_tp_work_address_fields',
         search='_search_tp_company_work_address',
         store=False,
@@ -350,7 +460,7 @@ class HrEmployeePublicWorkAddress(models.Model):
     _inherit = 'hr.employee.public'
 
     tp_company_work_address = fields.Char(
-        string='Thông tin dùng chung công ty',
+        string='Địa chỉ dùng chung công ty',
         compute='_compute_tp_work_address_fields',
         search='_search_tp_company_work_address',
         store=False,

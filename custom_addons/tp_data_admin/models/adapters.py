@@ -17,26 +17,30 @@ after ``require_manage`` passed; it never patches ``BaseModel``.
 from odoo import fields
 from odoo.exceptions import UserError
 
+from .common import DATA_ADMIN, INCLUDE_TRASHED, data_admin, flag_sql
 from odoo.addons.tp_hr_attendance.models.attendance_common import (
+    ADVISORY_KEY,
     DEFAULT_TZ,
-    can as att_can,
-    internal as att_internal,
     local_today,
 )
-from odoo.addons.tp_hr_attendance.models.attendance_compare import AttendanceResolution
-from odoo.addons.tp_hr_attendance.models.attendance_config import AttendanceLog
-from odoo.addons.tp_hr_attendance.models.attendance_correction import AttendanceCorrection, AttendanceEvidence
-from odoo.addons.tp_hr_attendance.models.attendance_import import ADVISORY_KEY, AttendanceBatch
-from odoo.addons.tp_hr_attendance.models.attendance_source_guard import AttendanceSourceAttachment
+from odoo.addons.tp_hr_attendance.models.attendance_common import (
+    internal as att_internal,
+)
+from odoo.addons.tp_hr_attendance.models.attendance_correction import (
+    AttendanceCorrection,
+    AttendanceEvidence,
+)
 from odoo.addons.tp_request.models.request_common import (
-    INTERNAL as REQ_INTERNAL,
     BRIDGE_INTERNAL,
     BRIDGE_KEY,
+)
+from odoo.addons.tp_request.models.request_common import (
+    INTERNAL as REQ_INTERNAL,
+)
+from odoo.addons.tp_request.models.request_common import (
     internal as req_internal,
 )
 from odoo.addons.tp_request.models.request_history import TpRequestHistory
-
-from .common import DATA_ADMIN, INCLUDE_TRASHED, data_admin, flag_sql
 
 _REGISTRY = {}
 
@@ -162,7 +166,7 @@ class BaseAdapter:
                 self.env.cr.execute('SELECT pg_try_advisory_xact_lock(%s, %s)', [ADVISORY_KEY, company.id])
                 if not self.env.cr.fetchone()[0]:
                     raise UserError(self.env._(
-                        'Dữ liệu chấm công của %(company)s đang được đồng bộ ENTI / nhập / chốt kỳ; '
+                        'Dữ liệu chấm công của %(company)s đang được đồng bộ hoặc cập nhật; '
                         'thao tác bị khóa để tránh xung đột. Vui lòng thử lại sau ít phút.',
                         company=company.display_name,
                     ))
@@ -198,21 +202,6 @@ class BaseAdapter:
 class _AttendanceAdapter(BaseAdapter):
     module = 'Chấm công'
     attendance_lock = True
-
-    def _locked_period(self, company, day):
-        if not day:
-            return self.env['tp.hr.attendance.period']
-        return self.env['tp.hr.attendance.period'].sudo().search([
-            ('company_id', '=', company.id), ('state', '=', 'locked'),
-            ('date_from', '<=', day), ('date_to', '>=', day),
-        ], limit=1)
-
-    def _require_lock_right(self, company, day):
-        period = self._locked_period(company, day)
-        if period and not att_can(self.env, 'lock', company):
-            raise UserError(self.env._('Ngày %(day)s thuộc kỳ đã chốt %(period)s; cần quyền chốt kỳ để can thiệp.',
-                                       day=day.strftime('%d/%m/%Y'), period=period.name))
-        return period
 
 
 def effect_fingerprint(env, company, employee, day):
@@ -274,13 +263,7 @@ class CorrectionAdapter(_AttendanceAdapter):
         return []
 
     def purge_blockers(self, rec, options):
-        blockers = self.trash_blockers(rec)
-        if rec.state == 'approved':
-            try:
-                self._require_lock_right(rec.company_id, rec.work_date)
-            except UserError as error:
-                blockers.append(str(error.args[0]))
-        return blockers
+        return self.trash_blockers(rec)
 
     def impacts(self, recs, operation, options):
         out = []
@@ -288,7 +271,8 @@ class CorrectionAdapter(_AttendanceAdapter):
         projections = recs.mapped('tp_request_id')
         if operation in ('trash', 'restore'):
             out.append(self.env._(
-                'Chỉ ẩn/hiện dòng lịch sử. Giờ công, số công, cờ chống ENTI khôi phục và kỳ đã chốt KHÔNG thay đổi.'))
+                'Chỉ ẩn/hiện dòng lịch sử. Giờ công, số công và hiệu lực của phiếu (kể cả việc ngày đã xóa công '
+                'không bị đồng bộ tự động khôi phục) KHÔNG thay đổi.'))
             if projections:
                 out.append(self.env._('Kèm ẩn/hiện %(n)s bản chiếu trong "Yêu cầu phê duyệt": %(codes)s.',
                                       n=len(projections), codes=', '.join(projections.mapped('code'))))
@@ -296,7 +280,7 @@ class CorrectionAdapter(_AttendanceAdapter):
             if approved:
                 out.append(self.env._(
                     '%(n)s phiếu đang là nguồn hiệu lực (đã duyệt): hệ thống tạo phiếu "Bảo toàn hiệu lực" giữ nguyên giờ công, '
-                    'cờ ghi đè chống ENTI, thứ tự quyết định và phiên vào-ra trước khi xóa; kết quả công được đối chiếu trước/sau '
+                    'quyền ưu tiên trước dữ liệu đồng bộ tự động, thứ tự quyết định và phiên vào-ra trước khi xóa; kết quả công được đối chiếu trước/sau '
                     'và hủy toàn bộ nếu lệch.', n=len(approved)))
             others = recs - approved
             if others:
@@ -356,12 +340,11 @@ class CorrectionAdapter(_AttendanceAdapter):
             company, employee, day = rec.company_id, rec.employee_id, rec.work_date
             before = None
             if day:
-                self.env['tp.hr.attendance.day'].sudo()._tp_refresh(company, {(employee.id, day)}, allow_locked=True)
+                self.env['tp.hr.attendance.day'].sudo()._tp_refresh(company, {(employee.id, day)})
                 before = effect_fingerprint(self.env, company, employee, day)
             carrier = Correction
             if rec.state == 'approved':
-                period = self._require_lock_right(company, day)
-                carrier = self._preserve(rec, reason, period)
+                carrier = self._preserve(rec, reason)
                 preserved[rec.id] = carrier.name
             projection = rec.tp_request_id
             evidence = evidence_of(self.env, self.model, rec.ids)
@@ -371,7 +354,7 @@ class CorrectionAdapter(_AttendanceAdapter):
             # Skip only the owner/draft guard of the source module (and its bridge, handled just above).
             super(AttendanceCorrection, att_internal(rec)).unlink()
             if day:
-                self.env['tp.hr.attendance.day'].sudo()._tp_refresh(company, {(employee.id, day)}, allow_locked=True)
+                self.env['tp.hr.attendance.day'].sudo()._tp_refresh(company, {(employee.id, day)})
                 after = effect_fingerprint(self.env, company, employee, day)
                 if before != after:
                     raise UserError(self.env._(
@@ -389,7 +372,7 @@ class CorrectionAdapter(_AttendanceAdapter):
                     data_admin(entry).write({'res_id': carrier.id, 'detail': detail})
         return preserved
 
-    def _preserve(self, rec, reason, period):
+    def _preserve(self, rec, reason):
         """Create the canonical carrier that takes over ``rec``'s effect before ``rec`` is deleted."""
         Correction = att_internal(self.env['tp.hr.attendance.correction']).with_context(**{BRIDGE_KEY: BRIDGE_INTERNAL})
         source = rec.sudo()
@@ -422,8 +405,6 @@ class CorrectionAdapter(_AttendanceAdapter):
             'before_snapshot': source.before_snapshot,
             'after_snapshot': source.after_snapshot,
             'source_ref': f'preserve:{source.name}',
-            'is_amendment': source.is_amendment,
-            'period_id': source.period_id.id,
             'day_id': source.day_id.id,
             'session_id': source.session_id.id,
             'tp_history_hidden': source.tp_history_hidden,
@@ -431,11 +412,7 @@ class CorrectionAdapter(_AttendanceAdapter):
         Session = att_internal(self.env['tp.hr.attendance.session']).with_context(active_test=False)
         Session.search([('correction_id', '=', source.id)]).write({'correction_id': carrier.id})
         Session.search([('superseded_by_id', '=', source.id)]).write({'superseded_by_id': carrier.id})
-        self.env['tp.hr.attendance.log']._tp_log(carrier, 'correction_preserve', {
-            'request': carrier.name, 'preserves': source.name, 'reason': reason,
-            'employee_id': source.employee_id.id, 'work_date': source.work_date,
-            'period': period.name if period else '',
-        })
+        carrier._tp_log('correction_preserve')
         return carrier
 
     def apply_note(self, recs, note):
@@ -444,7 +421,7 @@ class CorrectionAdapter(_AttendanceAdapter):
             att_internal(rec).with_context(**{BRIDGE_KEY: BRIDGE_INTERNAL}).write({
                 'tp_admin_note': note or False, 'tp_admin_note_by_id': self.env.uid, 'tp_admin_note_at': now,
             })
-            self.env['tp.hr.attendance.log']._tp_log(rec, 'correction_admin_note', {'request': rec.name, 'note': note})
+            rec._tp_log('correction_admin_note')
 
 
 @register
@@ -477,20 +454,17 @@ class AttendanceDayAdapter(_AttendanceAdapter):
             out.append(self.env._('%(day)s: công đã được xóa trước đó.', day=self.name(rec)))
         elif not snap['has_deletable_data']:
             out.append(self.env._('%(day)s: không có dữ liệu chấm công để xóa.', day=self.name(rec)))
-        if snap['period'] and not att_can(self.env, 'lock', rec.company_id):
-            out.append(self.env._('%(day)s thuộc kỳ đã chốt %(period)s; cần quyền chốt kỳ.', day=self.name(rec),
-                                  period=snap['period'].name))
         return out
 
     def purge_blockers(self, rec, options):
         return [self.env._('Công ngày là bảng tổng hợp; không xóa vĩnh viễn. Dùng "Xóa (đưa vào thùng rác)" '
-                           '(phiếu xóa công chống ENTI khôi phục) hoặc "Sửa chấm công" để đổi nguồn.')]
+                           '(phiếu xóa công giữ ngày đã xóa không bị đồng bộ tự động khôi phục) hoặc "Sửa chấm công" để đổi nguồn.')]
 
     def impacts(self, recs, operation, options):
         if operation == 'trash':
             return [self.env._(
-                'Dùng thao tác "Xóa công ngày" chuẩn: phiên vào-ra cũ chuyển không hiệu lực, dữ liệu ENTI gốc giữ làm bằng chứng '
-                'nhưng KHÔNG được đồng bộ ENTI / nhập Excel tạo lại; ngày trong kỳ đã chốt ghi đính chính. Có thể '
+                'Dùng thao tác "Xóa công ngày" chuẩn: phiên vào-ra cũ chuyển không hiệu lực, dữ liệu gốc từ máy chấm công giữ làm '
+                'bằng chứng nhưng KHÔNG được đồng bộ tự động tạo lại. Có thể '
                 '"Hoàn tác xóa công" từ Thùng rác khi chưa có thao tác mới hơn.')]
         return []
 
@@ -527,20 +501,16 @@ class AttendanceDayAdapter(_AttendanceAdapter):
             ('employee_id', '=', tomb.employee_id.id), ('work_date', '=', tomb.work_date), ('state', '=', 'submitted')], limit=1)
         if pending:
             out.append(self.env._('%(name)s: đang có đề nghị %(p)s chờ duyệt.', name=entry.res_name, p=pending.name))
-        period = self._locked_period(tomb.company_id, tomb.work_date)
-        if period and not att_can(self.env, 'lock', tomb.company_id):
-            out.append(self.env._('%(name)s thuộc kỳ đã chốt %(period)s; cần quyền chốt kỳ.', name=entry.res_name, period=period.name))
         return out
 
     def restore_impacts(self, entries):
         return [self.env._(
             'Hoàn tác xóa công: phiếu xóa công chuyển "Đã vô hiệu lực" (giữ lịch sử), phiên vào-ra bị thay khi xóa được kích hoạt lại, '
-            'ENTI được chiếu lại theo quy tắc chuẩn (vẫn tôn trọng điều chỉnh đã duyệt và kỳ đã chốt). Dòng nhập Excel đã đóng không tự mở lại.')]
+            'dữ liệu gốc từ máy chấm công được áp lại theo quy tắc chuẩn (vẫn tôn trọng điều chỉnh đã duyệt).')]
 
     def undo(self, entry, reason):
         tomb = self.tombstone(entry)
         company, employee, day = tomb.company_id, tomb.employee_id, tomb.work_date
-        period = self._require_lock_right(company, day)
         Session = att_internal(self.env['tp.hr.attendance.session']).with_context(active_test=False)
         revived = Session.search([('superseded_by_id', '=', tomb.id), ('active', '=', False)])
         now = fields.Datetime.now()
@@ -555,109 +525,10 @@ class AttendanceDayAdapter(_AttendanceAdapter):
             ('state', '=', 'superseded_correction')])
         for enti in enti_days:
             enti._tp_project_to_canonical()
-        self.env['tp.hr.attendance.day'].sudo()._tp_refresh(company, {(employee.id, day)}, allow_locked=bool(period))
-        if period:
-            att_internal(period).write({'version': period.version + 1})
-            self.env['tp.hr.attendance.log']._tp_log(period, 'period_amend', {
-                'request': tomb.name, 'operation_kind': 'undo_clear_day', 'employee_id': employee.id,
-                'work_date': day, 'version': period.version, 'reason': reason,
-            })
-        tomb._tp_log('correction_admin_undo_delete', reason=reason, sessions_revived=len(revived),
-                     enti_reprojected=len(enti_days), amendment=bool(period))
+        self.env['tp.hr.attendance.day'].sudo()._tp_refresh(company, {(employee.id, day)})
+        tomb._tp_log('correction_admin_undo_delete')
         tomb._tp_notify_bus('approve')
         return {'tombstone': tomb.name, 'sessions_revived': len(revived), 'enti_reprojected': len(enti_days)}
-
-
-class _HiddenLogAdapter(_AttendanceAdapter):
-    guard_class = None
-
-    def do_purge(self, recs, reason, options):
-        super(self.guard_class, att_internal(recs)).unlink()
-        return {}
-
-
-@register
-class AttendanceLogAdapter(_HiddenLogAdapter):
-    model = 'tp.hr.attendance.log'
-    label = 'Nhật ký chấm công'
-    guard_class = AttendanceLog
-    attendance_lock = False
-
-    def code(self, rec):
-        return rec.action or ''
-
-    def name(self, rec):
-        return f'{rec.model or ""} #{rec.res_id} · {rec.action or ""} · {rec.create_date or ""}'
-
-    def impacts(self, recs, operation, options):
-        return [self.env._('Nhật ký thuần: ẩn/xóa không đổi giờ công, số công hay kỳ công. Thao tác này vẫn được ghi vào '
-                           '"Nhật ký quản trị dữ liệu" (không xóa được).')]
-
-
-@register
-class ResolutionAdapter(_HiddenLogAdapter):
-    model = 'tp.hr.attendance.resolution'
-    label = 'Nhật ký chọn nguồn đối chiếu'
-    guard_class = AttendanceResolution
-
-    def name(self, rec):
-        day = rec.work_date.strftime('%d/%m/%Y') if rec.work_date else ''
-        return f'{rec.employee_id.name or ""} · {day} · {rec.decision or ""}'
-
-    def trash_blockers(self, rec):
-        if rec.is_latest:
-            return [self.env._('%(name)s là quyết định chọn nguồn đang hiệu lực; chọn lại nguồn trong "Bảng dữ liệu theo file" '
-                               'trước, chỉ quyết định đã bị thay mới được xóa.', name=self.name(rec))]
-        return []
-
-    def purge_blockers(self, rec, options):
-        return self.trash_blockers(rec)
-
-    def impacts(self, recs, operation, options):
-        return [self.env._('Chỉ quyết định đã bị thay (không còn hiệu lực) được ẩn/xóa; kết quả đối chiếu hiện hành không đổi.')]
-
-
-@register
-class BatchAdapter(_AttendanceAdapter):
-    model = 'tp.hr.attendance.batch'
-    label = 'Lịch sử nhập Excel chấm công'
-
-    def code(self, rec):
-        return rec.batch_code or ''
-
-    def name(self, rec):
-        return f'{rec.name or ""} · {rec.file_name or ""}'
-
-    def _dependencies(self, rec):
-        Session = self.env['tp.hr.attendance.session'].sudo().with_context(active_test=False)
-        sessions = Session.search_count(['|', ('batch_id', '=', rec.id), ('source_batch_ids', 'in', rec.id)])
-        resolutions = self.env['tp.hr.attendance.resolution'].sudo().with_context(**{INCLUDE_TRASHED: True}).search_count(
-            ['|', ('batch_a_id', '=', rec.id), ('batch_b_id', '=', rec.id)])
-        return sessions, resolutions
-
-    def purge_blockers(self, rec, options):
-        sessions, resolutions = self._dependencies(rec)
-        out = []
-        if sessions:
-            out.append(self.env._('%(code)s là nguồn của %(n)s phiên vào-ra (kể cả phiên đã bị thay): giữ lô làm bằng chứng; '
-                                  'chỉ đưa vào thùng rác (ẩn).', code=rec.batch_code, n=sessions))
-        if resolutions:
-            out.append(self.env._('%(code)s đang được %(n)s quyết định chọn nguồn đối chiếu tham chiếu; xử lý các quyết định đó trước.',
-                                  code=rec.batch_code, n=resolutions))
-        return out
-
-    def impacts(self, recs, operation, options):
-        if operation in ('trash', 'restore'):
-            return [self.env._('Chỉ ẩn/hiện lô trong "Lịch sử nhập Excel"; phiên công, độ phủ nguồn và kết quả công không đổi.')]
-        lines = self.env['tp.hr.attendance.line'].sudo().search_count([('batch_id', 'in', recs.ids)])
-        return [self.env._('Xóa lô cùng %(n)s dòng nhập và ảnh chụp tệp của chính lô (không phiên công nào dùng lô).', n=lines)]
-
-    def do_purge(self, recs, reason, options):
-        files = self.env['ir.attachment'].sudo().search([('res_model', '=', self.model), ('res_id', 'in', recs.ids)])
-        if files:
-            super(AttendanceSourceAttachment, files).unlink()
-        super(AttendanceBatch, att_internal(recs)).unlink()
-        return {}
 
 
 # ======================================================================== requests

@@ -589,7 +589,7 @@
 
                         <div class="tp_req_alert is-info" t-if="this.state.form.handler_kind === 'attendance_correction'">
                             <i class="oi" data-icon="verified_user" aria-hidden="true"/>
-                            <span>Loại Điều chỉnh công dùng đúng tuyến phê duyệt backend hiện hành của Chấm công (Admin gốc / Admin ủy quyền hợp lệ, chặn tự duyệt, tôn trọng chốt kỳ).</span>
+                            <span>Loại Điều chỉnh công dùng đúng tuyến phê duyệt backend hiện hành của Chấm công (Admin gốc / Admin ủy quyền hợp lệ, chặn tự duyệt).</span>
                         </div>
 
                         <div class="tp_req_steps_builder" t-else="">

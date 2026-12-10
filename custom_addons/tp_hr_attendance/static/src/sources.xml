@@ -32,7 +32,6 @@
             </div>
             <dl class="o_tp_att_admin_metrics">
                 <div><dt>Đồng bộ thành công gần nhất</dt><dd class="o_stamp" t-out="this.enti.last_success_at or 'Chưa có'"/></div>
-                <div><dt>Thời lượng lượt gần nhất</dt><dd t-out="this.enti.last_duration_seconds != null ? (this.enti.last_duration_seconds + ' giây') : '—'"/></div>
                 <div><dt>Bản ghi ngày công đã nhận</dt><dd t-out="this.enti.days_count ?? '—'"/></div>
                 <div><dt>Nhân viên đã khớp</dt><dd t-out="this.enti.mapped_count ?? '—'"/></div>
                 <div><dt>Nhân viên cần đối chiếu</dt><dd class="o_attention" t-out="this.enti.unmapped_count ?? '—'"/></div>
@@ -77,7 +76,7 @@
         <section class="o_tp_att_admin_panel o_tp_att_admin_images" aria-labelledby="tp_att_admin_images_title">
             <header>
                 <div>
-                    <h2 id="tp_att_admin_images_title">Nguồn dữ liệu ENTI — Đồng bộ ảnh hồ sơ nhân viên</h2>
+                    <h2 id="tp_att_admin_images_title">Nguồn dữ liệu máy chấm công — Đồng bộ ảnh hồ sơ nhân viên</h2>
                     <div class="d-flex flex-wrap align-items-center gap-2 mt-1">
                         <span class="o_tp_att_admin_health mt-0" t-att-class="'o_' + this.imageHealth.tone" t-out="this.imageHealth.text"/>
                         <span t-if="this.imageSync.last_sync_at" class="text-muted small">
@@ -113,7 +112,7 @@
             </header>
 
             <dl class="o_tp_att_admin_metrics">
-                <div><dt>Tổng số nhân viên ENTI</dt><dd t-out="this.imageSync.total_employees ?? 0"/></div>
+                <div><dt>Tổng số nhân viên trên máy chấm công</dt><dd t-out="this.imageSync.total_employees ?? 0"/></div>
                 <div><dt>Số ảnh đã đồng bộ</dt><dd t-out="this.imageSync.synced_count ?? 0"/></div>
                 <div><dt>Số ảnh chưa có</dt><dd t-out="this.imageSync.no_image_count ?? 0"/></div>
                 <div><dt>Số ảnh lỗi</dt><dd class="o_attention" t-out="this.imageSync.failed_count ?? 0"/></div>
@@ -165,8 +164,8 @@
                 <table class="table table-sm align-middle mb-0 o_tp_att_image_table">
                     <thead>
                         <tr>
-                            <th>Ảnh ENTI / Odoo</th>
-                            <th>Nhân viên ENTI</th>
+                            <th>Ảnh từ máy chấm công / Odoo</th>
+                            <th>Nhân viên trên máy chấm công</th>
                             <th>Nhân viên Odoo</th>
                             <th>Phòng ban</th>
                             <th>Trạng thái</th>
@@ -177,19 +176,19 @@
                     </thead>
                     <tbody>
                         <tr t-foreach="this.imageSync.rows" t-as="imgRow" t-key="imgRow.id">
-                            <td data-label="Ảnh ENTI / Odoo">
+                            <td data-label="Ảnh từ máy chấm công / Odoo">
                                 <div class="o_tp_att_image_pair">
                                     <img t-if="imgRow.has_enti_image"
                                         t-att-src="'/web/image/tp.hr.attendance.enti.employee.image/' + imgRow.id + '/enti_image_128'"
-                                        alt="Ảnh ENTI" title="Ảnh từ ENTI" class="o_tp_att_thumb"/>
-                                    <span t-else="" class="o_tp_att_thumb_empty" title="Chưa có ảnh ENTI">—</span>
+                                        alt="Ảnh từ máy chấm công" title="Ảnh từ máy chấm công" class="o_tp_att_thumb"/>
+                                    <span t-else="" class="o_tp_att_thumb_empty" title="Chưa có ảnh từ máy chấm công">—</span>
                                     <img t-if="imgRow.has_odoo_image"
                                         t-att-src="this.tpIdentity ? this.tpIdentity.versionedUrl('hr.employee', imgRow.employee_id, 'image_128') : ('/web/image/hr.employee/' + imgRow.employee_id + '/image_128')"
                                         alt="Ảnh Odoo" title="Ảnh hiện tại trong Odoo" class="o_tp_att_thumb"/>
                                     <span t-else="" class="o_tp_att_thumb_empty" title="Chưa đối chiếu Odoo">—</span>
                                 </div>
                             </td>
-                            <td data-label="Nhân viên ENTI">
+                            <td data-label="Nhân viên trên máy chấm công">
                                 <strong t-out="imgRow.ten_nv or '—'"/>
                                 <div t-if="imgRow.ma_nv" class="text-muted small" t-out="imgRow.ma_nv"/>
                             </td>
@@ -278,70 +277,30 @@
             <section class="o_tp_att_admin_panel" aria-labelledby="tp_att_unmapped">
                 <header>
                     <div>
-                        <h2 id="tp_att_unmapped">Cần đối chiếu nhân viên</h2>
-                        <p t-if="this.unmapped.length">Hiển thị <t t-out="this.unmapped.length"/> / <t t-out="this.enti.unmapped_count"/> người cần đối chiếu</p>
+                        <h2 id="tp_att_unmapped">Chưa xác định nhân viên</h2>
+                        <p t-if="this.unmapped.length">Hiển thị <t t-out="this.unmapped.length"/> / <t t-out="this.enti.unmapped_count"/> người máy chấm công ghi nhận nhưng chưa gắn mã nhân viên</p>
                     </div>
-                    <button type="button" class="btn btn-outline-secondary" t-on-click="() => this.open('tp_hr_attendance.action_enti_mapping')">Mở đối chiếu</button>
+                    <button t-if="this.enti.source_id" type="button" class="btn btn-outline-secondary" t-on-click="() => this.openSourceCodes()">Khai báo mã nhân viên</button>
                 </header>
-                <div class="o_tp_att_admin_actions" t-if="this.enti.unmapped_count">
-                    <button type="button" class="btn btn-light" t-on-click="() => this.open('tp_hr_attendance.action_enti_mapping', {search_default_state_suggested: 1})">
-                        Chờ xác nhận <strong t-out="this.data.mapping?.suggested ?? '—'"/>
-                    </button>
-                    <button type="button" class="btn btn-light" t-on-click="() => this.open('tp_hr_attendance.action_enti_mapping', {search_default_state_unmapped: 1})">
-                        Chưa khớp <strong t-out="this.data.mapping?.unmapped ?? '—'"/>
-                    </button>
-                </div>
-                <p t-if="!this.unmapped.length" class="o_tp_att_admin_empty">Chưa có nhân viên cần đối chiếu.</p>
+                <p t-if="!this.unmapped.length" class="o_tp_att_admin_empty">Mọi người máy chấm công ghi nhận đều đã gắn nhân viên.</p>
                 <ul t-else="" class="o_tp_att_admin_rows">
                     <li t-foreach="this.unmapped" t-as="row" t-key="row.id">
                         <div class="o_tp_att_admin_row_head">
                             <strong t-out="row.name or row.code or 'Chưa có tên'"/>
-                            <span class="o_tp_att_badge" t-att-class="row.state === 'suggested' ? 'o_info' : 'o_warn'" t-out="row.state_label"/>
+                            <span class="o_tp_att_badge o_warn" t-out="row.state_label"/>
                         </div>
                         <p t-if="row.code or row.department"><t t-out="row.code"/><t t-if="row.code and row.department"> · </t><t t-out="row.department"/></p>
-                        <p t-if="row.candidate">Đề xuất <strong t-out="row.candidate"/></p>
                         <p t-if="row.reason" t-out="row.reason"/>
-                    </li>
-                </ul>
-            </section>
-
-            <section t-if="this.data.can_view_logs" class="o_tp_att_admin_panel" aria-labelledby="tp_att_sync_logs">
-                <header>
-                    <div>
-                        <h2 id="tp_att_sync_logs">Đồng bộ gần đây</h2>
-                        <p t-if="this.data.sync_logs?.length">Hiển thị <t t-out="this.data.sync_logs.length"/> lượt gần nhất</p>
-                    </div>
-                    <button type="button" class="btn btn-outline-secondary" t-on-click="() => this.open('tp_hr_attendance.action_enti_logs')">Mở nhật ký</button>
-                </header>
-                <p t-if="!this.data.sync_logs?.length" class="o_tp_att_admin_empty">Chưa có lượt đồng bộ.</p>
-                <ul t-else="" class="o_tp_att_admin_rows">
-                    <li t-foreach="this.data.sync_logs" t-as="row" t-key="row.id">
-                        <div class="o_tp_att_admin_row_head">
-                            <strong t-out="row.at"/>
-                            <span class="o_tp_att_badge" t-att-class="row.status === 'success' ? 'o_ok' : ((row.status === 'error' or row.status === 'partial') ? 'o_warn' : 'o_muted')" t-out="row.status_label"/>
-                        </div>
-                        <p>
-                            Đã nhận <strong t-out="row.days_received"/> · Đã cập nhật <strong t-out="row.days_applied"/>
-                            <t t-if="row.duration_seconds != null"> · Thời lượng <strong t-out="row.duration_seconds"/>s</t>
-                        </p>
-                        <p t-if="row.unmapped">Chưa khớp <strong t-out="row.unmapped"/> nhân viên</p>
-                        <p t-if="row.has_warning" class="text-warning small mb-0">
-                            <t t-if="row.kept_count">Giữ nguyên <strong t-out="row.kept_count"/> dòng thuộc kỳ chốt / điều chỉnh đã duyệt</t>
-                            <t t-else="">Có cảnh báo tải ảnh hồ sơ — mở Nhật ký để xem chi tiết</t>
-                        </p>
                     </li>
                 </ul>
             </section>
         </div>
 
-        <section class="o_tp_att_admin_panel" aria-labelledby="tp_att_admin_tasks" t-if="this.data.can_review or this.data.can_lock or this.data.can_admin_edit">
+        <section class="o_tp_att_admin_panel" aria-labelledby="tp_att_admin_tasks" t-if="this.data.can_review or this.data.can_admin_edit">
             <header><h2 id="tp_att_admin_tasks">Xử lý công</h2></header>
             <div class="o_tp_att_admin_task_grid">
                 <button t-if="this.data.can_review" type="button" class="btn btn-light" t-on-click="() => this.open('tp_hr_attendance.action_review')">
                     <i class="oi" data-icon="fact_check" aria-hidden="true"/> Xử lý điều chỉnh
-                </button>
-                <button t-if="this.data.can_lock" type="button" class="btn btn-light" t-on-click="() => this.open('tp_hr_attendance.action_periods')">
-                    <i class="oi" data-icon="lock" aria-hidden="true"/> Chốt kỳ
                 </button>
             </div>
             <div t-if="this.data.can_admin_edit and this.data.employees?.length" class="o_tp_att_admin_quick_day mt-3">

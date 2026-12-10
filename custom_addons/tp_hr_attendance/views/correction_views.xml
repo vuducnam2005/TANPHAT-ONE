@@ -11,7 +11,7 @@
                 <field name="requested_out" widget="float_time" options="{'numeric': true}" invisible="operation_kind == 'clear_day' or (admin_edit and not requested_out)"/>
                 <field name="state" widget="badge" decoration-success="state == 'approved'" decoration-warning="state == 'submitted'" decoration-danger="state == 'returned'" decoration-muted="state in ('withdrawn', 'cancelled')"/>
                 <field name="reviewer_id" optional="show"/><field name="reviewed_at" optional="show"/>
-                <field name="review_note" optional="show"/><field name="is_amendment" optional="hide"/>
+                <field name="review_note" optional="show"/>
             </list>
         </field>
     </record>
@@ -31,7 +31,7 @@
                 <field name="reason" optional="show"/><field name="evidence_file" filename="evidence_name" widget="binary" optional="show" invisible="not evidence_file"/>
                 <field name="submitted_at" optional="hide"/>
                 <field name="state" widget="badge" decoration-success="state == 'approved'" decoration-warning="state == 'submitted'" decoration-danger="state == 'returned'" decoration-muted="state in ('withdrawn', 'cancelled')"/>
-                <field name="reviewer_id" optional="show"/><field name="reviewed_at" optional="hide"/><field name="is_amendment" optional="hide"/>
+                <field name="reviewer_id" optional="show"/><field name="reviewed_at" optional="hide"/>
                 <button name="action_open_approve" type="object" string="Duyệt" icon="fa-check" class="btn-link text-success" invisible="not tp_can_review"/>
                 <button name="action_open_return" type="object" string="Trả lại" icon="fa-undo" class="btn-link" invisible="not tp_can_review"/>
             </list>
@@ -45,7 +45,6 @@
             <filter name="pending" string="Chờ admin duyệt" domain="[('state', '=', 'submitted')]"/>
             <filter name="returned" string="Đã trả lại" domain="[('state', '=', 'returned')]"/>
             <filter name="withdrawn" string="Đã thu hồi" domain="[('state', '=', 'withdrawn')]"/>
-            <filter name="amendment" string="Đính chính sau chốt" domain="[('is_amendment', '=', True)]"/>
             <filter name="admin_edit" string="Admin hệ thống sửa / xóa" domain="[('admin_edit', '=', True)]"/>
             <filter name="clear_day" string="Admin hệ thống xóa công ngày" domain="[('operation_kind', '=', 'clear_day')]"/>
         </search></field>
@@ -66,14 +65,13 @@
                 <sheet>
                     <field name="tp_is_owner" invisible="1"/><field name="tp_can_review" invisible="1"/>
                     <field name="tp_can_withdraw" invisible="1"/>
-                    <field name="tp_period_locked" invisible="1"/><field name="tp_has_reviewer" invisible="1"/>
+                    <field name="tp_has_reviewer" invisible="1"/>
                     <div class="alert alert-info" role="status">Giải trình và minh chứng chỉ dành cho bạn, admin nhận duyệt (admin gốc hoặc admin được ủy quyền) và HR có quyền xem. Bảng công chung không hiển thị nội dung này.</div>
                     <div class="alert alert-info" role="status" invisible="not tp_is_owner or state not in ('draft', 'returned')">Lưu nháp chưa thay đổi bảng công. Bấm Gửi duyệt để chuyển phiếu cho admin.</div>
                     <div class="alert alert-warning" role="status" invisible="state != 'submitted'">Phiếu đang chờ admin duyệt. Giờ công chỉ thay đổi sau khi được duyệt; bạn có thể thu hồi trước khi admin xử lý.</div>
                     <div class="alert alert-secondary" role="status" invisible="state != 'withdrawn'">Đã thu hồi đề nghị. Dữ liệu công chuẩn không thay đổi; bạn có thể mở lại thành nháp để sửa hoặc tạo đề nghị mới.</div>
                     <div class="alert alert-danger" role="status" invisible="state != 'returned'">Phiếu đã bị trả lại: xem Ý kiến người xử lý bên dưới, sửa nội dung rồi Gửi duyệt lại.</div>
                     <div class="alert alert-warning" role="status" invisible="tp_has_reviewer or state not in ('draft', 'returned')">Chưa có admin đang hoạt động (ngoài bạn) để nhận duyệt. Có thể lưu nháp; hệ thống không tự chuyển phiếu cho người duyệt khác.</div>
-                    <div class="alert alert-warning" role="status" invisible="not tp_period_locked">Ngày thuộc kỳ đã chốt. Duyệt cần quyền chốt kỳ và lý do đính chính; giờ gốc được giữ trong lịch sử.</div>
                     <div class="alert alert-danger" role="status" invisible="operation_kind != 'clear_day'">Bản ghi xóa công ngày do Admin hệ thống thực hiện trực tiếp. Dữ liệu công gốc được lưu trong lịch sử; đồng bộ máy chấm công không tự khôi phục ngày này.</div>
                     <h1><field name="name" readonly="1"/></h1>
                     <group>
@@ -94,7 +92,7 @@
                             <field name="department_id" options="{'no_open': True}" groups="!hr.group_hr_user,!base.group_system"/>
                             <field name="department_id" options="{'no_create': True, 'no_create_edit': True}" context="{'form_view_ref': 'tp_hr_workspace.department_form'}" groups="hr.group_hr_user,base.group_system"/>
                             <field name="company_id" groups="base.group_multi_company" readonly="1" options="{'no_open': True}"/>
-                            <field name="version"/><field name="is_amendment"/>
+                            <field name="version"/>
                         </group>
                     </group>
                     <group string="Nội dung riêng">
@@ -141,53 +139,13 @@
     <record id="review_wizard_form" model="ir.ui.view">
         <field name="name">tp.hr.attendance.review.wizard.form</field><field name="model">tp.hr.attendance.review.wizard</field>
         <field name="arch" type="xml"><form string="Xử lý đề nghị">
-            <group><field name="correction_id" options="{'no_open': True}"/><field name="decision"/><field name="period_locked" invisible="1"/>
+            <group><field name="correction_id" options="{'no_open': True}"/><field name="decision"/>
                 <field name="employee_name"/><field name="work_date"/>
                 <label for="current_in" string="Giờ đang ghi"/><div class="o_row"><field name="current_in"/><span>–</span><field name="current_out"/></div>
                 <label for="requested_in" string="Giờ đề nghị"/><div class="o_row"><field name="requested_in" widget="float_time" options="{'numeric': true}"/><span>–</span><field name="requested_out" widget="float_time" options="{'numeric': true}"/></div>
-                <field name="note" required="decision == 'return' or period_locked" placeholder="Lý do trả lại hoặc đính chính kỳ đã chốt…"/>
+                <field name="note" required="decision == 'return'" placeholder="Lý do trả lại…"/>
             </group>
-            <div class="alert alert-warning" role="status" invisible="not period_locked">Đây là đính chính sau chốt. Phiên gốc được giữ, phiên bản kỳ và ngày công được tăng.</div>
             <footer><button name="action_confirm" type="object" string="Xác nhận xử lý" class="btn-primary"/><button string="Hủy" special="cancel"/></footer>
-        </form></field>
-    </record>
-    <record id="period_list" model="ir.ui.view">
-        <field name="name">tp.hr.attendance.period.list</field><field name="model">tp.hr.attendance.period</field>
-        <field name="arch" type="xml"><list string="Chốt kỳ công" js_class="tp_hr_table" import="0" limit="20">
-            <field name="name"/><field name="date_from"/><field name="date_to"/><field name="state" widget="badge"/>
-            <field name="day_count"/><field name="pending_count"/><field name="version"/><field name="locked_by" options="{'no_open': True}"/>
-        </list></field>
-    </record>
-    <record id="period_search" model="ir.ui.view">
-        <field name="name">tp.hr.attendance.period.search</field><field name="model">tp.hr.attendance.period</field>
-        <field name="arch" type="xml"><search><field name="name"/><field name="date_from"/><field name="date_to"/><field name="state"/><field name="locked_by"/></search></field>
-    </record>
-    <record id="period_form" model="ir.ui.view">
-        <field name="name">tp.hr.attendance.period.form</field><field name="model">tp.hr.attendance.period</field>
-        <field name="arch" type="xml"><form string="Kỳ công" duplicate="0">
-            <header><button name="action_open_lock" type="object" string="Chốt kỳ" class="btn-primary" invisible="state != 'open' or not tp_can_lock"/>
-                <button name="action_open_unlock" type="object" string="Mở lại kỳ" invisible="state != 'locked' or not tp_can_lock"/><field name="state" widget="statusbar"/>
-            </header><sheet>
-                <div class="alert alert-info" role="status">Chốt kỳ giữ nguyên kết quả đã rà soát. Công chưa có quy tắc vẫn là Chưa xác nhận; chốt kỳ không duyệt lương hoặc tăng ca.</div>
-                <field name="can_lock" invisible="1"/><field name="tp_can_lock" invisible="1"/><div class="oe_title"><label for="name" string="Tên kỳ công"/><h1><field name="name" readonly="state == 'locked'" placeholder="Ví dụ: Kỳ công tháng 11/2026"/></h1></div>
-                <group><group><field name="date_from" readonly="state == 'locked'"/><field name="date_to" readonly="state == 'locked'"/><field name="company_id" groups="base.group_multi_company" readonly="state == 'locked'" options="{'no_open': True}"/></group>
-                    <group><field name="version"/><field name="locked_by" options="{'no_open': True}"/><field name="locked_at"/></group></group>
-                <group string="Đối chiếu trước chốt"><field name="day_count"/><field name="ok_count"/><field name="missing_count"/><field name="review_count"/><field name="pending_count"/><field name="amend_count"/></group>
-                <button name="action_open_logs" type="object" string="Xem nhật ký kỳ" groups="hr.group_hr_manager,tp_hr_attendance.group_attendance_officer,base.group_system"/>
-            </sheet>
-        </form></field>
-    </record>
-    <record id="action_periods" model="ir.actions.act_window">
-        <field name="name">Chốt kỳ</field><field name="res_model">tp.hr.attendance.period</field><field name="view_mode">list,form</field><field name="search_view_id" ref="period_search"/>
-        <field name="context">{'tp_filter_profile': 'periods'}</field><field name="help" type="html"><p>HR tạo kỳ theo khoảng ngày. Người được phân công chốt kỳ rà dữ liệu và các đề nghị trước khi chốt.</p></field>
-    </record>
-    <record id="period_wizard_form" model="ir.ui.view">
-        <field name="name">tp.hr.attendance.period.wizard.form</field><field name="model">tp.hr.attendance.period.wizard</field>
-        <field name="arch" type="xml"><form string="Chốt / mở kỳ công">
-            <group><field name="period_id" options="{'no_open': True}"/><field name="operation"/><field name="day_count"/><field name="ok_count"/>
-                <field name="missing_count"/><field name="review_count"/><field name="pending_count"/>
-                <field name="reason" required="operation == 'unlock' or missing_count > 0 or review_count > 0"/>
-            </group><footer><button name="action_confirm" type="object" string="Xác nhận" class="btn-primary"/><button string="Hủy" special="cancel"/></footer>
         </form></field>
     </record>
     <record id="action_mine" model="ir.actions.client"><field name="name">Công của tôi</field><field name="tag">tp_hr_attendance.mine</field><field name="path">cong-cua-toi</field></record>

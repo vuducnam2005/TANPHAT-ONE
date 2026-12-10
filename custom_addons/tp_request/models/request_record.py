@@ -1104,12 +1104,6 @@ class TpRequest(models.Model):
                     if overlap_err:
                         errors.append({'id': 'req_leave_from', 'label': 'Trùng khoảng nghỉ', 'location': loc_lbl,
                                        'message': overlap_err})
-                    lock_err = self._tp_check_attendance_period_lock_submit(
-                        self.leave_date_from, self.leave_date_to,
-                    )
-                    if lock_err:
-                        errors.append({'id': 'req_leave_from', 'label': 'Kỳ công đã chốt', 'location': loc_lbl,
-                                       'message': lock_err})
             elif not self.leave_days_count or self.leave_days_count <= 0:
                 errors.append({'id': 'req_leave_days', 'label': 'Số ngày', 'location': loc_lbl,
                                'message': 'Số ngày đăng ký phải lớn hơn 0.'})
@@ -1123,10 +1117,6 @@ class TpRequest(models.Model):
                     if ov_trip:
                         errors.append({'id': 'req_leave_from', 'label': 'Trùng lịch công tác', 'location': loc_lbl,
                                        'message': ov_trip})
-                    lock_err = self._tp_check_attendance_period_lock_submit(self.leave_date_from, self.leave_date_to)
-                    if lock_err:
-                        errors.append({'id': 'req_leave_from', 'label': 'Kỳ công đã chốt', 'location': loc_lbl,
-                                       'message': lock_err})
         elif kind == 'late_arrival':
             loc_lbl = 'Chi tiết xin đi muộn'
             emp = self._tp_own_employee(self.requester_user_id, self.company_id) or self.requester_employee_id
@@ -1146,10 +1136,6 @@ class TpRequest(models.Model):
                 if dup_err:
                     errors.append({'id': 'req_late_date', 'label': 'Trùng đơn đi muộn', 'location': loc_lbl,
                                    'message': dup_err})
-                lock_err = self._tp_check_attendance_period_lock_submit(self.late_date, self.late_date)
-                if lock_err:
-                    errors.append({'id': 'req_late_date', 'label': 'Kỳ công đã chốt', 'location': loc_lbl,
-                                   'message': lock_err})
         elif kind == 'early_leave':
             loc_lbl = 'Chi tiết xin về sớm'
             emp = self._tp_own_employee(self.requester_user_id, self.company_id) or self.requester_employee_id
@@ -1169,10 +1155,6 @@ class TpRequest(models.Model):
                 if dup_err:
                     errors.append({'id': 'req_early_date', 'label': 'Trùng đơn về sớm', 'location': loc_lbl,
                                    'message': dup_err})
-                lock_err = self._tp_check_attendance_period_lock_submit(self.early_date, self.early_date)
-                if lock_err:
-                    errors.append({'id': 'req_early_date', 'label': 'Kỳ công đã chốt', 'location': loc_lbl,
-                                   'message': lock_err})
         elif kind == 'overtime_request':
             loc_lbl = 'Chi tiết đăng ký tăng ca'
             emp = self._tp_own_employee(self.requester_user_id, self.company_id) or self.requester_employee_id
@@ -1192,10 +1174,6 @@ class TpRequest(models.Model):
                 if ov_ot:
                     errors.append({'id': 'req_ot_from', 'label': 'Trùng khung giờ tăng ca', 'location': loc_lbl,
                                    'message': ov_ot})
-                lock_err = self._tp_check_attendance_period_lock_submit(self.ot_date, self.ot_date)
-                if lock_err:
-                    errors.append({'id': 'req_ot_date', 'label': 'Kỳ công đã chốt', 'location': loc_lbl,
-                                   'message': lock_err})
         elif kind == 'shift_swap':
             loc_lbl = 'Chi tiết đổi ca / làm bù'
             emp = self._tp_own_employee(self.requester_user_id, self.company_id) or self.requester_employee_id
@@ -1216,12 +1194,6 @@ class TpRequest(models.Model):
                 if ov_sw:
                     errors.append({'id': 'req_swap_from_date', 'label': 'Trùng đơn đổi ca / làm bù', 'location': loc_lbl,
                                    'message': ov_sw})
-                d_lo = min(self.swap_from_date, self.swap_to_date)
-                d_hi = max(self.swap_from_date, self.swap_to_date)
-                lock_err = self._tp_check_attendance_period_lock_submit(d_lo, d_lo) or self._tp_check_attendance_period_lock_submit(d_hi, d_hi)
-                if lock_err:
-                    errors.append({'id': 'req_swap_from_date', 'label': 'Kỳ công đã chốt', 'location': loc_lbl,
-                                   'message': lock_err})
         elif kind == 'expense_advance':
             if not self.requested_amount or self.requested_amount <= 0:
                 errors.append({'id': 'req_expense_amount', 'label': 'Số tiền đề nghị', 'location': 'Chi tiết chi phí',
@@ -1812,8 +1784,6 @@ class TpRequest(models.Model):
         clean_note = self._tp_require_intervention_reason(note, intervention)
         if not intervention and self.type_id.require_note_on_approve and not clean_note:
             raise UserError(_('Loại đề nghị này bắt buộc nhập ý kiến phê duyệt khi chấp thuận.'))
-        if self.handler_kind in ALL_ATTENDANCE_HANDLER_KINDS:
-            self._tp_assert_attendance_period_amendment(action_label='phê duyệt đơn', reason=clean_note)
         now = fields.Datetime.now()
         new_version = self.version + 1
         actor = self.env.user
@@ -4847,10 +4817,6 @@ class TpRequest(models.Model):
                         if ov_err:
                             field_errors.append({'id': 'req_leave_from', 'label': 'Trùng khoảng nghỉ', 'location': loc_lbl,
                                                  'message': ov_err})
-                        lk_err = checker._tp_check_attendance_period_lock_submit(d_from, d_to)
-                        if lk_err:
-                            field_errors.append({'id': 'req_leave_from', 'label': 'Kỳ công đã chốt', 'location': loc_lbl,
-                                                 'message': lk_err})
                 elif rtype.handler_kind == 'business_trip':
                     if lf and lt and lt >= lf:
                         d_from = fields.Date.from_string(lf)
@@ -4871,10 +4837,6 @@ class TpRequest(models.Model):
                             if ov_trip:
                                 field_errors.append({'id': 'req_leave_from', 'label': 'Trùng lịch công tác', 'location': loc_lbl,
                                                      'message': ov_trip})
-                            lk_err = checker._tp_check_attendance_period_lock_submit(d_from, d_to)
-                            if lk_err:
-                                field_errors.append({'id': 'req_leave_from', 'label': 'Kỳ công đã chốt', 'location': loc_lbl,
-                                                     'message': lk_err})
                     if not (payload.get('trip_destination') or '').strip():
                         field_errors.append({'id': 'req_trip_dest', 'label': 'Địa điểm công tác', 'location': loc_lbl,
                                              'message': 'Vui lòng nhập Địa điểm / Tuyến công tác.'})
@@ -4906,10 +4868,6 @@ class TpRequest(models.Model):
                         if dup_err:
                             field_errors.append({'id': 'req_late_date', 'label': 'Trùng đơn đi muộn', 'location': loc_lbl,
                                                  'message': dup_err})
-                        lk_err = checker._tp_check_attendance_period_lock_submit(d_late, d_late)
-                        if lk_err:
-                            field_errors.append({'id': 'req_late_date', 'label': 'Kỳ công đã chốt', 'location': loc_lbl,
-                                                 'message': lk_err})
             elif rtype.handler_kind == 'early_leave':
                 loc_lbl = 'Chi tiết xin về sớm'
                 ed_raw = (payload.get('early_date') or '').strip()
@@ -4938,10 +4896,6 @@ class TpRequest(models.Model):
                         if dup_err:
                             field_errors.append({'id': 'req_early_date', 'label': 'Trùng đơn về sớm', 'location': loc_lbl,
                                                  'message': dup_err})
-                        lk_err = checker._tp_check_attendance_period_lock_submit(d_early, d_early)
-                        if lk_err:
-                            field_errors.append({'id': 'req_early_date', 'label': 'Kỳ công đã chốt', 'location': loc_lbl,
-                                                 'message': lk_err})
             elif rtype.handler_kind == 'overtime_request':
                 loc_lbl = 'Chi tiết đăng ký tăng ca'
                 od_raw = (payload.get('ot_date') or '').strip()
@@ -4973,10 +4927,6 @@ class TpRequest(models.Model):
                         if ov_ot:
                             field_errors.append({'id': 'req_ot_from', 'label': 'Trùng khung giờ tăng ca', 'location': loc_lbl,
                                                  'message': ov_ot})
-                        lk_err = checker._tp_check_attendance_period_lock_submit(d_ot, d_ot)
-                        if lk_err:
-                            field_errors.append({'id': 'req_ot_date', 'label': 'Kỳ công đã chốt', 'location': loc_lbl,
-                                                 'message': lk_err})
             elif rtype.handler_kind == 'shift_swap':
                 loc_lbl = 'Chi tiết đổi ca / làm bù'
                 sf_raw = (payload.get('swap_from_date') or '').strip()
@@ -5013,13 +4963,6 @@ class TpRequest(models.Model):
                         if ov_sw:
                             field_errors.append({'id': 'req_swap_from_date', 'label': 'Trùng đơn đổi ca / làm bù', 'location': loc_lbl,
                                                  'message': ov_sw})
-                        lk_err = (
-                            checker._tp_check_attendance_period_lock_submit(d_sf, d_sf)
-                            or checker._tp_check_attendance_period_lock_submit(d_st, d_st)
-                        )
-                        if lk_err:
-                            field_errors.append({'id': 'req_swap_from_date', 'label': 'Kỳ công đã chốt', 'location': loc_lbl,
-                                                 'message': lk_err})
             elif rtype.handler_kind == 'expense_advance':
                 try:
                     amt = float(payload.get('requested_amount') or 0)
@@ -5253,16 +5196,12 @@ class TpRequest(models.Model):
                 approve_needs_admin_choice = bool(is_last_vote and nxt and nxt.approver_rule in ADMIN_LEVEL_RULES and not nxt.eligible_user_ids)
 
         # Attendance correction & supplement: live Direct Manager OR System Admin / Supreme Admin (DEC-081)
-        att_period_locked = False
-        att_can_lock = False
         if rec.handler_kind in ATTENDANCE_BRIDGE_HANDLER_KINDS and rec.attendance_correction_id:
             corr = rec.attendance_correction_id
-            att_period_locked = bool(corr.tp_period_locked)
             is_live_rev = bool(
                 rec.approval_state == 'pending' and not is_owner
                 and corr._tp_is_live_reviewer(user=user),
             )
-            att_can_lock = bool(is_live_rev and corr.tp_can_review)
             can_approve = bool(corr.tp_can_review)
             can_return = is_live_rev
             can_reject = is_live_rev
@@ -5798,8 +5737,6 @@ class TpRequest(models.Model):
                 'current_out': rec.att_current_out or '—',
                 'supplement_kind': rec.att_supplement_kind or 'missing_out',
                 'supplement_kind_label': dict(ATT_SUPPLEMENT_KINDS).get(rec.att_supplement_kind, ''),
-                'period_locked': att_period_locked,
-                'can_lock_amend': att_can_lock,
                 'correction_code': rec.attendance_correction_id.sudo().name if rec.attendance_correction_id else '',
             },
             'equipment': {

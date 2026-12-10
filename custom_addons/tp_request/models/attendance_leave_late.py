@@ -38,9 +38,6 @@ from .request_common import (
     resolve_employee_effective_day_schedule,
 )
 from odoo.addons.tp_hr_attendance.models.attendance_common import (
-    can as att_can,
-)
-from odoo.addons.tp_hr_attendance.models.attendance_common import (
     internal as att_internal,
 )
 
@@ -319,64 +316,6 @@ class TpRequestAttendanceLeaveLate(models.Model):
             return min(self.swap_from_date, self.swap_to_date), max(self.swap_from_date, self.swap_to_date)
         return False, False
 
-    def _tp_locked_attendance_periods(self, date_from, date_to):
-        if not date_from or not date_to or 'tp.hr.attendance.period' not in self.env:
-            return self.env.get('tp.hr.attendance.period', [])
-        company = self.company_id or self.env.company
-        return self.env['tp.hr.attendance.period'].sudo().search([
-            ('company_id', '=', company.id),
-            ('state', '=', 'locked'),
-            ('date_from', '<=', date_to),
-            ('date_to', '>=', date_from),
-        ], order='date_from asc')
-
-    def _tp_check_attendance_period_lock_submit(self, date_from, date_to):
-        locked = self._tp_locked_attendance_periods(date_from, date_to)
-        if locked:
-            names = ', '.join(p.name or f'{format_date_vn(p.date_from)}–{format_date_vn(p.date_to)}' for p in locked[:2])
-            return _(
-                'Khoảng thời gian nằm trong kỳ chấm công đã chốt (%(periods)s). '
-                'Không thể tự gửi đơn áp dụng vào kỳ đã chốt; vui lòng liên hệ Admin hệ thống.',
-                periods=names,
-            )
-        return ''
-
-    def _tp_assert_attendance_period_amendment(self, action_label='xử lý đơn', reason=''):
-        """Protect locked attendance periods on approve/invalidate without silently reopening periods."""
-        self.ensure_one()
-        d_from, d_to = self._tp_affected_attendance_range()
-        locked = self._tp_locked_attendance_periods(d_from, d_to)
-        if not locked:
-            return
-        can_lock = bool(att_can(self.env, 'lock', self.company_id)) if 'tp.hr.attendance.period' in self.env else False
-        if not can_lock or not is_original_admin_user(self.env.user, company=self.company_id, lock=True):
-            names = ', '.join(p.name or f'{format_date_vn(p.date_from)}–{format_date_vn(p.date_to)}' for p in locked[:2])
-            raise UserError(_(
-                'Không thể %(action)s vì ngày công thuộc kỳ chấm công đã chốt (%(periods)s). '
-                'Chỉ Admin hệ thống có quyền quản lý kỳ chốt mới được can thiệp kèm lý do.',
-                action=action_label, periods=names,
-            ))
-        clean = (reason or '').strip()
-        if not clean:
-            raise UserError(_(
-                'Ngày công thuộc kỳ chấm công đã chốt. Bắt buộc nhập lý do rõ ràng để ghi nhận nhật ký điều chỉnh kỳ chốt.',
-            ))
-        # Record immutable period amendment audit and bump period version WITHOUT opening the period!
-        if 'tp.hr.attendance.log' in self.env:
-            for period in locked:
-                att_internal(period).write({'version': (period.version or 1) + 1})
-                self.env['tp.hr.attendance.log']._tp_log(period, 'period_amend', {
-                    'request_id': self.id,
-                    'request_code': self.code,
-                    'handler_kind': self.handler_kind,
-                    'action': action_label,
-                    'employee_id': self.requester_employee_id.id or False,
-                    'reason': clean,
-                    'period_version': period.version,
-                    'date_from': d_from.isoformat() if d_from else '',
-                    'date_to': d_to.isoformat() if d_to else '',
-                })
-
     def _tp_sync_attendance_derived_fields(self):
         """Synchronize backend-computed fields for leave_request and late_arrival drafts cleanly."""
         self.ensure_one()
@@ -590,7 +529,7 @@ class TpRequestAttendanceLeaveLate(models.Model):
             return 'Đã áp dụng hạn mức về sớm cho phép để tách rõ về sớm thực tế / được phép / vượt; giữ nguyên giờ chấm gốc.'
         if hk in ATTENDANCE_BRIDGE_HANDLER_KINDS:
             code = self.attendance_correction_id.sudo().name if self.attendance_correction_id else ''
-            return f'Đã cập nhật phiên giờ công được duyệt ({code}) vào bảng công; lưu vết giờ gốc và bảo vệ trước đồng bộ ENTI.'
+            return f'Đã cập nhật phiên giờ công được duyệt ({code}) vào bảng công; lưu vết giờ gốc và bảo vệ trước đồng bộ chấm công.'
         if hk == 'business_trip':
             lbl = dict(TRIP_KINDS).get(self.trip_kind or 'business_trip', 'Công tác')
             return f'Đã ghi nhận căn cứ {lbl.lower()} trên bảng công; không tự tạo giờ chấm máy giả.'
@@ -782,14 +721,12 @@ class TpRequestAttendanceLeaveLate(models.Model):
         )
         route = preview.get('route') or {}
         overlap_error = ''
-        period_lock_error = ''
         if calc.get('ok'):
             checker = self.new({'company_id': company.id, 'requester_user_id': user.id})
             overlap_error = checker._tp_check_leave_overlap(
                 emp, d_from, d_to, unit, working_dates=calc.get('working_dates'),
                 exclude_id=int(request_id or 0),
             )
-            period_lock_error = checker._tp_check_attendance_period_lock_submit(d_from, d_to)
 
         return {
             'type_id': rtype.id if rtype else False,
@@ -834,7 +771,6 @@ class TpRequestAttendanceLeaveLate(models.Model):
                 'excluded_dates': calc.get('excluded_dates') or [],
             },
             'overlap_error': overlap_error,
-            'period_lock_error': period_lock_error,
             'leave_balance_configured': False,
             'leave_balance_note': 'Hệ thống hiện chưa thiết lập quỹ số dư phép năm; đơn vẫn được duyệt và đồng bộ đầy đủ lên bảng công.',
         }
@@ -862,7 +798,6 @@ class TpRequestAttendanceLeaveLate(models.Model):
         route = preview.get('route') or {}
         checker = self.new({'company_id': company.id, 'requester_user_id': user.id})
         overlap_error = checker._tp_check_late_overlap(emp, d_late, exclude_id=int(request_id or 0))
-        period_lock_error = checker._tp_check_attendance_period_lock_submit(d_late, d_late)
 
         return {
             'type_id': rtype.id if rtype else False,
@@ -904,7 +839,6 @@ class TpRequestAttendanceLeaveLate(models.Model):
                 'schedule_note': calc.get('schedule_note') or '',
             },
             'overlap_error': overlap_error,
-            'period_lock_error': period_lock_error,
         }
 
     @api.model
@@ -1082,9 +1016,8 @@ class TpRequestAttendanceLeaveLate(models.Model):
                 d_to = d_from
             calc = compute_leave_workdays(self.env, company, dept, d_from, d_to, unit) if (d_from and d_to) else {'ok': False, 'error': ''}
             ov = checker._tp_check_leave_overlap(emp, d_from, d_to, unit, working_dates=calc.get('working_dates'), exclude_id=req_id) if calc.get('ok') else ''
-            lk = checker._tp_check_attendance_period_lock_submit(d_from, d_to) if (d_from and d_to) else ''
             return {
-                'ok': bool(calc.get('ok') and not ov and not lk),
+                'ok': bool(calc.get('ok') and not ov),
                 'calculation': {
                     'ok': bool(calc.get('ok')),
                     'error': calc.get('error') or '',
@@ -1095,16 +1028,14 @@ class TpRequestAttendanceLeaveLate(models.Model):
                     'excluded_dates': calc.get('excluded_dates') or [],
                 },
                 'overlap_error': ov,
-                'period_lock_error': lk,
             }
 
         if handler_kind == 'late_arrival':
             d_late = fields.Date.from_string(params['late_date']) if params.get('late_date') else None
             calc = compute_late_arrival_details(self.env, emp, company, d_late, params.get('late_expected_time') or '', exclude_request_id=req_id or None) if d_late else {'ok': False, 'error': ''}
             ov = checker._tp_check_late_overlap(emp, d_late, exclude_id=req_id) if d_late else ''
-            lk = checker._tp_check_attendance_period_lock_submit(d_late, d_late) if d_late else ''
             return {
-                'ok': bool(calc.get('ok') and not ov and not lk),
+                'ok': bool(calc.get('ok') and not ov),
                 'calculation': {
                     'ok': bool(calc.get('ok')),
                     'error': calc.get('error') or '',
@@ -1116,16 +1047,14 @@ class TpRequestAttendanceLeaveLate(models.Model):
                     'schedule_note': calc.get('schedule_note') or '',
                 },
                 'overlap_error': ov,
-                'period_lock_error': lk,
             }
 
         if handler_kind == 'early_leave':
             d_early = fields.Date.from_string(params['early_date']) if params.get('early_date') else None
             calc = compute_early_leave_details(self.env, emp, company, d_early, params.get('early_expected_time') or '', exclude_request_id=req_id or None) if d_early else {'ok': False, 'error': ''}
             ov = checker._tp_check_early_overlap(emp, d_early, exclude_id=req_id) if d_early else ''
-            lk = checker._tp_check_attendance_period_lock_submit(d_early, d_early) if d_early else ''
             return {
-                'ok': bool(calc.get('ok') and not ov and not lk),
+                'ok': bool(calc.get('ok') and not ov),
                 'calculation': {
                     'ok': bool(calc.get('ok')),
                     'error': calc.get('error') or '',
@@ -1137,7 +1066,6 @@ class TpRequestAttendanceLeaveLate(models.Model):
                     'schedule_note': calc.get('schedule_note') or '',
                 },
                 'overlap_error': ov,
-                'period_lock_error': lk,
             }
 
         if handler_kind in ATTENDANCE_BRIDGE_HANDLER_KINDS:
@@ -1156,9 +1084,6 @@ class TpRequestAttendanceLeaveLate(models.Model):
                 ], limit=1)
                 if pending_corr and (not req_id or pending_corr.tp_request_id.id != req_id):
                     ov = f'Ngày {format_date_vn(d_work)} đã có phiếu {pending_corr.name} đang chờ duyệt.'
-            lk = ''
-            if d_work and self._tp_locked_attendance_periods(d_work, d_work):
-                lk = f'Ngày {format_date_vn(d_work)} thuộc kỳ công đã chốt; khi phê duyệt cần Admin hệ thống có quyền kỳ chốt kèm lý do đính chính.'
             return {
                 'ok': not bool(err or ov),
                 'calculation': {
@@ -1168,7 +1093,6 @@ class TpRequestAttendanceLeaveLate(models.Model):
                     'current_out': cur_out,
                 },
                 'overlap_error': ov,
-                'period_lock_warning': lk,
             }
 
         if handler_kind == 'business_trip':
@@ -1176,9 +1100,8 @@ class TpRequestAttendanceLeaveLate(models.Model):
             d_to = fields.Date.from_string(params['leave_date_to']) if params.get('leave_date_to') else d_from
             calc = compute_business_trip_details(self.env, company, dept, d_from, d_to) if (d_from and d_to) else {'ok': False, 'error': ''}
             ov = checker._tp_check_business_trip_overlap(emp, d_from, d_to, exclude_id=req_id) if calc.get('ok') else ''
-            lk = checker._tp_check_attendance_period_lock_submit(d_from, d_to) if (d_from and d_to) else ''
             return {
-                'ok': bool(calc.get('ok') and not ov and not lk),
+                'ok': bool(calc.get('ok') and not ov),
                 'calculation': {
                     'ok': bool(calc.get('ok')),
                     'error': calc.get('error') or '',
@@ -1186,7 +1109,6 @@ class TpRequestAttendanceLeaveLate(models.Model):
                     'working_dates': calc.get('working_dates') or [],
                 },
                 'overlap_error': ov,
-                'period_lock_error': lk,
             }
 
         if handler_kind == 'overtime_request':
@@ -1196,9 +1118,8 @@ class TpRequestAttendanceLeaveLate(models.Model):
                 exclude_request_id=req_id or None,
             ) if d_ot else {'ok': False, 'error': ''}
             ov = checker._tp_check_overtime_overlap(emp, d_ot, calc.get('time_from'), calc.get('time_to'), exclude_id=req_id) if calc.get('ok') else ''
-            lk = checker._tp_check_attendance_period_lock_submit(d_ot, d_ot) if d_ot else ''
             return {
-                'ok': bool(calc.get('ok') and not ov and not lk),
+                'ok': bool(calc.get('ok') and not ov),
                 'calculation': {
                     'ok': bool(calc.get('ok')),
                     'error': calc.get('error') or '',
@@ -1207,7 +1128,6 @@ class TpRequestAttendanceLeaveLate(models.Model):
                     'day_kind_note': calc.get('day_kind_note') or '',
                 },
                 'overlap_error': ov,
-                'period_lock_error': lk,
             }
 
         if handler_kind == 'shift_swap':
@@ -1219,12 +1139,8 @@ class TpRequestAttendanceLeaveLate(models.Model):
                 exclude_request_id=req_id or None,
             ) if (d_from and d_to) else {'ok': False, 'error': ''}
             ov = checker._tp_check_shift_swap_overlap(emp, d_from, d_to, exclude_id=req_id) if calc.get('ok') else ''
-            lk = (
-                (checker._tp_check_attendance_period_lock_submit(d_from, d_from) if d_from else '')
-                or (checker._tp_check_attendance_period_lock_submit(d_to, d_to) if d_to else '')
-            )
             return {
-                'ok': bool(calc.get('ok') and not ov and not lk),
+                'ok': bool(calc.get('ok') and not ov),
                 'calculation': {
                     'ok': bool(calc.get('ok')),
                     'error': calc.get('error') or '',
@@ -1233,7 +1149,6 @@ class TpRequestAttendanceLeaveLate(models.Model):
                     'same_day': bool(calc.get('same_day')),
                 },
                 'overlap_error': ov,
-                'period_lock_error': lk,
             }
 
         return {'ok': False, 'calculation': {'ok': False, 'error': 'Loại yêu cầu không hợp lệ.'}}

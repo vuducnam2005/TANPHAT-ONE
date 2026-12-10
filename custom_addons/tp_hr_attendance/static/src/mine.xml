@@ -142,7 +142,7 @@
             </div>
         </section>
 
-        <!-- C. Compact Summary Strip (Period metrics vs Excel source late totals clearly separated) -->
+        <!-- C. Compact Summary Strip (period metrics and late totals) -->
         <section class="o_tp_mine_summary" aria-label="Tóm tắt công trong kỳ">
             <div class="o_tp_mine_summary_group" aria-label="Tổng hợp kỳ đang xem">
                 <article class="o_tp_mine_stat o_stat_ok">
@@ -177,11 +177,10 @@
                 </button>
             </div>
 
-            <div class="o_tp_mine_summary_group o_group_excel" t-att-aria-label="this.lateOrigin === 'excel' ? 'Tổng đi muộn theo kỳ nguồn Excel' : 'Tổng đi muộn trong kỳ đang xem'">
+            <div class="o_tp_mine_summary_group o_group_excel" aria-label="Tổng đi muộn trong kỳ đang xem">
                 <article class="o_tp_mine_stat o_stat_excel">
                     <div class="o_tp_mine_stat_top">
                         <span class="o_tp_mine_stat_label">Số lần đi muộn</span>
-                        <span t-if="this.lateOrigin === 'excel'" class="o_tp_mine_source_tag">Kỳ nguồn Excel</span>
                     </div>
                     <div class="o_tp_mine_stat_val">
                         <strong t-if="this.late.state === 'exact'" t-out="this.late.count"/>
@@ -191,26 +190,19 @@
                     <p t-if="this.late.state === 'exact' and this.late.note" class="o_tp_mine_stat_note o_note_exact" t-out="this.late.note"/>
                     <p t-else="" class="o_tp_mine_stat_note">
                         <t t-out="this.late.text"/>
-                        <button t-if="this.latePeriodHint" type="button" class="o_tp_mine_inline_link" t-on-click="() => this.openFilePeriod(this.latePeriodHint)">
-                            Xem kỳ <t t-out="this.latePeriodHint.label"/>
-                        </button>
                     </p>
                 </article>
 
                 <article class="o_tp_mine_stat o_stat_excel">
                     <div class="o_tp_mine_stat_top">
                         <span class="o_tp_mine_stat_label">Tổng phút đi muộn</span>
-                        <span t-if="this.lateOrigin === 'excel'" class="o_tp_mine_source_tag">Kỳ nguồn Excel</span>
                     </div>
                     <div class="o_tp_mine_stat_val">
                         <strong t-if="this.late.state === 'exact'" t-out="this.late.minutes"/>
                         <strong t-else="" class="o_val_na">—</strong>
                         <span t-if="this.late.state === 'exact'" class="o_tp_mine_stat_unit">phút</span>
                     </div>
-                    <p t-if="this.lateOrigin === 'excel'" class="o_tp_mine_stat_note o_note_exact">
-                        Tổng kỳ <t t-out="this.late.source"/> · không tính lại theo bộ lọc ngày
-                    </p>
-                    <p t-elif="this.lateOrigin === 'enti'" class="o_tp_mine_stat_note o_note_exact">
+                    <p t-if="this.lateOrigin === 'device'" class="o_tp_mine_stat_note o_note_exact">
                         <t t-if="this.late.has_excused">
                             Cho phép: <strong t-out="this.late.excused_minutes"/>p · Vượt: <strong t-out="this.late.unexcused_minutes"/>p
                         </t>
@@ -275,9 +267,6 @@
                         <strong t-out="chip.label"/>
                         <i class="oi" data-icon="close" aria-hidden="true"/>
                     </button>
-                    <span t-if="this.lateOrigin === 'excel'" class="o_tp_mine_filter_late_note">
-                        Tổng đi muộn giữ nguyên theo toàn bộ kỳ nguồn Excel (<t t-out="this.late.source"/>).
-                    </span>
                 </div>
             </div>
 
@@ -412,11 +401,6 @@
                                                 <i class="oi" data-icon="history" aria-hidden="true"/>
                                                 Cập nhật: <strong t-out="row.updated_at"/>
                                             </span>
-                                            <span class="o_tp_mine_detail_tag" t-att-class="row.lock_state === 'locked' ? 'o_tag_locked' : ''">
-                                                <i class="oi" t-att-data-icon="row.lock_state === 'locked' ? 'lock' : 'lock_open'" aria-hidden="true"/>
-                                                <t t-if="row.lock_state === 'locked'">Kỳ đã chốt</t>
-                                                <t t-else="">Kỳ đang mở</t>
-                                            </span>
                                             <div class="d-flex flex-wrap gap-2 ms-auto">
                                                 <button t-if="this.data.can_admin_edit and !row.future" type="button"
                                                     class="btn btn-sm btn-outline-primary"
@@ -430,12 +414,12 @@
                                                     <i class="oi" data-icon="delete" aria-hidden="true"/>
                                                     <span>Xóa công ngày này</span>
                                                 </button>
-                                                <button t-if="this.hasAttReqDialogs and row.lock_state !== 'locked'" type="button" class="btn btn-sm btn-outline-primary"
+                                                <button t-if="this.hasAttReqDialogs" type="button" class="btn btn-sm btn-outline-primary"
                                                     t-on-click="() => this.openCreateAttRequest(row.date)">
                                                     <i class="oi" data-icon="add_circle" aria-hidden="true"/>
                                                     <span>Tạo yêu cầu cho ngày này</span>
                                                 </button>
-                                                <button t-if="row.lock_state !== 'locked' and !row.future and !this.hasAttReqDialogs" type="button" class="btn btn-sm o_tp_mine_btn_secondary"
+                                                <button t-if="!row.future and !this.hasAttReqDialogs" type="button" class="btn btn-sm o_tp_mine_btn_secondary"
                                                     t-on-click="() => this.openRequest(row.date)">
                                                     <i class="oi" data-icon="edit_note" aria-hidden="true"/>
                                                     <span>Đề nghị điều chỉnh ngày này</span>
@@ -502,7 +486,7 @@
                                                             class="btn btn-sm btn-outline-secondary" t-on-click="() => this.reopenDraft(req, row.date)">
                                                             Mở lại nháp
                                                         </button>
-                                                        <button t-if="req.state === 'withdrawn' and row.lock_state !== 'locked' and !row.future" type="button"
+                                                        <button t-if="req.state === 'withdrawn' and !row.future" type="button"
                                                             class="btn btn-sm btn-outline-primary" t-on-click="() => this.openRequest(row.date)">
                                                             Tạo đề nghị mới
                                                         </button>

@@ -625,7 +625,7 @@ class TpAiAssistant(models.AbstractModel):
     def _tp_bootstrap_metadata(self, profile):
         """Role-scoped branding, subtitles, scope badges, and capabilities without technical leaks."""
         is_admin = bool(profile.get('is_admin'))
-        is_hr_or_att = bool(profile.get('is_hr') or profile.get('is_attendance_officer'))
+        is_hr_or_att = bool(profile.get('is_hr'))
         is_mgr = bool(profile.get('managed_department_ids'))
         if is_admin:
             subtitle = 'Hỗ trợ tra cứu & điều hành toàn hệ thống'

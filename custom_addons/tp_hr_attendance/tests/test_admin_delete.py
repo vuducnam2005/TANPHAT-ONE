@@ -6,7 +6,7 @@ import base64
 import json
 import os
 import subprocess
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timedelta
 from io import BytesIO
 from pathlib import Path
 from unittest.mock import patch
@@ -17,11 +17,12 @@ from odoo import Command, fields
 from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.tests import HttpCase, tagged
 
-from .common import AttendanceCase, report
+from .common import AttendanceCase
 from odoo.addons.tp_hr_attendance.models.attendance_common import (
     DEFAULT_TZ,
     internal,
     local_to_utc,
+    local_today,
 )
 from odoo.addons.tp_organization.models.hr_employee import _ROSTER_WRITE
 
@@ -136,16 +137,6 @@ class TestAttendanceAdminDelete(AttendanceCase):
             rec = EntiDay.create(vals)
         rec._tp_project_to_canonical()
         return rec
-
-    def _upload_excel(self, employee, work_date, clock_in, clock_out, late=None):
-        row = {'code': employee.tp_source_code or '991', 'name': employee.name, 'times': [(clock_in, clock_out)]}
-        if late is not None:
-            row['late'] = late
-        raw = report([row], work_date, 1, late=late is not None)
-        res = self.env_for(self.manager)['tp.hr.attendance.batch']._tp_upload_files({
-            'files': [{'file_name': f'syn-{work_date.isoformat()}.xlsx', 'data': base64.b64encode(raw).decode()}],
-        })
-        self.assertEqual(res['error_count'], 0, res)
 
     def _as_corr(self, user, company=None):
         return self.env_for(user)['tp.hr.attendance.correction'].with_company(company or self.company)
@@ -312,12 +303,9 @@ class TestAttendanceAdminDelete(AttendanceCase):
         Day._tp_refresh(self.company, {(self.emp_a.id, MON_DAY)})
         self.assertFalse(self.day(self.emp_a, MON_DAY))
 
-        # Excel re-import does NOT restore and does NOT open bogus issues
-        self._upload_excel(self.emp_a, MON_DAY, '08:45', '17:15', late=(1, 15))
+        # A repeated device sync with other values for the cleared day does NOT restore it either
+        self._seed_enti_day(self.emp_a, MON_DAY, '08:45', '17:15', di_muon=15)
         self.assertFalse(self.day(self.emp_a, MON_DAY))
-        self.assertFalse(self.env['tp.hr.attendance.line'].sudo().search([
-            ('employee_id', '=', self.emp_a.id), ('work_date', '=', MON_DAY), ('issue_open', '=', True),
-        ]))
 
         # (B) Missing-out ENTI day + missing-in ENTI day
         d_miss_out = date(2026, 11, 10)
@@ -442,7 +430,10 @@ class TestAttendanceAdminDelete(AttendanceCase):
                 operation_token=tok,
             )
 
-        # Pending employee request blocks admin delete AND edit
+        # Pending employee request blocks admin delete AND edit (DEC-081: the owner needs a valid direct manager to submit)
+        lead_user = self._make_user('attdel.synthetic.lead05', 'Synthetic Lead 05')
+        lead = self._make_employee('Synthetic Lead 05', 'TP906', department=self.dept, user=lead_user)
+        self.emp_a.sudo().write({'parent_id': lead.id})
         self._seed_enti_day(self.emp_a, TUE_DAY, '08:00', '17:00')
         req = self._as_corr(self.viewer).create({
             'work_date': TUE_DAY, 'requested_in': 8.0, 'requested_out': 17.5, 'reason': 'Synthetic pending',
@@ -469,55 +460,31 @@ class TestAttendanceAdminDelete(AttendanceCase):
     def as_user_corr(self, user, rec):
         return self._as_corr(user).browse(rec.id)
 
-    # ------------------------------------------------- 13: locked period + audit
-    def test_06_locked_period_delete_amendment_and_audit_log(self):
-        """Deleting inside a locked period increments period version, logs period_amend + full audit snapshot."""
+    # ------------------------------------------------- 13: audit snapshot (ATT-PRUNE-001: no period lock)
+    def test_06_delete_keeps_audit_snapshot_without_period_lock(self):
+        """Deleting a day records the full before/after snapshot on the correction; no period or amendment exists."""
         Sup = self._as_corr(self.supreme)
         self._seed_enti_day(self.emp_a, MON_DAY, '08:05', '17:10', di_muon=0)
 
-        period = self.env['tp.hr.attendance.period'].with_user(self.supreme).with_company(self.company).create({
-            'name': 'Synthetic Kỳ Chốt Tháng 11', 'date_from': date(2026, 11, 1), 'date_to': date(2026, 11, 30),
-        })
-        period._tp_lock('Chốt kỳ synthetic')
-        v_before = period.version
-
         info = Sup.tp_admin_edit_info(self.emp_a.id, MON_DAY.isoformat())
-        self.assertTrue(info['locked'])
-        self.assertEqual(info['period_name'], 'Synthetic Kỳ Chốt Tháng 11')
+        self.assertNotIn('locked', info)
+        self.assertNotIn('period_name', info)
 
         res = Sup.tp_admin_delete_day(
-            self.emp_a.id, MON_DAY.isoformat(), 'Đính chính xóa công sau chốt kỳ',
+            self.emp_a.id, MON_DAY.isoformat(), 'Xóa công nhập nhầm',
             expected_digest=info['state_digest'],
         )
-        self.assertTrue(res['amendment'])
-        period.invalidate_recordset()
-        self.assertEqual(period.version, v_before + 1)
+        self.assertNotIn('amendment', res)
         self.assertFalse(self.day(self.emp_a, MON_DAY))
 
         corr = self.env['tp.hr.attendance.correction'].sudo().browse(res['id'])
-        self.assertTrue(corr.is_amendment)
-        self.assertEqual(corr.period_id, period)
+        self.assertNotIn('period_id', corr._fields)
+        self.assertNotIn('is_amendment', corr._fields)
         self.assertEqual(corr.before_snapshot['in'], '08:05')
         self.assertEqual(corr.before_snapshot['out'], '17:10')
         self.assertTrue(corr.after_snapshot['cleared'])
         self.assertTrue(corr.source_ref)
-
-        # Verify both audit logs exist with full fields
-        logs_corr = self.env['tp.hr.attendance.log'].sudo().search([
-            ('model', '=', 'tp.hr.attendance.correction'), ('res_id', '=', corr.id),
-            ('action', '=', 'correction_admin_delete'),
-        ])
-        self.assertEqual(len(logs_corr), 1)
-        self.assertEqual(logs_corr.actor_id, self.supreme)
-        self.assertIn('Đính chính xóa công sau chốt kỳ', logs_corr.detail)
-        self.assertIn('08:05', logs_corr.detail)
-        self.assertIn('17:10', logs_corr.detail)
-
-        logs_period = self.env['tp.hr.attendance.log'].sudo().search([
-            ('model', '=', 'tp.hr.attendance.period'), ('res_id', '=', period.id),
-            ('action', '=', 'period_amend'),
-        ])
-        self.assertTrue(any('clear_day' in (log.detail or '') for log in logs_period))
+        self.assertEqual(corr.reason, 'Xóa công nhập nhầm')
 
     # ------------------------------------------------- 14-16: Saturday, Excel, Bridge, TZ
     def test_07_saturday_schedule_rules_cross_screen_excel_and_bridge_parity(self):
@@ -616,8 +583,8 @@ class TestAttendanceAdminDelete(AttendanceCase):
             cells_pm, _ = Day._tp_presence(self.company, [self.emp_a.id], SAT_DAY, SAT_DAY, SAT_DAY)
             self.assertEqual(cells_pm[self.emp_a.id, SAT_DAY]['state'], 'absent')
 
-    def test_08_timezone_boundary_and_excel_late_honesty(self):
-        """Asia/Ho_Chi_Minh midnight boundary (00:10+07 = previous UTC day) and historical Excel late total honesty."""
+    def test_08_timezone_boundary_and_late_honesty(self):
+        """Asia/Ho_Chi_Minh midnight boundary (00:10+07 = previous UTC day) and late total honesty after a delete."""
         Sup = self._as_corr(self.supreme)
         Day = self._as_day(self.supreme)
 
@@ -627,19 +594,21 @@ class TestAttendanceAdminDelete(AttendanceCase):
         with patch.object(fields.Datetime, 'now', return_value=datetime(2026, 12, 4, 17, 10, 0)):
             res = Sup.tp_admin_delete_day(self.emp_a.id, '2026-12-05', 'Xóa đúng ngày 05/12 theo giờ VN')
             self.assertEqual(res['work_date'], '2026-12-05')
-            with self.assertRaises(ValidationError):
-                Sup.tp_admin_delete_day(self.emp_a.id, '2026-12-06', 'Ngày tương lai giờ VN')
+        # local_today() reads the real clock: tomorrow in Asia/Ho_Chi_Minh is always a future day.
+        tomorrow = (local_today(DEFAULT_TZ) + timedelta(days=1)).isoformat()
+        with self.assertRaises(ValidationError):
+            Sup.tp_admin_delete_day(self.emp_a.id, tomorrow, 'Ngày tương lai giờ VN')
         # 2026-12-04 must stay completely untouched
         self.assertEqual(self.day(self.emp_a, date(2026, 12, 4)).in_time, '08:00')
         self.assertFalse(self.day(self.emp_a, date(2026, 12, 5)))
 
-        # Historical Excel-only period with late total (1, 12): deleting the only punched day yields exact 0 (never stale 12!)
-        self._upload_excel(self.emp_b, MON_DAY, '08:42', '17:00', late=(1, 12))
+        # A device day with 12 late minutes: deleting the only punched day yields exact 0 (never stale 12!)
+        self._seed_enti_day(self.emp_b, MON_DAY, '08:42', '17:00', di_muon=12)
         sheet_before = Day.tp_sheet({'mode': 'range', 'from': MON_DAY.isoformat(), 'to': MON_DAY.isoformat()})
         row_b_before = next(r for r in sheet_before['rows'] if r['id'] == self.emp_b.id)
         self.assertEqual((row_b_before['late']['state'], row_b_before['late']['minutes']), ('exact', 12))
 
-        Sup.tp_admin_delete_day(self.emp_b.id, MON_DAY.isoformat(), 'Xóa công từ lịch sử Excel')
+        Sup.tp_admin_delete_day(self.emp_b.id, MON_DAY.isoformat(), 'Xóa công ngày không đi làm')
         sheet_after = Day.tp_sheet({'mode': 'range', 'from': MON_DAY.isoformat(), 'to': MON_DAY.isoformat()})
         row_b_after = next(r for r in sheet_after['rows'] if r['id'] == self.emp_b.id)
         self.assertEqual((row_b_after['late']['state'], row_b_after['late']['count'], row_b_after['late']['minutes']), ('exact', 0, 0))

@@ -24,10 +24,11 @@ open_day = env["tp.hr.attendance.day"].sudo().search([
     "|", ("out_time", "=", False), ("out_time", "=", ""),
 ], order="id", limit=1)
 assert open_day, "no employee is still at work today in the test data"
-mapping = env["tp.hr.attendance.enti.mapping"].sudo().search([
-    ("source_id", "=", source.id), ("employee_id", "=", open_day.employee_id.id), ("state", "=", "mapped"),
+# ATT-PRUNE-001: the declared device code is the only identity (tp.hr.attendance.source.code).
+code = env["tp.hr.attendance.source.code"].sudo().search([
+    ("source_id", "=", source.id), ("employee_id", "=", open_day.employee_id.id),
 ], limit=1)
-assert mapping, "employee has no confirmed ENTI mapping"
+assert code, "employee has no declared device code on this source"
 
 hour, minute = (int(part) for part in open_day.in_time.split(":"))
 late = max(0, hour * 60 + minute - (8 * 60 + 30))
@@ -38,7 +39,7 @@ minutes = min(23 * 60 + 59, int(latest[:2]) * 60 + int(latest[3:5]) + 1)
 out = f"{minutes // 60:02d}:{minutes % 60:02d}"
 weekday = ["Thứ 2", "Thứ 3", "Thứ 4", "Thứ 5", "Thứ 6", "Thứ 7", "Chủ nhật"][day_date.weekday()]
 row = {
-    "keyNV": mapping.key_nv, "tenNV": mapping.ten_nv or open_day.employee_id.name, "maNV": mapping.ma_nv or "",
+    "keyNV": code.external_code, "tenNV": open_day.employee_id.name, "maNV": "",
     "day1": {"ngay": day_date.isoformat(), "dayOfWeek": day_date.weekday(), "thuTrongTuan": weekday, "caLV": "HC",
              "vaoDau": open_day.in_time, "raCuoi": out, "diMuon": late, "veSom": 0},
 }

@@ -1,18 +1,21 @@
 """Shared constants and helpers for TP attendance (HR-ATTENDANCE-001)."""
+import unicodedata
 from datetime import UTC, datetime
 from zoneinfo import ZoneInfo
 
 from odoo import fields
 from odoo.exceptions import AccessError, ValidationError
 
-from .attendance_parser import fold
-
 DEFAULT_TZ = 'Asia/Ho_Chi_Minh'
 DEFAULT_ATTENDANCE_LOCATION = 'Văn phòng Tấn Phát'
 LOCATION_MAX = 120
 HR_MANAGER = 'hr.group_hr_manager'
 HR_USER = 'hr.group_hr_user'
-OFFICER = 'tp_hr_attendance.group_attendance_officer'
+# Fields reserved to the people who process attendance data (ATT-PRUNE-001: the assignment-mirrored
+# officer group was removed together with the assignment model; HR managers keep the access they had).
+PROCESSOR_GROUPS = HR_MANAGER
+# Transaction lock serializing every write of one company's attendance days (sync, admin edits, approvals).
+ADVISORY_KEY = 761120
 # Soft reference: tp_hr_attendance does not depend on tp_admin_delegation; missing module = nobody approves.
 ORIGINAL_ADMIN = 'tp_admin_delegation.group_original_admin'
 # Only server code holding this sentinel may write imported punches, day summaries and the audit log.
@@ -23,8 +26,12 @@ UNITS_STATES = [
     ('unconfirmed', 'Chưa xác nhận'), ('pending', 'Chờ đủ dữ liệu'),
     ('off_schedule', 'Ngoài lịch làm việc'), ('confirmed', 'Đã tính theo quy tắc'),
 ]
-LOCK_STATES = [('open', 'Đang mở'), ('locked', 'Đã chốt')]
-__all__ = ['fold']
+
+
+def fold(value):
+    """Accent-, case- and whitespace-insensitive key used by the search filters."""
+    text = unicodedata.normalize('NFD', str(value or '')).replace('đ', 'd').replace('Đ', 'D')
+    return ' '.join(''.join(ch for ch in text if unicodedata.category(ch) != 'Mn').casefold().split())
 
 
 def internal(records):
@@ -37,7 +44,7 @@ def is_internal(records):
 
 def deny_direct(records):
     if not is_internal(records):
-        raise AccessError(records.env._('Dữ liệu công chỉ được cập nhật qua nhập dữ liệu, duyệt điều chỉnh hoặc chốt kỳ.'))
+        raise AccessError(records.env._('Dữ liệu công chỉ được cập nhật qua đồng bộ tự động, duyệt điều chỉnh hoặc thao tác của Admin hệ thống.'))
 
 
 def local_to_utc(work_date, clock, tz=DEFAULT_TZ):
@@ -63,42 +70,19 @@ def local_today(tz=DEFAULT_TZ, now_utc=None):
     return local_now(tz=tz, now_utc=now_utc).date()
 
 
-def assignments(env, company=None, capability=None, user=None):
-    user = user or env.user
-    domain = [('user_id', '=', user.id), ('active', '=', True)]
-    if company:
-        domain.append(('company_id', '=', company.id))
-    if capability:
-        domain.append((f'can_{capability}', '=', True))
-    return env['tp.hr.attendance.assignment'].sudo().search(domain)
+def can_manage(env, company):
+    """True for an HR manager with ``company`` open in the session.
 
-
-def can(env, capability, company, departments=None):
-    """Return True when the current user holds ``capability`` (import/review/lock) for ``company``.
-
-    Import and configuration need HR manager rights or a company-wide import assignment.
-    Lock is granted to Original Admins, live Delegated Full Admins (DEC-053/061), or an active lock
-    assignment covering the scope. Since CHG-20261119-005 a review assignment only widens shared exports;
-    approving or returning a correction belongs to the admins (``require_correction_admin``).
+    ATT-PRUNE-001 removed the attendance assignment model; the shared operations it used to widen
+    (connection overview, shared sheet export) stay with HR managers. Correction approvals keep their
+    own admin check (``require_correction_admin``); direct edits keep ``require_original_admin``.
     """
-    if company not in env.companies:
-        return False
-    if capability == 'import' and env.user.has_group(HR_MANAGER):
-        return True
-    if capability == 'lock':
-        if _delegation_ready(env):
-            if _is_correction_admin_user(env.user, company):
-                return True
-        elif env.user.has_group('base.group_system'):
-            return True
-    for assignment in assignments(env, company, capability):
-        if not assignment.department_ids:
-            return True
-        if capability != 'import' and departments is not None:
-            wanted = set(departments.ids) if hasattr(departments, 'ids') else set(departments)
-            if wanted and wanted <= set(assignment.department_ids.ids):
-                return True
-    return False
+    return bool(company) and company in env.companies and env.user.has_group(HR_MANAGER)
+
+
+def require_manage(env, company):
+    if not can_manage(env, company):
+        raise AccessError(env._('Chỉ Quản lý nhân sự được thực hiện thao tác này trong phạm vi công ty.'))
 
 
 def _delegation_ready(env):
@@ -128,8 +112,7 @@ def correction_admins(env, company=None):
     """Admins who receive and handle every attendance correction of ``company``.
 
     = the Original Admin(s) plus delegated Full Admins with a live grant in that company, resolved
-    only through tp_admin_delegation. HR managers, department heads and attendance assignments
-    never qualify by themselves. Without the delegation module nobody qualifies (fail closed).
+    only through tp_admin_delegation. HR managers and department heads never qualify by themselves. Without the delegation module nobody qualifies (fail closed).
     """
     if not _delegation_ready(env):
         return env['res.users']
@@ -157,7 +140,7 @@ def is_correction_admin(env, company, lock=False):
 def require_correction_admin(env, company):
     if not is_correction_admin(env, company, lock=True):
         raise AccessError(env._('Chỉ admin (admin gốc hoặc admin được ủy quyền đang hiệu lực) được duyệt hoặc trả '
-                                'đề nghị điều chỉnh công. Trưởng phòng, HR và người được phân công không có quyền này.'))
+                                'đề nghị điều chỉnh công. Trưởng phòng và HR không có quyền này.'))
 
 
 def system_admin_users(env, company=None):
@@ -317,12 +300,6 @@ def normalize_location(env, value):
     return clean
 
 
-def require(env, capability, company, departments=None):
-    if not can(env, capability, company, departments):
-        labels = {'import': 'nhập dữ liệu công', 'review': 'duyệt điều chỉnh công', 'lock': 'chốt kỳ công'}
-        raise AccessError(env._('Bạn chưa được phân công %(task)s trong phạm vi này.', task=labels.get(capability, capability)))
-
-
 def can_manage_enti_images(env, company=None):
     """True for Original Admin, Delegated Full Admin (with live grant), HR Manager, or superuser."""
     if env.su:
@@ -339,5 +316,5 @@ def can_manage_enti_images(env, company=None):
 def check_enti_image_access(env, company=None):
     if not can_manage_enti_images(env, company):
         raise AccessError(
-            env._('Chỉ Quản trị gốc, Quản trị viên ủy quyền hoặc Quản lý nhân sự mới được cấu hình hoặc chạy đồng bộ ảnh.'),
+            env._('Chỉ Admin hệ thống, Admin được ủy quyền hoặc Quản lý nhân sự mới được cấu hình kết nối hoặc chạy đồng bộ.'),
         )

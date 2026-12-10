@@ -8,6 +8,7 @@ an unknown late value, and one punch is never an absence.
 """
 import base64
 import json
+import logging
 from collections import defaultdict
 from datetime import UTC, datetime, time, timedelta
 from zoneinfo import ZoneInfo
@@ -18,8 +19,6 @@ from odoo.exceptions import AccessError, UserError
 from .attendance_common import (
     DEFAULT_TZ,
     HR_MANAGER,
-    OFFICER,
-    can,
     is_correction_admin,
     local_now,
     local_today,
@@ -77,6 +76,7 @@ from .attendance_logic import (
 
 PAGE_SIZES = (10, 20, 50, 100)
 MAX_RANGE_DAYS = 62
+_logger = logging.getLogger(__name__)
 SHEET_MODES = ('day', 'week', 'month', 'range')
 OVERVIEW_MODES = SHEET_MODES
 LEAVE = 'leave'
@@ -84,7 +84,7 @@ LABELS = dict(PRESENCE, leave='Nghỉ đã xác nhận')
 STATE_ORDER = STATUS_ORDER
 TABLE_FILTERS = ('attention', 'all', 'late', *STATUS_ORDER)
 SOURCE_LABELS = {
-    'excel': 'Excel máy chấm công (lịch sử)',
+    'excel': 'Tổng hợp phiên vào-ra',
     'api': 'API máy chấm công',
     'enti': 'Tự động đồng bộ máy chấm công',
     'mixed': 'Tự động đồng bộ máy chấm công + lịch sử Excel',
@@ -110,7 +110,6 @@ MINE_WEEKDAY_FILTER_LABELS = {
     **{str(index): label for index, label in enumerate(WEEKDAY_FULL_LABELS)},
 }
 NO_LATE = 'Chưa có số liệu'
-NO_EXACT = 'Chưa có tổng đúng kỳ'
 ENTI_LATE_NOTE = ''  # ATT-ENTI-NOTES-001: no source note on screens
 NO_PUNCH_LATE_NOTE = 'Không có ngày có giờ chấm công trong kỳ'
 RULE_NOTE = 'Đếm ngày vắng cả ngày theo quy tắc ca đã xác nhận; chưa tách buổi.'
@@ -163,25 +162,9 @@ def _cell_can_delete(cell):
     )
 
 
-def _late_view(cover):
-    """What a cell says about the Excel machine late total of one person for the viewed range."""
-    if cover['state'] == 'exact':
-        source = ' + '.join(piece['label'] for piece in cover['pieces'])
-        return {'state': 'exact', 'count': cover['count'], 'minutes': cover['minutes'], 'text': '',
-                'source': source, 'note': f'Excel máy · kỳ {source}'}
-    hints = [hint['label'] for hint in cover['hints']]
-    if cover['state'] == 'conflict':
-        return {'state': 'conflict', 'count': None, 'minutes': None, 'text': f'{NO_EXACT} (các kỳ nguồn khác nhau)',
-                'source': '', 'note': ''}
-    if hints:
-        return {'state': 'partial', 'count': None, 'minutes': None, 'source': '', 'note': '',
-                'text': 'Số đi muộn có ở tổng kỳ ' + ', '.join(hints[:3]) + ('…' if len(hints) > 3 else '')}
-    return {'state': 'none', 'count': None, 'minutes': None, 'text': NO_LATE, 'source': '', 'note': ''}
-
-
-def late_view(total, cover=None):
-    """One late answer for one person and exact range: ENTI day sums when every day is known, else an exact
-    Excel period total, else the honest partial ENTI value (known days only, plus how many days are unknown)."""
+def late_view(total):
+    """One late answer for one person and exact range: the per-day sums when every day is known, else the honest
+    partial value (known days only, plus how many days are unknown)."""
     extra_excused = {
         'has_excused': bool(total.get('has_excused')),
         'excused_minutes': total.get('excused_minutes'),
@@ -190,28 +173,18 @@ def late_view(total, cover=None):
     }
     if total['state'] == 'exact' and total.get('real', True):
         return {'state': 'exact', 'count': total['count'], 'minutes': total['minutes'], 'text': '',
-                'source': 'ENTI', 'note': ENTI_LATE_NOTE, 'unknown': 0, **extra_excused}
-    if cover and cover['state'] == 'exact':
-        excel_view = dict(_late_view(cover), unknown=0, has_excused=bool(total.get('has_excused')),
-                          excused_minutes=None, unexcused_minutes=None, unexcused_count=None)
-        if total.get('has_excused'):
-            excel_view['note'] = (
-                (excel_view.get('note') + ' · ' if excel_view.get('note') else '')
-                + 'Chưa đủ chi tiết theo ngày để trừ phần đi muộn được duyệt khỏi tổng kỳ Excel'
-            )
-        return excel_view
+                'source': 'device', 'note': ENTI_LATE_NOTE, 'unknown': 0, **extra_excused}
     if total['state'] == 'exact':
         # Only days without any punch in the range: nobody can be late on them.
         return {'state': 'exact', 'count': 0, 'minutes': 0, 'text': '', 'source': '', 'unknown': 0,
                 'note': NO_PUNCH_LATE_NOTE, **extra_excused}
     if total['state'] == 'partial':
-        return {'state': 'partial', 'count': None, 'minutes': None, 'source': 'ENTI', 'note': '',
+        return {'state': 'partial', 'count': None, 'minutes': None, 'source': 'device', 'note': '',
                 'unknown': total['unknown'], 'known_count': total['count'], 'known_minutes': total['minutes'],
                 'text': f"{late_text(total)} · đã biết {total['count']} lần, {total['minutes']} phút", **extra_excused}
-    view = _late_view(cover) if cover else {'state': 'none', 'count': None, 'minutes': None, 'text': NO_LATE,
-                                            'source': '', 'note': ''}
-    return dict(view, unknown=total['unknown'], has_excused=bool(total.get('has_excused')),
-                excused_minutes=None, unexcused_minutes=None, unexcused_count=None)
+    return {'state': 'none', 'count': None, 'minutes': None, 'text': NO_LATE, 'source': '', 'note': '',
+            'unknown': total['unknown'], 'has_excused': bool(total.get('has_excused')),
+            'excused_minutes': None, 'unexcused_minutes': None, 'unexcused_count': None}
 
 
 def _employee_value(employee, name):
@@ -669,7 +642,7 @@ class AttendanceDayOverview(models.Model):
         enti = {}
         for rec in self.env['tp.hr.attendance.enti.day'].sudo().search_fetch([
                 ('company_id', '=', company.id), ('employee_id', 'in', ids), ('work_date', '>=', start),
-                ('work_date', '<=', end), ('state', 'in', ('applied', 'locked_period', 'superseded_correction'))],
+                ('work_date', '<=', end), ('state', 'in', ('applied', 'superseded_correction'))],
                 ['employee_id', 'work_date', 'vao_dau', 'di_muon', 've_som']):
             enti[rec.employee_id.id, rec.work_date] = rec
         events = defaultdict(list)
@@ -681,7 +654,6 @@ class AttendanceDayOverview(models.Model):
                 'location': (event.source_id.sudo().location_name or '').strip(),
             })
         default_location = self.env['tp.hr.attendance.source']._tp_default_location(company)
-        coverage = self.env['tp.hr.attendance.batch']._tp_coverage(company, start, end)
         latest_corr = {}
         for corr in self.env['tp.hr.attendance.correction'].sudo().search([
                 ('company_id', '=', company.id), ('employee_id', 'in', ids),
@@ -850,8 +822,7 @@ class AttendanceDayOverview(models.Model):
                         )
                     elif is_half_leave:
                         cell['leave_note'] = leave_label
-                elif day or rec or any(employee_id in people and first <= work_date <= last
-                                       for first, last, people in coverage):
+                elif day or rec:
                     # A source covers the day and returned no punch at all.
                     cell['covered'] = True
                     finished = work_date < today or now_hour >= plan.end_hour(employee_id, work_date)
@@ -1038,42 +1009,19 @@ class AttendanceDayOverview(models.Model):
 
     @api.model
     def _tp_late_views(self, company, people_ids, cells, start, end):
-        """``{employee_id: late view}`` for exactly ``[start, end]`` (ENTI day sums, Excel period fallback)."""
+        """``{employee_id: late view}`` for exactly ``[start, end]`` from the per-day late values."""
         dates = dates_between(start, end)
-        totals = {employee_id: late_total([cells[employee_id, day] for day in dates
-                                           if (employee_id, day) in cells]) for employee_id in people_ids}
-        cleared_people = {
-            employee_id for employee_id in people_ids
-            if any((employee_id, day) in cells and cells[employee_id, day].get('cleared') for day in dates)
+        return {
+            employee_id: late_view(late_total([cells[employee_id, day] for day in dates if (employee_id, day) in cells]))
+            for employee_id in people_ids
         }
-        missing = [employee_id for employee_id, total in totals.items() if total['state'] != 'exact' or not total['real']]
-        covers = self.env['tp.hr.attendance.late']._tp_cover(company, missing, start, end) if missing else {}
-        views = {}
-        for employee_id, total in totals.items():
-            cover = covers.get(employee_id)
-            if employee_id in cleared_people and cover and cover['state'] == 'exact':
-                # Historical Excel period total cannot stay exact after a day inside it was deleted;
-                # return 0 when no punched days remain, otherwise mark honestly instead of guessing.
-                if total['state'] == 'exact' and not total.get('real', True):
-                    views[employee_id] = late_view(total, None)
-                else:
-                    views[employee_id] = {
-                        'state': 'none', 'count': None, 'minutes': None,
-                        'text': 'Chưa có số liệu (kỳ Excel có ngày đã xóa công)',
-                        'source': '', 'note': '', 'unknown': total['unknown'],
-                    }
-            else:
-                views[employee_id] = late_view(total, cover)
-        return views
 
     @api.model
     def _tp_day_late_note(self, company, people, cells, day):
-        """Where the late minutes of one day come from: ENTI day values, else the Excel period that holds them."""
+        """Whether the late minutes of one day are known."""
         if any(cells[employee_id, day].get('late') is not None for employee_id in people):
             return ENTI_LATE_NOTE
-        covers = self.env['tp.hr.attendance.late']._tp_cover(company, list(people), day, day) if people else {}
-        hints = sorted({hint['label'] for cover in covers.values() for hint in cover['hints']})
-        return ('Số đi muộn có ở tổng kỳ ' + ', '.join(hints[:3])) if hints else NO_LATE
+        return NO_LATE
 
     @api.model
     def _tp_absences(self, people_ids, cells, start, end, half_day_known=False):
@@ -1084,7 +1032,6 @@ class AttendanceDayOverview(models.Model):
     @api.model
     def _tp_source_strip(self, company, today, now_utc=None):
         """Where the data comes from and how fresh it is; ENTI error details only for attendance processors."""
-        updated, applied = self._tp_updated(company)
         Source = self.env['tp.hr.attendance.source'].sudo()
         sources = Source.search([('company_id', '=', company.id)])
         enti_sources = sources.filtered(lambda source: source.kind == 'enti_api')
@@ -1095,11 +1042,11 @@ class AttendanceDayOverview(models.Model):
             [('company_id', '=', company.id), ('work_date', '<=', today),
              '|', ('vao_dau', '!=', False), ('ra_cuoi', '!=', False)], order='work_date desc', limit=1).work_date
         if enti_sources:
-            kind = 'mixed' if applied else 'enti'
+            kind = 'enti'
         elif last_event:
-            kind = 'mixed' if applied else 'api'
+            kind = 'api'
         else:
-            kind = 'excel' if applied else 'none'
+            kind = 'none'
         tz_name = (live or enti_sources[:1]).timezone if enti_sources else DEFAULT_TZ
         tz_ctx = self.with_context(tz=tz_name or DEFAULT_TZ)
 
@@ -1110,7 +1057,7 @@ class AttendanceDayOverview(models.Model):
                                  order='work_date desc', limit=1).work_date
         latest_event = last_event.local_date if last_event and last_event.local_date <= today else None
         latest = max(filter(None, [latest_day, latest_event, latest_enti]), default=None)
-        processor = self.env.user.has_group(HR_MANAGER) or self.env.user.has_group(OFFICER) or self.env.user.has_group('base.group_system')
+        processor = self.env.user.has_group(HR_MANAGER) or self.env.user.has_group('base.group_system')
         cron = self.env.ref('tp_hr_attendance.ir_cron_enti_attendance_sync', raise_if_not_found=False)
         cron_active = True if not cron else bool(cron.sudo().active)
         health, error_at, error, poll = 'off', '', '', 0
@@ -1135,10 +1082,10 @@ class AttendanceDayOverview(models.Model):
             'kind': kind, 'label': SOURCE_LABELS.get(kind, 'Chưa có nguồn'),
             'connected': bool(enti_sources), 'auto': bool(live and cron_active), 'cron_active': cron_active,
             'health': health, 'poll_seconds': poll,
-            'updated_at': stamp(last_success) if last_success else (updated['at'] if updated else ''),
+            'updated_at': stamp(last_success) if last_success else '',
             'updated_ts': _stamp_ms(last_success),
             'error_at': error_at, 'error': error,
-            'data_to': latest_enti.strftime('%d/%m/%Y') if latest_enti else (updated['to'] if updated else ''),
+            'data_to': latest_enti.strftime('%d/%m/%Y') if latest_enti else '',
             'latest_date': latest.isoformat() if latest else '',
             # ATT-ENTI-NOTES-001: no explanatory source note on screens.
             'note': '',
@@ -1159,37 +1106,18 @@ class AttendanceDayOverview(models.Model):
         } for dept in departments]
 
     @api.model
-    def _tp_file_periods(self, company, limit=12):
-        """Distinct source periods of applied imports (newest first) for the "Kỳ theo file" picker."""
-        seen = {}
-        late = {(row.date_from.isoformat(), row.date_to.isoformat()) for row in self.env['tp.hr.attendance.late'].sudo().search_fetch(
-            [('company_id', '=', company.id), ('state', '=', 'applied')], ['date_from', 'date_to'])}
-        for batch in self.env['tp.hr.attendance.batch'].sudo().search(
-                [('company_id', '=', company.id), ('state', 'in', ('applied', 'partial'))], order='period_to desc, id desc'):
-            for sheet in batch.sheet_summary or []:
-                if sheet.get('from') and sheet.get('to') and not sheet.get('errors'):
-                    key = (sheet['from'], sheet['to'])
-                    if key not in seen:
-                        first, last = fields.Date.from_string(key[0]), fields.Date.from_string(key[1])
-                        seen[key] = {'from': key[0], 'to': key[1], 'label': short_range(first, last), 'file': batch.file_name or '',
-                                     'has_late': key in late}
-        return sorted(seen.values(), key=lambda row: (row['to'], row['from']), reverse=True)[:limit]
-
-    @api.model
     def _tp_flags(self, company):
         user = self.env.user
         return {
-            'processor': user.has_group(HR_MANAGER) or user.has_group(OFFICER),
-            'can_import': self.env['tp.hr.attendance.batch']._tp_can_import(company),
+            'processor': user.has_group(HR_MANAGER),
             'can_export': self._tp_can_export_shared(company),
             'reference_hours': self._tp_reference_hours(),
         }
 
     @api.model
     def _tp_can_export_shared(self, company, departments=None):
-        if self.env.user.has_group(HR_MANAGER) or can(self.env, 'import', company):
-            return True
-        return departments is not None and bool(departments) and can(self.env, 'review', company, departments)
+        """Company-wide export stays with HR managers of a company the user works in."""
+        return bool(company) and company in self.env.companies and self.env.user.has_group(HR_MANAGER)
 
     # ------------------------------------------------------------ overview
     @staticmethod
@@ -1237,7 +1165,7 @@ class AttendanceDayOverview(models.Model):
             return result
         for rec in self.env['tp.hr.attendance.enti.day'].sudo().search_fetch([
                 ('company_id', '=', company.id), ('employee_id', 'in', list(employee_ids)), ('work_date', '=', day),
-                ('state', 'in', ('applied', 'locked_period'))], ['employee_id', 'raw_json']):
+                ('state', '=', 'applied')], ['employee_id', 'raw_json']):
             try:
                 raw = json.loads(rec.raw_json or '{}')
             except ValueError:
@@ -1483,13 +1411,15 @@ class AttendanceDayOverview(models.Model):
     # --------------------------------------------------------------- sheet
     @api.model
     def _tp_sheet_codes(self, company, employee_ids):
-        # Only device IDs for an already-authorized employee scope, never raw ENTI identities.
+        # The employee number shown by the attendance device, for an already-authorized employee scope only;
+        # the device's internal identity key is never returned.
         codes = defaultdict(list)
-        for code in self.env['tp.hr.attendance.code'].sudo().search([
-            ('company_id', '=', company.id), ('employee_id', 'in', employee_ids),
-        ]):
-            codes[code.employee_id.id].append(code.machine_code)
-        return {employee_id: ' / '.join(values) for employee_id, values in codes.items()}
+        for image in self.env['tp.hr.attendance.enti.employee.image'].sudo().search_fetch([
+            ('company_id', '=', company.id), ('employee_id', 'in', employee_ids), ('mapping_state', '=', 'mapped'),
+        ], ['employee_id', 'ma_nv'], order='id'):
+            if image.ma_nv and image.ma_nv not in codes[image.employee_id.id]:
+                codes[image.employee_id.id].append(image.ma_nv)
+        return {employee_id: ' / '.join(values) for employee_id, values in codes.items() if values}
 
     @staticmethod
     def _tp_filter_sheet_people(ordered, cells, start, end, state_filter):
@@ -1514,7 +1444,7 @@ class AttendanceDayOverview(models.Model):
         people = self._tp_people(company, department_id, term, start, end)
         ordered = list(people.values())
         result = {'mode': mode, 'date': anchor.isoformat(), 'start': start.isoformat(), 'end': end.isoformat(), 'today': today.isoformat(),
-                  'labels': LABELS, 'departments': self._tp_departments(company), 'file_periods': self._tp_file_periods(company),
+                  'labels': LABELS, 'departments': self._tp_departments(company),
                   'source': self._tp_source_strip(company, today), 'state': state_filter}
         result.update(self._tp_flags(company))
         cells, has_leave = self._tp_presence(company, people, start, end, today)
@@ -1539,9 +1469,7 @@ class AttendanceDayOverview(models.Model):
             result.update(period_label=period_title(mode, start, end), late_source=' · '.join(sources),
                           late_summary={'people': len(exact), 'count': sum(row['late']['count'] for row in exact),
                                         'minutes': sum(row['late']['minutes'] for row in exact)} if exact else None,
-                          absence_note=absence_note,
-                          is_file_period=any(item['from'] == start.isoformat() and item['to'] == end.isoformat()
-                                             for item in result['file_periods']))
+                          absence_note=absence_note)
         page_rows, pager = _page(rows, params)
         days = dates_between(start, end)
         views = self._tp_late_views(company, list(people), cells, start, end) if mode == 'day' else views
@@ -1694,7 +1622,7 @@ class AttendanceDayOverview(models.Model):
                 'replaced_times': req.replaced_times or '',
                 'reason': req.reason or '', 'evidence_name': req.evidence_name or '',
                 'has_evidence': bool(req.evidence_file),
-                'review_note': req.review_note or '', 'is_amendment': req.is_amendment,
+                'review_note': req.review_note or '',
                 'withdraw_reason': req.withdraw_reason or '',
                 'withdrawn_at': fields.Datetime.context_timestamp(
                     self.with_context(tz=DEFAULT_TZ), req.withdrawn_at,
@@ -1763,8 +1691,6 @@ class AttendanceDayOverview(models.Model):
                             seen_sw.add(sd)
                             by_date_att_reqs[sd].append(info)
 
-        Period = self.env['tp.hr.attendance.period']
-        locked_ranges = Period._tp_locked_ranges([company.id])
         tz_ctx = self.with_context(tz=DEFAULT_TZ)
         all_rows = []
         ordered_dates = sorted(
@@ -1774,7 +1700,6 @@ class AttendanceDayOverview(models.Model):
         for work_date in ordered_dates:
             cell = cells[employee.id, work_date]
             record = day_records.get(cell.get('day_id'))
-            locked = Period._tp_is_locked(company.id, work_date, locked_ranges)
             sessions = []
             if record:
                 for session in record.session_ids.sorted('check_in'):
@@ -1797,7 +1722,7 @@ class AttendanceDayOverview(models.Model):
             late_request_note = cell.get('late_request_note') or ''
             day_note = cell.get('day_note') or ''
             has_detail = bool(
-                sessions or day_requests or day_att_reqs or locked or cell.get('source') or record
+                sessions or day_requests or day_att_reqs or cell.get('source') or record
                 or conflict_note or leave_note or late_request_note or day_note
                 or cell.get('cleared') or (can_admin_edit and work_date <= today) or ('tp.request' in self.env),
             )
@@ -1839,7 +1764,6 @@ class AttendanceDayOverview(models.Model):
                 'sunday': weekday_index == 6,
                 'future': work_date > today,
                 'is_today': work_date == today,
-                'lock_state': 'locked' if locked else 'open',
                 'sessions': sessions,
                 'requests': day_requests,
                 'attendance_requests': day_att_reqs,
@@ -1902,7 +1826,6 @@ class AttendanceDayOverview(models.Model):
             'reference_hours': self._tp_reference_hours(),
             'rows': page_rows,
             'labels': LABELS,
-            'file_periods': self._tp_file_periods(company),
             'source': self._tp_source_strip(company, dataset['today']),
         }, **pager)
 
@@ -1916,7 +1839,7 @@ class AttendanceDayOverview(models.Model):
         for rec in self.env['tp.hr.attendance.enti.day'].sudo().search_fetch([
                 ('company_id', '=', company.id), ('employee_id', 'in', list(employee_ids)),
                 ('work_date', '>=', start), ('work_date', '<=', end),
-                ('state', 'in', ('applied', 'locked_period', 'superseded_correction'))],
+                ('state', 'in', ('applied', 'superseded_correction'))],
                 ['employee_id', 'work_date', 'key_nv']):
             seen[rec.employee_id.id, rec.work_date].add(rec.key_nv)
         dups = defaultdict(set)
@@ -1998,7 +1921,7 @@ class AttendanceDayOverview(models.Model):
         if not departments and department_id:
             departments = self.env['hr.department'].browse(department_id).exists()
         if not self._tp_can_export_shared(company, departments):
-            raise AccessError(self.env._('Người chỉ đọc không xuất dữ liệu chung. HR hoặc người được giao xử lý công mới xuất.'))
+            raise AccessError(self.env._('Người chỉ đọc không xuất dữ liệu chung. Chỉ Quản lý nhân sự được xuất dữ liệu chung.'))
         ordered = list(people.values())
         state_filter = (params.get('state') or '').strip()
         if state_filter and ordered:
@@ -2008,8 +1931,8 @@ class AttendanceDayOverview(models.Model):
         content = self._tp_export_book(
             company, ordered, start, end, today, mode=mode, include_adjustments=include_adjustments,
         )
-        self.env['tp.hr.attendance.log']._tp_log(self.env.company, 'sheet_export',
-                                                 {'from': start, 'to': end, 'people': len(ordered), 'mode': mode})
+        _logger.info('Attendance sheet export by user %s: %s..%s, %s people, mode %s',
+                     self.env.uid, start, end, len(ordered), mode)
         return self._tp_book_result('Bang_cong', start, end, content)
 
     @api.model

@@ -391,20 +391,9 @@ export class MyAttendance extends Component {
         return this.data?.late || { state: "none", count: null, minutes: null, source: "", text: "Chưa có số liệu" };
     }
 
-    /** "enti": summed day by day from ENTI for exactly the viewed period; "excel": an imported machine period total. */
+    /** "device": summed day by day from the attendance device for exactly the viewed period. */
     get lateOrigin() {
-        if (this.late.source === "ENTI" || (this.late.state === "exact" && !this.late.source)) {
-            return "enti";
-        }
-        return this.late.state === "exact" ? "excel" : "";
-    }
-
-    get latePeriodHint() {
-        if (this.late.state === "exact") {
-            return null;
-        }
-        const periods = this.data?.file_periods || [];
-        return periods.find((item) => item.has_late) || null;
+        return this.late.state === "exact" ? "device" : "";
     }
 
     get hasPendingChanges() {
@@ -578,10 +567,6 @@ export class MyAttendance extends Component {
         }
     }
 
-    openFilePeriod(item) {
-        return this.resetPeriod({ mode: "range", from: item.from, to: item.to });
-    }
-
     onDraftState(ev) {
         this.state.draftState = ev.target.value;
     }
@@ -688,7 +673,7 @@ export class MyAttendance extends Component {
             return "Điều chỉnh đã duyệt";
         }
         if (code === "excel") {
-            return "Excel máy chấm công";
+            return "Tổng hợp phiên vào-ra";
         }
         if (code === "api") {
             return "API máy chấm công";
@@ -866,18 +851,6 @@ export class MyAttendance extends Component {
 registry.category("actions").add("tp_hr_attendance.mine", MyAttendance);
 
 const CONTENT = {
-    "tp.hr.attendance.period": [
-        "Chốt kỳ công",
-        "Rà soát các ngày và đề nghị trước khi chốt. Chỉ Admin hoặc người được phân công chốt kỳ thực hiện.",
-        "Tạo kỳ công",
-        "Chưa có kỳ công",
-    ],
-    "tp.hr.attendance.log": [
-        "Nhật ký chấm công",
-        "Lịch sử thao tác và phiên bản, không chứa giải trình hoặc minh chứng cá nhân.",
-        "",
-        "Chưa có nhật ký",
-    ],
 };
 patch(HrListController.prototype, {
     setup() {

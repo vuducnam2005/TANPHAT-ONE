@@ -128,7 +128,7 @@ class EntiClient:
                     time.sleep(1 * (attempt + 1))
                     continue
                 _logger.error("ENTI request network failure: %s %s", method, path)
-                raise EntiError(f"Không thể kết nối tới máy chủ ENTI: {exc}") from exc
+                raise EntiError(f"Không thể kết nối tới máy chủ máy chấm công: {exc}") from exc
 
             # If 401 Unauthorized, try refresh or re-login once
             if resp.status_code == 401 and need_auth and attempt == 0:
@@ -137,7 +137,7 @@ class EntiClient:
                 if renewed:
                     headers = self._auth_headers()
                     continue
-                msg = "Phiên làm việc ENTI đã hết hạn hoặc thông tin đăng nhập không đúng."
+                msg = "Phiên làm việc máy chấm công đã hết hạn hoặc thông tin đăng nhập không đúng."
                 raise EntiAuthError(msg, status_code=401)
 
             # Handle 429 Too Many Requests or 5xx server errors with bounded backoff
@@ -150,25 +150,25 @@ class EntiClient:
             if resp.status_code >= 400:
                 _logger.warning("ENTI HTTP error: %s %s -> %s", method, path, resp.status_code)
                 raise EntiError(
-                    f"Máy chủ ENTI phản hồi lỗi HTTP {resp.status_code}.",
+                    f"Máy chủ máy chấm công phản hồi lỗi HTTP {resp.status_code}.",
                     status_code=resp.status_code,
                 )
 
             try:
                 data = resp.json()
             except ValueError as exc:
-                msg = "Máy chủ ENTI không trả về dữ liệu định dạng JSON hợp lệ."
+                msg = "Máy chủ máy chấm công không trả về dữ liệu định dạng JSON hợp lệ."
                 raise EntiError(msg) from exc
 
             return data
 
-        msg = "Đã hết số lần thử kết nối lại tới máy chủ ENTI."
+        msg = "Đã hết số lần thử kết nối lại tới máy chủ máy chấm công."
         raise EntiError(msg)
 
     def login(self, phone, password):
         """Authenticate with phone and password. Returns dict with token info."""
         if not phone or not password:
-            msg = "Thiếu số điện thoại hoặc mật khẩu đăng nhập ENTI."
+            msg = "Thiếu số điện thoại hoặc mật khẩu đăng nhập máy chấm công."
             raise EntiAuthError(msg)
 
         self._phone = phone
@@ -188,7 +188,7 @@ class EntiClient:
         expires_in = login_data.get("expires_in") or 900
 
         if not access_token:
-            msg = data.get("message") or "Đăng nhập ENTI không thành công: thiếu access_token."
+            msg = data.get("message") or "Đăng nhập máy chấm công không thành công: thiếu access_token."
             raise EntiAuthError(msg, status_code=data.get("statusCode"))
 
         self.access_token = access_token
@@ -237,7 +237,7 @@ class EntiClient:
     def _ensure_authenticated(self):
         if not self.is_token_valid():
             if not self._renew_token():
-                msg = "Chưa có phiên đăng nhập ENTI hợp lệ hoặc phiên đã hết hạn."
+                msg = "Chưa có phiên đăng nhập máy chấm công hợp lệ hoặc phiên đã hết hạn."
                 raise EntiAuthError(msg)
 
     def get_me(self):
@@ -265,7 +265,7 @@ class EntiClient:
     def select_app(self, app_key):
         """Select active company context and establish session cookies."""
         if not app_key:
-            msg = "Thiếu khóa ứng dụng (app_key) để chọn công ty trên ENTI."
+            msg = "Thiếu khóa ứng dụng (app_key) để chọn công ty trên máy chấm công."
             raise EntiError(msg)
 
         payload = {"app_key": app_key}
@@ -411,7 +411,7 @@ class EntiClient:
         allowed = self._allowed_image_hosts(allowed_hosts)
         host_ok = any(host == candidate or host.endswith(f".{candidate}") for candidate in allowed)
         if not host_ok:
-            raise EntiError(f"Tên miền ảnh '{host}' không nằm trong danh sách máy chủ ENTI được phép.")
+            raise EntiError(f"Tên miền ảnh '{host}' không nằm trong danh sách máy chủ máy chấm công được phép.")
         return raw
 
     def download_image(self, image_url, max_bytes=DEFAULT_MAX_IMAGE_BYTES, allowed_hosts=None, retry_count=2):
@@ -445,17 +445,17 @@ class EntiClient:
                     if attempt < retry_count:
                         time.sleep(1 * (attempt + 1))
                         break
-                    raise EntiError(f"Lỗi mạng hoặc hết thời gian chờ khi tải ảnh ENTI: {exc}") from exc
+                    raise EntiError(f"Lỗi mạng hoặc hết thời gian chờ khi tải ảnh từ máy chấm công: {exc}") from exc
 
                 try:
                     if resp.status_code in (301, 302, 303, 307, 308):
                         location = (resp.headers.get("Location") or "").strip()
                         if not location:
-                            msg = "Máy chủ ENTI trả mã chuyển hướng nhưng thiếu đích Location."
+                            msg = "Máy chủ máy chấm công trả mã chuyển hướng nhưng thiếu đích Location."
                             raise EntiError(msg)
                         redirects += 1
                         if redirects > 3:
-                            msg = "Quá số bước chuyển hướng tối đa (3) khi tải ảnh ENTI."
+                            msg = "Quá số bước chuyển hướng tối đa (3) khi tải ảnh từ máy chấm công."
                             raise EntiError(msg)
                         current_url = self.validate_image_url(
                             urljoin(current_url, location),
@@ -467,7 +467,7 @@ class EntiClient:
                         renewed_once = True
                         if self._renew_token():
                             continue
-                        msg = "Phiên ENTI hết hạn khi tải ảnh."
+                        msg = "Phiên kết nối chấm công hết hạn khi tải ảnh."
                         raise EntiAuthError(msg, status_code=401)
 
                     if resp.status_code in RETRY_STATUS and attempt < retry_count:
@@ -478,7 +478,7 @@ class EntiClient:
 
                     if resp.status_code >= 400:
                         raise EntiError(
-                            f"Máy chủ ENTI trả lỗi HTTP {resp.status_code} khi tải ảnh.",
+                            f"Máy chủ máy chấm công trả lỗi HTTP {resp.status_code} khi tải ảnh.",
                             status_code=resp.status_code,
                         )
 
@@ -509,7 +509,7 @@ class EntiClient:
                 finally:
                     resp.close()
 
-        msg = "Đã hết số lần thử tải ảnh từ máy chủ ENTI."
+        msg = "Đã hết số lần thử tải ảnh từ máy chủ máy chấm công."
         raise EntiError(msg)
 
     def get_attendance(self, start_date, end_date, max_results_per_page=50):
@@ -561,7 +561,7 @@ class EntiClient:
 
         if total_data is not None and len(rows) < total_data:
             raise EntiError(
-                f"ENTI chỉ trả {len(rows)}/{total_data} nhân viên cho {start_str}–{end_str}; giữ nguyên dữ liệu cũ, thử lại lượt sau.",
+                f"Máy chấm công chỉ trả {len(rows)}/{total_data} nhân viên cho {start_str}–{end_str}; giữ nguyên dữ liệu cũ, thử lại lượt sau.",
             )
         _logger.info("ENTI attendance %s..%s: %s employees in %s page(s)", start_str, end_str, len(rows), pages)
         return {

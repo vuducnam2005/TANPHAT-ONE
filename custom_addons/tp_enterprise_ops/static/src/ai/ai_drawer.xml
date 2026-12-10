@@ -330,9 +330,6 @@
                                         <dt>Lý do</dt>
                                         <dd t-out="msg.draft_card.reason || 'Chưa có'"/>
                                     </dl>
-                                    <p t-if="msg.draft_card.period_locked" class="tp-ai-draft-warn">
-                                        Ngày này thuộc kỳ đã chốt; gửi đề nghị sẽ ghi nhận như yêu cầu đính chính kỳ đã chốt.
-                                    </p>
                                     <p t-if="!msg.draft_card.has_reviewer" class="tp-ai-draft-warn">
                                         Hiện chưa tìm thấy Admin nhận duyệt trong công ty; cần Quản trị kiểm tra tuyến duyệt trước khi gửi.
                                     </p>

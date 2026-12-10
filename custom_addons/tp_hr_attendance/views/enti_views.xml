@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- ENTI Live Attendance Views: Configuration Wizard, Employee Mapping, and Sync Logs (ENTI-LIVE-001) -->
+<!-- Attendance device views: connection wizard and profile images (ENTI-LIVE-001, ATT-PRUNE-001) -->
 <odoo>
     <!-- Wizard View -->
     <record id="enti_config_wizard_view" model="ir.ui.view">
@@ -51,225 +51,30 @@
     </record>
 
     <!-- Mapping List & Search -->
-    <record id="enti_mapping_list" model="ir.ui.view">
-        <field name="name">tp.hr.attendance.enti.mapping.list</field>
-        <field name="model">tp.hr.attendance.enti.mapping</field>
-        <field name="arch" type="xml">
-            <list string="Đối chiếu nhân viên" js_class="tp_hr_table" default_order="state desc, ten_nv" editable="bottom" open_form_view="1" create="0" delete="0">
-                <field name="enti_image_128" string="Ảnh ENTI" widget="image" options="{'size': [40, 40]}" readonly="1"/>
-                <field name="ma_nv" string="Mã trên máy" readonly="1"/>
-                <field name="ten_nv" string="Họ tên trên máy" readonly="1"/>
-                <field name="ten_bp" string="Bộ phận trên máy" readonly="1" optional="hide"/>
-                <field name="odoo_image_128" string="Ảnh hiện tại Odoo" widget="image" options="{'size': [40, 40]}" readonly="1"/>
-                <field name="employee_id" string="Nhân viên trong hệ thống" options="{'no_create': True, 'no_create_edit': True}" context="{'form_view_ref': 'tp_hr_workspace.employee_form'}"/>
-                <field name="employee_code" string="Mã nhân viên" readonly="1" optional="hide"/>
-                <field name="employee_department" string="Phòng ban trong hệ thống" readonly="1" optional="hide"/>
-                <field name="state" widget="badge" decoration-success="state == 'mapped'" decoration-warning="state == 'suggested'" decoration-danger="state == 'unmapped'" readonly="1"/>
-                <field name="image_status_label" string="Đồng bộ ảnh" widget="badge" decoration-success="image_state in ('downloaded', 'unchanged') and state == 'mapped'" decoration-warning="image_state in ('pending', 'no_image') or state != 'mapped'" decoration-danger="image_state == 'failed'" readonly="1"/>
-                <field name="has_enti_image" column_invisible="1"/>
-                <field name="image_state" column_invisible="1"/>
-                <field name="match_reason" string="Căn cứ đối chiếu" readonly="state == 'mapped'" optional="show" placeholder="Nhập căn cứ đối chiếu…"/>
-                <button name="action_open_image_compare" type="object" string="Xem ảnh" class="btn btn-sm btn-outline-secondary"/>
-                <button name="action_apply_enti_image" type="object" string="Cập nhật ảnh" class="btn btn-sm btn-outline-primary" invisible="state != 'mapped' or not has_enti_image"/>
-                <button name="action_confirm_mapping" type="object" string="Xác nhận" class="btn btn-sm btn-primary" invisible="state == 'mapped'"/>
-                <button name="action_reject_mapping" type="object" string="Hủy khớp" class="btn btn-sm btn-outline-danger" invisible="state == 'unmapped'"/>
-            </list>
-        </field>
-    </record>
 
-    <record id="enti_mapping_form" model="ir.ui.view">
-        <field name="name">tp.hr.attendance.enti.mapping.form</field>
-        <field name="model">tp.hr.attendance.enti.mapping</field>
-        <field name="arch" type="xml">
-            <form string="Đối chiếu nhân viên">
-                <header>
-                    <button name="action_confirm_mapping" type="object" string="Xác nhận đối chiếu" class="btn btn-primary" invisible="state == 'mapped'"/>
-                    <button name="action_apply_enti_image" type="object" string="Cập nhật ảnh ENTI sang Odoo" class="btn btn-outline-primary" invisible="state != 'mapped' or not has_enti_image"/>
-                    <button name="action_reject_mapping" type="object" string="Hủy ghép nối" class="btn btn-outline-danger" invisible="state == 'unmapped'"/>
-                    <field name="state" widget="statusbar" statusbar_visible="unmapped,suggested,mapped"/>
-                </header>
-                <sheet>
-                    <field name="has_enti_image" invisible="1"/>
-                    <field name="image_state" invisible="1"/>
-                    <group string="Xem trước &amp; Đối chiếu ảnh hồ sơ cạnh nhau">
-                        <group string="Ảnh trên máy chấm công ENTI">
-                            <field name="enti_image_1920" string="Ảnh ENTI" widget="image" options="{'size': [180, 180]}" readonly="1"/>
-                            <field name="image_status_label" string="Trạng thái ảnh" readonly="1"/>
-                            <field name="image_synced_at" string="Đồng bộ ảnh lúc" readonly="1"/>
-                        </group>
-                        <group string="Ảnh hiện tại trong Odoo HR">
-                            <field name="odoo_image_1920" string="Ảnh hiện tại Odoo" widget="image" options="{'size': [180, 180]}" readonly="1"/>
-                            <field name="image_error" string="Thông báo / Lỗi ảnh" readonly="1" invisible="not image_error"/>
-                        </group>
-                    </group>
-                    <group>
-                        <group string="Dữ liệu máy chấm công">
-                            <field name="ma_nv" string="Mã trên máy" readonly="1"/>
-                            <field name="ten_nv" string="Họ tên trên máy" readonly="1"/>
-                            <field name="ten_bp" string="Bộ phận trên máy" readonly="1"/>
-                            <field name="key_nv" string="Định danh trên máy" readonly="1"/>
-                            <field name="last_seen_at" string="Lần đọc gần nhất" readonly="1"/>
-                        </group>
-                        <group string="Hồ sơ trong hệ thống">
-                            <field name="employee_id" string="Nhân viên" options="{'no_create': True, 'no_create_edit': True}" context="{'form_view_ref': 'tp_hr_workspace.employee_form'}"/>
-                            <field name="employee_code" string="Mã nhân viên" readonly="1"/>
-                            <field name="employee_department" string="Phòng ban" readonly="1"/>
-                        </group>
-                    </group>
-                    <group>
-                        <field name="match_reason" string="Căn cứ đối chiếu" readonly="state == 'mapped'" placeholder="Nhập căn cứ đối chiếu…"/>
-                    </group>
-                </sheet>
-            </form>
-        </field>
-    </record>
 
-    <record id="action_enti_mapping_auto_match" model="ir.actions.server">
-        <field name="name">Tự động tìm kiếm &amp; khớp lại</field>
-        <field name="model_id" ref="model_tp_hr_attendance_enti_mapping"/>
-        <field name="binding_model_id" ref="model_tp_hr_attendance_enti_mapping"/>
-        <field name="binding_view_types">list</field>
-        <field name="state">code</field>
-        <field name="code">
-records.action_auto_match()
-        </field>
-    </record>
 
-    <record id="enti_mapping_search" model="ir.ui.view">
-        <field name="name">tp.hr.attendance.enti.mapping.search</field>
-        <field name="model">tp.hr.attendance.enti.mapping</field>
-        <field name="arch" type="xml">
-            <search string="Đối chiếu nhân viên">
-                <field name="ten_nv" string="Họ tên trên máy"/>
-                <field name="ma_nv" string="Mã trên máy"/>
-                <field name="ten_bp" string="Bộ phận trên máy"/>
-                <field name="employee_id" string="Nhân viên trong hệ thống"/>
-                <filter name="state_suggested" string="Chờ xác nhận" domain="[('state', '=', 'suggested')]"/>
-                <filter name="state_unmapped" string="Chưa đối chiếu" domain="[('state', '=', 'unmapped')]"/>
-                <filter name="state_mapped" string="Đã khớp" domain="[('state', '=', 'mapped')]"/>
-                <group>
-                    <filter name="group_state" string="Trạng thái đối chiếu" context="{'group_by': 'state'}"/>
-                    <filter name="group_dept" string="Bộ phận trên máy" context="{'group_by': 'ten_bp'}"/>
-                </group>
-            </search>
-        </field>
-    </record>
 
-    <record id="action_enti_mapping" model="ir.actions.act_window">
-        <field name="name">Đối chiếu nhân viên</field>
-        <field name="res_model">tp.hr.attendance.enti.mapping</field>
-        <field name="view_mode">list,form</field>
-        <field name="search_view_id" ref="enti_mapping_search"/>
-        <field name="context">{'tp_filter_profile': 'enti_mappings', 'search_default_state_suggested': 1, 'search_default_state_unmapped': 1}</field>
-        <field name="help" type="html">
-            <p>Xác nhận đối chiếu để ghi nhận giờ công từ máy vào đúng hồ sơ nhân viên.</p>
-        </field>
-    </record>
 
     <!-- Sync Log List -->
-    <record id="enti_sync_log_list" model="ir.ui.view">
-        <field name="name">tp.hr.attendance.enti.sync.log.list</field>
-        <field name="model">tp.hr.attendance.enti.sync.log</field>
-        <field name="arch" type="xml">
-            <list string="Nhật ký đồng bộ" js_class="tp_hr_table" create="0" edit="0" delete="0">
-                <field name="synced_at" string="Thời điểm"/>
-                <field name="origin" string="Hình thức" widget="badge"/>
-                <field name="state" widget="badge" decoration-success="state == 'success'" decoration-danger="state == 'error'"/>
-                <field name="start_date" string="Từ ngày" optional="hide"/>
-                <field name="end_date" string="Đến ngày" optional="hide"/>
-                <field name="employee_count" string="Số nhân viên" optional="hide"/>
-                <field name="mapped_count" string="Đã khớp" optional="hide"/>
-                <field name="unmapped_count" string="Chưa khớp" optional="hide"/>
-                <field name="days_applied" string="Ngày công cập nhật"/>
-                <field name="changed_count" string="Ngày thay đổi" optional="show"/>
-                <field name="duration_seconds" string="Thời lượng (giây)" optional="show"/>
-                <field name="message" string="Chi tiết" optional="show"/>
-            </list>
-        </field>
-    </record>
 
-    <record id="enti_sync_log_form" model="ir.ui.view">
-        <field name="name">tp.hr.attendance.enti.sync.log.form</field>
-        <field name="model">tp.hr.attendance.enti.sync.log</field>
-        <field name="arch" type="xml">
-            <form string="Chi tiết đồng bộ" create="0" edit="0" delete="0" duplicate="0">
-                <sheet>
-                    <group>
-                        <group string="Lượt đồng bộ">
-                            <field name="state" widget="badge" decoration-success="state == 'success'" decoration-danger="state == 'error'"/>
-                            <field name="synced_at"/>
-                            <field name="origin" string="Hình thức"/>
-                            <field name="start_date"/>
-                            <field name="end_date"/>
-                            <field name="duration_seconds" string="Thời lượng (giây)"/>
-                        </group>
-                        <group string="Dữ liệu ghi nhận">
-                            <field name="employee_count" string="Số nhân viên"/>
-                            <field name="mapped_count" string="Đã khớp"/>
-                            <field name="unmapped_count" string="Chưa khớp"/>
-                            <field name="days_received" string="Ngày công nhận được"/>
-                            <field name="days_applied" string="Ngày công cập nhật"/>
-                            <field name="kept_count" string="Ngày giữ giờ cũ"/>
-                        </group>
-                    </group>
-                    <group invisible="not message">
-                        <field name="message" string="Chi tiết"/>
-                    </group>
-                </sheet>
-            </form>
-        </field>
-    </record>
 
-    <record id="enti_sync_log_search" model="ir.ui.view">
-        <field name="name">tp.hr.attendance.enti.sync.log.search</field>
-        <field name="model">tp.hr.attendance.enti.sync.log</field>
-        <field name="arch" type="xml">
-            <search string="Nhật ký đồng bộ">
-                <field name="message" string="Thông báo"/>
-                <field name="origin"/>
-                <field name="state"/>
-                <field name="synced_at"/>
-                <filter name="success" string="Thành công" domain="[('state', '=', 'success')]"/>
-                <filter name="error" string="Lỗi" domain="[('state', '=', 'error')]"/>
-                <separator/>
-                <filter name="automatic" string="Tự động" domain="[('origin', '=', 'cron')]"/>
-                <filter name="manual" string="Thủ công" domain="[('origin', '=', 'manual')]"/>
-                <separator/>
-                <filter name="sync_date" string="Ngày đồng bộ" date="synced_at"/>
-                <group>
-                    <filter name="group_result" string="Kết quả" context="{'group_by': 'state'}"/>
-                    <filter name="group_origin" string="Hình thức" context="{'group_by': 'origin'}"/>
-                    <filter name="group_sync_date" string="Ngày đồng bộ" context="{'group_by': 'synced_at:day'}"/>
-                </group>
-            </search>
-        </field>
-    </record>
 
-    <record id="action_enti_logs" model="ir.actions.act_window">
-        <field name="name">Nhật ký đồng bộ</field>
-        <field name="res_model">tp.hr.attendance.enti.sync.log</field>
-        <field name="view_mode">list,form</field>
-        <field name="search_view_id" ref="enti_sync_log_search"/>
-        <field name="context">{'tp_filter_profile': 'enti_logs'}</field>
-        <field name="help" type="html">
-            <p>Chưa có lượt đồng bộ trong phạm vi đang xem.</p>
-        </field>
-    </record>
 
     <!-- Employee Image Sync Views -->
     <record id="enti_employee_image_list" model="ir.ui.view">
         <field name="name">tp.hr.attendance.enti.employee.image.list</field>
         <field name="model">tp.hr.attendance.enti.employee.image</field>
         <field name="arch" type="xml">
-            <list string="Nhật ký đồng bộ ảnh hồ sơ ENTI" js_class="tp_hr_table" create="0" edit="0" delete="0">
-                <field name="enti_image_128" string="Ảnh ENTI" widget="image" options="{'size': [40, 40]}"/>
-                <field name="ma_nv" string="Mã ENTI"/>
-                <field name="ten_nv" string="Họ tên ENTI"/>
+            <list string="Nhật ký đồng bộ ảnh hồ sơ" js_class="tp_hr_table" create="0" edit="0" delete="0">
+                <field name="enti_image_128" string="Ảnh từ máy chấm công" widget="image" options="{'size': [40, 40]}"/>
+                <field name="ma_nv" string="Mã trên máy chấm công"/>
+                <field name="ten_nv" string="Họ tên trên máy chấm công"/>
                 <field name="odoo_image_128" string="Ảnh Odoo hiện tại" widget="image" options="{'size': [40, 40]}"/>
                 <field name="employee_id" string="Nhân viên Odoo" options="{'no_create': True, 'no_create_edit': True}" context="{'form_view_ref': 'tp_hr_workspace.employee_form'}"/>
                 <field name="employee_code" string="Mã nhân viên" optional="show"/>
                 <field name="department_id" string="Phòng ban" options="{'no_create': True}" context="{'form_view_ref': 'tp_hr_workspace.department_form'}"/>
-                <field name="mapping_state" string="Đối chiếu" widget="badge" decoration-success="mapping_state == 'mapped'" decoration-warning="mapping_state == 'suggested'" decoration-danger="mapping_state == 'unmapped'"/>
+                <field name="mapping_state" string="Nhân viên" widget="badge" decoration-success="mapping_state == 'mapped'" decoration-danger="mapping_state == 'unmapped'"/>
                 <field name="status_label" string="Trạng thái ảnh" widget="badge" decoration-success="state in ('downloaded', 'unchanged') and mapping_state == 'mapped'" decoration-warning="state in ('pending', 'no_image') or mapping_state != 'mapped'" decoration-danger="state == 'failed'"/>
                 <field name="state" column_invisible="1"/>
                 <field name="image_mime" string="Định dạng" optional="hide"/>
@@ -285,15 +90,15 @@ records.action_auto_match()
         <field name="name">tp.hr.attendance.enti.employee.image.form</field>
         <field name="model">tp.hr.attendance.enti.employee.image</field>
         <field name="arch" type="xml">
-            <form string="Chi tiết đồng bộ ảnh hồ sơ ENTI" create="0" edit="0" delete="0">
+            <form string="Chi tiết đồng bộ ảnh hồ sơ" create="0" edit="0" delete="0">
                 <header>
-                    <button name="action_apply_to_employee" type="object" string="Cập nhật ảnh ENTI sang Odoo" class="btn btn-primary" invisible="mapping_state != 'mapped' or not enti_image_1920"/>
+                    <button name="action_apply_to_employee" type="object" string="Cập nhật ảnh từ máy chấm công sang Odoo" class="btn btn-primary" invisible="mapping_state != 'mapped' or not enti_image_1920"/>
                     <field name="state" widget="statusbar" statusbar_visible="pending,downloaded,unchanged,no_image,failed"/>
                 </header>
                 <sheet>
                     <group string="Xem trước &amp; So sánh ảnh cạnh nhau">
-                        <group string="Ảnh hồ sơ từ ENTI">
-                            <field name="enti_image_1920" string="Ảnh ENTI" widget="image" options="{'size': [180, 180]}"/>
+                        <group string="Ảnh hồ sơ từ máy chấm công">
+                            <field name="enti_image_1920" string="Ảnh từ máy chấm công" widget="image" options="{'size': [180, 180]}"/>
                             <field name="image_source"/>
                             <field name="image_mime"/>
                             <field name="image_size"/>
@@ -332,10 +137,10 @@ records.action_auto_match()
         <field name="name">tp.hr.attendance.enti.employee.image.search</field>
         <field name="model">tp.hr.attendance.enti.employee.image</field>
         <field name="arch" type="xml">
-            <search string="Đồng bộ ảnh hồ sơ ENTI">
+            <search string="Đồng bộ ảnh hồ sơ">
                 <field name="employee_id" string="Nhân viên Odoo"/>
-                <field name="ten_nv" string="Họ tên ENTI"/>
-                <field name="ma_nv" string="Mã ENTI"/>
+                <field name="ten_nv" string="Họ tên trên máy chấm công"/>
+                <field name="ma_nv" string="Mã trên máy chấm công"/>
                 <field name="department_id" string="Phòng ban"/>
                 <field name="state" string="Trạng thái ảnh"/>
                 <field name="mapping_state" string="Trạng thái đối chiếu"/>
@@ -354,13 +159,13 @@ records.action_auto_match()
     </record>
 
     <record id="action_enti_employee_images" model="ir.actions.act_window">
-        <field name="name">Nhật ký đồng bộ ảnh hồ sơ ENTI</field>
-        <field name="path">cham-cong-anh-enti</field>
+        <field name="name">Nhật ký đồng bộ ảnh hồ sơ</field>
+        <field name="path">cham-cong-anh-ho-so</field>
         <field name="res_model">tp.hr.attendance.enti.employee.image</field>
         <field name="view_mode">list,form</field>
         <field name="search_view_id" ref="enti_employee_image_search"/>
         <field name="help" type="html">
-            <p>Chưa có dữ liệu đồng bộ ảnh hồ sơ nhân viên từ ENTI.</p>
+            <p>Chưa có dữ liệu đồng bộ ảnh hồ sơ nhân viên từ máy chấm công.</p>
         </field>
     </record>
 </odoo>

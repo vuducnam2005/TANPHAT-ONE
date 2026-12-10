@@ -514,39 +514,21 @@ class TestAttendanceRequestHub(TransactionCase):
         self.assertEqual(req_rej.approval_state, 'rejected')
         self.assertEqual(req_rej.attendance_correction_id.state, 'rejected')
 
-        # Test Atomic Rollback on locked period: regular Direct Manager CANNOT approve locked period -> BOTH stay pending!
+        # ATT-PRUNE-001: no period lock; the Direct Manager approves and the linked correction follows atomically.
         res_lk = self._req(self.u_emp).tp_save_request({
             'type_id': self.type_corr.id,
-            'description': 'Đề nghị chỉnh công trước khi chốt kỳ',
+            'description': 'Đề nghị chỉnh công thường',
             'att_work_date': self.PAST_WED.isoformat(),
             'att_requested_in': '08:30',
             'att_requested_out': '17:30',
         }, submit=True)
         req_lk = self.env['tp.request'].sudo().browse(res_lk['id'])
-        period = att_internal(self.env['tp.hr.attendance.period']).create({
-            'name': 'Kỳ khóa test rollback',
-            'company_id': self.company.id,
-            'date_from': self.PAST_WED,
-            'date_to': self.PAST_WED,
-            'state': 'locked',
-        })
-        try:
-            with self.assertRaises(AccessError):
-                self._req(self.u_head).browse(req_lk.id).action_approve_step(
-                    note='QL thường cố duyệt kỳ khóa', expected_version=req_lk.version,
-                )
-            req_lk.invalidate_recordset()
-            self.assertEqual(req_lk.approval_state, 'pending')
-            self.assertEqual(req_lk.attendance_correction_id.state, 'submitted')
-            # System Admin approves locked period with mandatory note -> succeeds!
-            self._req(self.u_sysadmin).browse(req_lk.id).action_approve_step(
-                note='Admin hệ thống đính chính kỳ đã chốt', expected_version=req_lk.version,
-            )
-            req_lk.invalidate_recordset()
-            self.assertEqual(req_lk.approval_state, 'approved')
-            self.assertEqual(req_lk.attendance_correction_id.state, 'approved')
-        finally:
-            att_internal(period).write({'state': 'open'})
+        self._req(self.u_head).browse(req_lk.id).action_approve_step(
+            note='QL trực tiếp duyệt', expected_version=req_lk.version,
+        )
+        req_lk.invalidate_recordset()
+        self.assertEqual(req_lk.approval_state, 'approved')
+        self.assertEqual(req_lk.attendance_correction_id.state, 'approved')
 
         # System Admin Invalidate reverts approved supplement session cleanly
         self._req(self.u_sysadmin).browse(req_sup.id).action_invalidate(

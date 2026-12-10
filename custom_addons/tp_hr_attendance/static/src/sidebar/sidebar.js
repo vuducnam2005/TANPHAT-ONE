@@ -28,7 +28,6 @@ const ATT_LEAF_ICONS = {
 const ACTION_TO_LEAF_XMLIDS = {
     "tp_hr_attendance.action_dashboard": ["tp_hr_attendance.menu_dashboard"],
     "tp_hr_attendance.action_days": ["tp_hr_attendance.menu_dashboard"],
-    "tp_hr_attendance.action_late": ["tp_hr_attendance.menu_admin_late", "tp_hr_attendance.menu_dashboard"],
     "tp_hr_attendance.action_board": ["tp_hr_attendance.menu_board"],
     "tp_hr_attendance.action_mine": ["tp_hr_attendance.menu_mine"],
     "tp_hr_attendance.action_my_requests": ["tp_hr_attendance.menu_mine"],
@@ -40,37 +39,19 @@ const ACTION_TO_LEAF_XMLIDS = {
     "tp_hr_attendance.action_enti_employee_images": ["tp_hr_attendance.menu_admin_enti_images", "tp_hr_attendance.menu_sources"],
     "tp_hr_attendance.action_events": ["tp_hr_attendance.menu_admin_events", "tp_hr_attendance.menu_sources"],
     "tp_hr_attendance.action_rules": ["tp_hr_attendance.menu_admin_rules", "tp_hr_attendance.menu_sources"],
-    "tp_hr_attendance.action_codes": ["tp_hr_attendance.menu_admin_codes", "tp_hr_attendance.menu_sources"],
-    "tp_hr_attendance.action_assignments": ["tp_hr_attendance.menu_admin_assignments", "tp_hr_attendance.menu_sources"],
     "tp_hr_attendance.action_source_records": ["tp_hr_attendance.menu_admin_source_records", "tp_hr_attendance.menu_sources"],
-    "tp_hr_attendance.action_enti_mapping": ["tp_hr_attendance.menu_enti_mapping"],
     "tp_hr_attendance.action_enti_config": ["tp_hr_attendance.menu_enti_config"],
-    "tp_hr_attendance.action_enti_logs": ["tp_hr_attendance.menu_enti_logs"],
     "tp_hr_attendance.action_review": ["tp_hr_attendance.menu_review"],
-    "tp_hr_attendance.action_periods": ["tp_hr_attendance.menu_periods"],
-    "tp_hr_attendance.action_logs": ["tp_hr_attendance.menu_admin_logs", "tp_hr_attendance.menu_periods"],
-    "tp_hr_attendance.action_import": ["tp_hr_attendance.menu_import"],
-    "tp_hr_attendance.action_import_lines": ["tp_hr_attendance.menu_admin_import_lines", "tp_hr_attendance.menu_import"],
-    "tp_hr_attendance.action_file_matrix": ["tp_hr_attendance.menu_admin_file_matrix", "tp_hr_attendance.menu_import"],
 };
 
 const MODEL_TO_LEAF_XMLIDS = {
     "tp.hr.attendance.day": ["tp_hr_attendance.menu_dashboard"],
-    "tp.hr.attendance.late": ["tp_hr_attendance.menu_admin_late", "tp_hr_attendance.menu_dashboard"],
     "tp.hr.attendance.correction": ["tp_hr_attendance.menu_review", "tp_hr_attendance.menu_mine"],
-    "tp.hr.attendance.period": ["tp_hr_attendance.menu_periods"],
-    "tp.hr.attendance.log": ["tp_hr_attendance.menu_admin_logs", "tp_hr_attendance.menu_periods"],
-    "tp.hr.attendance.enti.mapping": ["tp_hr_attendance.menu_enti_mapping"],
-    "tp.hr.attendance.enti.sync.log": ["tp_hr_attendance.menu_enti_logs"],
     "tp.hr.attendance.enti.employee.image": ["tp_hr_attendance.menu_admin_enti_images", "tp_hr_attendance.menu_sources"],
     "tp.hr.attendance.enti.config.wizard": ["tp_hr_attendance.menu_enti_config"],
     "tp.hr.attendance.source": ["tp_hr_attendance.menu_admin_source_records", "tp_hr_attendance.menu_sources"],
     "tp.hr.attendance.event": ["tp_hr_attendance.menu_admin_events", "tp_hr_attendance.menu_sources"],
     "tp.hr.attendance.rule": ["tp_hr_attendance.menu_admin_rules", "tp_hr_attendance.menu_sources"],
-    "tp.hr.attendance.code": ["tp_hr_attendance.menu_admin_codes", "tp_hr_attendance.menu_sources"],
-    "tp.hr.attendance.assignment": ["tp_hr_attendance.menu_admin_assignments", "tp_hr_attendance.menu_sources"],
-    "tp.hr.attendance.batch": ["tp_hr_attendance.menu_import"],
-    "tp.hr.attendance.line": ["tp_hr_attendance.menu_admin_import_lines", "tp_hr_attendance.menu_import"],
 };
 
 function str(val) {

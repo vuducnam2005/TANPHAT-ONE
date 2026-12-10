@@ -157,7 +157,7 @@ export class AttendanceDashboard extends Component {
         const state = this.state;
         return Boolean(state.department || state.search || state.status !== "attention" || state.mode !== "day" || !state.followCurrent);
     }
-    /** Derived strictly from backend ENTI/cron health — never from latest punch timestamp. */
+    /** Derived strictly from backend máy chấm công/cron health — never from latest punch timestamp. */
     get sourceStatus() {
         const source = this.data?.source;
         if (!source) {
