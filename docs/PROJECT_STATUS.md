@@ -1,5 +1,12 @@
 # TPD Holding — Trạng thái dự án
 
+**CHG-20261211-003 — ASYNC-LIFECYCLE-001 — Sửa bổ sung roster/selection race trước phát hành, rel-20261211-001 NOT_RELEASED.**
+
+- Review cuối xác minh bằng test deferred: preview lựa chọn đang chờ, mở rồi đóng roster làm tăng chung preview sequence, callback onChange cho cha bị bỏ (0 thay vì 1). Tách roster sequence khỏi preview sequence, vẫn bỏ roster cũ khi selection/room đổi; `tp_personal_tools 20.0.2.4.2`. Test trước FAIL, sau **15/15 PASS** (14 ca cũ + ca callback này), JS syntax/diff-check đạt.
+- Đã dừng **riêng docker.exe build PID 17100** sau khi xác minh command line chứa đúng rel-20261211-001 / bb985f2a. Lệnh release trả exit 1 trước manifest/nâng cấp/chuyển image; Production còn rel-20261210-004 / 97bef045 healthy. Không dừng Docker Desktop/WSL/host/router hay container khác. Tag và build folder 001 giữ để truy vết; không gọi 001 là đã phát hành.
+- Backup của lần chuẩn bị 001: prod-env/20261211T003902, 10 707 511 bytes / 17 427 TOC, SHA C29992A5…8329A65; giữ nguyên, lần phát hành tiếp theo vẫn phải tạo backup mới theo runbook. Gói final dự kiến rel-20261211-002 sau kiểm DEV của bản 4.2.
+- Next action: deploy riêng tp_personal_tools lên DEV, kiểm picker/lifecycle trên đúng source cuối rồi chốt main/tag 002, backup và phát hành; ghi biên nhận thật và cleanup QA.
+
 **CHG-20261211-002 — ASYNC-LIFECYCLE-001 — DEV_VERIFIED / gói phát hành Production đã chuẩn bị.**
 
 - DEV origin riêng `8079`, health `200`, `dev-review`, SHA `3047176b`; 5 module đúng version của CHG-001. Browser trên bản thực này: **21 lượt module/role, 2 tài khoản QA, 20 lượt chuyển lịch/phòng mỗi context, 0 lỗi ứng dụng**, 2 lỗi resource do injected offline ghi riêng. Có ảnh 360/390/768/1440 và trace tại `.local/async-lifecycle/dev-regression/`.
@@ -585,7 +592,7 @@ Xem [nghiệm thu](demo/ANN_ADMIN_003_ACCEPTANCE.md) và [runbook](../ops/runboo
 - **Kho Thiết bị, Yêu cầu Phê duyệt, Văn phòng Số, Công cụ Cá nhân & Bảo mật Admin (`A06` + `A07`: `tp_equipment 20.0.1.7.5`, `tp_request 20.0.2.0.3`, `tp_digital_office 20.0.1.0.3`, `tp_personal_tools 20.0.2.0.3`, `tp_admin_delegation 20.0.2.3.1`):** Đặt `mode="primary"` + `priority="5"` trên `equipment_form`/`category_form` và backfill UUID `tp_qr_token`; chặn xóa đính kèm chéo bản ghi trong `tp_request.delete_attachment`, đồng bộ tệp minh chứng hai chiều giữa Giải trình công ↔ Yêu cầu phê duyệt, hỗ trợ chọn người nhận `'users'`/`'department_members'` tại Quản trị Request và gỡ sạch 3 toast `danger`; bổ sung record rules đối tượng nhận `tp.announcement`, `savepoint()` idempotent khi xác nhận đọc, khóa sửa đầu việc biên bản họp đã ban hành và chuẩn múi giờ `ZoneInfo`; sửa lỗi bus/Store trên `tp_personal_tools` Discuss; mở rộng `DEC-062` (`guards.py`) chặn Admin ủy quyền sửa chéo tài khoản ngân hàng, hợp đồng, học vấn, kỹ năng của Admin khác (kể cả qua lệnh O2M/M2M), bảo vệ khóa bí mật ENTI trong `ProtectedConfig` và sửa dứt điểm `TestFullAdminEquipmentScope`.
 - **Kiểm chứng Toàn diện (`tp_tanphat_test` / 18079):** Kiểm tra tĩnh toàn bộ 20 addons đạt **`360` `.py`, `171` `.xml`, `143` `.js`, `54` `.scss`, `114` file `ruff` (`0` lỗi)**, `git diff --check` `rc=0`; nâng cấp `-u` 20 module trên `tp_tanphat_test` đạt **`rc=0, error_lines=0`**; chạy bộ test tự động Odoo đạt **497/497 PASS (`0 failed, 0 errors`)** trên 16 suite (`tp_hr_attendance` 157, `tp_contract` 81, `tp_admin_delegation` 68, `tp_branding` 34, `tp_web_home` 26, `tp_web_login` 22, `tp_request` 19, `tp_personal_tools` 15, `tp_equipment` 13, `tp_hr_bank` 12, `tp_hr_workspace` 12, `tp_enterprise_governance` 9, `tp_crm_project_bridge` 9, `tp_i18n_vi` 8, `tp_digital_office` 6, `tp_enterprise_ops` 6 — sửa xanh cả 3 test cũ từng đỏ trên `HEAD`); Playwright Live Chromium E2E trên 5 độ phân giải (`1440×900`, `1280×800`, `1024×768`, `390×844`, `360×800`) đạt **`25/25 PASS`, `pageErrorsCount: 0`** với 23 ảnh bằng chứng tại `.local/ui-system-audit/20261127T210000_ICT/evidence/after_test_18079/`. Next: commit/push đúng phạm vi lên `origin/main` và thực thi `.local/ui-system-audit/20261127T210000_ICT/deploy_to_server_pc.py` ngay khi kết nối mạng LAN/VPN tới `server-pc` (`192.168.1.73:22`) thông suốt, sau đó chạy hồi quy trình duyệt công khai trên `https://tpone.tadic.vn`.
 
-Last change: `CHG-20261211-002`
+Last change: `CHG-20261211-003`
 
 ## Lịch sử
 

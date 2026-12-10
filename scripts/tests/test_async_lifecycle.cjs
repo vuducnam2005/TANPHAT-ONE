@@ -181,6 +181,18 @@ test('late roster cannot replace a newer participant selection', async () => {
     resolves[0]({digest:'old',roster:[]});await old;
     assert.equal(f.component.state.summary.digest,'new');
 });
+test('closing roster preserves the pending selection notification',async()=>{
+    const f=fixture(personal+'shared/meeting_participant_picker.js','TpMeetingParticipantPicker');
+    const resolves=[];let notified=0;
+    f.component.props.onChange=()=>notified++;
+    f.component.orm.call=()=>new Promise(r=>resolves.push(r));
+    const preview=f.component._refreshPreview();
+    const roster=f.component.openRosterModal();
+    f.component.closeRosterModal();
+    resolves[0]({digest:'current'});await preview;
+    resolves[1]({digest:'current',roster:[]});await roster;
+    assert.equal(notified,1);
+});
 (async () => {
     let failed = 0;
     for(const [name, fn] of tests) {try {await fn(); console.log('PASS', name);} catch(e) {failed++; console.log('FAIL', name, e.message);}}

@@ -61,3 +61,9 @@ Căn cứ phát hành: USER-STANDING-20261208-TPD-AUTO. Chỉ upgrade/recreate a
 Preflight server chỉ đọc: VM admin Running / Operating normally, 6 GiB/2 vCPU; Enti/ServerWatchdog và TPD-ENTI-Autostart đang chạy; tp-9router StartedAt 2026-12-09T08:34:33.172599791Z / RestartCount 0; local 9router HTTP 200. Không truy cập VM/C:\VMs\admin; không reboot/restart host/Docker Desktop/WSL/Hyper-V/mạng chung. Postflight PENDING.
 
 Trình duyệt Cốc Cốc hiện có bị công cụ Computer Use chặn vì chưa hỗ trợ URL policy trên browser Windows này; đã dừng phiên Computer Use. Các kiểm browser trên test/DEV dùng Playwright riêng; không mạo nhận đã thao tác UI Production đang đăng nhập.
+
+## Correction CHG-20261211-003 trước phát hành
+
+Ca bổ sung tái hiện: pending selection preview → mở roster → đóng roster → preview trả lời. Với generation dùng chung, callback cập nhật parent bị bỏ (actual 0, expected 1). Tách _rosterSeq độc lập, chặn response theo cả roster epoch và selection epoch; đóng roster không vô hiệu hóa lựa chọn. Bản tp_personal_tools 20.0.2.4.2: 15/15 lifecycle tests PASS, trước sửa ca mới FAIL (roster-before.log). Không đổi backend/quyền/ghi dữ liệu.
+
+rel-20261211-001 / bb985f2a **NOT_RELEASED**: dừng đúng docker.exe build PID 17100 theo command line đã xác minh, release exit 1 trước release-manifest / module upgrade / image switch. Production vẫn rel-20261210-004 / 97bef045 healthy. Backup 001 prod-env/20261211T003902 (dump 10 707 511, TOC 17 427, SHA C29992A550FF8A6EA5A2515686BB9953FD5AF55FE6559151E19B12AE28329A65; filestore 2BB2BBFE7B827125338FAD2E99BE427A7BD1666EB4C76404637ABEBA7B28985E), pause 36.17s; không dùng để bỏ backup lần mới. Giữ tag/build để truy vết. Final tag dự kiến rel-20261211-002 sau DEV source cuối; mục chuẩn bị tag 001 ở trên là lịch sử, không là release receipt.
