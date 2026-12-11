@@ -1,5 +1,9 @@
 # TPD Holding — Nhật ký thay đổi
 
+## CHG-20261211-009 — 2026-12-11 — Trang chủ: thêm thẻ ứng dụng CRM (`tp_web_home 20.0.3.4.3`)
+
+- Thêm `crm` (`crm.crm_menu_root`) vào `NAV_HOME_ORDER` và `NAV_GROUPS` trong `custom_addons/tp_web_home/static/src/navigation/nav_catalog.js`, kèm palette `crm` trong `home_launcher.scss`.
+
 ## CHG-20261211-008 — 2026-12-11 — MEETING-CALENDAR-002: kiểm toàn quy trình đặt họp/Lịch làm việc và bản sửa bổ sung (`tp_personal_tools 20.0.2.4.3`, `tp_hr_workspace 20.0.1.32.4`)
 
 - Biên nhận `rel-20261211-002 / 33de0265` (lifecycle "Component is destroyed"): bundle công khai 31e5951, backup/hash/rollback/data/version/log/protected-service postflight đạt; nguyên nhân gốc giữ ở [ASYNC_LIFECYCLE_001](demo/ASYNC_LIFECYCLE_001_ACCEPTANCE.md).

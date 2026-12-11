@@ -36,8 +36,8 @@ export const NAV_STATUS_LABELS = Object.freeze({
     undeveloped: "Chưa phát triển",
 });
 
-/** Home order agreed with the user (5 business applications; "Tất cả ứng dụng" is secondary). */
-export const NAV_HOME_ORDER = ["hr_admin", "office", "planning", "personal", "equipment"];
+/** Home order agreed with the user (5 business applications + CRM; "Tất cả ứng dụng" is secondary). */
+export const NAV_HOME_ORDER = ["hr_admin", "office", "planning", "personal", "equipment", "crm"];
 
 /**
  * Leaf spec kinds inside a section:
@@ -331,6 +331,17 @@ export const NAV_GROUPS = [
         menu: "tp_equipment.menu_root",
         feature: "equipment.workspace",
         aliases: "kho thiet bi tai san equipment",
+    },
+    {
+        key: "crm",
+        label: "CRM",
+        tooltip: "CRM — Cơ hội kinh doanh và khách hàng tiềm năng",
+        description: "Pipeline khách hàng tiềm năng và cơ hội bán hàng.",
+        homeIcon: "trending-up",
+        palette: "crm",
+        kind: "app",
+        menu: "crm.crm_menu_root",
+        aliases: "crm co hoi kinh doanh pipeline lead sales khach hang tiem nang",
     },
 ];
 
