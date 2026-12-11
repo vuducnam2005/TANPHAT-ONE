@@ -1,25 +1,25 @@
 {
   "schema_version": 1,
   "scope_version": 1,
-  "updated_at": "2026-12-11T08:11:48.489905+00:00",
-  "last_change_id": "CHG-20261211-007",
-  "code_digest": "d4ad3d0a673adbe1b10453cd5c2549577ce3d43538b46cc322113b6025e44775",
-  "code_file_count": 1004,
+  "updated_at": "2026-12-11T08:22:24.348679+00:00",
+  "last_change_id": "CHG-20261211-008",
+  "code_digest": "8f8222a93102905396fc855cb5748aac4a801d309089ffaa8bb431d98c73c868",
+  "code_file_count": 999,
   "documentation": {
-    "docs/PROJECT_STATUS.md": "ec7f7758865acd3db9cc959ed89ffa0abe57b101a7eb0e43bee0f5346471cec7",
-    "docs/CHANGELOG.md": "59f207baf4fcd2a15bbbcdbfc6a62b001d32a5da711379cd4abe5de6c9dfcad1",
+    "docs/PROJECT_STATUS.md": "ee8fb092655c984d1febd00cbf1ccbefb8d282d927603a44f329f25f329a5e26",
+    "docs/CHANGELOG.md": "bf4a9d59e3d4fb22a0cff036de5ed7356e9eabe3016ad07f2b16d0bb1a239f6b",
     "AGENTS.md": "a2663b4bb80336bd94814fff6af458594046b409d08ccdff70d51798c4c51c28",
     "README_TANPHAT.md": "405fa341eb32b5cfa3d590f5ba8c68dc181026c7cfc2a851dbfd37fb27bc9bf2",
     "docs/AI_CHANGE_WORKFLOW.md": "4ddfe38288530a0998e9e298d567046a8365281eb59d3c5f0cb7573d3949992d",
-    "docs/ROADMAP.md": "eb762826b3aa52ff6c476bcf4a61100e2b1a1ff2c685680a9f0b5771b4b8aeca",
+    "docs/ROADMAP.md": "94d80e67a9a67acf82a35cf7bce4d78cbeb2a3e00cd1bac71204ecb6a29c853e",
     "docs/DECISIONS.md": "083bedd903e27731cd97a1e4a242157adfeda57c78625658622c43504d9266e0",
     "docs/HANDOFF_TEMPLATE.md": "c7f2182efec0f0f66ac133dc7926f619b5935db5ba65d477b88830a3b2346471",
-    "docs/architecture/TP_BUSINESS_WORKFLOW.md": "19ebb25e053b977c4b31763f55c960941c2ac00df58b782aba39fc5302bef326",
+    "docs/architecture/TP_BUSINESS_WORKFLOW.md": "4988a5387362411a5b4c667082b9875709a353dc2eb5fd4b7df0a0ffedb328f8",
     "docs/architecture/TP_DATABASE_DESIGN.md": "a5f098aa502f1cac3e0e9465c692c6cfed643dce869753eecea3b4d0ed99526a",
     "docs/architecture/TP_PLATFORM_SOURCE_STRUCTURE.md": "ab116137fac640d5bb583a8a3eb931dde703b0343c6a70ddfa927715e515792b",
     "docs/architecture/TP_PRODUCT_NAMING.md": "fee6aa742efdf781e2aa78ae3110630aac25b36e179b650dbe330e0577636e5c"
   },
   "reported_checks": [
-    "git diff --check PASS; SCSS color #DC2626"
+    "backend 38/38, concurrency 10/10, lifecycle 24/24, browser V12 18/18 exit 0 on tp_tanphat_test; git diff --check PASS"
   ]
 }
