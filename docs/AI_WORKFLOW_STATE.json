@@ -1,13 +1,13 @@
 {
   "schema_version": 1,
   "scope_version": 1,
-  "updated_at": "2026-12-10T17:58:07.181920+00:00",
-  "last_change_id": "CHG-20261211-004",
-  "code_digest": "4513be9043b8a0c5cd8da4323307bdf9f1e644558c02ddf172ccd3d60d3d0094",
+  "updated_at": "2026-12-11T07:59:08.507350+00:00",
+  "last_change_id": "CHG-20261211-006",
+  "code_digest": "0cb9e33fb6fe943dc8b19cec5bfb7fef27f262fecb20dfc78e6e72a4dc6abd4f",
   "code_file_count": 998,
   "documentation": {
-    "docs/PROJECT_STATUS.md": "391a1b894dcb4cbdc488bf9f370f29c2b0f8603fa72a0dac3570d5fb088f629c",
-    "docs/CHANGELOG.md": "3ce9534ae298c21d00ecc04e7483af95209de0de82d4d4294b31d5138b8fd55b",
+    "docs/PROJECT_STATUS.md": "cba7c32a3017dd089a7ec3fe06b7919e4c67c7eb8252ab22c0d0d98b3da0b82f",
+    "docs/CHANGELOG.md": "85cf3ff096555910e71895f0eface8b9eb686c827f62f59ba857a9385e131a3f",
     "AGENTS.md": "a2663b4bb80336bd94814fff6af458594046b409d08ccdff70d51798c4c51c28",
     "README_TANPHAT.md": "405fa341eb32b5cfa3d590f5ba8c68dc181026c7cfc2a851dbfd37fb27bc9bf2",
     "docs/AI_CHANGE_WORKFLOW.md": "4ddfe38288530a0998e9e298d567046a8365281eb59d3c5f0cb7573d3949992d",
@@ -20,6 +20,6 @@
     "docs/architecture/TP_PRODUCT_NAMING.md": "fee6aa742efdf781e2aa78ae3110630aac25b36e179b650dbe330e0577636e5c"
   },
   "reported_checks": [
-    "Final main package custom_addons/scripts equal final tested DEV 255fea6e; 15 lifecycle tests PASS; DEV 2-context focused UI plus earlier broad 21 module/role regression recorded; branch policy/handoff hashes resealed; rel-20261211-002 pending Production"
+    "DEV 5a8fe185 + node --check + diff-check PASS"
   ]
 }

@@ -1,5 +1,9 @@
 # TPD Holding — Nhật ký thay đổi
 
+## CHG-20261211-006 — 2026-12-11 — Danh sách nhân viên: mặc định mở rộng toàn bộ phòng ban (`tp_hr_workspace 20.0.1.32.3`)
+
+- Trong `HrListModel._getNextConfig` (`custom_addons/tp_hr_workspace/static/src/table/table.js`), đặt `max_number_opened_groups >= 100` khi nhóm danh sách nhân viên theo `department_id` để vượt ngưỡng 10 nhóm mặc định của Odoo `web_read_group`. `node --check` và `git diff --check` đạt; đã kiểm DEV `5a8fe185`.
+
 ## CHG-20261211-004 — 2026-12-11 — ASYNC-LIFECYCLE-001: chốt source cuối trên DEV và gói rel-20261211-002
 
 - DEV 255fea6e / personal tools 20.0.2.4.2, hai QA contexts và 20 điều hướng/context, mode/search/dialog/picker/reconnect/mobile, 0 lỗi ứng dụng; 15 deferred lifecycle tests PASS. Giữ rõ focused retest sau correction và broad regression 21 module/role ở source trước có cùng phần còn lại.
