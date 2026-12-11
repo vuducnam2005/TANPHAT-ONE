@@ -213,7 +213,7 @@
 
                         <!-- Tier 1: Chairman (Apex) -->
                         <div class="tp-org-tier tp-org-tier-apex">
-                            <div class="tp-org-tier-label">Cấp cao nhất</div>
+                            <div class="tp-org-tier-label">Hội đồng quản trị</div>
                             <div t-if="this.state.data.chairman_declared" class="tp-org-tier-row">
                                 <t t-foreach="this.state.data.chairman_nodes" t-as="chair" t-key="chair.id">
                                     <t t-call="tp_hr_workspace.OrgNodeCard" node="chair"/>
