@@ -1,5 +1,6 @@
 /** @odoo-module */
-import { useScope, Component, onMounted, onWillStart, onWillDestroy, proxy, usePlugin, useProps } from "@odoo/owl";
+import { withRpcTimeout } from "../shared/rpc_timeout";
+import { useScope, Component, computed, onMounted, onWillStart, onWillDestroy, proxy, usePlugin, useProps } from "@odoo/owl";
 import { browser } from "@web/core/browser/browser";
 import { ConfirmationDialog } from "@web/core/confirmation_dialog/confirmation_dialog";
 import { ConnectionLostError } from "@web/core/network/rpc";
@@ -126,7 +127,7 @@ export class TpRoomBookingBoard extends Component {
 
     setup() {
         this.tpScope = useScope();
-        this.orm = useService("orm");
+        this.orm = withRpcTimeout(useService("orm"));
         this.action = useService("action");
         this.notification = useService("notification");
         this.dialog = useService("dialog");
@@ -693,6 +694,7 @@ export class TpRoomBookingBoard extends Component {
         this._formSeq++;
         this._checkSeq++;
         this.state.form = form;
+        this.state.busy = false;
         this.state.formOpen = true;
         this.state.attempt = 0;
         this.state.serverError = null;
@@ -810,23 +812,24 @@ export class TpRoomBookingBoard extends Component {
         browser.clearTimeout(this._checkTimer);
         browser.clearTimeout(this._focusTimer);
         this.state.formOpen = false;
+        this.state.busy = false;
         this.state.selection = null;
         this.state.check = null;
         this.state.conflict = null;
     }
 
-    duration() {
+    duration = computed(() => {
         const f = this.state.form;
         if (f.customMode) {
             return (Number(f.customH) || 0) * 60 + (Number(f.customM) || 0);
         }
         return Number(f.duration) || 0;
-    }
+    });
 
-    endInfo() {
+    endInfo = computed(() => {
         const f = this.state.form;
         return endInfo(f.date, f.startTime, this.duration());
-    }
+    });
 
     setPreset(minutes) {
         this.state.form.customMode = false;
@@ -871,6 +874,7 @@ export class TpRoomBookingBoard extends Component {
 
     _formChanged() {
         this._checkSeq++;
+        this.state.check = null;
         const f = this.state.form;
         const start = minutesOf(f.startTime);
         if (f.roomId && f.date && !Number.isNaN(start)) {
@@ -917,7 +921,7 @@ export class TpRoomBookingBoard extends Component {
         } catch (err) {
             if (this.tpScope.isDestroyed()) { return; }
             if (seq === this._checkSeq) {
-                this.state.check = isConnectionError(err) ? null : { error: saveError(err, { verb: "kiểm tra phòng", write: false }).message };
+                this.state.check = { error: saveError(err, { verb: "kiểm tra phòng", write: false }).message };
             }
         } finally {
             if (this.tpScope.isDestroyed()) { return; }
@@ -965,7 +969,8 @@ export class TpRoomBookingBoard extends Component {
             return;
         }
         const f = this.state.form;
-        // Same token only when the previous outcome is unknown (connection lost) → server replays it.
+        // Keep the token through errors: a prior success must never become a second create.
+        const formSeq = this._formSeq;
         const token = this._pendingToken || uuid();
         this._pendingToken = token;
         this.state.busy = true;
@@ -988,8 +993,7 @@ export class TpRoomBookingBoard extends Component {
                 },
                 token,
             ]);
-            if (this.tpScope.isDestroyed()) { return; }
-            this._pendingToken = "";
+            if (this.tpScope.isDestroyed() || formSeq !== this._formSeq) { return; }
             if (!res.ok) {
                 this.state.conflict = res;
                 this.state.check = { available: false, summary: res.summary, conflict: res.conflict, suggestions: res.suggestions };
@@ -997,6 +1001,7 @@ export class TpRoomBookingBoard extends Component {
                 if (this.tpScope.isDestroyed()) { return; }
                 return;
             }
+            this._pendingToken = "";
             const s = res.summary;
             this.notification.add(
                 `${f.eventId ? "Đã cập nhật lịch họp" : "Đã đặt phòng"}: ${s.room_name}, ${s.date_label} ${s.start_time}–${s.stop_time}.`,
@@ -1017,13 +1022,10 @@ export class TpRoomBookingBoard extends Component {
                 if (this.tpScope.isDestroyed()) { return; }
             }
         } catch (err) {
-            if (this.tpScope.isDestroyed()) { return; }
-            if (!isConnectionError(err)) {
-                this._pendingToken = "";
-            }
+            if (this.tpScope.isDestroyed() || formSeq !== this._formSeq) { return; }
             this.state.serverError = saveError(err, { verb: f.eventId ? "lưu lịch họp" : "đặt phòng" });
         } finally {
-            if (this.tpScope.isDestroyed()) { return; }
+            if (this.tpScope.isDestroyed() || formSeq !== this._formSeq) { return; }
             this.state.busy = false;
         }
     }
@@ -1063,9 +1065,11 @@ export class TpRoomBookingBoard extends Component {
     // ------------------------------------------------------------------
     async openRooms() {
         if (this.tpScope.isDestroyed()) { return; }
+        const seq = this._roomsSeq = (this._roomsSeq || 0) + 1;
         const r = this.state.rooms;
         r.open = true;
         r.loading = true;
+        r.serverError = null;
         try {
             const items = await this.orm.searchRead(
                 "tp.meeting.room",
@@ -1074,34 +1078,50 @@ export class TpRoomBookingBoard extends Component {
                 { context: { active_test: false }, order: "active desc, sequence asc, name asc" }
             );
             if (this.tpScope.isDestroyed()) { return; }
+            if (seq !== this._roomsSeq) { return; }
             r.items = items;
         } catch (err) {
-            if (this.tpScope.isDestroyed()) { return; }
+            if (this.tpScope.isDestroyed() || seq !== this._roomsSeq) { return; }
             r.serverError = saveError(err, { verb: "tải danh mục phòng", write: false });
         } finally {
-            if (this.tpScope.isDestroyed()) { return; }
+            if (this.tpScope.isDestroyed() || seq !== this._roomsSeq) { return; }
             r.loading = false;
         }
     }
 
     async addFirstRoom() {
         if (this.tpScope.isDestroyed()) { return; }
-        await this.openRooms();
-        if (this.tpScope.isDestroyed()) { return; }
+        const pending = this.openRooms();
+        const seq = this._roomsSeq;
+        await pending;
+        if (this.tpScope.isDestroyed() || seq !== this._roomsSeq || !this.state.rooms.open) { return; }
         this.editRoom();
     }
 
     backToRooms() {
+        this._roomsSeq = (this._roomsSeq || 0) + 1;
+        this.state.rooms.busy = false;
         this.state.rooms.edit = null;
+        this.state.rooms.errors = [];
+        this.state.rooms.serverError = null;
+        this.state.rooms.attempt = 0;
     }
 
     closeRooms() {
+        this._roomsSeq = (this._roomsSeq || 0) + 1;
+        this.state.rooms.busy = false;
+        this.state.rooms.loading = false;
         this.state.rooms.open = false;
         this.state.rooms.edit = null;
+        this.state.rooms.errors = [];
+        this.state.rooms.serverError = null;
+        this.state.rooms.attempt = 0;
     }
 
     editRoom(room = null) {
+        this._roomsSeq = (this._roomsSeq || 0) + 1;
         const r = this.state.rooms;
+        r.busy = false;
         r.errors = [];
         r.serverError = null;
         r.attempt = 0;
@@ -1120,6 +1140,7 @@ export class TpRoomBookingBoard extends Component {
         if (this.tpScope.isDestroyed()) { return; }
         const r = this.state.rooms;
         const e = r.edit;
+        const seq = this._roomsSeq;
         r.attempt++;
         const errors = [];
         if (!String(e.name || "").trim()) {
@@ -1144,17 +1165,19 @@ export class TpRoomBookingBoard extends Component {
                 r.token,
             ]);
             if (this.tpScope.isDestroyed()) { return; }
+            if (seq !== this._roomsSeq) { return; }
             this.notification.add(e.id ? "Đã cập nhật phòng họp." : "Đã thêm phòng họp.", { type: "success" });
+            r.busy = false;
             r.edit = null;
             await this.openRooms();
             if (this.tpScope.isDestroyed()) { return; }
             await this.loadBoard({ silent: true });
             if (this.tpScope.isDestroyed()) { return; }
         } catch (err) {
-            if (this.tpScope.isDestroyed()) { return; }
+            if (this.tpScope.isDestroyed() || seq !== this._roomsSeq) { return; }
             r.serverError = saveError(err, { verb: "lưu phòng họp" });
         } finally {
-            if (this.tpScope.isDestroyed()) { return; }
+            if (this.tpScope.isDestroyed() || seq !== this._roomsSeq) { return; }
             r.busy = false;
         }
     }

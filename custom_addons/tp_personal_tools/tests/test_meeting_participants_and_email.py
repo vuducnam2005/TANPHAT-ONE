@@ -123,6 +123,17 @@ class TestMeetingParticipantsAndEmail(TransactionCase):
         with self.assertRaises(ValidationError):
             Ev.tp_preview_meeting_participants(self.room.id, {"mode": "individual", "employee_ids": [self.emp_resigned.id]})
 
+    def test_cancel_retry_does_not_notify_the_same_people_twice(self):
+        Room = self.env["tp.meeting.room"].with_user(self.u_org)
+        result = Room.tp_room_book({"room_id": self.room.id, "date": DAY, "start_time": "14:00",
+                                   "duration_minutes": 60, "title": "Cancel retry",
+                                   "partner_ids": [self.u_d1.partner_id.id]})
+        self.assertTrue(result["ok"])
+        Room.tp_room_cancel_booking(result["event"]["id"])
+        count = self.env["mail.notification"].sudo().search_count([])
+        Room.tp_room_cancel_booking(result["event"]["id"])
+        self.assertEqual(self.env["mail.notification"].sudo().search_count([]), count)
+
     def test_02_single_event_sync_zero_emails_and_inbox_notifications(self):
         Mail = self.env["mail.mail"].sudo()
         Notif = self.env["mail.notification"].sudo()

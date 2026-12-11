@@ -1,3 +1,4 @@
+import { withRpcTimeout } from "./rpc_timeout";
 import { useScope, Component, onWillStart, onWillUpdateProps, onWillDestroy, proxy, useProps } from "@odoo/owl";
 import { useService } from "@web/core/utils/hooks";
 
@@ -40,7 +41,7 @@ export class TpMeetingParticipantPicker extends Component {
 
     setup() {
         this.tpScope = useScope();
-        this.orm = useService("orm");
+        this.orm = withRpcTimeout(useService("orm"));
         this.tpIdentity = this.env.services?.tp_identity || null;
 
         const initSel = normalizeSelection(this.props.selection);
@@ -74,6 +75,7 @@ export class TpMeetingParticipantPicker extends Component {
         this._rosterSeq = 0;
         this._deptSeq = 0;
         this._optionsSeq = 0;
+        this._roomSeq = 0;
 
         onWillStart(async () => {
             await this._loadTabOptions(this.state.tab);
@@ -84,17 +86,18 @@ export class TpMeetingParticipantPicker extends Component {
             }
         });
 
-        onWillUpdateProps(async (nextProps) => {
+        // Loading options must not hold the parent form's prop commit while the user edits its time.
+        onWillUpdateProps((nextProps) => {
             const roomChanged = Number(nextProps.roomId || 0) !== Number(this.props.roomId || 0);
             if (roomChanged) {
                 this._empSeq++;
                 this._previewSeq++;
-                await this._loadTabOptions(this.state.tab, Number(nextProps.roomId || 0));
-                if (this.tpScope.isDestroyed()) { return; }
-                if (this.state.selection.mode === "company" || this.state.selection.department_ids.length || this.state.selection.employee_ids.length) {
-                    await this._refreshPreview(Number(nextProps.roomId || 0));
-                    if (this.tpScope.isDestroyed()) { return; }
-                }
+                const seq = ++this._roomSeq;
+                this._reloadRoomOptions(Number(nextProps.roomId || 0), seq).catch((err) => {
+                    if (!this.tpScope.isDestroyed() && seq === this._roomSeq) {
+                        this.state.error = err?.data?.message || err?.message || "Không tải được người tham dự theo phòng mới.";
+                    }
+                });
             }
         });
 
@@ -111,6 +114,15 @@ export class TpMeetingParticipantPicker extends Component {
 
     get roomId() {
         return Number(this.props.roomId || 0);
+    }
+
+    async _reloadRoomOptions(roomId, seq) {
+        const previewSeq = this._previewSeq;
+        await this._loadTabOptions(this.state.tab, roomId);
+        if (this.tpScope.isDestroyed() || seq !== this._roomSeq || previewSeq !== this._previewSeq) { return; }
+        if (this.state.selection.mode === "company" || this.state.selection.department_ids.length || this.state.selection.employee_ids.length) {
+            await this._refreshPreview(roomId);
+        }
     }
 
     avatarUrl(url, empId = 0) {

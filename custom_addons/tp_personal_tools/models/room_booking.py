@@ -321,10 +321,18 @@ class TpMeetingRoomBooking(models.Model):
                 card = Event.tp_save_calendar_event(existing.id if existing else 0, payload, operation_token)
         except RoomConflictError as err:
             return self._tp_conflict_response(err, room, start_local, duration, exclude)
+        booked = Event.browse(card["id"])
+        if not booked.active:
+            raise ValidationError(self.env._("Lần đặt trước đã bị hủy. Vui lòng tải lại lịch trước khi đặt mới."))
+        if not booked.tp_room_id or booked.tp_room_booking_state != "confirmed":
+            raise ValidationError(self.env._("Lịch của lần đặt trước đã thay đổi phòng. Vui lòng tải lại và kiểm tra dữ liệu hiện tại."))
+        tz = _user_tz(self.env)
+        saved_start = _to_local(booked.tp_booking_start, tz)
+        saved_stop = _to_local(booked.tp_booking_stop, tz)
         return {
             "ok": True,
             "event": card,
-            "summary": self._tp_slot_summary(room, start_local, stop_local, duration),
+            "summary": self._tp_slot_summary(booked.tp_room_id, saved_start, saved_stop, int((saved_stop - saved_start).total_seconds() // 60)),
         }
 
     @api.model
@@ -336,8 +344,10 @@ class TpMeetingRoomBooking(models.Model):
             raise MissingError(self.env._("Lịch họp không còn tồn tại, có thể đã được hủy trước đó."))
         if not ev._tp_can_modify_event():
             raise AccessError(self.env._("Chỉ người chủ trì mới được hủy lịch họp này."))
-        current_wd = fields.Datetime.to_string(ev.write_date) if ev.write_date else ""
-        if expected_write_date and current_wd and str(expected_write_date)[:19] != current_wd[:19]:
+        if not ev.active:
+            return {"ok": True, "event_id": ev.id}
+        current_wd = ev._tp_write_date_token()
+        if expected_write_date and current_wd and str(expected_write_date).strip() != current_wd:
             raise ValidationError(
                 self.env._("Lịch họp vừa được cập nhật ở nơi khác. Vui lòng tải lại trước khi hủy."),
             )
@@ -427,7 +437,7 @@ class TpMeetingRoomBooking(models.Model):
             "is_invited": (not hidden) and self.env.user.partner_id in ev.partner_ids and not is_mine,
             "can_edit": can_edit,
             "recurrency": bool(ev.recurrency) and not hidden,
-            "write_date": fields.Datetime.to_string(ev.write_date) if (can_edit and ev.write_date) else "",
+            "write_date": ev._tp_write_date_token() if can_edit else "",
         }
 
     @api.model
@@ -535,7 +545,7 @@ class TpMeetingRoomBooking(models.Model):
                     "recurrency": bool(ev.recurrency),
                     "state": ev.tp_room_booking_state if ev.active else "cancelled",
                     "can_edit": scope == "upcoming" and ev._tp_can_modify_event() and not ev.allday,
-                    "write_date": fields.Datetime.to_string(ev.write_date) if ev.write_date else "",
+                    "write_date": ev._tp_write_date_token(),
                 },
             )
         return {"scope": scope, "items": items, "total": total, "page": page, "page_size": size, "counts": counts}

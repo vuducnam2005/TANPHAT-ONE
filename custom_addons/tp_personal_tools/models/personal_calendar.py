@@ -499,6 +499,11 @@ class PersonalCalendarEvent(models.Model):
             or self.env.user.has_group("tp_admin_delegation.group_full_admin")
         )
 
+    def _tp_write_date_token(self):
+        """Preserve subsecond transaction timestamps for optimistic form concurrency."""
+        self.ensure_one()
+        return self.write_date.isoformat(sep=" ", timespec="microseconds") if self.write_date else ""
+
     def _tp_can_modify_event(self):
         """Return True ONLY for organizer, creator (without organizer), calendar owner/writer, or admin on non-private events.
 
@@ -1152,7 +1157,7 @@ class PersonalCalendarEvent(models.Model):
             "effective_kind_label": EVENT_KIND_LABELS.get(
                 effective_kind, EVENT_KIND_LABELS.get(ev_kind, "Cá nhân")
             ),
-            "write_date": fields.Datetime.to_string(self.write_date) if self.write_date else "",
+            "write_date": self._tp_write_date_token(),
             "project": project_info,
             "room": room_info,
             "room_booking_state": room_state,
@@ -1214,6 +1219,8 @@ class PersonalCalendarEvent(models.Model):
         existing_ev = self.browse(int(event_id)).exists() if event_id else self.browse()
         if event_id and not existing_ev:
             raise MissingError(self.env._("Sự kiện lịch không tồn tại."))
+        if existing_ev and not existing_ev.active:
+            raise ValidationError(self.env._("Lịch làm việc đã bị hủy. Vui lòng tải lại dữ liệu mới nhất."))
         target_room_id = int(vals["room_id"] or 0) if "room_id" in vals else (existing_ev.tp_room_id.id if existing_ev and existing_ev.tp_room_id else 0)
         in_app_meeting = bool(
             vals.get("in_app_meeting")
@@ -1395,8 +1402,8 @@ class PersonalCalendarEvent(models.Model):
                     self.env._("Bạn không có quyền sửa lịch của người chủ trì.")
                 )
             expected_wd = str(vals.get("expected_write_date") or "").strip()
-            current_wd = fields.Datetime.to_string(ev.write_date) if ev.write_date else ""
-            if expected_wd and current_wd and expected_wd[:19] != current_wd[:19]:
+            current_wd = ev._tp_write_date_token()
+            if expected_wd and current_wd and expected_wd != current_wd:
                 raise ValidationError(
                     self.env._(
                         "Lịch làm việc vừa được cập nhật ở nơi khác. Vui lòng tải lại dữ liệu mới nhất trước khi lưu."
@@ -1486,9 +1493,11 @@ class PersonalCalendarEvent(models.Model):
             ),
             "res_id": int(write_vals.get("res_id") or vals.get("res_id") or 0),
         }
+        legacy_payload = dict(op_payload)
+        op_payload.update(event_values=write_vals, invited_employee_ids=sorted(invited_employee_ids or []))
         op_log = self.env["tp.personal.operation.log"]
         existing, clean_token, fp = op_log.acquire_or_replay(
-            "create_calendar_event", operation_token, op_payload
+            "create_calendar_event", operation_token, op_payload, legacy_payload=legacy_payload
         )
         if existing:
             return existing._tp_serialize_event_card()

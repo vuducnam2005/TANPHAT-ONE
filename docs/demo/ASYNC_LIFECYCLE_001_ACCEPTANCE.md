@@ -74,9 +74,9 @@ rel-20261211-001 / bb985f2a **NOT_RELEASED**: dừng đúng docker.exe build PID
 - Bộ broad **21 module/role cases** + 360/390/768/1440 + F5/deep link/Back/Forward đã đạt trên 3047176b; correction chỉ đổi generation của roster picker, không đổi các module còn lại. Không trình bày lượt focused như chạy lại mọi nghiệp vụ.
 - Gói main có runtime source và scripts bằng DEV 255fea6e, khác SHA do lịch sử branch/tài liệu seal; test source checksum/diff và 15 lifecycle tests được kiểm lại trên gói main. Tag final rel-20261211-002, 001 NOT_RELEASED; backup mới bắt buộc. Release receipt PENDING.
 
-## Biên nhận CHG-20261211-005
+## Biên nhận CHG-20261211-006
 
-**CHG-20261211-005 — ASYNC-LIFECYCLE-001 — rel-20261211-002 DEPLOYED; kiểm thử bổ sung booking/calendar IN_PROGRESS.**
+**CHG-20261211-006 — ASYNC-LIFECYCLE-001 — rel-20261211-002 DEPLOYED; kiểm thử bổ sung booking/calendar IN_PROGRESS.**
 
 - Production thực tế: `rel-20261211-002` / `33de02653488c49338016e2507f964f8f530bf37`, căn cứ `USER-STANDING-20261208-TPD-AUTO`. Public/origin health 200; asset `/web/assets/31e5951/web.assets_web.min.js` GET 200, 10 749 012 bytes, có model guard và `_rosterSeq`, không còn subscribe callback chung. Tag 001 NOT_RELEASED.
 - Backup `C:\TANPHAT-backups\prod-env\20261211T005836`: dump 10 708 031 bytes / 17 427 TOC, SHA256 `BB129904F511BBBAA971D38D78B4C3BF2EF95AD2EDB0E3A966D14FD4A277CCA2`; filestore `EBDF41DA930AD51A987E95FE3490B81854C0967BA68888A7182EAEAB4A68F0BC`; kiểm hash độc lập đạt. Image rollback rel-20261210-004 còn.

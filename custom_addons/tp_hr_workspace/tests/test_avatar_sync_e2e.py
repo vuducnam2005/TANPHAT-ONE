@@ -171,3 +171,14 @@ class TestAvatarSyncAndOrgMenu(TransactionCase):
             expected.append(m_bank.id)
         actual = [m.id for m in child_menus if m.id in expected]
         self.assertEqual(actual, expected)
+
+    def test_calendar_worklocations_do_not_prefetch_private_avatar_metadata(self):
+        Partner = self.env["res.partner"]
+        if not hasattr(Partner, "get_worklocation"):
+            self.skipTest("Native hr_calendar is not installed")
+        self.env.invalidate_all()
+        locations = self.u_staff.partner_id.with_user(self.u_staff).get_worklocation("2027-03-15", "2027-03-21")
+        self.assertIn(self.emp_staff.id, locations)
+        self.assertEqual(locations[self.emp_staff.id]["user_id"], self.u_staff.id)
+        with self.assertRaises(AccessError):
+            self.emp_staff.with_user(self.u_staff).read(["tp_avatar_manual"])

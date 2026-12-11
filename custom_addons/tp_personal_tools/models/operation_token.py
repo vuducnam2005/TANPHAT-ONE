@@ -39,7 +39,7 @@ class TpPersonalOperationLog(models.Model):
         return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
     @api.model
-    def acquire_or_replay(self, operation, token, payload):
+    def acquire_or_replay(self, operation, token, payload, legacy_payload=None):
         """Serialize same-(actor, operation, token) calls via advisory transaction lock.
 
         Returns `(existing_record_or_None, cleaned_token, fingerprint)`.
@@ -64,10 +64,11 @@ class TpPersonalOperationLog(models.Model):
             limit=1,
         )
         if existing:
-            if existing.fingerprint != fp:
+            legacy_fp = self.compute_fingerprint(legacy_payload) if legacy_payload is not None else None
+            if existing.fingerprint not in (fp, legacy_fp):
                 raise ValidationError(
                     self.env._(
-                        "Mã thao tác này đã được sử dụng cho một nội dung khác. Vui lòng thử lại."
+                        "Mã thao tác này đã được lưu với nội dung khác. Vui lòng tải lại và kiểm tra kết quả trước khi tạo mới."
                     )
                 )
             if existing.target_model and existing.target_id:

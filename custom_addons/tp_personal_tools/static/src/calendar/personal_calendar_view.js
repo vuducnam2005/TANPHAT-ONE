@@ -1,3 +1,4 @@
+import { withRpcTimeout } from "../shared/rpc_timeout";
 import { useScope,
     onMounted,
     onWillStart,
@@ -1161,12 +1162,41 @@ export class TpPersonalCalendarController extends AttendeeCalendarController {
 export class TpPersonalCalendarModel extends attendeeCalendarView.Model {
     setup() {
         super.setup(...arguments);
+        this.orm = withRpcTimeout(this.orm);
         this.tpScope = useScope();
+        this.tpLoadSeq = 0;
+        this.tpLoadWaiters = new Map();
     }
 
+    /**
+     * Core loads go through KeepLast, which never settles a load superseded by a newer one
+     * (bus live reload, filter toggle). Callers awaiting a reload (save/delete dialogs, busy
+     * flags) would then hang although the write succeeded. Settle superseded loads when a newer
+     * load settles: the newer load owns the data, and its own caller receives its error.
+     */
     load() {
         if (this.tpScope.isDestroyed()) { return Promise.resolve(); }
-        return super.load(...arguments);
+        const seq = ++this.tpLoadSeq;
+        const loading = super.load(...arguments);
+        return new Promise((resolve, reject) => {
+            this.tpLoadWaiters.set(seq, resolve);
+            loading.then(
+                (value) => this._tpSettleLoads(seq, () => resolve(value)),
+                (error) => this._tpSettleLoads(seq, () => reject(error))
+            );
+        });
+    }
+
+    _tpSettleLoads(seq, settleOwn) {
+        for (const [waiting, resolve] of [...this.tpLoadWaiters]) {
+            if (waiting <= seq) {
+                this.tpLoadWaiters.delete(waiting);
+                if (waiting < seq) {
+                    resolve();
+                }
+            }
+        }
+        settleOwn();
     }
 }
 
