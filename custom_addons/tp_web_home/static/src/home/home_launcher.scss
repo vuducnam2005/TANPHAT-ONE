@@ -1357,6 +1357,21 @@ body.o_web_client:has(.o_action.o_tp_web_home) {
             --tp-arrow-bg-hover: #DCD0F8;
             --tp-arrow-fg: #563199;
         }
+        &[data-palette="crm"] {
+            --tp-card-bg-from: #F5F8FE;
+            --tp-card-bg-to: #ECF2FD;
+            --tp-wave-1: #DFEAFC;
+            --tp-wave-2: #CEDEFB;
+            --tp-card-border: #D8E2F4;
+            --tp-card-border-hover: #B4C8EE;
+            --tp-card-shadow-hover: rgba(43, 78, 162, 0.13);
+            --tp-icon-from: #4F7BD9;
+            --tp-icon-to: #2B4EA2;
+            --tp-icon-shadow: rgba(43, 78, 162, 0.24);
+            --tp-arrow-bg: #E2EBFC;
+            --tp-arrow-bg-hover: #CFDEF9;
+            --tp-arrow-fg: #23438E;
+        }
     }
 
     // Right: Công việc hôm nay
