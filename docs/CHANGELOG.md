@@ -1,5 +1,10 @@
 # TPD Holding — Nhật ký thay đổi
 
+## CHG-20261211-014 — 2026-12-11 — Biên nhận Production rel-20261211-009 (Trang chủ thẻ theo vai trò)
+
+- DEV `afa670c0` deploy đạt (health 200; kiểm chỉ đọc trên `tp_tanphat_review`: 1 quản lý thấy Yêu cầu phê duyệt + Thông báo, nhân viên thấy Thông báo + Lịch hẹn hôm nay, mọi ô `ok`).
+- Production `rel-20261211-009 / 971feb05` (= `main 86b64a7f` + CHG-013, code `tp_web_home` trùng DEV): backup `C:\TANPHAT-backups\prod-env\20261211T172156` hash dump/filestore đạt, rollback image rel-008 còn; `tp_web_home 20.0.3.4.5`; log ERROR/CRITICAL 0; health 8069 và `tpdholding.vn` trả `971feb05`; 0 mail họp chờ gửi, 0 tài khoản QA. Kiểm chỉ đọc (rollback) trên dữ liệu thật: 5 Admin, 6 quản lý, 40 nhân viên, bộ thẻ đúng vai trò. Bundle công khai `7e97916` có mã mới. ENTI, ServerWatchdog, TPD-ENTI-Autostart, 9router, VM admin nguyên trạng; không có reboot chờ.
+
 ## CHG-20261211-013 — 2026-12-11 — Trang chủ Nhân viên: bộ thẻ theo vai trò quản lý / nhân viên (`tp_web_home 20.0.3.4.5`)
 
 - Theo yêu cầu người dùng: tài khoản không phải Admin thấy Việc chưa hoàn thành, Chấm công hôm nay, Thông báo, Lịch hẹn hôm nay; người quản lý thấy Yêu cầu phê duyệt thay cho Lịch hẹn hôm nay. Bỏ ô "Yêu cầu của tôi chờ duyệt" (`_tp_home_kpi_employee_requests`). Chế độ Admin giữ nguyên.
