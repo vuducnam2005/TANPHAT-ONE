@@ -1,5 +1,9 @@
 # TPD Holding — Nhật ký thay đổi
 
+## CHG-20261211-007 — 2026-12-11 — Trang chủ: đổi màu số thẻ KPI sang màu đỏ (`tp_web_home 20.0.3.4.2`)
+
+- Đổi `color` của `.tp-kpi-value` trong `custom_addons/tp_web_home/static/src/home/home_launcher.scss` thành `#DC2626` để số đếm trên các thẻ KPI Trang chủ hiển thị màu đỏ nổi bật.
+
 ## CHG-20261211-006 — 2026-12-11 — Danh sách nhân viên: mặc định mở rộng toàn bộ phòng ban (`tp_hr_workspace 20.0.1.32.3`)
 
 - Trong `HrListModel._getNextConfig` (`custom_addons/tp_hr_workspace/static/src/table/table.js`), đặt `max_number_opened_groups >= 100` khi nhóm danh sách nhân viên theo `department_id` để vượt ngưỡng 10 nhóm mặc định của Odoo `web_read_group`. `node --check` và `git diff --check` đạt.
