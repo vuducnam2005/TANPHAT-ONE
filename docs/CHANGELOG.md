@@ -1,5 +1,9 @@
 # TPD Holding — Nhật ký thay đổi
 
+## CHG-20261211-011 — 2026-12-11 — Trang chủ: trỏ thẻ CRM sang `crm.menu_crm_opportunities` (`tp_web_home 20.0.3.4.4`)
+
+- Đổi `menu` của `crm` trong `NAV_GROUPS` (`custom_addons/tp_web_home/static/src/navigation/nav_catalog.js`) từ `crm.crm_menu_root` sang `crm.menu_crm_opportunities` (có `actionID` mở thẳng My Pipeline).
+
 ## CHG-20261211-009 — 2026-12-11 — Trang chủ: thêm thẻ ứng dụng CRM (`tp_web_home 20.0.3.4.3`)
 
 - Thêm `crm` (`crm.crm_menu_root`) vào `NAV_HOME_ORDER` và `NAV_GROUPS` trong `custom_addons/tp_web_home/static/src/navigation/nav_catalog.js`, kèm palette `crm` trong `home_launcher.scss`.
