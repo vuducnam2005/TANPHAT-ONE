@@ -1,25 +1,25 @@
 {
   "schema_version": 1,
   "scope_version": 1,
-  "updated_at": "2026-12-11T08:16:44.902568+00:00",
-  "last_change_id": "CHG-20261211-007",
-  "code_digest": "c121fcb661cc2850d009a6cac4291cfe12da21efdc94625138e34baec03c9468",
-  "code_file_count": 998,
+  "updated_at": "2026-12-11T08:35:07.189014+00:00",
+  "last_change_id": "CHG-20261211-008",
+  "code_digest": "8f8222a93102905396fc855cb5748aac4a801d309089ffaa8bb431d98c73c868",
+  "code_file_count": 999,
   "documentation": {
-    "docs/PROJECT_STATUS.md": "078693253d904cb2babfe8bc67fc26b1466ef1a285bbea4a79f70e61c263e262",
-    "docs/CHANGELOG.md": "7bfa60f2931b31098ad340e814b6e9069cf3e6e7158b27b3f172e83ba79af89e",
+    "docs/PROJECT_STATUS.md": "703c1a8325233087f78d4aa4e2f0fd78b59d363d0610501cdb99a3ecb4088c1a",
+    "docs/CHANGELOG.md": "7ccc5cc6ac0d4eb8f8f933437b236efbb16e3db6efcec6977f99065890006d13",
     "AGENTS.md": "a2663b4bb80336bd94814fff6af458594046b409d08ccdff70d51798c4c51c28",
     "README_TANPHAT.md": "405fa341eb32b5cfa3d590f5ba8c68dc181026c7cfc2a851dbfd37fb27bc9bf2",
     "docs/AI_CHANGE_WORKFLOW.md": "4ddfe38288530a0998e9e298d567046a8365281eb59d3c5f0cb7573d3949992d",
     "docs/ROADMAP.md": "94d80e67a9a67acf82a35cf7bce4d78cbeb2a3e00cd1bac71204ecb6a29c853e",
     "docs/DECISIONS.md": "b3936350c7b650a159a088bcb1b85d4ff6e40b1a10d63f61dafef40e07c3fbdd",
     "docs/HANDOFF_TEMPLATE.md": "c7f2182efec0f0f66ac133dc7926f619b5935db5ba65d477b88830a3b2346471",
-    "docs/architecture/TP_BUSINESS_WORKFLOW.md": "19ebb25e053b977c4b31763f55c960941c2ac00df58b782aba39fc5302bef326",
+    "docs/architecture/TP_BUSINESS_WORKFLOW.md": "4988a5387362411a5b4c667082b9875709a353dc2eb5fd4b7df0a0ffedb328f8",
     "docs/architecture/TP_DATABASE_DESIGN.md": "a5f098aa502f1cac3e0e9465c692c6cfed643dce869753eecea3b4d0ed99526a",
     "docs/architecture/TP_PLATFORM_SOURCE_STRUCTURE.md": "ab116137fac640d5bb583a8a3eb931dde703b0343c6a70ddfa927715e515792b",
     "docs/architecture/TP_PRODUCT_NAMING.md": "fee6aa742efdf781e2aa78ae3110630aac25b36e179b650dbe330e0577636e5c"
   },
   "reported_checks": [
-    "DEV aa41887a + git diff --check PASS"
+    "release candidate: code identical to DEV-tested a6dc5e96; DEV focused regression 2 accounts 0 errors; DEV write probe 8/8; local backend 38/38, concurrency 10/10, lifecycle 24/24, browser V12 18/18"
   ]
 }

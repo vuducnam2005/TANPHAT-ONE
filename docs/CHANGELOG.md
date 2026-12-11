@@ -1,5 +1,11 @@
 # TPD Holding — Nhật ký thay đổi
 
+## CHG-20261211-008 — 2026-12-11 — MEETING-CALENDAR-002: kiểm toàn quy trình đặt họp/Lịch làm việc và bản sửa bổ sung (`tp_personal_tools 20.0.2.4.3`, `tp_hr_workspace 20.0.1.32.4`)
+
+- Biên nhận `rel-20261211-002 / 33de0265` (lifecycle "Component is destroyed"): bundle công khai 31e5951, backup/hash/rollback/data/version/log/protected-service postflight đạt; nguyên nhân gốc giữ ở [ASYNC_LIFECYCLE_001](demo/ASYNC_LIFECYCLE_001_ACCEPTANCE.md).
+- Lỗi mới có bằng chứng, xem [sổ lỗi](demo/MEETING_CALENDAR_002_ISSUE_LEDGER.md): CAL-SAVE-18 (dialog Lịch làm việc giữ "đang lưu" vô hạn khi live reload thay thế lượt tải sau lưu, do core `KeepLast` không settle lượt bị thay thế; có từ 97bef045), VERSION-08 (token phiên bản cắt đến giây), FORM-09, AVAIL-10, REPLAY-11/17, HR-CAL-12, CANCEL-13, CALC-14/ROOM-PROPS-15, RPC-TIMEOUT-16.
+- Kiểm local trên `tp_tanphat_test`: backend 38/38, concurrency hai kết nối 10/10 (0 overlap), lifecycle harness 24/24 (KeepLast thật: trước sửa FAIL, sau PASS), browser walkthrough V12 18/18 exit 0, 0 lỗi ứng dụng. [Biên nhận](demo/MEETING_CALENDAR_002_ACCEPTANCE.md).
+
 ## CHG-20261211-007 — 2026-12-11 — Trang chủ: đổi màu số thẻ KPI sang màu đỏ (`tp_web_home 20.0.3.4.2`)
 
 - Đổi `color` của `.tp-kpi-value` trong `custom_addons/tp_web_home/static/src/home/home_launcher.scss` thành `#DC2626` để số đếm trên các thẻ KPI Trang chủ hiển thị màu đỏ nổi bật.
