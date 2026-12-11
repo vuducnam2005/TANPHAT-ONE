@@ -1,17 +1,17 @@
 {
   "schema_version": 1,
   "scope_version": 1,
-  "updated_at": "2026-12-10T17:57:57.153013+00:00",
-  "last_change_id": "CHG-20261211-004",
-  "code_digest": "4513be9043b8a0c5cd8da4323307bdf9f1e644558c02ddf172ccd3d60d3d0094",
-  "code_file_count": 998,
+  "updated_at": "2026-12-11T06:03:45.901529+00:00",
+  "last_change_id": "CHG-20261211-005",
+  "code_digest": "850fd5e00f9ad06b2176cafeaa27e4c6ebf429c87591e0b0632ae26174d526c4",
+  "code_file_count": 1004,
   "documentation": {
-    "docs/PROJECT_STATUS.md": "391a1b894dcb4cbdc488bf9f370f29c2b0f8603fa72a0dac3570d5fb088f629c",
-    "docs/CHANGELOG.md": "3ce9534ae298c21d00ecc04e7483af95209de0de82d4d4294b31d5138b8fd55b",
+    "docs/PROJECT_STATUS.md": "b292451d3b2854068cde732aaee9becacee615b7e4a5cb18274533649a797c9d",
+    "docs/CHANGELOG.md": "5ee06bd95e341270683fe3d0be32e901d52b9a6ec9b76a2f21ae44db7d8ef0ba",
     "AGENTS.md": "a2663b4bb80336bd94814fff6af458594046b409d08ccdff70d51798c4c51c28",
     "README_TANPHAT.md": "405fa341eb32b5cfa3d590f5ba8c68dc181026c7cfc2a851dbfd37fb27bc9bf2",
     "docs/AI_CHANGE_WORKFLOW.md": "4ddfe38288530a0998e9e298d567046a8365281eb59d3c5f0cb7573d3949992d",
-    "docs/ROADMAP.md": "94d80e67a9a67acf82a35cf7bce4d78cbeb2a3e00cd1bac71204ecb6a29c853e",
+    "docs/ROADMAP.md": "eb762826b3aa52ff6c476bcf4a61100e2b1a1ff2c685680a9f0b5771b4b8aeca",
     "docs/DECISIONS.md": "083bedd903e27731cd97a1e4a242157adfeda57c78625658622c43504d9266e0",
     "docs/HANDOFF_TEMPLATE.md": "c7f2182efec0f0f66ac133dc7926f619b5935db5ba65d477b88830a3b2346471",
     "docs/architecture/TP_BUSINESS_WORKFLOW.md": "19ebb25e053b977c4b31763f55c960941c2ac00df58b782aba39fc5302bef326",
@@ -20,6 +20,6 @@
     "docs/architecture/TP_PRODUCT_NAMING.md": "fee6aa742efdf781e2aa78ae3110630aac25b36e179b650dbe330e0577636e5c"
   },
   "reported_checks": [
-    "Final DEV 255fea6e healthy; 15/15 actual-component deferred tests PASS; focused browser 2 contexts with 20 delayed calendar-room navigations each, picker/dialog/reconnect/mobile PASS, zero app errors and 3 intentional offline resource failures; broad 21 role/module cases on unchanged remainder previously PASS; 001 NOT_RELEASED before upgrade"
+    "org_chart.xml label Cap cao nhat -> Hoi dong quan tri; XML parse OK; manifest 20.0.1.32.2"
   ]
 }

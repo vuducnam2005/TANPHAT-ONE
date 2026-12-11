@@ -1,5 +1,9 @@
 # TPD Holding — Nhật ký thay đổi
 
+## CHG-20261211-005 — 2026-12-11 — Sơ đồ tổ chức: đổi nhãn tầng trên cùng thành "Hội đồng quản trị" (`tp_hr_workspace 20.0.1.32.2`)
+
+- Theo yêu cầu trực tiếp của người dùng: nhãn tầng đầu của Sơ đồ tổ chức `Cấp cao nhất` → `Hội đồng quản trị` (`org_chart.xml`). Chỉ đổi chữ hiển thị; không đổi dữ liệu, quyền, cách xếp tầng hay tầng `Ban Giám đốc`.
+
 ## CHG-20261211-004 — 2026-12-11 — ASYNC-LIFECYCLE-001: chốt source cuối trên DEV và gói rel-20261211-002
 
 - DEV 255fea6e / personal tools 20.0.2.4.2, hai QA contexts và 20 điều hướng/context, mode/search/dialog/picker/reconnect/mobile, 0 lỗi ứng dụng; 15 deferred lifecycle tests PASS. Giữ rõ focused retest sau correction và broad regression 21 module/role ở source trước có cùng phần còn lại.
