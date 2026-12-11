@@ -1,13 +1,13 @@
 {
   "schema_version": 1,
   "scope_version": 1,
-  "updated_at": "2026-12-11T06:03:45.901529+00:00",
-  "last_change_id": "CHG-20261211-005",
-  "code_digest": "850fd5e00f9ad06b2176cafeaa27e4c6ebf429c87591e0b0632ae26174d526c4",
+  "updated_at": "2026-12-11T07:53:25.769924+00:00",
+  "last_change_id": "CHG-20261211-006",
+  "code_digest": "72597fc1cd5255c25fda8c4adbef3ffd3e4e6b446b362f941338d23f90651db0",
   "code_file_count": 1004,
   "documentation": {
-    "docs/PROJECT_STATUS.md": "b292451d3b2854068cde732aaee9becacee615b7e4a5cb18274533649a797c9d",
-    "docs/CHANGELOG.md": "5ee06bd95e341270683fe3d0be32e901d52b9a6ec9b76a2f21ae44db7d8ef0ba",
+    "docs/PROJECT_STATUS.md": "a1939df6d2feb6b571bcd803c09becdb8fee7feeb146b1b5aca20c95af9d0f42",
+    "docs/CHANGELOG.md": "27db322d029ffab8143511ebe8c0d5117702d32c7397d702b9422f7741b45b84",
     "AGENTS.md": "a2663b4bb80336bd94814fff6af458594046b409d08ccdff70d51798c4c51c28",
     "README_TANPHAT.md": "405fa341eb32b5cfa3d590f5ba8c68dc181026c7cfc2a851dbfd37fb27bc9bf2",
     "docs/AI_CHANGE_WORKFLOW.md": "4ddfe38288530a0998e9e298d567046a8365281eb59d3c5f0cb7573d3949992d",
@@ -20,6 +20,6 @@
     "docs/architecture/TP_PRODUCT_NAMING.md": "fee6aa742efdf781e2aa78ae3110630aac25b36e179b650dbe330e0577636e5c"
   },
   "reported_checks": [
-    "org_chart.xml label Cap cao nhat -> Hoi dong quan tri; XML parse OK; manifest 20.0.1.32.2"
+    "node --check table.js + git diff --check PASS"
   ]
 }

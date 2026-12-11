@@ -109,6 +109,10 @@ export class HrListModel extends RelationalModel {
             // Department sections belong to the list layout, independent of search facets.
             const groupBy = nextConfig.groupBy || [];
             nextConfig.groupBy = ["department_id", ...groupBy.filter((name) => name !== "department_id")];
+            nextConfig.context = {
+                ...nextConfig.context,
+                max_number_opened_groups: Math.max(Number(nextConfig.context?.max_number_opened_groups) || 0, 100),
+            };
         }
         return nextConfig;
     }

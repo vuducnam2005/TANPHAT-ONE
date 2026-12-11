@@ -1,5 +1,9 @@
 # TPD Holding — Nhật ký thay đổi
 
+## CHG-20261211-006 — 2026-12-11 — Danh sách nhân viên: mặc định mở rộng toàn bộ phòng ban (`tp_hr_workspace 20.0.1.32.3`)
+
+- Trong `HrListModel._getNextConfig` (`custom_addons/tp_hr_workspace/static/src/table/table.js`), đặt `max_number_opened_groups >= 100` khi nhóm danh sách nhân viên theo `department_id` để vượt ngưỡng 10 nhóm mặc định của Odoo `web_read_group`. `node --check` và `git diff --check` đạt.
+
 ## CHG-20261211-005 — 2026-12-11 — Sơ đồ tổ chức: đổi nhãn tầng trên cùng thành "Hội đồng quản trị" (`tp_hr_workspace 20.0.1.32.2`)
 
 - Theo yêu cầu trực tiếp của người dùng: nhãn tầng đầu của Sơ đồ tổ chức `Cấp cao nhất` → `Hội đồng quản trị` (`org_chart.xml`). Chỉ đổi chữ hiển thị; không đổi dữ liệu, quyền, cách xếp tầng hay tầng `Ban Giám đốc`.
