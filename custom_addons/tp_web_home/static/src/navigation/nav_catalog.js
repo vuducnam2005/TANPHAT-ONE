@@ -340,7 +340,7 @@ export const NAV_GROUPS = [
         homeIcon: "trending-up",
         palette: "crm",
         kind: "app",
-        menu: "crm.crm_menu_root",
+        menu: "crm.menu_crm_opportunities",
         aliases: "crm co hoi kinh doanh pipeline lead sales khach hang tiem nang",
     },
 ];
