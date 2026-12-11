@@ -1,6 +1,6 @@
 # ASYNC-LIFECYCLE-001 — Vòng đời async và hồi quy TPD Holding
 
-Task nhận 10/12/2026; kiểm sang ngày 11/12 theo Asia/Saigon. Change `CHG-20261211-001`. Người dùng cho phép phiên chính trực tiếp sửa và triển khai. Trạng thái: DEV_VERIFIED / PROD_PENDING.
+Task nhận 10/12/2026; kiểm sang ngày 11/12 theo Asia/Saigon. Change `CHG-20261211-001`. Người dùng cho phép phiên chính trực tiếp sửa và triển khai. Trạng thái: DEPLOYED rel-20261211-002; yêu cầu kiểm thử bổ sung IN_PROGRESS.
 
 ## Baseline và nguyên nhân
 
@@ -73,3 +73,14 @@ rel-20261211-001 / bb985f2a **NOT_RELEASED**: dừng đúng docker.exe build PID
 - Source cuối DEV `255fea6e5188f32cdd96e0922ff7a02814636054`, tp_personal_tools 20.0.2.4.2, health 200 / dev-review. Deferred lifecycle **15/15 PASS**; source cuối browser focused hai QA contexts, **20 lần lịch↔phòng/context** với latency/bus, mode/search/dialog/3 tab picker/offline/reconnect, 390/1440: **0 lỗi ứng dụng**. Forced offline resource errors vẫn lưu riêng. Result/ảnh ở `.local/async-lifecycle/dev-final-focused/`; trace broad ở `dev-regression/`. Lượt focused đầu bị ngắt trước khi xuất kết quả, không được ghi PASS; retry không ghi trace để giữ bộ thu bằng chứng gọn, giữ nguyên assertion.
 - Bộ broad **21 module/role cases** + 360/390/768/1440 + F5/deep link/Back/Forward đã đạt trên 3047176b; correction chỉ đổi generation của roster picker, không đổi các module còn lại. Không trình bày lượt focused như chạy lại mọi nghiệp vụ.
 - Gói main có runtime source và scripts bằng DEV 255fea6e, khác SHA do lịch sử branch/tài liệu seal; test source checksum/diff và 15 lifecycle tests được kiểm lại trên gói main. Tag final rel-20261211-002, 001 NOT_RELEASED; backup mới bắt buộc. Release receipt PENDING.
+
+## Biên nhận CHG-20261211-006
+
+**CHG-20261211-006 — ASYNC-LIFECYCLE-001 — rel-20261211-002 DEPLOYED; kiểm thử bổ sung booking/calendar IN_PROGRESS.**
+
+- Production thực tế: `rel-20261211-002` / `33de02653488c49338016e2507f964f8f530bf37`, căn cứ `USER-STANDING-20261208-TPD-AUTO`. Public/origin health 200; asset `/web/assets/31e5951/web.assets_web.min.js` GET 200, 10 749 012 bytes, có model guard và `_rosterSeq`, không còn subscribe callback chung. Tag 001 NOT_RELEASED.
+- Backup `C:\TANPHAT-backups\prod-env\20261211T005836`: dump 10 708 031 bytes / 17 427 TOC, SHA256 `BB129904F511BBBAA971D38D78B4C3BF2EF95AD2EDB0E3A966D14FD4A277CCA2`; filestore `EBDF41DA930AD51A987E95FE3490B81854C0967BA68888A7182EAEAB4A68F0BC`; kiểm hash độc lập đạt. Image rollback rel-20261210-004 còn.
+- Postflight: nhân viên/users/request/event = 45/33/32/4; chấm công trước 10/12 = 1520/932/771/6560.44, MD5 `ff1ddfd061374d4527da37ee4fea0022`, khớp preflight; meeting mail 0, Production QA actor 0. Năm version đúng gói; log ERROR/CRITICAL 0. ORM read-only room board/calendar smoke đạt; chưa là nghiệm thu UI Production đã đăng nhập.
+- VM admin Running/Operating normally, 6 GiB/2 vCPU; ENTI 16080, ServerWatchdog 1812 và autostart Running. Server tp-9router giữ StartedAt 09/12 08:34:33Z/restart 0; local router 20128 PID 24196. Chỉ đọc trạng thái, không can thiệp hạ tầng bảo vệ. QA actors test/DEV đã inactive, phòng QA DEV đã xóa sau kiểm.
+- Yêu cầu bổ sung giữ task mở: kiểm ghi/sửa/hủy thực, participant/email, các race độc lập, >=30 điều hướng có delay 0.5–3s, lỗi mạng và tài nguyên, 360/390/tablet/1366/1920. [Sổ lỗi và coverage](demo/MEETING_CALENDAR_002_ISSUE_LEDGER.md). Nghi vấn token write_date chỉ chính xác đến giây đang chờ tái hiện, chưa gọi là lỗi Production đã xác minh.
+- Next action: tái sử dụng test_room_booking/test_meeting_participants_and_email/concurrency trên DB test chuẩn; bổ sung ca còn thiếu, walkthrough QA và sửa finding có bằng chứng. Không tạo lịch hay thông báo thử trên Production.

@@ -273,12 +273,9 @@
 
             <!-- ========================= FORM ========================= -->
             <div t-if="this.state.formOpen" class="tp-rb-overlay is-form" t-on-click.self="() => this.closeForm()">
-                <t t-set="f" t-value="this.state.form"/>
-                <t t-set="end" t-value="this.endInfo()"/>
-                <t t-set="chk" t-value="this.state.check"/>
                 <section class="tp-rb-dialog is-form" role="dialog" aria-modal="true" aria-labelledby="tp_rb_form_title" t-on-keydown="this.onFormKeydown">
                     <header class="tp-rb-dialog-head">
-                        <h2 id="tp_rb_form_title"><i class="oi" data-icon="event_available" aria-hidden="true"/> <t t-esc="f.eventId ? 'Sửa lịch họp' : 'Đặt phòng họp'"/></h2>
+                        <h2 id="tp_rb_form_title"><i class="oi" data-icon="event_available" aria-hidden="true"/> <t t-esc="this.state.form.eventId ? 'Sửa lịch họp' : 'Đặt phòng họp'"/></h2>
                         <button type="button" class="tp-rb-icon-btn" aria-label="Đóng" t-on-click="() => this.closeForm()"><i class="oi" data-icon="close" aria-hidden="true"/></button>
                     </header>
                     <div class="tp-rb-dialog-body">
@@ -294,7 +291,7 @@
 
                         <label class="tp-rb-field">
                             <span>Tiêu đề cuộc họp <em aria-hidden="true">*</em></span>
-                            <input id="tp_rb_title" type="text" class="tp-rb-input" maxlength="200" t-att-value="f.title"
+                            <input id="tp_rb_title" type="text" class="tp-rb-input" maxlength="200" t-att-value="this.state.form.title"
                                    placeholder="Ví dụ: Họp giao ban phòng Kỹ thuật" t-on-input="(ev) => this.onField('title', ev)"/>
                         </label>
 
@@ -303,23 +300,23 @@
                             <div class="tp-rb-grid2">
                                 <label class="tp-rb-field">
                                     <span>Phòng họp <em aria-hidden="true">*</em></span>
-                                    <select id="tp_rb_room" class="tp-rb-input" t-att-value="f.roomId" t-on-change="(ev) => this.onField('roomId', ev)">
+                                    <select id="tp_rb_room" class="tp-rb-input" t-att-value="this.state.form.roomId" t-on-change="(ev) => this.onField('roomId', ev)">
                                         <option value="0">— Chọn phòng —</option>
                                         <option t-foreach="b ? b.rooms : []" t-as="r" t-key="r.id" t-att-value="r.id"><t t-esc="r.display_label"/></option>
                                     </select>
                                 </label>
                                 <label class="tp-rb-field">
                                     <span>Ngày họp <em aria-hidden="true">*</em></span>
-                                    <input id="tp_rb_date" type="date" class="tp-rb-input" t-att-value="f.date" t-on-change="(ev) => this.onField('date', ev)"/>
+                                    <input id="tp_rb_date" type="date" class="tp-rb-input" t-att-value="this.state.form.date" t-on-change="(ev) => this.onField('date', ev)"/>
                                 </label>
                                 <div class="tp-rb-field">
                                     <span id="tp_rb_start_lbl">Giờ bắt đầu <em aria-hidden="true">*</em></span>
-                                    <TpTime24Field id="'tp_rb_start'" value="f.startTime" stepMinutes="5" onChange="(v) => this.onStartTime(v)"/>
+                                    <TpTime24Field id="'tp_rb_start'" value="this.state.form.startTime" stepMinutes="5" onChange="(v) => this.onStartTime(v)"/>
                                 </div>
                                 <div class="tp-rb-field">
                                     <span>Kết thúc (tự tính)</span>
-                                    <output class="tp-rb-end" for="tp_rb_start" t-att-class="{'is-cross': end and end.crosses}">
-                                        <t t-if="end"><i class="oi" data-icon="schedule" aria-hidden="true"/> <t t-esc="end.label"/></t>
+                                    <output class="tp-rb-end" for="tp_rb_start" t-att-class="{'is-cross': this.endInfo() and this.endInfo().crosses}">
+                                        <t t-if="this.endInfo()"><i class="oi" data-icon="schedule" aria-hidden="true"/> <t t-esc="this.endInfo().label"/></t>
                                         <t t-else="">—</t>
                                     </output>
                                 </div>
@@ -328,17 +325,17 @@
                                 <span>Thời lượng họp <em aria-hidden="true">*</em></span>
                                 <div class="tp-rb-chips" role="radiogroup" aria-label="Thời lượng họp">
                                     <button t-foreach="this.DURATION_PRESETS" t-as="p" t-key="p[0]" type="button" role="radio" class="tp-rb-chipbtn"
-                                            t-att-class="{'is-on': !f.customMode and f.duration === p[0]}"
-                                            t-att-aria-checked="!f.customMode and f.duration === p[0] ? 'true' : 'false'"
+                                            t-att-class="{'is-on': !this.state.form.customMode and this.state.form.duration === p[0]}"
+                                            t-att-aria-checked="!this.state.form.customMode and this.state.form.duration === p[0] ? 'true' : 'false'"
                                             t-on-click="() => this.setPreset(p[0])"><t t-esc="p[1]"/></button>
-                                    <button type="button" role="radio" class="tp-rb-chipbtn" t-att-class="{'is-on': f.customMode}"
-                                            t-att-aria-checked="f.customMode ? 'true' : 'false'" t-on-click="() => this.setCustom()">Tùy chỉnh</button>
+                                    <button type="button" role="radio" class="tp-rb-chipbtn" t-att-class="{'is-on': this.state.form.customMode}"
+                                            t-att-aria-checked="this.state.form.customMode ? 'true' : 'false'" t-on-click="() => this.setCustom()">Tùy chỉnh</button>
                                 </div>
-                                <div t-if="f.customMode" class="tp-rb-custom">
-                                    <label><select class="tp-rb-input" t-att-value="f.customH" aria-label="Số giờ" t-on-change="(ev) => this.onField('customH', ev)">
+                                <div t-if="this.state.form.customMode" class="tp-rb-custom">
+                                    <label><select class="tp-rb-input" t-att-value="this.state.form.customH" aria-label="Số giờ" t-on-change="(ev) => this.onField('customH', ev)">
                                         <option t-foreach="[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24]" t-as="hv" t-key="hv" t-att-value="hv"><t t-esc="hv"/></option>
                                     </select> giờ</label>
-                                    <label><select class="tp-rb-input" t-att-value="f.customM" aria-label="Số phút" t-on-change="(ev) => this.onField('customM', ev)">
+                                    <label><select class="tp-rb-input" t-att-value="this.state.form.customM" aria-label="Số phút" t-on-change="(ev) => this.onField('customM', ev)">
                                         <option t-foreach="[0,5,10,15,20,25,30,35,40,45,50,55]" t-as="mv" t-key="mv" t-att-value="mv"><t t-esc="mv"/></option>
                                     </select> phút</label>
                                 </div>
@@ -346,19 +343,22 @@
 
                             <div class="tp-rb-avail" aria-live="polite">
                                 <span t-if="this.state.checking" class="tp-rb-avail-row is-checking"><i class="oi" data-icon="refresh" aria-hidden="true"/> Đang kiểm tra khả dụng…</span>
-                                <t t-elif="chk and chk.error"><span class="tp-rb-avail-row is-warn"><i class="oi" data-icon="warning" aria-hidden="true"/> <t t-esc="chk.error"/></span></t>
-                                <t t-elif="chk and chk.available">
+                                <t t-elif="this.state.check and this.state.check.error">
+                                    <span class="tp-rb-avail-row is-warn"><i class="oi" data-icon="warning" aria-hidden="true"/> <t t-esc="this.state.check.error"/></span>
+                                    <button type="button" class="tp-rb-link" data-available-offline="true" t-att-disabled="this.state.busy" t-on-click="() => this.runCheck()">Kiểm tra lại</button>
+                                </t>
+                                <t t-elif="this.state.check and this.state.check.available">
                                     <span class="tp-rb-avail-row is-ok"><i class="oi" data-icon="check_circle" aria-hidden="true"/> Còn trống — có thể đặt.</span>
                                 </t>
-                                <t t-elif="chk and !chk.available">
+                                <t t-elif="this.state.check and !this.state.check.available">
                                     <span class="tp-rb-avail-row is-bad"><i class="oi" data-icon="event_busy" aria-hidden="true"/>
-                                        Phòng đã bận <t t-esc="chk.conflict.slot_label"/> (<t t-esc="chk.conflict.title"/>).</span>
-                                    <div t-if="chk.suggestions and (chk.suggestions.same_room.length or chk.suggestions.other_rooms.length)" class="tp-rb-suggest">
+                                        Phòng đã bận <t t-esc="this.state.check.conflict.slot_label"/> (<t t-esc="this.state.check.conflict.title"/>).</span>
+                                    <div t-if="this.state.check.suggestions and (this.state.check.suggestions.same_room.length or this.state.check.suggestions.other_rooms.length)" class="tp-rb-suggest">
                                         <span>Gợi ý:</span>
-                                        <button t-foreach="chk.suggestions.same_room" t-as="sg" t-key="'s' + sg.start_time" type="button" class="tp-rb-chipbtn is-suggest" t-on-click="() => this.applySuggestion(sg)">
+                                        <button t-foreach="this.state.check.suggestions.same_room" t-as="sg" t-key="'s' + sg.start_time" type="button" class="tp-rb-chipbtn is-suggest" t-on-click="() => this.applySuggestion(sg)">
                                             <i class="oi" data-icon="schedule" aria-hidden="true"/> <t t-esc="sg.label"/>
                                         </button>
-                                        <button t-foreach="chk.suggestions.other_rooms" t-as="sg" t-key="'r' + sg.room_id" type="button" class="tp-rb-chipbtn is-suggest" t-on-click="() => this.applySuggestion(sg)">
+                                        <button t-foreach="this.state.check.suggestions.other_rooms" t-as="sg" t-key="'r' + sg.room_id" type="button" class="tp-rb-chipbtn is-suggest" t-on-click="() => this.applySuggestion(sg)">
                                             <i class="oi" data-icon="groups" aria-hidden="true"/> <t t-esc="sg.name"/> (<t t-esc="sg.capacity"/> người)
                                         </button>
                                     </div>
@@ -371,21 +371,21 @@
                             <div class="tp-rb-field">
                                 <span>Người tham dự</span>
                                 <TpMeetingParticipantPicker
-                                    roomId="f.roomId"
-                                    selection="f.participantSelection"
-                                    summary="f.participantSummary"
+                                    roomId="this.state.form.roomId"
+                                    selection="this.state.form.participantSelection"
+                                    summary="this.state.form.participantSummary"
                                     disabled="this.state.busy"
                                     onChange="(payload) => this.onParticipantSelectionChange(payload)"/>
                             </div>
                             <label class="tp-rb-field">
                                 <span>Nội dung / ghi chú</span>
-                                <textarea class="tp-rb-input" rows="3" t-att-value="f.notes" placeholder="Chương trình họp, tài liệu cần chuẩn bị…"
+                                <textarea class="tp-rb-input" rows="3" t-att-value="this.state.form.notes" placeholder="Chương trình họp, tài liệu cần chuẩn bị…"
                                           t-on-input="(ev) => this.onField('notes', ev)"/>
                             </label>
                             <div class="tp-rb-grid2">
                                 <label class="tp-rb-field">
                                     <span>Quyền riêng tư</span>
-                                    <select class="tp-rb-input" t-att-value="f.privacy" t-on-change="(ev) => this.onField('privacy', ev)">
+                                    <select class="tp-rb-input" t-att-value="this.state.form.privacy" t-on-change="(ev) => this.onField('privacy', ev)">
                                         <option value="public">Công khai nội bộ</option>
                                         <option value="confidential">Chỉ nội bộ công ty</option>
                                         <option value="private">Riêng tư (người khác chỉ thấy “Bận”)</option>
@@ -393,20 +393,20 @@
                                 </label>
                                 <label t-if="this.state.alarms.length" class="tp-rb-field">
                                     <span>Nhắc lịch trên hệ thống</span>
-                                    <select class="tp-rb-input" t-att-value="f.alarmId" t-on-change="(ev) => this.onField('alarmId', ev)">
+                                    <select class="tp-rb-input" t-att-value="this.state.form.alarmId" t-on-change="(ev) => this.onField('alarmId', ev)">
                                         <option value="0">Không nhắc</option>
                                         <option t-foreach="this.state.alarms" t-as="al" t-key="al.id" t-att-value="al.id"><t t-esc="al.name"/></option>
                                     </select>
                                 </label>
                             </div>
-                            <p t-if="f.recurrency" class="tp-rb-note"><i class="oi" data-icon="repeat" aria-hidden="true"/> Lịch lặp lại: thay đổi chỉ áp dụng cho lần họp này.</p>
+                            <p t-if="this.state.form.recurrency" class="tp-rb-note"><i class="oi" data-icon="repeat" aria-hidden="true"/> Lịch lặp lại: thay đổi chỉ áp dụng cho lần họp này.</p>
                         </fieldset>
 
                         <section class="tp-rb-summary" aria-label="Tóm tắt">
                             <strong>Tóm tắt</strong>
-                            <span><i class="oi" data-icon="groups" aria-hidden="true"/> <t t-esc="(chk and chk.summary and chk.summary.room_name) or this.roomName(f.roomId) or '—'"/></span>
-                            <span><i class="oi" data-icon="calendar_today" aria-hidden="true"/> <t t-esc="this.fmtDate(f.date) or '—'"/></span>
-                            <span><i class="oi" data-icon="schedule" aria-hidden="true"/> <t t-esc="f.startTime"/> – <t t-esc="end ? end.endTime + (end.crosses ? ' (' + this.fmtDate(end.endDate) + ')' : '') : '—'"/></span>
+                            <span><i class="oi" data-icon="groups" aria-hidden="true"/> <t t-esc="(this.state.check and this.state.check.summary and this.state.check.summary.room_name) or this.roomName(this.state.form.roomId) or '—'"/></span>
+                            <span><i class="oi" data-icon="calendar_today" aria-hidden="true"/> <t t-esc="this.fmtDate(this.state.form.date) or '—'"/></span>
+                            <span><i class="oi" data-icon="schedule" aria-hidden="true"/> <t t-esc="this.state.form.startTime"/> – <t t-esc="this.endInfo() ? this.endInfo().endTime + (this.endInfo().crosses ? ' (' + this.fmtDate(this.endInfo().endDate) + ')' : '') : '—'"/></span>
                             <span><i class="oi" data-icon="timer" aria-hidden="true"/> <t t-esc="this.duration() > 0 ? this.durationLabel(this.duration()) : '—'"/></span>
                         </section>
                     </div>
@@ -415,7 +415,7 @@
                         <button type="button" class="tp-rb-btn is-primary" t-att-disabled="this.state.busy" t-att-aria-busy="this.state.busy ? 'true' : 'false'" t-on-click="() => this.submit()">
                             <i class="oi" t-att-data-icon="this.state.busy ? 'refresh' : 'check'" t-att-class="{'is-spin': this.state.busy}" aria-hidden="true"/>
                             <t t-if="this.state.busy">Đang kiểm tra và lưu…</t>
-                            <t t-elif="f.eventId">Lưu thay đổi</t>
+                            <t t-elif="this.state.form.eventId">Lưu thay đổi</t>
                             <t t-else="">Xác nhận đặt phòng</t>
                         </button>
                     </footer>
@@ -432,8 +432,8 @@
                         <button type="button" class="tp-rb-icon-btn" aria-label="Đóng" t-on-click="() => this.closeRooms()"><i class="oi" data-icon="close" aria-hidden="true"/></button>
                     </header>
                     <div class="tp-rb-dialog-body">
+                        <InlineErrors errors="rm.attempt ? rm.errors : []" server="rm.serverError" attempt="rm.attempt"/>
                         <t t-if="rm.edit">
-                            <InlineErrors errors="rm.attempt ? rm.errors : []" server="rm.serverError" attempt="rm.attempt"/>
                             <div class="tp-rb-grid2">
                                 <label class="tp-rb-field"><span>Tên phòng <em aria-hidden="true">*</em></span>
                                     <input id="tp_rb_room_name" class="tp-rb-input" t-att-value="rm.edit.name" t-on-input="(ev) => this.onRoomField('name', ev)"/></label>

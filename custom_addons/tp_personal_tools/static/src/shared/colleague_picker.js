@@ -1,3 +1,4 @@
+import { withRpcTimeout } from "./rpc_timeout";
 import { useScope, Component, onWillDestroy, proxy, useListener, useProps } from "@odoo/owl";
 import { useService } from "@web/core/utils/hooks";
 
@@ -11,7 +12,7 @@ export class TpColleaguePicker extends Component {
 
     setup() {
         this.tpScope = useScope();
-        this.orm = useService("orm");
+        this.orm = withRpcTimeout(useService("orm"));
         this.tpIdentity = this.env.services?.tp_identity || null;
         this.debounceTimer = null;
         this.reqSeq = 0;

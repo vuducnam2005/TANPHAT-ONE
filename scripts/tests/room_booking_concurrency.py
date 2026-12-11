@@ -15,10 +15,13 @@
 import json
 import threading
 import time
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 from odoo import SUPERUSER_ID, api
 from odoo.http.retrying import retrying
+from odoo.exceptions import ValidationError
+
+assert env.cr.dbname in ("tp_tanphat_test", "tp_tanphat_review"), "QA writes require the isolated test/DEV DB"  # noqa: F821
 
 REGISTRY = env.registry  # noqa: F821  (odoo shell global)
 UID = env.ref("base.user_admin").id  # noqa: F821
@@ -117,6 +120,110 @@ def cleanup(room_ids):
         return n
 
 
+def booking(room_id, start="09:00", **extra):
+    return {"room_id": room_id, "date": DAY, "start_time": start,
+            "duration_minutes": 60, "title": "QA concurrency " + STAMP, **extra}
+
+
+def transact(call, stamp=None):
+    with REGISTRY.cursor() as cr:
+        wenv = api.Environment(cr, UID, {"tz": "Asia/Ho_Chi_Minh"})
+        if stamp:
+            # Deterministic real-world case: separate transaction timestamps within one second.
+            cr._now = stamp
+        result = call(wenv)
+        cr.commit()
+        return result
+
+
+def race_calls(calls):
+    barrier = threading.Barrier(2)
+    results = {}
+
+    def run(idx, call):
+        attempts = 0
+        with REGISTRY.cursor() as cr:
+            wenv = api.Environment(cr, UID, {"tz": "Asia/Ho_Chi_Minh"})
+
+            def attempt():
+                nonlocal attempts
+                attempts += 1
+                cr.execute("SELECT 1")
+                if attempts == 1:
+                    barrier.wait(timeout=30)
+                res = call(wenv)
+                time.sleep(.5)
+                return res
+
+            try:
+                res = retrying(attempt, wenv, close_on_commit=False)
+                cr.commit()
+                results[idx] = {"ok": bool(res.get("ok")), "attempts": attempts}
+            except ValidationError as exc:
+                cr.rollback()
+                results[idx] = {"ok": False, "validation": str(exc), "attempts": attempts}
+            except Exception as exc:  # noqa: BLE001
+                cr.rollback()
+                results[idx] = {"ok": False, "error": repr(exc), "attempts": attempts}
+
+    threads = [threading.Thread(target=run, args=(idx, call)) for idx, call in enumerate(calls)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(120)
+    assert not any(thread.is_alive() for thread in threads), "Concurrent QA workers did not finish"
+    return results
+
+
+def extended_cases(room1, room2):
+    cases = []
+    Room = lambda w: w["tp.meeting.room"]
+    fixed = datetime(2026, 12, 11, 1, 0, 0)
+    first = transact(lambda w: Room(w).tp_room_book(booking(room1, "20:00")), fixed.replace(microsecond=100000))
+    event_id = first["event"]["id"]
+    old = transact(lambda w: Room(w).tp_room_booking_form_data(event_id))["write_date"]
+    updated = transact(lambda w: Room(w).tp_room_book(booking(room1, "20:00", event_id=event_id,
+                         expected_write_date=old, title="QA concurrency newer " + STAMP)), fixed.replace(microsecond=200000))
+    for operation in ("edit", "cancel"):
+        rejected = False
+        try:
+            transact(lambda w: Room(w).tp_room_cancel_booking(event_id, old) if operation == "cancel" else
+                     Room(w).tp_room_book(booking(room1, "20:00", event_id=event_id, expected_write_date=old,
+                                                title="QA concurrency stale " + STAMP)), fixed.replace(microsecond=300000))
+        except ValidationError:
+            rejected = True
+        cases.append({"case": "same-second stale " + operation, "pass": rejected,
+                      "old_token": old, "new_token": updated["event"]["write_date"]})
+
+    # Same authorized organizer in two independent sessions; no permission weakening.
+    fresh = transact(lambda w: Room(w).tp_room_booking_form_data(event_id))["write_date"]
+    results = race_calls([
+        lambda w: Room(w).tp_room_book(booking(room1, "20:00", event_id=event_id, expected_write_date=fresh, title="QA concurrency edit A " + STAMP)),
+        lambda w: Room(w).tp_room_book(booking(room1, "20:00", event_id=event_id, expected_write_date=fresh, title="QA concurrency edit B " + STAMP)),
+    ])
+    cases.append({"case": "edit/edit", "results": results,
+                  "pass": sum(r["ok"] for r in results.values()) == 1 and
+                  all(r["ok"] or "validation" in r for r in results.values())})
+
+    original = transact(lambda w: Room(w).tp_room_book(booking(room2, "22:00")))["event"]
+    results = race_calls([
+        lambda w: Room(w).tp_room_book(booking(room1, "22:00", event_id=original["id"], expected_write_date=original["write_date"])),
+        lambda w: Room(w).tp_room_book(booking(room1, "22:00")),
+    ])
+    cases.append({"case": "edit/book", "results": results,
+                  "pass": sum(r["ok"] for r in results.values()) == 1 and not any("error" in r for r in results.values())})
+
+    original = transact(lambda w: Room(w).tp_room_book(booking(room2, "23:00")))["event"]
+    results = race_calls([
+        lambda w: Room(w).tp_room_cancel_booking(original["id"], original["write_date"]),
+        lambda w: Room(w).tp_room_book(booking(room2, "23:00")),
+    ])
+    # A booking can conflict before cancellation commits, or succeed after retry; cancellation must succeed.
+    cases.append({"case": "cancel/book", "results": results,
+                  "pass": results[0]["ok"] and not any("error" in r for r in results.values())})
+    return cases
+
+
 room1, room2 = setup_rooms()
 report = {"db": env.cr.dbname, "day": DAY, "rounds": []}  # noqa: F821
 try:
@@ -133,8 +240,10 @@ try:
     res = run_pair(room1, room2, "18:00", "18:00")
     oks = sum(1 for r in res.values() if r.get("ok"))
     report["rounds"].append({"case": "different rooms same slot", "results": res, "ok_count": oks, "pass": oks == 2})
-    report["overlapping_confirmed_after_commit"] = overlapping_confirmed(room1)
+    report["rounds"].extend(extended_cases(room1, room2))
+    report["overlapping_confirmed_after_commit"] = overlapping_confirmed(room1) + overlapping_confirmed(room2)
     report["pass"] = all(r["pass"] for r in report["rounds"]) and report["overlapping_confirmed_after_commit"] == 0
 finally:
     report["cleanup_events_deleted"] = cleanup([room1, room2])
 print("ROOM_CONCURRENCY_REPORT " + json.dumps(report, ensure_ascii=True, default=str))  # noqa: T201 - odoo shell report line parsed by the operator
+assert report["pass"], "Room concurrency regression failed; inspect the report above"

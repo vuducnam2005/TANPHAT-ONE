@@ -231,6 +231,55 @@ class TestRoomBooking(TransactionCase):
         self.assertEqual(first["event"]["id"], (again.get("event") or {}).get("id"), again)
         self.assertEqual(self._confirmed(), 1)
 
+    def test_cancelled_event_cannot_be_silently_edited(self):
+        ev = self._ok(self._book(self.user_a, "09:00", 60))
+        self._room(self.user_a).tp_room_cancel_booking(ev.id)
+        with self.assertRaises(ValidationError):
+            self._book(self.user_a, "10:00", 60, event_id=ev.id, title="Stale form")
+        ev.invalidate_recordset()
+        self.assertFalse(ev.active)
+        self.assertEqual(ev.name, "Họp thử")
+
+    def test_failed_booking_does_not_create_attendees_or_notifications(self):
+        self._ok(self._book(self.user_a, "09:00", 60))
+        models = ["calendar.event", "calendar.attendee", "mail.message", "mail.notification", "mail.mail"]
+        counts = {model: self.env[model].sudo().search_count([]) for model in models}
+        self._conflict(self._book(self.user_b, "09:30", 60, partner_ids=[self.user_a.partner_id.id]))
+        self.assertEqual({model: self.env[model].sudo().search_count([]) for model in models}, counts)
+
+    def test_replay_cannot_ignore_changed_room_or_notes(self):
+        self._ok(self._book(self.user_a, "15:00", 60, token="rb-replay-content", notes="Original"))
+        for changed in ({"room": self.room2, "notes": "Original"}, {"notes": "Different agenda"}):
+            with self.assertRaises(ValidationError):
+                self._book(self.user_a, "15:00", 60, token="rb-replay-content", **changed)
+        self.assertEqual(self._confirmed(), 1)
+
+    def test_replay_summary_matches_the_actual_current_booking(self):
+        ev = self._ok(self._book(self.user_a, "15:00", 60, token="rb-replay-summary"))
+        self._ok(self._book(self.user_a, "16:00", 60, room=self.room2, event_id=ev.id))
+        replay = self._book(self.user_a, "15:00", 60, token="rb-replay-summary")
+        self.assertEqual(replay["event"]["id"], ev.id)
+        self.assertEqual(replay["summary"]["room_id"], self.room2.id)
+        self.assertEqual(replay["summary"]["start_time"], "16:00")
+
+    def test_pre_upgrade_token_still_recovers_its_existing_event(self):
+        ev = self._ok(self._book(self.user_a, "15:00", 60, token="rb-legacy-token"))
+        Log = self.env["tp.personal.operation.log"].sudo()
+        log = Log.search([("actor_id", "=", self.user_a.id), ("token", "=", "rb-legacy-token")])
+        legacy = {"name": ev.name, "allday": False, "start": str(ev.start), "stop": str(ev.stop),
+                  "partners": sorted(ev.partner_ids.ids), "res_model": "", "res_id": 0}
+        log.write({"fingerprint": Log.compute_fingerprint(legacy)})
+        replay = self._book(self.user_a, "15:00", 60, token="rb-legacy-token")
+        self.assertEqual(replay["event"]["id"], ev.id)
+        self.assertEqual(self._confirmed(), 1)
+
+    def test_replay_after_calendar_removes_the_room_requires_reconciliation(self):
+        ev = self._ok(self._book(self.user_a, "15:00", 60, token="rb-detached-room"))
+        ev.with_user(self.user_a).write({"tp_room_id": False, "tp_room_booking_state": "none"})
+        with self.assertRaises(ValidationError):
+            self._book(self.user_a, "15:00", 60, token="rb-detached-room")
+        self.assertEqual(self.env["calendar.event"].search_count([("id", "=", ev.id)]), 1)
+
     # ------------------------------------------------------------------ 4. permissions & privacy
     def test_08_invitee_can_not_edit_move_or_cancel_organizer_booking(self):
         ev = self._ok(self._book(self.user_a, "09:00", 60, partner_ids=[self.user_b.partner_id.id]))

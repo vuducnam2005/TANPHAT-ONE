@@ -19,7 +19,7 @@ class Target {
     count() { return [...this.listeners.values()].reduce((n, s) => n + s.size, 0); }
 }
 function fixture(file, name) {
-    const hooks = {mount: [], unmount: [], destroy: [], start: []};
+    const hooks = {mount: [], unmount: [], destroy: [], start: [], update: []};
     const scope = {dead: false, isDestroyed() { return this.dead; }};
     const timers = new Map(); let timerId = 0;
     const document = new Target(), window = new Target();
@@ -36,7 +36,7 @@ function fixture(file, name) {
     bus.start = () => Promise.resolve(); bus.addEventListener = window.addEventListener.bind(window); bus.removeEventListener = window.removeEventListener.bind(window);
     const calls = [];
     const orm = {call: async (...args) => { calls.push(args); if (scope.dead) throw new Error('service called after destroy'); return []; }};
-    orm.silent = orm;
+    Object.defineProperty(orm, 'silent', {get() {return this;}});
     const services = {orm, menu: {getAll:()=>[{xmlid:'tp_hr_workspace.menu_hr'}]}, bus_service: bus, notification: {add() {}}, action: {doAction: async () => {}}, dialog: {add() {}}, ui: {isSmall: false}};
     class Base {
         static components = {};
@@ -51,7 +51,7 @@ function fixture(file, name) {
         calendarCommonRendererProps: {}, attendeeCalendarView: {Model: Base},
         proxy: v => v, computed: fn=>fn, signal, t: type, useProps: () => ({}), useScope: () => scope,
         onMounted: f => hooks.mount.push(f), onWillUnmount: f => hooks.unmount.push(f),
-        onWillDestroy: f => hooks.destroy.push(f), onWillStart: f => hooks.start.push(f), onWillUpdateProps() {},
+        onWillDestroy: f => hooks.destroy.push(f), onWillStart: f => hooks.start.push(f), onWillUpdateProps: f => hooks.update.push(f),
         useListener(target, type, fn) { target.addEventListener(type, fn); hooks.destroy.push(() => target.removeEventListener(type, fn)); },
         useBus(target, type, fn) {target.addEventListener(type, fn); hooks.unmount.push(() => target.removeEventListener(type, fn));},
         useService: name => services[name], usePlugin: () => ({size: () => 2}), useSetupAction() {},
@@ -60,6 +60,13 @@ function fixture(file, name) {
         saveError: e => ({message: e.message}), isFeatureReleased: () => true, uuid: () => 'test-token',
     };
     const exports = {};
+    const helperFile = 'custom_addons/tp_personal_tools/static/src/shared/rpc_timeout.js';
+    if (fs.existsSync(path.join(root, helperFile))) {
+        const helperExports = {};
+        vm.runInNewContext(ts.transpileModule(read(helperFile), {compilerOptions: {module:ts.ModuleKind.CommonJS}}).outputText,
+            {exports:helperExports,require:()=>stubs,Event}, {filename:helperFile});
+        Object.assign(stubs,helperExports);
+    }
     const source = ts.transpileModule(read(file), {compilerOptions: {module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022}}).outputText;
     vm.runInNewContext(source, {exports, require: () => stubs, luxon: {DateTime: {local: () => date}},
         document, window, console, setTimeout: browser.setTimeout, clearTimeout: browser.clearTimeout,
@@ -75,6 +82,34 @@ function fixture(file, name) {
 const personal = 'custom_addons/tp_personal_tools/static/src/';
 const tests = [];
 const test = (name, fn) => tests.push([name, fn]);
+test('view timeout settles real core RPC and retains the scoped method guard', async()=>{
+    const requests=[];
+    class XHR extends EventTarget {
+        constructor(){super();this.timeout=0;requests.push(this);}
+        open(){} setRequestHeader(){} send(){} abort(){}
+    }
+    class Bus extends Target {trigger(type,detail){this.dispatch(type,detail);}}
+    const rpcExports={};
+    vm.runInNewContext(ts.transpileModule(read('addons/web/static/src/core/network/rpc.js'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,
+        {exports:rpcExports,require:()=>({EventBus:Bus,browser:{XMLHttpRequest:XHR}}),Event});
+    const helper={};
+    vm.runInNewContext(ts.transpileModule(read(personal+'shared/rpc_timeout.js'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,
+        {exports:helper,require:()=>({browser:{XMLHttpRequest:XHR}}),Event});
+    const hooksSource=ts.createSourceFile('hooks.js',read('addons/web/static/src/core/utils/hooks.js'),ts.ScriptTarget.Latest,true);
+    const protectSource=hooksSource.statements.find(n=>ts.isFunctionDeclaration(n)&&n.name?.text==='protectMethod').getText(hooksSource);
+    const protect=new Function('useService','handleAbortError',`return (${protectSource})`)(
+        {handleCallWhenDestroyed:()=>Promise.reject(new Error('Component is destroyed'))},error=>{throw error;});
+    const scope={status:1,run:fn=>Promise.resolve(fn())};
+    const service={rpc:rpcExports.rpc};
+    service.call=protect(scope,function(){return this.rpc('/qa',{}, {silent:true,cache:false});});
+    const scoped=helper.withRpcTimeout(service);
+    const pending=scoped.call();assert.equal(requests[0].timeout,20000);
+    requests[0].dispatchEvent(new Event('timeout'));
+    await assert.rejects(pending,e=>e instanceof rpcExports.ConnectionLostError);
+    const success=scoped.call();requests[1].status=200;requests[1].response=JSON.stringify({result:7});requests[1].dispatchEvent(new Event('load'));assert.equal(await success,7);
+    scope.status=2;await assert.rejects(scoped.call(),/Component is destroyed/);
+    assert.equal(requests.length,2,'destroy guard must run before creating any new request');
+});
 for (const [file, cls, topics] of [
     ['calendar/personal_calendar_view.js', 'TpPersonalCalendarController', ['tp_personal_tools/calendar_updated','tp_personal_tools/room_booking_updated']],
     ['room_booking/room_booking.js', 'TpRoomBookingBoard', ['tp_personal_tools/room_booking_updated','tp_personal_tools/calendar_updated']],
@@ -134,6 +169,29 @@ test('dialog does not reload a closed parent', async () => {
     f.component.openEventDialog(1); f.destroy(false);
     await props.onSaved(); await props.onDeleted(); assert.equal(f.calls.length, 0);
 });
+for (const order of [[0, 1], [1, 0]]) test(`calendar reload superseded by a live reload still settles (responses ${order.join('→')})`, async () => {
+    // Real core KeepLast: a superseded task never settles, which left the save dialog busy.
+    const concurrency = {};
+    vm.runInNewContext(ts.transpileModule(read('addons/web/static/src/core/utils/concurrency.js'), {compilerOptions: {module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022}}).outputText,
+        {exports: concurrency, require: () => ({}), setTimeout, clearTimeout, Promise});
+    const f = fixture(personal+'calendar/personal_calendar_view.js', 'TpPersonalCalendarModel');
+    const keepLast = new concurrency.KeepLast(), fetches = [];
+    Object.getPrototypeOf(Object.getPrototypeOf(f.component)).load = function () {
+        return keepLast.add(new Promise((resolve, reject) => fetches.push({resolve, reject})));
+    };
+    let saved = false;
+    const saveReload = f.component.load().then(() => { saved = true; });
+    const liveReload = f.component.load();
+    for (const i of order) fetches[i].resolve();
+    await liveReload;
+    await Promise.race([saveReload, new Promise(r => setTimeout(r, 50))]);
+    assert.equal(saved, true, 'the save reload must settle once the newer load settles');
+    const older = f.component.load(), newer = f.component.load();
+    fetches[3].reject(new Error('newer failed')); fetches[2].resolve();
+    await assert.rejects(newer, /newer failed/);
+    await older;
+    assert.equal(f.component.tpLoadWaiters.size, 0);
+});
 test('picker ignores response and finally after destroy before mount', async () => {
     const f = fixture(personal+'shared/colleague_picker.js', 'TpColleaguePicker');
     let resolve; f.component.orm.call = () => new Promise(r => resolve = r);
@@ -163,6 +221,66 @@ test('active picker reports real RPC errors', async () => {
     f.component.orm.call = async () => {throw new Error('network failed');};
     await f.component.fetchColleagues('a'); assert.ok(f.component.state.error, 'failure must remain visible');
 });
+test('late booking save cannot close or clear busy in a newer form session', async () => {
+    const f = fixture(personal+'room_booking/room_booking.js', 'TpRoomBookingBoard');
+    f.component.fieldErrors = () => [];
+    f.component._ensureAlarms = () => {};
+    f.component.loadBoard = async () => {};
+    f.component.state.form.title = 'Old request';
+    let resolve;
+    f.component.orm.call = () => new Promise(r => {resolve=r;});
+    const pending = f.component.submit();
+    f.component._openForm({...f.component.state.form, title:'New session'});
+    f.component.state.busy = true; // a newer operation owns busy now
+    resolve({ok:true, summary:{room_name:'Old room'}});
+    await pending;
+    assert.equal(f.component.state.formOpen, true);
+    assert.equal(f.component.state.form.title, 'New session');
+    assert.equal(f.component.state.busy, true);
+});
+
+test('booking failure preserves the operation token for an explicit retry', async () => {
+    const f = fixture(personal+'room_booking/room_booking.js', 'TpRoomBookingBoard');
+    f.component.fieldErrors = () => [];
+    f.component.state.form.title = 'Unknown previous outcome';
+    f.component._pendingToken = 'previous-attempt';
+    const tokens=[];
+    f.component.orm.call = async (...args) => {tokens.push(args[2][1]);throw new Error('Payload already saved');};
+    await f.component.submit();await f.component.submit();
+    assert.deepEqual(tokens,['previous-attempt','previous-attempt']);
+    assert.equal(f.component.state.form.title,'Unknown previous outcome');
+    assert.equal(f.component.state.busy,false);
+});
+
+test('late room save cannot reopen the closed directory', async () => {
+    const f = fixture(personal+'room_booking/room_booking.js', 'TpRoomBookingBoard');
+    f.component.editRoom({id:1,name:'Room',code:'QA',capacity:6,active:true});
+    let resolve;
+    f.component.orm.call = () => new Promise(r => {resolve=r;});
+    let reads=0;f.component.orm.searchRead=async()=>{reads++;return[];};
+    const pending=f.component.saveRoom();f.component.closeRooms();resolve({id:1});await pending;
+    assert.equal(f.component.state.rooms.open,false);
+    assert.equal(reads,0,'closed directory must not start another request');
+});
+
+test('changing a validated slot clears availability before debounce', () => {
+    const f = fixture(personal+'room_booking/room_booking.js', 'TpRoomBookingBoard');
+    f.component.state.check = {available:true, summary:{room_name:'Previous room'}};
+    f.component.state.form.roomId = 2;
+    f.component._formChanged();
+    assert.equal(f.component.state.check, null, 'previous room must not remain available while waiting for debounce');
+});
+test('a slot network failure is visible and never reported as available', async () => {
+    const f=fixture(personal+'room_booking/room_booking.js','TpRoomBookingBoard');
+    f.component.state.formOpen=true;
+    Object.assign(f.component.state.form,{roomId:1,date:'2026-12-16',startTime:'11:00',duration:60});
+    f.component.orm.call=async()=>{const error=new Error('Connection lost');error.name='ConnectionLostError';throw error;};
+    await f.component.runCheck();
+    assert(f.component.state.check?.error,'the form must explain why availability is unknown');
+    assert.notEqual(f.component.state.check.available,true);
+    assert.equal(f.component.state.checking,false);
+});
+
 test('availability response during debounce cannot validate the previous slot', async () => {
     const f = fixture(personal+'room_booking/room_booking.js', 'TpRoomBookingBoard');
     f.component.state.formOpen = true;
@@ -193,8 +311,19 @@ test('closing roster preserves the pending selection notification',async()=>{
     resolves[1]({digest:'current',roster:[]});await roster;
     assert.equal(notified,1);
 });
+test('late room options cannot start a preview for the previous room', async()=>{
+    const f=fixture(personal+'shared/meeting_participant_picker.js','TpMeetingParticipantPicker');
+    f.component.props.roomId=1;f.component.state.selection.employee_ids=[42];
+    const resolves=[],previews=[];
+    f.component.orm.call=()=>new Promise(resolve=>resolves.push(resolve));
+    f.component._refreshPreview=async rid=>previews.push(rid);
+    const old=f.hooks.update[0]({roomId:2}),current=f.hooks.update[0]({roomId:3});
+    resolves[1]({departments:[]});await current;await new Promise(r=>setTimeout(r,0));
+    resolves[0]({departments:[]});await old;await new Promise(r=>setTimeout(r,0));
+    assert.deepEqual(previews,[3]);
+});
 (async () => {
     let failed = 0;
-    for(const [name, fn] of tests) {try {await fn(); console.log('PASS', name);} catch(e) {failed++; console.log('FAIL', name, e.message);}}
+    for(const [name, fn] of tests) {let timeout;try {await Promise.race([fn(),new Promise((_,reject)=>{timeout=setTimeout(()=>reject(new Error('test did not settle')),5000);})]); console.log('PASS', name);} catch(e) {failed++; console.log('FAIL', name, e.message);}finally{clearTimeout(timeout);}}
     console.log(JSON.stringify({tests: tests.length, failed})); process.exitCode = failed ? 1 : 0;
 })();

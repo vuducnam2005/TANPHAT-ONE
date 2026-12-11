@@ -224,13 +224,14 @@ def _queue_avatar_bus_notification(env, partner_ids=(), employee_ids=(), changed
 class EmployeeIdentity(models.Model):
     _inherit = 'hr.employee'
 
-    tp_avatar_seq = fields.Integer(string='Số thứ tự phiên bản ảnh', default=0, copy=False, readonly=True)
-    tp_avatar_version = fields.Char(string='Phiên bản ảnh đại diện', copy=False, readonly=True)
+    tp_avatar_seq = fields.Integer(string='Số thứ tự phiên bản ảnh', default=0, copy=False, readonly=True, prefetch=False)
+    tp_avatar_version = fields.Char(string='Phiên bản ảnh đại diện', copy=False, readonly=True, prefetch=False)
     tp_avatar_manual = fields.Boolean(
         string='Ảnh đại diện cập nhật thủ công',
         default=False,
         copy=False,
         readonly=True,
+        prefetch=False,
     )
 
     def _tp_get_avatar_version(self):

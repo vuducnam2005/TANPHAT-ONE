@@ -1,3 +1,4 @@
+import { withRpcTimeout } from "../shared/rpc_timeout";
 import { useScope, Component, onWillStart, onWillDestroy, proxy, signal, useProps } from "@odoo/owl";
 import { useAskRecurrenceUpdatePolicy } from "@calendar/views/ask_recurrence_update_policy_hook";
 import { ConfirmationDialog } from "@web/core/confirmation_dialog/confirmation_dialog";
@@ -77,7 +78,7 @@ export class TpCalendarEventDialog extends Component {
 
     setup() {
         this.tpScope = useScope();
-        this.orm = useService("orm");
+        this.orm = withRpcTimeout(useService("orm"));
         this.ui = useService("ui");
         this.dialog = useService("dialog");
         this.notification = useService("notification");

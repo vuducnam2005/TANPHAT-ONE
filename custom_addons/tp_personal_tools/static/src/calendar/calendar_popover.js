@@ -1,3 +1,4 @@
+import { withRpcTimeout } from "../shared/rpc_timeout";
 import { useScope, onWillStart, proxy } from "@odoo/owl";
 import { useAskRecurrenceUpdatePolicy } from "@calendar/views/ask_recurrence_update_policy_hook";
 import { CalendarCommonPopover } from "@web/views/calendar/calendar_common/calendar_common_popover";
@@ -23,7 +24,7 @@ export class TpCalendarPopover extends CalendarCommonPopover {
     setup() {
         super.setup();
         this.tpScope = useScope();
-        this.orm = useService("orm");
+        this.orm = withRpcTimeout(useService("orm"));
         this.dialog = useService("dialog");
         this.notification = useService("notification");
         this.actionService = useService("action");
