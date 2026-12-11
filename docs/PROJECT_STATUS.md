@@ -3,6 +3,7 @@
 **CHG-20261211-013 — Trang chủ Nhân viên: bộ thẻ theo vai trò (`tp_web_home 20.0.3.4.5`).**
 
 - Nhân viên: Việc chưa hoàn thành, Chấm công hôm nay, Thông báo, Lịch hẹn hôm nay. Người quản lý (trưởng phòng / quản lý trực tiếp / người duyệt bước / có phiếu chờ mình duyệt): Việc chưa hoàn thành, Chấm công hôm nay, Yêu cầu phê duyệt, Thông báo. Admin giữ nguyên. Backend 21/21, HOOT không thêm lỗi mới (27 lỗi có sẵn trên gốc), trình duyệt local đạt.
+- Gói phát hành: `afa670c0` cherry-pick lên `main 86b64a7f` (sau rel-20261211-008), chỉ nâng `tp_web_home`.
 - Next: deploy DEV, phát hành Production lên `tpdholding.vn` theo `USER-STANDING-20261208-TPD-AUTO`.
 
 **CHG-20261211-012 — Mở khóa phân hệ CRM trên Production (`tp_branding 20.0.2.10.3`).**
