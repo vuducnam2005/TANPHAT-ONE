@@ -150,7 +150,6 @@ class TestReleasePruning(HttpCase):
             'mail.menu_root_discuss',
             'tp_core.menu_platform',
             'contacts.menu_contacts',
-            'crm.crm_menu_root',
             'spreadsheet_dashboard.spreadsheet_dashboard_menu_root',
             'account.menu_finance',
             'project.menu_main_pm',
@@ -243,7 +242,6 @@ class TestReleasePruning(HttpCase):
             'tp_kd_workspace.action_overview',
             'tp_contract.action_tp_contracts_list',
             'mail.action_discuss',
-            'crm.crm_lead_action_pipeline',
             dept_action.id,
         ):
             payload = self._rpc(

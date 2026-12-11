@@ -563,13 +563,12 @@ RELEASE_FEATURES = (
     _feature(
         'odoo.raw_default_apps',
         label='Ứng dụng Odoo mặc định chưa hoàn thiện giao diện TPD Holding',
-        addon='contacts,crm,spreadsheet_dashboard,account,project,hr_timesheet,maintenance,hr,hr_recruitment,hr_expense,utm,base',
+        addon='contacts,spreadsheet_dashboard,account,project,hr_timesheet,maintenance,hr,hr_recruitment,hr_expense,utm,base',
         production=False,
         release_version='dev-only',
         basis='REL-PRUNE-001: ứng dụng Odoo mặc định (chưa phát hành như nghiệp vụ TPD Holding; vẫn giữ cài đặt cho phụ thuộc)',
         menu_xmlids=(
             'contacts.menu_contacts',
-            'crm.crm_menu_root',
             'spreadsheet_dashboard.spreadsheet_dashboard_menu_root',
             'account.menu_finance',
             'project.menu_main_pm',
@@ -583,8 +582,6 @@ RELEASE_FEATURES = (
         ),
         action_xmlids=(
             'contacts.action_contacts',
-            'crm.crm_lead_action_pipeline',
-            'crm.crm_lead_all_leads',
             'spreadsheet_dashboard.ir_actions_dashboard_action',
             'account.open_account_journal_dashboard_kanban',
             'account.action_move_out_invoice',
@@ -617,7 +614,6 @@ RELEASE_FEATURES = (
         action_tags=('action_spreadsheet_dashboard',),
         url_exact=(
             '/app/contacts',
-            '/app/crm',
             '/app/dashboards',
             '/app/accounting',
             '/app/invoicing',
