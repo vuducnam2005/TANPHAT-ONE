@@ -1,5 +1,9 @@
 # TPD Holding — Nhật ký thay đổi
 
+## CHG-20261211-012 — 2026-12-11 — Mở khóa phân hệ CRM trên Production (`tp_branding 20.0.2.10.3`)
+
+- Gỡ `crm.crm_menu_root`, `crm.crm_lead_action_pipeline`, `crm.crm_lead_all_leads` và `/app/crm` khỏi `odoo.raw_default_apps` trong `custom_addons/tp_branding/release_registry.py` (kèm `test_release_pruning.py`) để thẻ CRM trên Trang chủ và ứng dụng CRM hiển thị cho người dùng có quyền CRM.
+
 ## CHG-20261211-011 — 2026-12-11 — Trang chủ: trỏ thẻ CRM sang `crm.menu_crm_opportunities` (`tp_web_home 20.0.3.4.4`)
 
 - Đổi `menu` của `crm` trong `NAV_GROUPS` (`custom_addons/tp_web_home/static/src/navigation/nav_catalog.js`) từ `crm.crm_menu_root` sang `crm.menu_crm_opportunities` (có `actionID` mở thẳng My Pipeline).
