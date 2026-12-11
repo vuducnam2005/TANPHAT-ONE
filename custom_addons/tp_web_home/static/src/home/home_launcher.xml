@@ -242,7 +242,7 @@
                     <div class="tp-home-help-card">
                         <h3>Bốn ô thông tin trực tiếp theo vai trò</h3>
                         <p t-if="this.homeMode() === 'admin'">Chế độ Quản trị hiển thị <strong>Nhân sự</strong>, <strong>Yêu cầu phê duyệt</strong>, <strong>Công việc</strong> và <strong>Thông báo</strong> từ dữ liệu thật theo quyền. Bấm vào từng ô để mở danh sách khớp số đếm.</p>
-                        <p t-else="">Chế độ Nhân viên hiển thị <strong>Việc chưa hoàn thành</strong>, <strong>Yêu cầu của tôi chờ duyệt</strong>, <strong>Lịch hẹn hôm nay</strong> và <strong>Chấm công hôm nay</strong> của chính bạn. Bấm từng ô để mở đúng phân hệ chi tiết.</p>
+                        <p t-else="">Chế độ Nhân viên hiển thị <strong>Việc chưa hoàn thành</strong>, <strong>Chấm công hôm nay</strong>, <strong>Thông báo</strong> và <strong>Lịch hẹn hôm nay</strong> của chính bạn; người quản lý (trưởng phòng, quản lý trực tiếp, người duyệt) thấy <strong>Yêu cầu phê duyệt</strong> thay cho Lịch hẹn hôm nay. Bấm từng ô để mở đúng phân hệ chi tiết.</p>
                     </div>
                     <div class="tp-home-help-card">
                         <h3>Ứng dụng được cấp &amp; Tìm kiếm nhanh</h3>

@@ -189,18 +189,17 @@ class TestHomeDashboard(TransactionCase):
             action = self.env["res.users"].with_user(self.admin_user).get_tp_home_announcements_drilldown_action()
             self.assertEqual(action["xml_id"], "tp_digital_office.action_announcements")
 
-        # Employee & Manager: home_mode == 'employee', NEVER receives Admin Announcements KPI or Stock KPI, drilldown blocked
+        # Non-admin accounts without approval duties: home_mode == 'employee', staff card set, never Stock KPI
         for non_admin in (self.emp_a, self.manager_user, self.emp_zero):
             dash = self.env["res.users"].with_user(non_admin).get_tp_home_dashboard(
                 {"home_mode": "admin", "user_id": self.admin_user.id, "task_scope": "managed"},
             )
             self.assertEqual(dash["home_mode"], "employee", non_admin.login)
             self.assertEqual(dash["apps_title"], "Ứng dụng của bạn", non_admin.login)
-            self.assertNotIn("announcements", dash["kpis"], non_admin.login)
             self.assertNotIn("stock", dash["kpis"], non_admin.login)
             self.assertEqual(
                 [c["key"] for c in dash["cards"]],
-                ["emp_tasks", "emp_requests", "emp_calendar", "emp_attendance"],
+                ["emp_tasks", "emp_attendance", "announcements", "emp_calendar"],
             )
             self.assertEqual(dash["charts"]["mode"], "employee")
             self.assertEqual(dash["charts"]["scope_key"], "my_work")
@@ -210,8 +209,8 @@ class TestHomeDashboard(TransactionCase):
                 with self.assertRaises(AccessError):
                     self.env["res.users"].with_user(non_admin).get_tp_home_stock_drilldown_action()
             if "tp.announcement" in self.env:
-                with self.assertRaises(AccessError):
-                    self.env["res.users"].with_user(non_admin).get_tp_home_announcements_drilldown_action()
+                action = self.env["res.users"].with_user(non_admin).get_tp_home_announcements_drilldown_action()
+                self.assertEqual(action["xml_id"], "tp_digital_office.action_announcements")
 
         # Delegated Admin live grant -> Admin mode; after revoke -> immediately Employee mode!
         if "tp.admin.delegation" in self.env and self.env.ref("tp_admin_delegation.group_full_admin", raise_if_not_found=False):
@@ -229,7 +228,7 @@ class TestHomeDashboard(TransactionCase):
                 {"home_mode": "admin", "task_scope": "managed"},
             )
             self.assertEqual(revoked_dash["home_mode"], "employee")
-            self.assertNotIn("announcements", revoked_dash["kpis"])
+            self.assertNotIn("hr", revoked_dash["kpis"])
             self.assertEqual(revoked_dash["charts"]["scope_key"], "my_work")
 
     def test_03_employee_zero_data_and_unlinked_employee_attendance(self):
@@ -242,8 +241,6 @@ class TestHomeDashboard(TransactionCase):
             self.assertEqual(zero_dash["charts"]["donut"]["center_count"], 0)
             self.assertEqual(sum(s["percent"] for s in zero_dash["charts"]["donut"]["slices"]), 0)
             self.assertEqual(zero_dash["charts"]["bar"]["rows"], [])
-        if "tp.request" in self.env:
-            self.assertEqual(zero_dash["kpis"]["emp_requests"]["count"], 0)
         if "calendar.event" in self.env:
             self.assertEqual(zero_dash["kpis"]["emp_calendar"]["count"], 0)
 
@@ -478,56 +475,50 @@ class TestHomeDashboard(TransactionCase):
         d1_ids = set(self.env["project.task"].with_user(self.emp_a).search(act_d1_done["domain"]).ids)
         self.assertEqual(d1_ids, {t_done.id})
 
-    def test_06_employee_requests_own_pending_only_and_approver_stays_employee_mode(self):
-        """Scenario 8 & Section 4.2: Approver stays in employee mode; own pending excludes draft/approved-in-exec & deduplicates bridge."""
-        if "tp.request" not in self.env or "tp.request.type" not in self.env:
-            self.skipTest("tp_request is not installed")
+    def test_06_manager_card_set_follows_structural_approval_duties(self):
+        """Staff see appointments; managers see approvals instead. Role comes from HR/request data, never the browser."""
+        staff_keys = ["emp_tasks", "emp_attendance", "announcements", "emp_calendar"]
+        manager_keys = ["emp_tasks", "emp_attendance", "requests", "announcements"]
+        Users = self.env["res.users"]
 
-        rtype = self.env["tp.request.type"].sudo().search([("active", "=", True)], limit=1)
-        if not rtype:
-            self.skipTest("No active tp.request.type")
+        def keys(user):
+            dash = Users.with_user(user).get_tp_home_dashboard({"home_mode": "admin", "is_manager": True})
+            self.assertEqual(dash["home_mode"], "employee", user.login)
+            return [c["key"] for c in dash["cards"]]
 
-        Req = self.env["tp.request"].sudo()
-        # 1. Draft request of manager_user -> NOT counted
-        r_draft = self.env["tp.request"].with_user(self.manager_user).create(
-            {"title": "H007 Draft Req", "type_id": rtype.id},
-        )
-        self.assertEqual(r_draft.approval_state, "draft")
+        self.assertEqual(keys(self.manager_user), staff_keys, "a manager-sounding login or group is not a role")
+        if not self.dept_kd:
+            self.skipTest("hr is not installed")
 
-        # 2. Submitted pending request of manager_user -> COUNTED ONCE
-        r_pending = self.env["tp.request"].with_user(self.manager_user).create(
-            {"title": "H007 Pending Req", "type_id": rtype.id},
-        )
-        Req.browse(r_pending.id).with_context(_tp_request_internal=object()).write(
-            {"approval_state": "pending"},
-        ) if False else None
-        # Update state via SQL in test transaction to avoid coupling to specific type step config
-        self.env.cr.execute(
-            "UPDATE tp_request SET approval_state = 'pending' WHERE id = %s",
-            [r_pending.id],
-        )
-        # 3. Approved request still in execution -> NOT counted!
-        r_exec = self.env["tp.request"].with_user(self.manager_user).create(
-            {"title": "H007 Approved In Execution", "type_id": rtype.id},
-        )
-        self.env.cr.execute(
-            "UPDATE tp_request SET approval_state = 'approved', execution_state = 'in_progress' WHERE id = %s",
-            [r_exec.id],
-        )
-        # 4. Another employee's pending request where manager_user is current approver -> NOT counted in manager's own card!
-        r_other = self.env["tp.request"].with_user(self.emp_a).create(
-            {"title": "H007 Emp A Req Assigned To Manager", "type_id": rtype.id},
-        )
-        self.env.cr.execute(
-            "UPDATE tp_request SET approval_state = 'pending' WHERE id = %s",
-            [r_other.id],
-        )
-        self.env.invalidate_all()
+        # 1. Department head
+        mgr_emp = self.env["hr.employee"].sudo().search([("user_id", "=", self.manager_user.id)], limit=1)
+        self.dept_kd.sudo().manager_id = mgr_emp
+        self.assertEqual(keys(self.manager_user), manager_keys)
+        dash = Users.with_user(self.manager_user).get_tp_home_dashboard({})
+        self.assertNotIn("emp_calendar", dash["kpis"])
+        if "tp.request" in self.env:
+            self.assertEqual(dash["kpis"]["requests"]["label"], "Yêu cầu phê duyệt")
+            self.assertEqual(dash["kpis"]["requests"]["drilldown"]["action_xmlid"], "tp_request.action_to_approve")
+        self.dept_kd.sudo().manager_id = False
+        self.assertEqual(keys(self.manager_user), staff_keys)
 
-        mgr_dash = self.env["res.users"].with_user(self.manager_user).get_tp_home_dashboard({})
-        self.assertEqual(mgr_dash["home_mode"], "employee")
-        self.assertEqual(mgr_dash["kpis"]["emp_requests"]["role_mode"], "mine_pending")
-        self.assertEqual(mgr_dash["kpis"]["emp_requests"]["count"], 1)
+        # 2. Direct manager of an active employee (self-management does not count)
+        self.emp_rec_a.sudo().parent_id = self.emp_rec_a
+        self.assertEqual(keys(self.emp_a), staff_keys)
+        emp_b_rec = self.env["hr.employee"].sudo().search([("user_id", "=", self.emp_b.id)], limit=1)
+        emp_b_rec.parent_id = self.emp_rec_a
+        self.assertEqual(keys(self.emp_a), manager_keys)
+        self.assertEqual(keys(self.emp_b), staff_keys, "reporting to a manager does not make one a manager")
+
+        # 3. Named approver of an active request step
+        if "tp.request.type.step" in self.env:
+            step = self.env["tp.request.type.step"].sudo().search(
+                [("type_id.active", "=", True), ("type_id.company_id", "in", [self.company.id, False])], limit=1,
+            )
+            if step:
+                self.assertEqual(keys(self.emp_zero), staff_keys)
+                step.approver_user_ids = [(4, self.emp_zero.id)]
+                self.assertEqual(keys(self.emp_zero), manager_keys)
 
     def test_07_calendar_today_allday_midnight_declined_and_deduplication(self):
         """Scenario 3, 11 & Section 4.3 / 6: All-day boundary, overnight event, declined invite excluded, colleague busy excluded, drilldown matches."""

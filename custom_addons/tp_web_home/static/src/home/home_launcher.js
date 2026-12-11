@@ -98,9 +98,9 @@ function buildInitialEmptyDashboard(isAdminHint = false) {
         meta: { updated_at: "", updated_short: "", timezone: "Asia/Ho_Chi_Minh" },
         cards: [
             { key: "emp_tasks", card_kind: "metric", label: "Việc chưa hoàn thành", status: "loading", count: null, can_open: false, theme: "blue", icon_name: "kpi-tasks" },
-            { key: "emp_requests", card_kind: "metric", label: "Yêu cầu của tôi chờ duyệt", status: "loading", count: null, can_open: false, theme: "purple", icon_name: "kpi-requests" },
-            { key: "emp_calendar", card_kind: "metric", label: "Lịch hẹn hôm nay", status: "loading", count: null, can_open: false, theme: "green", icon_name: "calendar" },
             { key: "emp_attendance", card_kind: "status", label: "Chấm công hôm nay", status: "loading", count: null, display_text: "", can_open: false, theme: "amber", icon_name: "clock" },
+            { key: "announcements", card_kind: "metric", label: "Thông báo", status: "loading", count: null, can_open: false, theme: "purple", icon_name: "kpi-bell" },
+            { key: "emp_calendar", card_kind: "metric", label: "Lịch hẹn hôm nay", status: "loading", count: null, can_open: false, theme: "green", icon_name: "calendar" },
         ],
         kpis: {},
         agenda: { status: "loading", items: [], total_today: 0, has_more: false },
@@ -334,11 +334,17 @@ export class HomeLauncher extends Component {
         }
         const k = dash?.kpis || {};
         if (k.emp_tasks || k.emp_attendance) {
+            const third = k.requests
+                ? { ...k.requests, theme: "purple", iconName: "kpi-requests" }
+                : { ...k.announcements, theme: "purple", iconName: "kpi-bell" };
+            const fourth = k.requests
+                ? { ...k.announcements, theme: "green", iconName: "kpi-bell" }
+                : { ...k.emp_calendar, theme: "green", iconName: "calendar" };
             return [
                 { ...k.emp_tasks, theme: "blue", iconName: "kpi-tasks" },
-                { ...k.emp_requests, theme: "purple", iconName: "kpi-requests" },
-                { ...k.emp_calendar, theme: "green", iconName: "calendar" },
                 { ...k.emp_attendance, theme: "amber", iconName: "clock" },
+                third,
+                fourth,
             ];
         }
         return [

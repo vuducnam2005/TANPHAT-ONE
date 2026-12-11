@@ -1,13 +1,13 @@
 {
   "schema_version": 1,
   "scope_version": 1,
-  "updated_at": "2026-12-11T09:40:13.292642+00:00",
-  "last_change_id": "CHG-20261211-012",
-  "code_digest": "6fcda8711091034df09f7cfc80163f7711c798dc63723e6199c32ce4994a5e5f",
+  "updated_at": "2026-12-11T09:44:59.791746+00:00",
+  "last_change_id": "CHG-20261211-013",
+  "code_digest": "96250ac2c1bf0c55dee1c050d0bca580a4f8d47c083e527ae555df81211f39d6",
   "code_file_count": 999,
   "documentation": {
-    "docs/PROJECT_STATUS.md": "c47b0e3898376468d930cb68cbd5b5fa0233892b3b7a3a0ad29e6cb600730f40",
-    "docs/CHANGELOG.md": "1544fed3d984f762b9ef24acc6e8ef1a96401640b71abb4fae7c8c3848775256",
+    "docs/PROJECT_STATUS.md": "e297aa97748a63e83211350a0f6cfeb2522a212194af91e2fabbe2aeaa0763a9",
+    "docs/CHANGELOG.md": "cbc912721bc8e7fda7c2f2c21a4854ca44c570dd9599fd41129c531d32d9be33",
     "AGENTS.md": "a2663b4bb80336bd94814fff6af458594046b409d08ccdff70d51798c4c51c28",
     "README_TANPHAT.md": "405fa341eb32b5cfa3d590f5ba8c68dc181026c7cfc2a851dbfd37fb27bc9bf2",
     "docs/AI_CHANGE_WORKFLOW.md": "4ddfe38288530a0998e9e298d567046a8365281eb59d3c5f0cb7573d3949992d",
@@ -20,6 +20,8 @@
     "docs/architecture/TP_PRODUCT_NAMING.md": "fee6aa742efdf781e2aa78ae3110630aac25b36e179b650dbe330e0577636e5c"
   },
   "reported_checks": [
-    "py_compile release_registry.py + test_release_pruning.py PASS"
+    "tp_web_home backend 21/21 on tp_tanphat_test",
+    "HOOT tp_web_home: no new failures vs baseline (27 pre-existing)",
+    "browser manager/staff Home cards local"
   ]
 }
