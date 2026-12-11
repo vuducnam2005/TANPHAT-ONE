@@ -268,41 +268,6 @@ function sampleEmployeeDashboard(overrides = {}) {
                 },
             },
             {
-                key: "emp_requests",
-                card_kind: "metric",
-                label: "Yêu cầu của tôi chờ duyệt",
-                status: "ok",
-                count: 2,
-                badge_text: "Đang chờ duyệt",
-                badge_kind: "purple",
-                can_open: true,
-                theme: "purple",
-                icon_name: "kpi-requests",
-                drilldown: {
-                    type: "client_action",
-                    action_xmlid: "tp_request.action_mine",
-                    menu_xmlid: "tp_request.menu_root",
-                    request_mode: "mine",
-                    request_tab: "pending",
-                },
-            },
-            {
-                key: "emp_calendar",
-                card_kind: "metric",
-                label: "Lịch hẹn hôm nay",
-                status: "ok",
-                count: 1,
-                badge_text: "Lịch 14:00",
-                badge_kind: "green",
-                can_open: true,
-                theme: "green",
-                icon_name: "calendar",
-                drilldown: {
-                    type: "rpc_action",
-                    method: "get_tp_home_calendar_drilldown_action",
-                },
-            },
-            {
                 key: "emp_attendance",
                 card_kind: "status",
                 label: "Chấm công hôm nay",
@@ -319,6 +284,35 @@ function sampleEmployeeDashboard(overrides = {}) {
                     action_xmlid: "tp_hr_attendance.action_mine",
                     menu_xmlid: "tp_hr_attendance.menu_root",
                     attendance_today: "2026-11-26",
+                },
+            },
+            {
+                key: "announcements",
+                card_kind: "metric",
+                label: "Thông báo",
+                status: "ok",
+                count: 2,
+                badge_text: "Chưa đọc",
+                badge_kind: "neutral",
+                can_open: true,
+                theme: "purple",
+                icon_name: "kpi-bell",
+                drilldown: { type: "rpc_action", method: "get_tp_home_announcements_drilldown_action" },
+            },
+            {
+                key: "emp_calendar",
+                card_kind: "metric",
+                label: "Lịch hẹn hôm nay",
+                status: "ok",
+                count: 1,
+                badge_text: "Lịch 14:00",
+                badge_kind: "green",
+                can_open: true,
+                theme: "green",
+                icon_name: "calendar",
+                drilldown: {
+                    type: "rpc_action",
+                    method: "get_tp_home_calendar_drilldown_action",
                 },
             },
         ],
@@ -711,6 +705,11 @@ describe("5-tier HomeLauncher (Admin & Employee Modes)", () => {
                 views: [[false, "list"]],
             };
         });
+        onRpc("res.users", "get_tp_home_announcements_drilldown_action", () => ({
+            type: "ir.actions.act_window",
+            res_model: "tp.announcement",
+            views: [[false, "list"]],
+        }));
         onRpc("res.users", "get_tp_home_calendar_drilldown_action", () => ({
             type: "ir.actions.act_window",
             res_model: "calendar.event",
@@ -722,16 +721,16 @@ describe("5-tier HomeLauncher (Admin & Employee Modes)", () => {
 
         expect(".o_tp_web_home").toHaveAttribute("data-home-mode", "employee");
         expect('[data-kpi="stock"]').toHaveCount(0);
-        expect('[data-kpi="announcements"]').toHaveCount(0);
+        expect('[data-kpi="emp_requests"]').toHaveCount(0);
         expect(queryAllTexts(".tp-kpi-label")).toEqual([
             "Việc chưa hoàn thành",
-            "Yêu cầu của tôi chờ duyệt",
-            "Lịch hẹn hôm nay",
             "Chấm công hôm nay",
+            "Thông báo",
+            "Lịch hẹn hôm nay",
         ]);
         expect('[data-kpi="emp_tasks"] .tp-kpi-value').toHaveText("3");
         expect('[data-kpi="emp_tasks"] .tp-kpi-pill').toHaveText("Trong tuần này");
-        expect('[data-kpi="emp_requests"] .tp-kpi-value').toHaveText("2");
+        expect('[data-kpi="announcements"] .tp-kpi-value').toHaveText("2");
         expect('[data-kpi="emp_calendar"] .tp-kpi-value').toHaveText("1");
         expect('[data-kpi="emp_attendance"] .tp-kpi-status-value').toHaveText("Đang làm");
         expect('[data-kpi="emp_attendance"] .tp-kpi-pill').toHaveText("Vào: 08:26");
@@ -753,14 +752,14 @@ describe("5-tier HomeLauncher (Admin & Employee Modes)", () => {
         });
         await contains('[data-kpi="emp_tasks"]').click();
         expect(drillTaskArgs.bar_segment).toBe("incomplete");
-        await contains('[data-kpi="emp_requests"]').click();
-        await contains('[data-kpi="emp_calendar"]').click();
         await contains('[data-kpi="emp_attendance"]').click();
+        await contains('[data-kpi="announcements"]').click();
+        await contains('[data-kpi="emp_calendar"]').click();
         expect.verifySteps([
             "action:project.task",
-            "action:tp_request.action_mine",
-            "action:calendar.event",
             "action:tp_hr_attendance.action_mine",
+            "action:tp.announcement",
+            "action:calendar.event",
         ]);
     });
 
@@ -769,7 +768,7 @@ describe("5-tier HomeLauncher (Admin & Employee Modes)", () => {
         defineMenus([HOME, ATT, TODO]);
         patchWithCleanup(session, { tp_home_dashboard: true });
         const unlinkedPayload = sampleEmployeeDashboard();
-        unlinkedPayload.cards[3] = {
+        unlinkedPayload.cards[1] = {
             key: "emp_attendance",
             card_kind: "status",
             label: "Chấm công hôm nay",

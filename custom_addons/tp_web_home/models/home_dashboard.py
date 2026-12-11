@@ -15,8 +15,9 @@ Design guarantees (UI-HOME-006 & UI-HOME-007):
      (`Nhân sự`, `Yêu cầu phê duyệt`, `Công việc`, `Tồn kho`) and department task analytics.
    - `employee`: Every other active internal account (including department heads and
      business approvers, without turning Home into company-wide admin mode). Never queries
-     or returns Stock KPI; shows 4 rich personal cards (`Việc chưa hoàn thành`,
-     `Yêu cầu của tôi chờ duyệt`, `Lịch hẹn hôm nay`, `Chấm công hôm nay`) and personal
+     or returns Stock KPI; shows 4 personal cards: staff get `Việc chưa hoàn thành`,
+     `Chấm công hôm nay`, `Thông báo`, `Lịch hẹn hôm nay`; managers (approval duties, see
+     `_tp_home_is_manager`) get `Yêu cầu phê duyệt` instead of `Lịch hẹn hôm nay`) and personal
      daily task bar + status donut charts.
 4. Backend-only identity & scope: ignores any `home_mode`, `user_id`, `employee_id`, or
    `company_id` sent by the browser; re-verifies permissions on every read and drilldown.
@@ -166,6 +167,41 @@ class ResUsersHomeDashboard(models.Model):
 
     def _tp_home_mode(self, user=None, company=None):
         return "admin" if self._tp_home_is_full_admin(user=user, company=company) else "employee"
+
+    def _tp_home_is_manager(self, user, company):
+        """True when a non-admin account carries approval duties in `company`.
+
+        Structural relations only (never job titles): head of an active department, direct
+        manager of an active employee, named approver of an active request step, or a request
+        currently waiting for this user's live decision.
+        """
+        env = self.env
+        try:
+            if "hr.department" in env and env["hr.department"].sudo().search_count([
+                ("manager_id.user_id", "=", user.id),
+                ("company_id", "in", [company.id, False]),
+            ], limit=1):
+                return True
+            if "hr.employee" in env and env["hr.employee"].sudo().search_count([
+                ("parent_id.user_id", "=", user.id),
+                ("user_id", "!=", user.id),
+                ("company_id", "=", company.id),
+            ], limit=1):
+                return True
+            if "tp.request.type.step" in env and env["tp.request.type.step"].sudo().search_count([
+                ("approver_user_ids", "in", [user.id]),
+                ("type_id.active", "=", True),
+                ("type_id.company_id", "in", [company.id, False]),
+            ], limit=1):
+                return True
+            Req = env["tp.request"] if "tp.request" in env else None
+            if Req is not None and hasattr(Req, "_tp_live_to_approve_ids"):
+                return bool(Req._tp_live_to_approve_ids(user=user, company=company))
+        except AccessError:
+            return False
+        except Exception:
+            _logger.exception("TP Home: failed to resolve manager role")
+        return False
 
     # ==================================================================
     # ADMIN MODE KPIs (1. Nhân sự, 2. Yêu cầu phê duyệt, 4. Tồn kho)
@@ -476,10 +512,9 @@ class ResUsersHomeDashboard(models.Model):
 
     @api.model
     def get_tp_home_announcements_drilldown_action(self):
-        user = self._tp_home_require_internal()
-        company = self._tp_home_allowed_company()
-        if not self._tp_home_is_full_admin(user=user, company=company):
-            raise AccessError(self.env._("Thẻ Thông báo quản trị chỉ khả dụng ở Trang chủ Quản trị."))
+        # Every internal account has a Thông báo card; the action lists only announcements the
+        # caller received (record rules of tp_digital_office still apply).
+        self._tp_home_require_internal()
         if "tp.announcement" not in self.env:
             raise AccessError(self.env._("Phân hệ Thông báo nội bộ chưa được cài đặt."))
         action = self.env["ir.actions.actions"]._for_xml_id("tp_digital_office.action_announcements")
@@ -624,141 +659,8 @@ class ResUsersHomeDashboard(models.Model):
         }
 
     # ==================================================================
-    # EMPLOYEE MODE PERSONAL CARDS (Ô 2, Ô 3, Ô 4; Ô 1 shares task dataset)
+    # EMPLOYEE MODE PERSONAL CARDS (calendar & attendance; tasks share the task dataset)
     # ==================================================================
-    @api.model
-    def _tp_home_kpi_employee_requests(self, company):
-        """Ô 2 — Yêu cầu của tôi chờ duyệt (strictly caller's own submitted pending requests)."""
-        uid = self.env.uid
-        if "tp.request" in self.env:
-            try:
-                Req = self.env["tp.request"].sudo(False)
-                if not Req.has_access("read"):
-                    return {
-                        "key": "emp_requests",
-                        "card_kind": "metric",
-                        "label": "Yêu cầu của tôi chờ duyệt",
-                        "status": "no_access",
-                        "count": None,
-                        "status_text": "Chưa được cấp quyền",
-                        "tooltip": "Tài khoản chưa có quyền truy cập phân hệ Yêu cầu phê duyệt.",
-                        "can_open": False,
-                        "drilldown": None,
-                    }
-                # Only submitted pending requests of the caller in the allowed company.
-                # Excludes draft, withdrawn, returned, rejected, and approved (even if execution_state is open).
-                # Deduplicates attendance_correction_id so 1-1 attendance bridge is never counted twice.
-                recs = Req.search(
-                    [
-                        ("company_id", "=", company.id),
-                        ("requester_user_id", "=", uid),
-                        ("approval_state", "=", "pending"),
-                    ],
-                )
-                seen_corr_ids = set()
-                unique_ids = []
-                has_corr_field = "attendance_correction_id" in Req._fields
-                for r in recs:
-                    corr_id = r.attendance_correction_id.id if (has_corr_field and r.attendance_correction_id) else 0
-                    if corr_id:
-                        if corr_id in seen_corr_ids:
-                            continue
-                        seen_corr_ids.add(corr_id)
-                    unique_ids.append(r.id)
-                count = len(unique_ids)
-                return {
-                    "key": "emp_requests",
-                    "card_kind": "metric",
-                    "label": "Yêu cầu của tôi chờ duyệt",
-                    "status": "ok",
-                    "count": int(count),
-                    "role_mode": "mine_pending",
-                    "badge_text": "Đang chờ duyệt" if count > 0 else "Không có phiếu chờ",
-                    "badge_kind": "purple" if count > 0 else "neutral",
-                    "tooltip": (
-                        "Số phiếu đề nghị của chính bạn đã gửi và đang trong bước chờ phê duyệt "
-                        "(không tính nháp, thu hồi, trả lại hoặc phiếu đã duyệt đang chờ thực hiện)."
-                    ),
-                    "can_open": True,
-                    "drilldown": {
-                        "type": "client_action",
-                        "action_xmlid": "tp_request.action_mine",
-                        "menu_xmlid": "tp_request.menu_root",
-                        "leaf_xmlid": "tp_request.menu_mine",
-                        "request_mode": "mine",
-                        "request_tab": "pending",
-                    },
-                }
-            except AccessError:
-                return {
-                    "key": "emp_requests",
-                    "card_kind": "metric",
-                    "label": "Yêu cầu của tôi chờ duyệt",
-                    "status": "no_access",
-                    "count": None,
-                    "status_text": "Chưa được cấp quyền",
-                    "tooltip": "Tài khoản chưa có quyền xem Yêu cầu phê duyệt.",
-                    "can_open": False,
-                    "drilldown": None,
-                }
-            except Exception:
-                _logger.exception("TP Home: failed to compute Employee Request KPI")
-                return {
-                    "key": "emp_requests",
-                    "card_kind": "metric",
-                    "label": "Yêu cầu của tôi chờ duyệt",
-                    "status": "error",
-                    "count": None,
-                    "status_text": "Tạm lỗi nguồn",
-                    "tooltip": "Chưa tải được số lượng yêu cầu của bạn. Vui lòng thử làm mới.",
-                    "can_open": False,
-                    "drilldown": None,
-                }
-
-        # Fallback when tp_request is not installed on minimal environments
-        if "tp.hr.attendance.correction" in self.env:
-            try:
-                Corr = self.env["tp.hr.attendance.correction"].sudo(False)
-                if Corr.has_access("read"):
-                    count = Corr.search_count(
-                        [
-                            ("company_id", "=", company.id),
-                            ("employee_id.user_id", "=", uid),
-                            ("state", "=", "submitted"),
-                        ],
-                    )
-                    return {
-                        "key": "emp_requests",
-                        "card_kind": "metric",
-                        "label": "Yêu cầu của tôi chờ duyệt",
-                        "status": "ok",
-                        "count": int(count),
-                        "role_mode": "mine_pending",
-                        "badge_text": "Đang chờ duyệt" if count > 0 else "Không có phiếu chờ",
-                        "badge_kind": "purple" if count > 0 else "neutral",
-                        "tooltip": "Số đề nghị điều chỉnh công đã gửi đang chờ phê duyệt.",
-                        "can_open": True,
-                        "drilldown": {
-                            "type": "client_action",
-                            "action_xmlid": "tp_hr_attendance.action_my_requests",
-                            "menu_xmlid": "tp_hr_attendance.menu_root",
-                        },
-                    }
-            except Exception:
-                _logger.exception("TP Home: failed to compute fallback correction requests")
-
-        return {
-            "key": "emp_requests",
-            "card_kind": "metric",
-            "label": "Yêu cầu của tôi chờ duyệt",
-            "status": "unconfigured",
-            "count": None,
-            "status_text": "Chưa cài đặt",
-            "tooltip": "Phân hệ Yêu cầu phê duyệt chưa được cài đặt.",
-            "can_open": False,
-            "drilldown": None,
-        }
-
     def _tp_home_collect_today_calendar_events(self):
         """Return `(valid_events_sorted, today_local, tz, tz_name)` strictly for the caller's own calendar today.
 
@@ -2150,21 +2052,29 @@ class ResUsersHomeDashboard(models.Model):
             emp_task_kpi, charts = self._tp_home_build_tasks_and_charts(
                 params=clean_params, home_mode="employee", company=company,
             )
-            emp_req_kpi = self._tp_home_kpi_employee_requests(company)
-            emp_cal_kpi = self._tp_home_kpi_employee_calendar()
+            # Staff: tasks, attendance, announcements, today's appointments.
+            # Managers: tasks, attendance, approvals waiting for them, announcements.
             emp_att_kpi = self._tp_home_kpi_employee_attendance(company)
+            ann_kpi = self._tp_home_kpi_announcements(company)
             cards = [
                 {**emp_task_kpi, "theme": "blue", "icon_name": "kpi-tasks"},
-                {**emp_req_kpi, "theme": "purple", "icon_name": "kpi-requests"},
-                {**emp_cal_kpi, "theme": "green", "icon_name": "calendar"},
                 {**emp_att_kpi, "theme": "amber", "icon_name": "clock"},
             ]
-            kpis_map = {
-                "emp_tasks": emp_task_kpi,
-                "emp_requests": emp_req_kpi,
-                "emp_calendar": emp_cal_kpi,
-                "emp_attendance": emp_att_kpi,
-            }
+            kpis_map = {"emp_tasks": emp_task_kpi, "emp_attendance": emp_att_kpi}
+            if self._tp_home_is_manager(user, company):
+                req_kpi = self._tp_home_kpi_admin_requests(company)
+                cards += [
+                    {**req_kpi, "theme": "purple", "icon_name": "kpi-requests"},
+                    {**ann_kpi, "theme": "green", "icon_name": "kpi-bell"},
+                ]
+                kpis_map.update(requests=req_kpi, announcements=ann_kpi)
+            else:
+                emp_cal_kpi = self._tp_home_kpi_employee_calendar()
+                cards += [
+                    {**ann_kpi, "theme": "purple", "icon_name": "kpi-bell"},
+                    {**emp_cal_kpi, "theme": "green", "icon_name": "calendar"},
+                ]
+                kpis_map.update(announcements=ann_kpi, emp_calendar=emp_cal_kpi)
             apps_title = "Ứng dụng của bạn"
 
         return {

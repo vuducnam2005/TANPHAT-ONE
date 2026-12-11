@@ -1,5 +1,11 @@
 # TPD Holding — Nhật ký thay đổi
 
+## CHG-20261211-013 — 2026-12-11 — Trang chủ Nhân viên: bộ thẻ theo vai trò quản lý / nhân viên (`tp_web_home 20.0.3.4.5`)
+
+- Theo yêu cầu người dùng: tài khoản không phải Admin thấy Việc chưa hoàn thành, Chấm công hôm nay, Thông báo, Lịch hẹn hôm nay; người quản lý thấy Yêu cầu phê duyệt thay cho Lịch hẹn hôm nay. Bỏ ô "Yêu cầu của tôi chờ duyệt" (`_tp_home_kpi_employee_requests`). Chế độ Admin giữ nguyên.
+- Vai trò quản lý (`_tp_home_is_manager` trong `custom_addons/tp_web_home/models/home_dashboard.py`) chỉ dựa trên quan hệ dữ liệu: trưởng phòng, quản lý trực tiếp của nhân viên khác, người duyệt cụ thể của bước yêu cầu đang dùng, hoặc có phiếu chờ mình duyệt. Thẻ Thông báo dùng `tp_announcement_kpi_summary` theo người nhận; drilldown Thông báo mở cho mọi tài khoản nội bộ.
+- Kiểm local `tp_tanphat_test`: backend `tp_web_home` 21/21 (test_06 mới: trưởng phòng, quản lý trực tiếp, tự quản lý không tính, người duyệt bước); HOOT `tp_web_home` 23 đạt, 27 lỗi trùng y hệt bản gốc trước sửa (back_button/identity/validation, không liên quan); trình duyệt: quản lý `ui.route.head` và nhân viên `ui.route.emp` thấy đúng 4 thẻ, bấm Thông báo mở đúng trang, 0 lỗi trang.
+
 ## CHG-20261211-012 — 2026-12-11 — Mở khóa phân hệ CRM trên Production (`tp_branding 20.0.2.10.3`)
 
 - Gỡ `crm.crm_menu_root`, `crm.crm_lead_action_pipeline`, `crm.crm_lead_all_leads` và `/app/crm` khỏi `odoo.raw_default_apps` trong `custom_addons/tp_branding/release_registry.py` (kèm `test_release_pruning.py`) để thẻ CRM trên Trang chủ và ứng dụng CRM hiển thị cho người dùng có quyền CRM.
