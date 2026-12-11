@@ -1,6 +1,6 @@
 # MEETING-CALENDAR-002 — Kiểm toàn quy trình và bản sửa bổ sung
 
-Ngày 11/12/2026, Asia/Saigon. Người dùng cho phép trực tiếp sửa và triển khai. Căn cứ phát hành `USER-STANDING-20261208-TPD-AUTO`. **CHG-20261211-008 — local QA VERIFIED (backend 38/38, concurrency 10/10, lifecycle 24/24, browser V12 18/18 exit 0). DEV/Production: xem mục Phát hành.** Không coi health 200 là nghiệm thu UI.
+Ngày 11/12/2026, Asia/Saigon. Người dùng cho phép trực tiếp sửa và triển khai. Căn cứ phát hành `USER-STANDING-20261208-TPD-AUTO`. **CHG-20261211-008 — DEPLOYED: Production `rel-20261211-006 / da8a02d7`; local QA, DEV và postflight Production đạt. UI Production đã đăng nhập: chờ người dùng nghiệm thu.** Không coi health 200 là nghiệm thu UI.
 
 ## Phạm vi và kết quả đã xác minh
 
@@ -48,7 +48,16 @@ Không gộp các lượt trước sửa có FAIL thành một báo cáo xanh. M
 
 QA writes dùng `tp_tanphat_test`; fixture riêng có 2 công ty QA, 24 nhân viên trong công ty chính (23 active), 1 foreign employee, 14 phòng ban chính, 2 phòng active + 1 inactive, 14 seed events cho pagination. Hai account QA thuộc phạm vi công ty fixture; không chọn nhân viên thật từ bản sao công ty khác. Có fixture cùng tên/khác tài khoản, accountless và inactive; email/notification được kiểm bằng backend và record counts. Không có meeting hoặc QA account trên Production do task này tạo.
 
-Cleanup toàn fixture local/DEV và đối soát trước/sau: **PENDING**. Artifact riêng ở worktree `.local/async-lifecycle/`: logs, screenshots desktop/mobile, trace, JSON kết quả và credential fixture (không commit). Đã xem ảnh desktop sau sửa end 14:30 và mobile 360 roster; avatar compact, không tràn document.
+Cleanup: DEV đã dọn và đối soát (mục Phát hành); DB test cục bộ `tp_tanphat_test` giữ fixture QA biệt lập, ghi QA đã reset bằng `reset_meeting_writes.py` sau mỗi lượt. Artifact riêng ở worktree `.local/async-lifecycle/`: logs, screenshots desktop/mobile, trace, JSON kết quả và credential fixture (không commit). Đã xem ảnh desktop sau sửa end 14:30 và mobile 360 roster; avatar compact, không tràn document.
+
+## Phát hành CHG-20261211-008 (biên nhận CHG-20261211-010)
+
+- **DEV** `a6dc5e96` (`deploy-dev`, `-u tp_personal_tools,tp_hr_workspace`): health 200 `dev-review`; DB DEV `tp_hr_workspace 20.0.1.32.4`, `tp_personal_tools 20.0.2.4.3`. Lifecycle regression tập trung qua SSH tunnel: 2 tài khoản, 0 lỗi, `ASYNC_BROWSER_REGRESSION_OK`. Ghi có kiểm soát (QA actor + phòng QA, 20/01/2027): bundle DEV có bản sửa; tạo từ Lịch làm việc có phòng → dialog đóng sau 1,4s; event 1 lần trên lịch phòng; đặt phòng 11:00 thành công; đặt 15:00 trùng event Calendar bị chặn, form giữ nội dung, không tạo event; hủy cả hai qua chi tiết → 0 booking, slot trống lại; 0 pageerror/console/unhandledrejection. Dọn: 2 event, 4 message, 2 operation log, phòng QA xóa, 2 QA actor inactive. Đối soát DEV trước/sau `events|active|rooms|attendees|outgoing_mail|qa_active` = `1|1|0|2|0|0` → `1|1|0|2|0|0`.
+- **Production** `rel-20261211-006` / `da8a02d789831f1c289530ca58e793130942c9c2` (= `98e9e848` main + code trùng khít `a6dc5e96`), căn cứ `USER-STANDING-20261208-TPD-AUTO`, chỉ nâng `tp_personal_tools,tp_hr_workspace`; chạy sau khi rel-20261211-004/005 của phiên khác kết thúc, không chạy song song. Preflight: không pending reboot, không env operation đang chạy.
+- Backup `C:\TANPHAT-backups\prod-env\20261211T153550`: dump 10 864 395 bytes / 17 427 TOC, SHA256 `94F862F0708FE35B0F207A555BBD3AEF49D6298839EE6C55C495038ADD7F8496` (kiểm lại đạt), filestore `F9199C2543D5A03B73483ECD5F198A7CB72046D58FB1242CA078EAC779CCF5C1` (kiểm lại đạt). Image rollback `tanphat-one-prod:rel-20261211-005` còn.
+- Postflight: `tpdholding.vn` và `tpone.tadic.vn` health 200, `x-tp-env: production`, `x-tp-release: da8a02d7`. Version `tp_hr_workspace 20.0.1.32.4`, `tp_personal_tools 20.0.2.4.3`. Log ERROR/CRITICAL sau start 0. Dữ liệu trước/sau khớp: employee/users/request/event/active event/attendee/room = 52/72/38/4/3/8/1; md5 calendar_event `8a8071ccd213c41e9482ed2f764d0532`; chấm công trước 10/12 = 1520 dòng, 6571.36 giờ, md5 `77265254b6ef1d4d4a3f6edeee8b5bb8`; meeting mail outgoing 0; QA actor Production 0. Bundle công khai `/web/assets/b39a26b/web.assets_web.min.js` HTTP 200, 10 753 060 bytes, có `tpLoadWaiters`/`_tpSettleLoads`, `withRpcTimeout`, `_rosterSeq` (đã warm bằng `_get_asset_nodes`, cách tạo bundle như lượt tải đầu).
+- Hạ tầng bảo vệ: VM admin Running/Operating normally; ENTI 12388, ServerWatchdog 7696, TPD-ENTI-Autostart Running; tp-9router StartedAt 07:31:12Z restart 0. **Nguyên nhân biến động uptime/StartedAt đã ghi:** Windows Update tự reboot PAC-PC lúc 11/12 14:29:12 (User32 1074, `MoUsoCoreWorker.exe`), boot 14:29:43; phiên không reboot/restart host, Docker Desktop, WSL, Hyper-V, 9router, không chạm VM admin hoặc mạng/firewall.
+- Không tạo lịch, phòng, tài khoản hay thông báo thử trên Production. UI Production đã đăng nhập chưa được agent kiểm (không có tài khoản QA Production theo chính sách); nghiệm thu nghiệp vụ thuộc người dùng.
 
 ## Phát hành và giới hạn
 

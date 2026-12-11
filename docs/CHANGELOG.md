@@ -1,5 +1,9 @@
 # TPD Holding — Nhật ký thay đổi
 
+## CHG-20261211-010 — 2026-12-11 — Biên nhận Production rel-20261211-006 (MEETING-CALENDAR-002)
+
+- `da8a02d7` lên Production sau rel-004/005; backup `C:\TANPHAT-backups\prod-env\20261211T153550` hash đạt, rollback image rel-005 còn; version `tp_personal_tools 20.0.2.4.3`, `tp_hr_workspace 20.0.1.32.4`; log ERROR/CRITICAL 0; dữ liệu trước/sau khớp; bundle công khai `b39a26b` có bản sửa. DEV `a6dc5e96`: regression 0 lỗi, ghi có kiểm soát đạt, dọn và đối soát khớp. [Biên nhận](demo/MEETING_CALENDAR_002_ACCEPTANCE.md).
+
 ## CHG-20261211-009 — 2026-12-11 — Trang chủ: thêm thẻ ứng dụng CRM (`tp_web_home 20.0.3.4.3`)
 
 - Thêm `crm` (`crm.crm_menu_root`) vào `NAV_HOME_ORDER` và `NAV_GROUPS` trong `custom_addons/tp_web_home/static/src/navigation/nav_catalog.js`, kèm palette `crm` trong `home_launcher.scss`.
