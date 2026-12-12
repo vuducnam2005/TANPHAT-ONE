@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- CRM-002 P2: subcontractor evaluations. Leaders create / edit (ACL); KH-KD editors read. -->
+    <record id="partner_evaluation_list" model="ir.ui.view">
+        <field name="name">tp.partner.evaluation.list</field>
+        <field name="model">tp.partner.evaluation</field>
+        <field name="arch" type="xml">
+            <list string="Đánh giá nhà thầu phụ" js_class="tp_partner_list" class="tp_partner_table"
+                  decoration-danger="score &lt; 3" decoration-success="score &gt;= 4">
+                <field name="date"/>
+                <field name="partner_id"/>
+                <field name="project_id" optional="show"/>
+                <field name="score_quality" optional="show"/>
+                <field name="score_schedule" optional="show"/>
+                <field name="score_safety" optional="show"/>
+                <field name="score_cooperation" optional="show"/>
+                <field name="score"/>
+                <field name="evaluator_id" widget="many2one_avatar_user" optional="show"/>
+                <field name="comment" optional="hide"/>
+            </list>
+        </field>
+    </record>
+    <record id="partner_evaluation_form" model="ir.ui.view">
+        <field name="name">tp.partner.evaluation.form</field>
+        <field name="model">tp.partner.evaluation</field>
+        <field name="arch" type="xml">
+            <form string="Đánh giá nhà thầu phụ">
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="partner_id" options="{'no_create': True}"/>
+                            <field name="project_id" options="{'no_create': True}"/>
+                            <field name="date"/>
+                            <field name="evaluator_id"/>
+                        </group>
+                        <group string="Điểm (1 – 5)">
+                            <field name="score_quality" widget="radio" options="{'horizontal': true}"/>
+                            <field name="score_schedule" widget="radio" options="{'horizontal': true}"/>
+                            <field name="score_safety" widget="radio" options="{'horizontal': true}"/>
+                            <field name="score_cooperation" widget="radio" options="{'horizontal': true}"/>
+                            <field name="score"/>
+                        </group>
+                    </group>
+                    <field name="comment" placeholder="Nhận xét: điểm mạnh, tồn tại, có nên mời tiếp không…"/>
+                </sheet>
+            </form>
+        </field>
+    </record>
+    <record id="partner_evaluation_search" model="ir.ui.view">
+        <field name="name">tp.partner.evaluation.search</field>
+        <field name="model">tp.partner.evaluation</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="partner_id"/>
+                <field name="project_id"/>
+                <field name="evaluator_id"/>
+                <filter name="q_low" string="Điểm dưới 3" domain="[('score', '&lt;', 3)]"/>
+                <filter name="q_good" string="Điểm từ 4" domain="[('score', '&gt;=', 4)]"/>
+                <separator/>
+                <filter name="f_date" string="Ngày đánh giá" date="date"/>
+                <group>
+                    <filter name="g_partner" string="Nhà thầu phụ" context="{'group_by': 'partner_id'}"/>
+                    <filter name="g_project" string="Dự án" context="{'group_by': 'project_id'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+</odoo>

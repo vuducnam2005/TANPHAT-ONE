@@ -140,6 +140,27 @@
         </field>
     </record>
 
+    <record id="action_evaluations" model="ir.actions.act_window">
+        <field name="name">Đánh giá nhà thầu phụ</field>
+        <field name="path">doi-tac-danh-gia</field>
+        <field name="res_model">tp.partner.evaluation</field>
+        <field name="view_mode">list,form</field>
+        <field name="context">{'tp_filter_profile': 'partner_evaluations', 'tp_partner_leaf': 'tp_partner.menu_evaluations'}</field>
+        <field name="search_view_id" ref="partner_evaluation_search"/>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Chưa có đánh giá nhà thầu phụ nào.</p>
+            <p>Lãnh đạo thêm đánh giá ở đây hoặc ở tab <b>Đánh giá</b> của hồ sơ nhà thầu phụ.</p>
+        </field>
+    </record>
+
+    <record id="action_specialties" model="ir.actions.act_window">
+        <field name="name">Lĩnh vực chuyên môn</field>
+        <field name="path">doi-tac-linh-vuc</field>
+        <field name="res_model">tp.partner.specialty</field>
+        <field name="view_mode">list</field>
+        <field name="context">{'tp_partner_leaf': 'tp_partner.menu_specialties', 'active_test': False}</field>
+    </record>
+
     <record id="action_roles" model="ir.actions.act_window">
         <field name="name">Vai trò đối tác</field>
         <field name="path">doi-tac-vai-tro</field>

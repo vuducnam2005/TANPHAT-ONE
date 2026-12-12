@@ -94,6 +94,29 @@ class ResPartner(models.Model):
     tp_document_ids = fields.One2many(
         "tp.partner.document", "partner_id", string="Tài liệu năng lực", groups="tp_partner.group_partner_editor",
     )
+    # P2 — specialty, region, subcontracts, evaluations.
+    tp_specialty_ids = fields.Many2many(
+        "tp.partner.specialty", "tp_partner_specialty_rel", "partner_id", "specialty_id", string="Lĩnh vực",
+    )
+    tp_region_state_ids = fields.Many2many(
+        "res.country.state", "tp_partner_region_state_rel", "partner_id", "state_id", string="Khu vực hoạt động",
+    )
+    tp_allocation_ids = fields.One2many(
+        "tp.allocation", "partner_id", string="Khoán / thầu phụ", groups="tp_core.group_user",
+        domain=[("allocation_kind", "=", "subcontract")],
+    )
+    tp_is_subcontractor = fields.Boolean(compute="_compute_tp_is_subcontractor")
+    tp_evaluation_ids = fields.One2many(
+        "tp.partner.evaluation", "partner_id", string="Đánh giá", groups="tp_partner.group_partner_editor",
+    )
+    tp_evaluation_score = fields.Float(
+        "Điểm đánh giá", digits=(3, 2), compute="_compute_tp_evaluation", store=True,
+        groups="tp_partner.group_partner_editor", help="Trung bình điểm các lần đánh giá nhà thầu phụ (1–5).",
+    )
+    tp_evaluation_count = fields.Integer(
+        "Số lần đánh giá", compute="_compute_tp_evaluation", store=True, groups="tp_partner.group_partner_editor",
+    )
+    tp_subcontract_count = fields.Integer("Số hồ sơ khoán", compute="_compute_tp_relations", compute_sudo=False)
     tp_project_count = fields.Integer("Số dự án", compute="_compute_tp_relations", compute_sudo=False)
     tp_contract_count = fields.Integer("Số hợp đồng", compute="_compute_tp_relations", compute_sudo=False)
     tp_can_read_finance = fields.Boolean(compute="_compute_tp_finance", compute_sudo=False)
@@ -135,6 +158,18 @@ class ResPartner(models.Model):
         ids = list(self._tp_internal_partner_ids())
         positive = (operator == "in") == (True in value)
         return Domain("id", "in", ids) if positive else Domain("id", "not in", ids)
+
+    @api.depends("tp_partner_role_ids")
+    def _compute_tp_is_subcontractor(self):
+        for partner in self:
+            partner.tp_is_subcontractor = ROLE_SUBCONTRACTOR in partner.tp_partner_role_ids.mapped("code")
+
+    @api.depends("tp_evaluation_ids.score")
+    def _compute_tp_evaluation(self):
+        for partner in self:
+            scores = partner.tp_evaluation_ids.mapped("score")
+            partner.tp_evaluation_count = len(scores)
+            partner.tp_evaluation_score = sum(scores) / len(scores) if scores else 0.0
 
     @api.depends("tp_partner_code", "parent_id")
     def _compute_tp_in_directory(self):
@@ -287,6 +322,7 @@ class ResPartner(models.Model):
         ids = [pid for pid in self.ids if pid]
         projects = defaultdict(set)
         contracts = defaultdict(set)
+        subcontracts = defaultdict(set)
         if ids:
             for rel in self._tp_safe_search("tp.project.participation", [("partner_id", "in", ids)]):
                 projects[rel.partner_id.id].add(rel.project_id.id)
@@ -296,9 +332,11 @@ class ResPartner(models.Model):
             for allocation in self._tp_safe_search(
                     "tp.allocation", [("partner_id", "in", ids), ("allocation_kind", "=", "subcontract")]):
                 projects[allocation.partner_id.id].add(allocation.project_id.id)
+                subcontracts[allocation.partner_id.id].add(allocation.id)
         for partner in self:
             partner.tp_project_count = len(projects.get(partner.id, ()))
             partner.tp_contract_count = len(contracts.get(partner.id, ()))
+            partner.tp_subcontract_count = len(subcontracts.get(partner.id, ()))
 
     @api.model
     def _tp_user_can_read_finance(self):

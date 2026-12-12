@@ -59,7 +59,7 @@ Theo chuẩn bảng TP (`TP_TABLE_FILTER_STANDARD`):
 
 Đầu danh sách có chip đếm theo vai trò, bấm để lọc.
 
-Cột mặc định: Mã, Tên, Vai trò (chip màu), Tỉnh, Liên hệ chính, Điện thoại, Trạng thái, Người phụ trách. Lĩnh vực có từ P2.
+Cột mặc định: Mã, Tên, Vai trò (chip màu), Lĩnh vực (chip màu, P2), Tỉnh, Liên hệ chính, Điện thoại, Trạng thái, Người phụ trách. Cột tùy chọn: Khu vực hoạt động, Email, MST, Điểm đánh giá (chỉ người sửa danh bạ), Ngày tạo. Bộ lọc thêm Lĩnh vực và Khu vực hoạt động.
 
 ## 5. Hồ sơ đối tác
 
@@ -77,7 +77,9 @@ Cột mặc định: Mã, Tên, Vai trò (chip màu), Tỉnh, Liên hệ chính,
 ```
 
 - Tab **Dự án** và **Hợp đồng** là danh sách chỉ đọc. Cột giá trị hợp đồng chỉ hiện khi có quyền tài chính.
-- Tab **Khoán/thầu phụ** và **Đánh giá** có từ P2.
+- P2: dưới vai trò có chip **Lĩnh vực**; nhóm Hợp tác thêm Khu vực hoạt động, Số hồ sơ khoán và Điểm đánh giá (hai mục sau chỉ hiện với nhà thầu phụ).
+- Tab **Khoán / thầu phụ** (P2, chỉ nhà thầu phụ): danh sách chỉ đọc các hồ sơ giao khoán loại "Thầu phụ" của KH-KD (mã, tên, dự án, hợp đồng nguồn, ngày, trạng thái), theo quyền dự án; không hiện giá trị khoán.
+- Tab **Đánh giá** (P2, chỉ nhà thầu phụ, người sửa danh bạ xem): ngày, dự án, 4 điểm, trung bình (đỏ < 3, xanh ≥ 4), người đánh giá. Chỉ lãnh đạo thêm/sửa; người khác thấy chỉ đọc.
 - Kiểm tra dữ liệu theo `TP_FORM_VALIDATION_STANDARD`:
   - phải có ít nhất một vai trò;
   - danh sách đen phải có lý do;
@@ -91,7 +93,7 @@ Cột mặc định: Mã, Tên, Vai trò (chip màu), Tỉnh, Liên hệ chính,
 | `/app/doi-tac` | Tổng quan |
 | `/app/doi-tac/danh-ba`, `/khach-hang`, `/tong-thau-lien-danh`, `/thau-phu`, `/nha-cung-cap-tu-van` | Danh sách theo vai trò |
 | `/app/doi-tac/<id>`, `/app/doi-tac/tao-moi` | Hồ sơ đối tác (dùng chung cho mọi danh sách) |
-| `/app/doi-tac/nguoi-lien-he`, `/viec-can-lam`, `/ho-so-nang-luc`, `/vai-tro`, `/the` | Màn hình phụ |
+| `/app/doi-tac/nguoi-lien-he`, `/viec-can-lam`, `/ho-so-nang-luc`, `/danh-gia` (P2), `/vai-tro`, `/linh-vuc` (P2), `/the` | Màn hình phụ |
 
 Ô Trang chủ "Khách hàng & Đối tác" mở `crm.crm_menu_root`, tức trang Tổng quan. P3 thêm thẻ "Đối tác" lên Home qua hook `_tp_home_extra_cards`.
 
@@ -102,11 +104,12 @@ Cột mặc định: Mã, Tên, Vai trò (chip màu), Tỉnh, Liên hệ chính,
   - danh sách và hồ sơ với các tab Thông tin, Liên hệ, Dự án, Hợp đồng, Năng lực;
   - 6 KPI thật, bấm được;
   - lưu trữ menu phễu; đổi tên app, ô Trang chủ và URL.
-- **P2**:
-  - lĩnh vực chuyên môn, khu vực;
-  - cron nhắc hồ sơ sắp hết hạn;
-  - đánh giá thầu phụ;
-  - tab Khoán/thầu phụ.
+- **P2** (`tp_partner 20.0.1.1.0`):
+  - lĩnh vực chuyên môn (danh mục `tp.partner.specialty`, 5 mục), khu vực hoạt động;
+  - cron hằng ngày nhắc hồ sơ năng lực sắp hết hạn (việc To-Do cho người phụ trách, mỗi ngày hết hạn một lần);
+  - đánh giá nhà thầu phụ (`tp.partner.evaluation`, 4 tiêu chí 1–5, điểm trung bình lưu trên đối tác);
+  - tab Khoán / thầu phụ; nhóm Theo dõi thêm "Đánh giá nhà thầu phụ"; Cấu hình thêm "Lĩnh vực chuyên môn";
+  - danh sách đen có lý do đã có từ P1 (constraint + chỉ lãnh đạo + tracking).
 - **P3**:
   - đủ bộ lọc dashboard, 4 biểu đồ, 3 bảng, hoạt động gần đây;
   - Báo cáo pivot/graph;

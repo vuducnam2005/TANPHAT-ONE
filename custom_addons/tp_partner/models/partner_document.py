@@ -46,6 +46,10 @@ class PartnerDocument(models.Model):
         EXPIRY_STATES, string="Tình trạng hạn", compute="_compute_expiry", search="_search_expiry_state",
     )
     days_left = fields.Integer("Số ngày còn lại", compute="_compute_expiry")
+    reminder_expiry_date = fields.Date(
+        "Đã nhắc cho ngày hết hạn", readonly=True, copy=False,
+        help="Ngày hết hạn đã được nhắc; đổi ngày hết hạn thì cron nhắc lại.",
+    )
 
     @api.depends("doc_type", "number")
     def _compute_display_label(self):
@@ -88,3 +92,38 @@ class PartnerDocument(models.Model):
             return NotImplemented
         domain = Domain.OR(self._expiry_domain(state) for state in value) if value else Domain.FALSE
         return domain if operator == "in" else ~domain
+
+    # ------------------------------------------------------------------ reminder cron (CRM-002 P2)
+    @api.model
+    def _cron_expiry_reminder(self):
+        """Schedule one to-do on the partner, for its owner, per document entering the 30-day window.
+
+        Already-expired documents that were never reminded are included. A document is reminded
+        once per expiry date; partners without an active internal owner wait until one is set.
+        """
+        today = fields.Date.context_today(self)
+        limit = today + timedelta(days=EXPIRY_WARNING_DAYS)
+        docs = self.search([
+            ("expiry_date", "!=", False), ("expiry_date", "<=", limit),
+            ("partner_id.active", "=", True), ("partner_id.tp_partner_code", "!=", False),
+        ])
+        labels = dict(DOCUMENT_TYPES)
+        reminded = self.browse()
+        for doc in docs.filtered(lambda d: d.reminder_expiry_date != d.expiry_date):
+            owner = doc.partner_id.tp_owner_user_id
+            if not owner.active or owner.share:
+                continue
+            state = "đã hết hạn" if doc.expiry_date < today else "sắp hết hạn"
+            doc.partner_id.activity_schedule(
+                "mail.mail_activity_data_todo",
+                date_deadline=doc.expiry_date,
+                summary=self.env._("Hồ sơ năng lực %(state)s: %(label)s", state=state, label=doc.display_label),
+                note=self.env._(
+                    "%(type)s %(number)s hết hạn ngày %(date)s. Đề nghị đối tác gửi bản mới và cập nhật tab Năng lực & tài liệu.",
+                    type=labels.get(doc.doc_type, ""), number=doc.number or "",
+                    date=doc.expiry_date.strftime("%d/%m/%Y")),
+                user_id=owner.id,
+            )
+            doc.reminder_expiry_date = doc.expiry_date
+            reminded |= doc
+        return reminded

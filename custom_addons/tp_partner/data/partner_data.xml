@@ -35,4 +35,33 @@
             <field name="color">8</field><field name="sequence">60</field>
         </record>
     </data>
+
+    <!-- P2: specialty catalogue (same five entries as the CRM-001 service types) and the expiry reminder. -->
+    <data noupdate="1">
+        <record id="specialty_survey" model="tp.partner.specialty">
+            <field name="name">Khảo sát</field><field name="color">4</field><field name="sequence">10</field>
+        </record>
+        <record id="specialty_design" model="tp.partner.specialty">
+            <field name="name">Thiết kế</field><field name="color">2</field><field name="sequence">20</field>
+        </record>
+        <record id="specialty_review" model="tp.partner.specialty">
+            <field name="name">Thẩm tra</field><field name="color">10</field><field name="sequence">30</field>
+        </record>
+        <record id="specialty_supervision" model="tp.partner.specialty">
+            <field name="name">Giám sát</field><field name="color">3</field><field name="sequence">40</field>
+        </record>
+        <record id="specialty_pmc" model="tp.partner.specialty">
+            <field name="name">Tư vấn QLDA</field><field name="color">9</field><field name="sequence">50</field>
+        </record>
+    </data>
+
+    <record id="ir_cron_document_expiry_reminder" model="ir.cron">
+        <field name="name">Khách hàng &amp; Đối tác: nhắc hồ sơ năng lực sắp hết hạn</field>
+        <field name="model_id" ref="model_tp_partner_document"/>
+        <field name="state">code</field>
+        <field name="code">model._cron_expiry_reminder()</field>
+        <field name="interval_number">1</field>
+        <field name="interval_type">days</field>
+        <field name="active" eval="True"/>
+    </record>
 </odoo>

@@ -12,7 +12,9 @@
                 <field name="tp_partner_code" string="Mã"/>
                 <field name="name" string="Tên đối tác"/>
                 <field name="tp_partner_role_ids" widget="many2many_tags" options="{'color_field': 'color'}"/>
+                <field name="tp_specialty_ids" widget="many2many_tags" options="{'color_field': 'color'}" optional="show"/>
                 <field name="state_id" string="Tỉnh / thành" optional="show"/>
+                <field name="tp_region_state_ids" widget="many2many_tags" optional="hide"/>
                 <field name="tp_main_contact_id" optional="show"/>
                 <field name="phone" string="Điện thoại" widget="phone" optional="show"/>
                 <field name="email" widget="email" optional="hide"/>
@@ -23,6 +25,7 @@
                        decoration-warning="tp_cooperation_state == 'suspended'"
                        decoration-danger="tp_cooperation_state == 'blacklisted'"/>
                 <field name="tp_owner_user_id" widget="many2one_avatar_user" optional="show"/>
+                <field name="tp_evaluation_score" optional="hide" groups="tp_partner.group_partner_editor"/>
                 <field name="create_date" string="Ngày tạo" optional="hide"/>
             </list>
         </field>
@@ -37,6 +40,8 @@
                 <field name="name" string="Tên / mã / MST"
                        filter_domain="['|', '|', '|', ('name', 'ilike', self), ('tp_partner_code', 'ilike', self), ('vat', 'ilike', self), ('email', 'ilike', self)]"/>
                 <field name="tp_partner_role_ids"/>
+                <field name="tp_specialty_ids"/>
+                <field name="tp_region_state_ids"/>
                 <field name="tp_cooperation_state"/>
                 <field name="state_id" string="Tỉnh / thành"/>
                 <field name="tp_owner_user_id"/>
@@ -80,6 +85,7 @@
                     <field name="tp_can_manage_directory" invisible="1"/>
                     <field name="tp_can_read_finance" invisible="1"/>
                     <field name="tp_finance_currency_id" invisible="1"/>
+                    <field name="tp_is_subcontractor" invisible="1"/>
                     <field name="active" invisible="1"/>
                     <widget name="web_ribbon" title="Đã lưu trữ" bg_color="text-bg-danger" invisible="active"/>
                     <widget name="web_ribbon" title="Danh sách đen" bg_color="text-bg-danger"
@@ -95,6 +101,8 @@
                         </div>
                         <field name="tp_partner_role_ids" widget="many2many_tags" required="1"
                                options="{'color_field': 'color', 'no_create': True}" placeholder="Vai trò (chọn một hoặc nhiều)"/>
+                        <field name="tp_specialty_ids" widget="many2many_tags"
+                               options="{'color_field': 'color', 'no_create': True}" placeholder="Lĩnh vực chuyên môn"/>
                         <div class="o_tp_partner_quick d-flex flex-wrap gap-3 mt-2">
                             <field name="phone" widget="phone" placeholder="Điện thoại" class="o_tp_partner_call"/>
                             <field name="email" widget="email" placeholder="Email" class="o_tp_partner_mail"/>
@@ -118,8 +126,13 @@
                                     <field name="tp_owner_user_id" options="{'no_create': True}"/>
                                     <field name="tp_main_contact_id" options="{'no_create': True}"
                                            context="{'default_parent_id': id}"/>
+                                    <field name="tp_region_state_ids" widget="many2many_tags"
+                                           options="{'no_create': True}" placeholder="Tỉnh / thành hoạt động"/>
                                     <field name="tp_project_count" string="Số dự án tham gia"/>
                                     <field name="tp_contract_count" string="Số hợp đồng"/>
+                                    <field name="tp_subcontract_count" string="Số hồ sơ khoán" invisible="not tp_is_subcontractor"/>
+                                    <field name="tp_evaluation_score" string="Điểm đánh giá" groups="tp_partner.group_partner_editor"
+                                           invisible="not tp_is_subcontractor"/>
                                 </group>
                                 <group string="Địa chỉ">
                                     <field name="street" placeholder="Số nhà, đường"/>
@@ -179,6 +192,20 @@
                             </field>
                             <p class="text-muted small mb-0">Lấy từ TP Contracts; giá trị chỉ hiện khi bạn có quyền tài chính của dự án.</p>
                         </page>
+                        <page string="Khoán / thầu phụ" name="subcontracts" groups="tp_core.group_user"
+                              invisible="not tp_is_subcontractor">
+                            <field name="tp_allocation_ids" readonly="1">
+                                <list no_open="1" create="0" delete="0">
+                                    <field name="code" string="Mã hồ sơ"/>
+                                    <field name="name" string="Tên hồ sơ khoán"/>
+                                    <field name="project_id" string="Dự án"/>
+                                    <field name="contract_id" string="Hợp đồng nguồn" optional="show"/>
+                                    <field name="date" string="Ngày hồ sơ"/>
+                                    <field name="state" string="Trạng thái"/>
+                                </list>
+                            </field>
+                            <p class="text-muted small mb-0">Lấy từ hồ sơ giao khoán loại "Thầu phụ" trong KH-KD; chỉ hiện dự án bạn được xem. Giá trị khoán xem ở KH-KD theo quyền tài chính.</p>
+                        </page>
                         <page string="Năng lực &amp; tài liệu" name="documents" groups="tp_partner.group_partner_editor">
                             <field name="tp_document_ids" context="{'default_partner_id': id}">
                                 <list editable="bottom" decoration-danger="expiry_state == 'expired'"
@@ -193,6 +220,23 @@
                                     <field name="attachment_name" column_invisible="1"/>
                                 </list>
                             </field>
+                        </page>
+                        <page string="Đánh giá" name="evaluations" groups="tp_partner.group_partner_editor"
+                              invisible="not tp_is_subcontractor">
+                            <field name="tp_evaluation_ids" readonly="not tp_can_manage_directory"
+                                   context="{'default_partner_id': id}">
+                                <list decoration-danger="score &lt; 3" decoration-success="score &gt;= 4">
+                                    <field name="date"/>
+                                    <field name="project_id"/>
+                                    <field name="score_quality"/>
+                                    <field name="score_schedule"/>
+                                    <field name="score_safety"/>
+                                    <field name="score_cooperation"/>
+                                    <field name="score"/>
+                                    <field name="evaluator_id" widget="many2one_avatar_user"/>
+                                </list>
+                            </field>
+                            <p class="text-muted small mb-0">Điểm 1–5 theo chất lượng, tiến độ, an toàn, hợp tác. Chỉ lãnh đạo / quản trị thêm hoặc sửa đánh giá.</p>
                         </page>
                     </notebook>
                 </sheet>

@@ -1,6 +1,6 @@
 # CRM-002 — Lược đồ dữ liệu và phân quyền "Khách hàng & Đối tác"
 
-> Module: `tp_partner` 20.0.1.0.0 · Ngày: 12/12/2026 · Thay thế phễu CRM-001 (`tp_crm_project_bridge`).
+> Module: `tp_partner` 20.0.1.1.0 (P2) · Ngày: 12/12/2026 · Thay thế phễu CRM-001 (`tp_crm_project_bridge`).
 
 ## 1. Lược đồ
 
@@ -19,7 +19,14 @@ Không tạo model đối tác song song: danh bạ là `res.partner` mở rộn
 | `res.partner.tp_project_count`, `tp_contract_count` | Tính, không lưu | Từ `tp.project.participation`, `tp.contract`, `tp.allocation` (khoán thầu phụ), đọc bằng quyền người dùng |
 | `res.partner.tp_contract_value` | Monetary tính | Chỉ khi có quyền tài chính; người khác nhận 0 và cột bị ẩn |
 | `tp.partner.role` | name (dịch), code (unique), color, sequence, active | 6 vai trò mặc định `noupdate`; không đổi mã vai trò mặc định |
-| `tp.partner.document` | partner, loại, số hiệu, ngày cấp, ngày hết hạn, tệp, ghi chú | Trạng thái hạn: còn hạn / sắp hết hạn (≤ 30 ngày) / đã hết hạn / không thời hạn. P2 thêm cron nhắc |
+| `tp.partner.document` | partner, loại, số hiệu, ngày cấp, ngày hết hạn, tệp, ghi chú, `reminder_expiry_date` | Trạng thái hạn: còn hạn / sắp hết hạn (≤ 30 ngày) / đã hết hạn / không thời hạn. Cron ngày `ir_cron_document_expiry_reminder` (P2) |
+| `res.partner.tp_specialty_ids` (P2) | M2M → `tp.partner.specialty` (bảng `tp_partner_specialty_rel`) | Lĩnh vực chuyên môn |
+| `res.partner.tp_region_state_ids` (P2) | M2M → `res.country.state` (bảng `tp_partner_region_state_rel`) | Khu vực hoạt động |
+| `res.partner.tp_allocation_ids` (P2) | O2M → `tp.allocation` (`allocation_kind = subcontract`), nhóm `tp_core.group_user` | Tab Khoán / thầu phụ, chỉ đọc; quy tắc dự án của KH-KD vẫn áp dụng |
+| `res.partner.tp_subcontract_count` (P2) | Integer tính, không lưu | Số hồ sơ khoán thầu phụ đọc được bằng quyền người dùng |
+| `res.partner.tp_evaluation_score`, `tp_evaluation_count` (P2) | Float (3,2) / Integer, lưu, nhóm editor | Trung bình `score` các lần đánh giá |
+| `tp.partner.specialty` (P2) | name (dịch), color, sequence, active | 5 mục mặc định `noupdate`: Khảo sát, Thiết kế, Thẩm tra, Giám sát, Tư vấn QLDA. Danh mục riêng, không đổi tên `tp.crm.service.type` (thuộc phễu CRM-001, giữ nguyên để rollback) |
+| `tp.partner.evaluation` (P2) | partner (bắt buộc là nhà thầu phụ trong danh bạ), dự án (tùy chọn), ngày, người đánh giá (người tạo, chỉ đọc), 4 điểm dạng chọn bắt buộc 1–5 (chất lượng, tiến độ, an toàn, hợp tác), `score` trung bình lưu, nhận xét | Chọn điểm bắt buộc (báo ngay trong hộp thoại); constraint vai trò Nhà thầu phụ |
 
 Danh bạ = `tp_partner_code != False AND parent_id = False AND tp_is_internal = False`. Gắn mã cho user nội bộ, nhân viên, pháp nhân công ty hoặc người liên hệ con bị từ chối (`ValidationError`).
 
@@ -31,8 +38,8 @@ Khi cài, `_tp_partner_register_existing()` đăng ký các đối tác ngoài �
 | :--- | :--- | :--- |
 | Người dùng nội bộ (`base.group_user`) | — | Xem danh bạ, người liên hệ, dashboard thẻ 1–4 |
 | `tp_partner.group_partner_editor` "Tạo / sửa đối tác" | `tp_kd_workspace.group_scoped_staff`, `sales_team.group_sale_salesman` | Tạo/sửa đối tác và người liên hệ trong danh bạ, tài liệu năng lực, việc cần làm; thẻ 5–6 |
-| `tp_partner.group_partner_manager` "Lãnh đạo" | `sales_team.group_sale_manager`, `base.group_system` | Thêm: đưa vào/gỡ khỏi danh sách đen, sửa lý do; xóa đối tác chưa có lịch sử; chọn "Tất cả" trên dashboard; đánh giá thầu phụ (P2) |
-| Quản trị (`base.group_system`) | — | Cấu hình Vai trò, Thẻ |
+| `tp_partner.group_partner_manager` "Lãnh đạo" | `sales_team.group_sale_manager`, `base.group_system` | Thêm: đưa vào/gỡ khỏi danh sách đen, sửa lý do; xóa đối tác chưa có lịch sử; chọn "Tất cả" trên dashboard; tạo/sửa/xóa đánh giá nhà thầu phụ |
+| Quản trị (`base.group_system`) | — | Cấu hình Vai trò, Lĩnh vực chuyên môn, Thẻ |
 
 ACL (`security/ir.access.csv`):
 
@@ -40,6 +47,23 @@ ACL (`security/ir.access.csv`):
 - `res.partner` delete cho manager, cùng domain. `@api.ondelete` chặn xóa khi đối tác đã có hợp đồng, quan hệ dự án hoặc khoán: chỉ lưu trữ.
 - `tp.partner.role` đọc cho mọi người dùng, ghi cho quản trị.
 - `tp.partner.document` CRUD cho editor (người xem thường không thấy tab tài liệu).
+- `tp.partner.specialty` đọc cho mọi người dùng, tạo/sửa cho quản trị (không xóa: lưu trữ).
+- `tp.partner.evaluation` đọc cho editor (KH-KD xem điểm khi chọn thầu phụ), CRUD cho lãnh đạo. Người dùng thường không đọc được đánh giá lẫn `tp_evaluation_score` (trường có `groups`).
+
+Ma trận P2:
+
+| Thao tác | Người xem | KH-KD (editor) | Lãnh đạo / quản trị |
+| :--- | :---: | :---: | :---: |
+| Xem lĩnh vực, khu vực | ✓ | ✓ | ✓ |
+| Sửa lĩnh vực, khu vực của đối tác | — | ✓ | ✓ |
+| Cấu hình danh mục lĩnh vực | — | — | quản trị |
+| Xem / thêm tài liệu năng lực | — | ✓ | ✓ |
+| Xem đánh giá, điểm trung bình | — | ✓ | ✓ |
+| Tạo / sửa / xóa đánh giá | — | — | ✓ |
+| Xem tab Khoán / thầu phụ | theo quyền dự án KH-KD | theo quyền dự án | theo quyền dự án |
+| Nhận việc nhắc hồ sơ hết hạn | — | nếu là người phụ trách | nếu là người phụ trách |
+
+Cron nhắc hạn (`tp.partner.document._cron_expiry_reminder`, chạy hằng ngày bằng quyền hệ thống): với mỗi tài liệu có ngày hết hạn ≤ hôm nay + 30 ngày (kể cả đã quá hạn mà chưa nhắc) của đối tác còn hoạt động trong danh bạ, tạo một việc "To-Do" trên hồ sơ đối tác cho người phụ trách (user nội bộ còn hoạt động), hạn = ngày hết hạn. Mỗi tài liệu chỉ nhắc một lần cho một ngày hết hạn (`reminder_expiry_date`); đổi ngày hết hạn thì nhắc lại. Đối tác chưa có người phụ trách thì chờ đến khi có.
 
 Bảo vệ thêm trong mã:
 

@@ -1,5 +1,9 @@
 # TPD Holding — Nhật ký thay đổi
 
+## CHG-20261212-016 — 2026-12-12 — Gói phát hành Production CRM-002 P2
+
+- Gói phát hành Production `rel-20261212-005` = `main b8cb94ca` + CRM-002 P2 trùng DEV `7a2c31ea` (CHG-20261212-015): nâng `tp_partner 20.0.1.1.0` (lĩnh vực chuyên môn, khu vực hoạt động, cron nhắc hồ sơ năng lực sắp hết hạn, đánh giá nhà thầu phụ, tab Khoán / thầu phụ, mục Theo dõi "Đánh giá nhà thầu phụ") và `tp_branding 20.0.2.10.5` (route `/app/doi-tac/danh-gia`, `/app/doi-tac/linh-vuc`). DEV đã deploy: health 200, `X-TP-Release 7a2c31ea`, log deploy 0 ERROR. Phát hành `-Modules tp_partner,tp_branding`, có backup, warm asset bundle. Rollback: `rel-20261212-004` và tắt cron `tp_partner.ir_cron_document_expiry_reminder` (runbook CRM-002).
+
 ## CHG-20261212-013 — 2026-12-12 — Gói phát hành Production CRM-002 P1
 
 - Gói phát hành Production `rel-20261212-004` = `main 6781d632` + CRM-002 P1 trùng DEV `e721c90a` (CHG-20261212-012): cài mới `tp_partner 20.0.1.0.0`, nâng `tp_crm_project_bridge 20.0.1.4.0`, `tp_web_home 20.0.3.4.7`, `tp_branding 20.0.2.10.4`. Production đã có sẵn các phụ thuộc (`crm`, `contacts`, `tp_contract`, `tp_kd_workspace 20.0.1.12.1`). DEV đã deploy `e721c90a`: cài `tp_partner`, health 200, `X-TP-Env: dev-review`, `X-TP-Release: e721c90a`, log deploy 0 ERROR. Phát hành `-InstallModules tp_partner -Modules tp_crm_project_bridge,tp_web_home,tp_branding`, có backup, warm asset bundle sau phát hành; căn cứ `USER-STANDING-20261208-TPD-AUTO`. Rollback: `rel-20261212-003` theo [runbook](../ops/runbooks/CRM_002_DEPLOY_AND_ROLLBACK.md).

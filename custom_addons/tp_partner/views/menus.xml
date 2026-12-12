@@ -22,9 +22,11 @@
               groups="tp_partner.group_partner_editor"/>
     <menuitem id="menu_partner_activities" name="Việc cần làm" parent="menu_group_follow" action="action_partner_activities" sequence="1" groups="tp_partner.group_partner_editor"/>
     <menuitem id="menu_documents" name="Hồ sơ năng lực sắp hết hạn" parent="menu_group_follow" action="action_documents" sequence="2" groups="tp_partner.group_partner_editor"/>
+    <menuitem id="menu_evaluations" name="Đánh giá nhà thầu phụ" parent="menu_group_follow" action="action_evaluations" sequence="3" groups="tp_partner.group_partner_editor"/>
 
     <menuitem id="menu_group_config" name="Cấu hình" parent="crm.crm_menu_root" sequence="90" groups="base.group_system"/>
     <menuitem id="menu_roles" name="Vai trò đối tác" parent="menu_group_config" action="action_roles" sequence="1" groups="base.group_system"/>
+    <menuitem id="menu_specialties" name="Lĩnh vực chuyên môn" parent="menu_group_config" action="action_specialties" sequence="2" groups="base.group_system"/>
     <menuitem id="menu_tags" name="Thẻ" parent="menu_group_config" action="action_tags" sequence="3" groups="base.group_system"/>
 
     <!-- App name in every installed language (CRM ships its own translations of "CRM"). -->

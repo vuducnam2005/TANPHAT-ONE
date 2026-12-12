@@ -44,3 +44,26 @@ Sau khi phát hành:
 
 3. Schema có thay đổi: cột mới trên `res_partner` (`tp_partner_code`, `tp_cooperation_state`, `tp_blacklist_reason`, `tp_owner_user_id`, `tp_main_contact_id`, `tp_in_directory`), bảng `tp_partner_role`, `tp_partner_role_rel`, `tp_partner_document`. Code cũ bỏ qua các cột này. Nếu cần trả dữ liệu nguyên trạng, khôi phục từ bản sao lưu trước nâng cấp mà release-prod ghi trong receipt.
 4. Không xóa cột hoặc model CRM-001. Không chép dữ liệu DEV lên Production.
+
+## P2 — nhà thầu phụ và hồ sơ năng lực
+
+| Module | Trước (P1) | Sau (P2) |
+| :--- | :--- | :--- |
+| `tp_partner` | 20.0.1.0.0 | 20.0.1.1.0 (lĩnh vực, khu vực, đánh giá, cron nhắc hạn, tab Khoán) |
+| `tp_branding` | 20.0.2.10.4 | 20.0.2.10.5 (route `/app/doi-tac/danh-gia`, `/app/doi-tac/linh-vuc`) |
+
+```powershell
+scripts/tp_env_ctl.ps1 deploy-dev -Ref origin/dev -Modules tp_partner,tp_branding
+scripts/tp_env_ctl.ps1 release-prod -ReleaseTag <tag> -CommitSha <sha> -ApprovedBy USER-STANDING-20261208-TPD-AUTO -Modules tp_partner,tp_branding
+```
+
+Nâng cấp tạo bảng `tp_partner_specialty`, `tp_partner_specialty_rel`, `tp_partner_region_state_rel`, `tp_partner_evaluation`; thêm cột `res_partner.tp_evaluation_score`, `tp_evaluation_count`, `tp_partner_document.reminder_expiry_date`; nạp 5 lĩnh vực mặc định và cron `Khách hàng & Đối tác: nhắc hồ sơ năng lực sắp hết hạn` (hằng ngày). Không đổi dữ liệu có sẵn.
+
+Sau khi phát hành: warm bundle và grep marker `partner_evaluations`, `tp_specialty_ids`; kiểm cron có mặt và đang bật; log 0 ERROR.
+
+Rollback P2: đưa app về bản P1 `rel-20261212-004` bằng `tp_env_ctl.ps1 rollback -Target prod -Mode app -ToRelease rel-20261212-004`. Bảng/cột mới để lại, code P1 bỏ qua; cron P2 trỏ tới phương thức không còn nên phải tắt: `UPDATE ir_cron SET active = false WHERE id = (SELECT res_id FROM ir_model_data WHERE module = 'tp_partner' AND name = 'ir_cron_document_expiry_reminder');`. Cần trả dữ liệu nguyên trạng thì khôi phục backup trước nâng cấp ghi trong biên nhận.
+
+## Biên nhận P1
+
+- DEV `e721c90a` (CHG-20261212-012): health 200, log deploy 0 ERROR.
+- Production `rel-20261212-004 / b8cb94ca` (CHG-20261212-014): backup `C:\TANPHAT-backups\prod-env\20261212T190048`, health 200, `X-TP-Release: b8cb94ca`, log 0 ERROR, bundle `cd6f58f` có code mới.

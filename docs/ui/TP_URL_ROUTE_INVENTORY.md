@@ -135,7 +135,7 @@ Hệ thống TANPHAT ONE bao gồm 6 nhóm phân hệ nghiệp vụ chính và p
 
 ---
 
-### 2.9. Phân hệ Khách hàng & Đối tác (`doi-tac` — `tp_partner` 20.0.1.0.0, CRM-002)
+### 2.9. Phân hệ Khách hàng & Đối tác (`doi-tac` — `tp_partner` 20.0.1.1.0, CRM-002)
 
 Thay app CRM-001 (phễu cơ hội). `/app/crm-co-hoi` không còn trong điều hướng: menu Cơ hội, Hoạt động, Báo cáo phễu và Cấu hình giai đoạn đã được lưu trữ (action và dữ liệu vẫn giữ để rollback). Hồ sơ đối tác của mọi danh sách mở tại `/app/doi-tac/<id>` (khóa `detail_base` trong `tp_branding/brand_routes.py` và `brand_routes.js`).
 
@@ -152,6 +152,8 @@ Thay app CRM-001 (phễu cơ hội). `/app/crm-co-hoi` không còn trong điều
 | 62 | **Hồ sơ năng lực sắp hết hạn** | Khách hàng & Đối tác | `tp_partner.menu_documents` | `tp_partner.action_documents`<br>*(model: `tp.partner.document`)* | `/app/doi-tac-ho-so-nang-luc` | `/app/doi-tac/ho-so-nang-luc` | Người sửa danh bạ | Chi tiết: `/app/doi-tac/ho-so-nang-luc/<id>` |
 | 63 | **Vai trò** | Khách hàng & Đối tác | `tp_partner.menu_roles` | `tp_partner.action_roles` | `/app/doi-tac-vai-tro` | `/app/doi-tac/vai-tro` | `base.group_system` | — |
 | 64 | **Thẻ** | Khách hàng & Đối tác | `tp_partner.menu_tags` | `tp_partner.action_tags` | `/app/doi-tac-the` | `/app/doi-tac/the` | `base.group_system` | — |
+| 65 | **Đánh giá nhà thầu phụ** (P2) | Khách hàng & Đối tác | `tp_partner.menu_evaluations` | `tp_partner.action_evaluations`<br>*(model: `tp.partner.evaluation`)* | `/app/doi-tac-danh-gia` | `/app/doi-tac/danh-gia` | Xem: người sửa danh bạ; tạo/sửa: lãnh đạo | Chi tiết: `/app/doi-tac/danh-gia/<id>` |
+| 66 | **Lĩnh vực chuyên môn** (P2) | Khách hàng & Đối tác | `tp_partner.menu_specialties` | `tp_partner.action_specialties` | `/app/doi-tac-linh-vuc` | `/app/doi-tac/linh-vuc` | `base.group_system` | — |
 
 ---
 
