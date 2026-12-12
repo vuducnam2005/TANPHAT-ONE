@@ -38,6 +38,50 @@
                 <button type="button" class="btn btn-link" t-on-click="() => this.reload()">Thử làm mới</button>
             </div>
 
+            <!-- Filters (saved per user in this browser). -->
+            <section t-if="d and !d.empty" class="o_tp_pd_filters" aria-label="Bộ lọc">
+                <div class="o_tp_partner_seg o_tp_pd_period" role="radiogroup" aria-label="Kỳ">
+                    <button t-foreach="this.periodOptions" t-as="opt" t-key="opt.key" type="button" role="radio"
+                            t-att-aria-checked="(this.state.filters.period === opt.key) ? 'true' : 'false'"
+                            t-att-class="{'is-on': this.state.filters.period === opt.key}"
+                            t-on-click="() => this.setFilter('period', opt.key)" t-out="opt.label"/>
+                </div>
+                <span t-if="this.state.filters.period === 'custom'" class="o_tp_pd_dates">
+                    <label class="visually-hidden" for="tp_pd_from">Từ ngày</label>
+                    <input id="tp_pd_from" type="date" class="form-control" t-att-value="this.state.filters.date_from" t-on-change="(ev) => this.onDate('date_from', ev)"/>
+                    <span aria-hidden="true">–</span>
+                    <label class="visually-hidden" for="tp_pd_to">Đến ngày</label>
+                    <input id="tp_pd_to" type="date" class="form-control" t-att-value="this.state.filters.date_to" t-on-change="(ev) => this.onDate('date_to', ev)"/>
+                </span>
+                <label class="o_tp_pd_select">
+                    <span>Vai trò</span>
+                    <select class="form-select" t-on-change="(ev) => this.onSelect('role_id', ev)">
+                        <option value="" t-att-selected="!this.state.filters.role_id">Tất cả</option>
+                        <option t-foreach="d.options.roles" t-as="o" t-key="o.id" t-att-value="o.id"
+                                t-att-selected="this.state.filters.role_id === o.id" t-out="o.label"/>
+                    </select>
+                </label>
+                <label class="o_tp_pd_select">
+                    <span>Lĩnh vực</span>
+                    <select class="form-select" t-on-change="(ev) => this.onSelect('specialty_id', ev)">
+                        <option value="" t-att-selected="!this.state.filters.specialty_id">Tất cả</option>
+                        <option t-foreach="d.options.specialties" t-as="o" t-key="o.id" t-att-value="o.id"
+                                t-att-selected="this.state.filters.specialty_id === o.id" t-out="o.label"/>
+                    </select>
+                </label>
+                <label class="o_tp_pd_select">
+                    <span>Tỉnh / thành</span>
+                    <select class="form-select" t-on-change="(ev) => this.onSelect('state_id', ev)">
+                        <option value="" t-att-selected="!this.state.filters.state_id">Tất cả</option>
+                        <option t-foreach="d.options.states" t-as="o" t-key="o.id" t-att-value="o.id"
+                                t-att-selected="this.state.filters.state_id === o.id" t-out="o.label"/>
+                    </select>
+                </label>
+                <button t-if="this.activeFilterCount" type="button" class="btn btn-link o_tp_pd_clear" t-on-click="() => this.clearFilters()">
+                    Bỏ lọc (<t t-out="this.activeFilterCount"/>)
+                </button>
+            </section>
+
             <!-- First load: skeleton. -->
             <section t-if="!d and this.state.loading" class="o_tp_pd_kpis" aria-label="Đang tải số liệu">
                 <div t-foreach="this.skeleton" t-as="k" t-key="k" class="o_tp_pd_kpi is-skeleton" aria-hidden="true">
@@ -70,6 +114,233 @@
                     <span class="o_tp_pd_kpi_note" t-out="this.cardNote(card)"/>
                 </button>
             </section>
+
+            <t t-if="d and !d.empty and d.charts">
+                <t t-set="mc" t-value="this.monthlyColumns()"/>
+                <!-- Row 2: new partners per month (stacked by role) + share by role. -->
+                <div class="o_tp_pd_row o_tp_pd_row_wide">
+                    <section class="o_tp_pd_card o_tp_pd_monthly" aria-labelledby="tp_pd_monthly_t">
+                        <div class="o_tp_pd_card_head">
+                            <div>
+                                <h2 id="tp_pd_monthly_t">Đối tác mới theo tháng</h2>
+                                <p>12 tháng gần nhất, theo vai trò. Một đối tác nhiều vai trò được tính ở mỗi vai trò.</p>
+                            </div>
+                        </div>
+                        <p t-if="mc.empty" class="o_tp_pd_empty_line">Chưa có đối tác mới trong 12 tháng qua.</p>
+                        <t t-else="">
+                            <ol class="o_tp_pd_columns" t-att-aria-label="'Đối tác mới theo tháng, cao nhất ' + mc.max">
+                                <li t-foreach="mc.columns" t-as="col" t-key="col.key" class="o_tp_pd_col"
+                                    t-att-title="col.label + ': ' + col.total + ' đối tác mới'">
+                                    <span class="o_tp_pd_col_total" t-out="col.total or ''"/>
+                                    <span class="o_tp_pd_col_stack">
+                                        <i t-foreach="col.segments" t-as="seg" t-key="seg.id" class="o_tp_pd_col_seg"
+                                           t-att-style="'height:' + seg.height + '%;background:' + seg.color"
+                                           t-att-title="seg.label + ' · ' + col.label + ': ' + seg.value"/>
+                                    </span>
+                                    <span class="o_tp_pd_col_label" t-out="col.label"/>
+                                </li>
+                            </ol>
+                            <ul class="o_tp_pd_legend" aria-label="Chú giải vai trò">
+                                <li t-foreach="d.charts.monthly.series" t-as="sr" t-key="sr.id">
+                                    <i t-att-style="'background:' + this.tagColor(sr.color)" aria-hidden="true"/><t t-out="sr.label"/>
+                                </li>
+                            </ul>
+                        </t>
+                    </section>
+
+                    <section class="o_tp_pd_card o_tp_pd_roles" aria-labelledby="tp_pd_roles_t">
+                        <div class="o_tp_pd_card_head">
+                            <div>
+                                <h2 id="tp_pd_roles_t">Cơ cấu theo vai trò</h2>
+                                <p>Bấm một vai trò để mở danh sách đúng phạm vi lọc.</p>
+                            </div>
+                        </div>
+                        <t t-set="rs" t-value="d.charts.roles"/>
+                        <p t-if="!rs.total" class="o_tp_pd_empty_line">Chưa có đối tác trong phạm vi lọc.</p>
+                        <div t-else="" class="o_tp_pd_donut_box">
+                            <div class="o_tp_pd_donut">
+                                <svg viewBox="0 0 42 42" role="img" t-att-aria-label="'Đối tác theo vai trò, tổng ' + rs.total">
+                                    <circle class="o_tp_pd_donut_track" cx="21" cy="21" r="16"/>
+                                    <circle t-foreach="this.donut(rs.parts)" t-as="sl" t-key="sl.id" class="o_tp_pd_slice"
+                                            cx="21" cy="21" r="16" pathLength="100" transform="rotate(-90 21 21)"
+                                            t-att-stroke="this.tagColor(sl.color)"
+                                            t-att-stroke-dasharray="sl.dash" t-att-stroke-dashoffset="sl.offset"
+                                            t-on-click="() => this.openSegment('role', sl.id)">
+                                        <title t-out="sl.label + ': ' + sl.value"/>
+                                    </circle>
+                                </svg>
+                                <div class="o_tp_pd_donut_center" aria-hidden="true">
+                                    <b t-out="this.fmt(rs.total)"/><span>đối tác</span>
+                                </div>
+                            </div>
+                            <ul class="o_tp_pd_dlegend" aria-label="Chú giải vai trò">
+                                <li t-foreach="rs.parts" t-as="pt" t-key="pt.id">
+                                    <button type="button" class="o_tp_pd_dleg" t-att-disabled="!pt.value"
+                                            t-att-aria-label="pt.label + ': ' + pt.value + ' đối tác — mở danh sách'"
+                                            t-on-click="() => this.openSegment('role', pt.id)">
+                                        <i t-att-style="'background:' + this.tagColor(pt.color)" aria-hidden="true"/>
+                                        <span class="o_tp_pd_dleg_label" t-out="pt.label"/>
+                                        <b t-out="this.fmt(pt.value)"/>
+                                        <small t-out="this.percent(pt.value, rs.total)"/>
+                                    </button>
+                                </li>
+                            </ul>
+                        </div>
+                    </section>
+                </div>
+
+                <!-- Row 3: subcontractors by specialty + partners by province. -->
+                <div class="o_tp_pd_row">
+                    <section class="o_tp_pd_card" aria-labelledby="tp_pd_spec_t">
+                        <div class="o_tp_pd_card_head">
+                            <div>
+                                <h2 id="tp_pd_spec_t">Nhà thầu phụ theo lĩnh vực</h2>
+                                <p t-if="d.charts.specialties.rated">Số nhà thầu phụ và điểm đánh giá trung bình.</p>
+                                <p t-else="">Số nhà thầu phụ trong mỗi lĩnh vực.</p>
+                            </div>
+                        </div>
+                        <t t-set="sp" t-value="d.charts.specialties"/>
+                        <p t-if="!sp.rows.length" class="o_tp_pd_empty_line">Chưa có nhà thầu phụ được gắn lĩnh vực.</p>
+                        <ol t-else="" class="o_tp_pd_hbars">
+                            <li t-foreach="sp.rows" t-as="row" t-key="row.id">
+                                <button type="button" class="o_tp_pd_hbar" t-on-click="() => this.openSegment('specialty', row.id)"
+                                        t-att-aria-label="row.label + ': ' + row.value + ' nhà thầu phụ' + (row.avg_score ? ', điểm TB ' + this.score(row.avg_score) : '')">
+                                    <span class="o_tp_pd_hbar_label" t-out="row.label"/>
+                                    <span class="o_tp_pd_hbar_track"><i t-att-style="'width:' + this.barWidth(row.value, sp.rows)"/></span>
+                                    <b t-out="this.fmt(row.value)"/>
+                                    <small t-if="sp.rated" class="o_tp_pd_score" t-att-class="{'is-low': row.avg_score and row.avg_score &lt; 3}"
+                                           t-out="row.avg_score ? '★ ' + this.score(row.avg_score) : 'chưa đánh giá'"/>
+                                </button>
+                            </li>
+                        </ol>
+                        <p t-if="sp.unclassified" class="o_tp_pd_hint"><t t-out="sp.unclassified"/> nhà thầu phụ chưa gắn lĩnh vực.</p>
+                    </section>
+
+                    <section class="o_tp_pd_card" aria-labelledby="tp_pd_prov_t">
+                        <div class="o_tp_pd_card_head">
+                            <div>
+                                <h2 id="tp_pd_prov_t">Đối tác theo tỉnh / thành</h2>
+                                <p>10 tỉnh / thành nhiều đối tác nhất.</p>
+                            </div>
+                        </div>
+                        <t t-set="pv" t-value="d.charts.provinces"/>
+                        <p t-if="!pv.rows.length" class="o_tp_pd_empty_line">Chưa có đối tác khai báo tỉnh / thành.</p>
+                        <ol t-else="" class="o_tp_pd_hbars is-teal">
+                            <li t-foreach="pv.rows" t-as="row" t-key="row.id">
+                                <button type="button" class="o_tp_pd_hbar" t-on-click="() => this.openSegment('province', row.id)"
+                                        t-att-aria-label="row.label + ': ' + row.value + ' đối tác'">
+                                    <span class="o_tp_pd_hbar_label" t-out="row.label"/>
+                                    <span class="o_tp_pd_hbar_track"><i t-att-style="'width:' + this.barWidth(row.value, pv.rows)"/></span>
+                                    <b t-out="this.fmt(row.value)"/>
+                                </button>
+                            </li>
+                        </ol>
+                        <p t-if="pv.more or pv.none" class="o_tp_pd_hint">
+                            <t t-if="pv.more"><t t-out="pv.more"/> tỉnh / thành khác. </t>
+                            <t t-if="pv.none"><t t-out="pv.none"/> đối tác chưa khai báo tỉnh / thành.</t>
+                        </p>
+                    </section>
+                </div>
+
+                <!-- Row 4: three short tables. -->
+                <div class="o_tp_pd_row o_tp_pd_row_3">
+                    <section class="o_tp_pd_card o_tp_pd_table_card" aria-labelledby="tp_pd_docs_t">
+                        <div class="o_tp_pd_card_head">
+                            <h2 id="tp_pd_docs_t">Hồ sơ năng lực sắp / đã hết hạn</h2>
+                            <button t-if="d.tables.documents.access and d.tables.documents.total" type="button" class="btn btn-link o_tp_pd_all"
+                                    t-on-click="() => this.openKpiKey('documents')">Xem tất cả (<t t-out="d.tables.documents.total"/>)</button>
+                        </div>
+                        <p t-if="!d.tables.documents.access" class="o_tp_pd_locked"><i class="oi" data-icon="lock" aria-hidden="true"/> Không có quyền</p>
+                        <p t-elif="!d.tables.documents.rows.length" class="o_tp_pd_empty_line">Không có hồ sơ hết hạn trong 30 ngày tới.</p>
+                        <div t-else="" class="o_tp_pd_table_wrap">
+                            <table class="o_tp_pd_table">
+                                <thead><tr><th scope="col">Đối tác</th><th scope="col">Loại</th><th scope="col">Hết hạn</th><th scope="col" class="text-end">Còn</th></tr></thead>
+                                <tbody>
+                                    <tr t-foreach="d.tables.documents.rows" t-as="r" t-key="r.id">
+                                        <td><button type="button" class="btn btn-link o_tp_pd_link" t-on-click="() => this.openRecord(r.partner_id)" t-out="r.partner"/></td>
+                                        <td t-out="r.type"/>
+                                        <td t-out="r.expiry.split('-').reverse().join('/')"/>
+                                        <td class="text-end"><span class="o_tp_pd_days" t-att-class="{'is-expired': r.days_left &lt; 0}"
+                                            t-out="r.days_left &lt; 0 ? 'Quá ' + (-r.days_left) + ' ngày' : r.days_left + ' ngày'"/></td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </section>
+
+                    <section class="o_tp_pd_card o_tp_pd_table_card" aria-labelledby="tp_pd_watch_t">
+                        <div class="o_tp_pd_card_head">
+                            <h2 id="tp_pd_watch_t">Nhà thầu phụ cần lưu ý</h2>
+                            <button t-if="d.tables.watch.access and d.tables.watch.total" type="button" class="btn btn-link o_tp_pd_all"
+                                    t-on-click="() => this.openSegment('watch')">Xem tất cả (<t t-out="d.tables.watch.total"/>)</button>
+                        </div>
+                        <p t-if="!d.tables.watch.access" class="o_tp_pd_locked"><i class="oi" data-icon="lock" aria-hidden="true"/> Không có quyền</p>
+                        <p t-elif="!d.tables.watch.rows.length" class="o_tp_pd_empty_line">Không có nhà thầu phụ điểm dưới 3, tạm ngưng hay trong danh sách đen.</p>
+                        <div t-else="" class="o_tp_pd_table_wrap">
+                            <table class="o_tp_pd_table">
+                                <thead><tr><th scope="col">Nhà thầu phụ</th><th scope="col">Điểm</th><th scope="col">Lý do</th></tr></thead>
+                                <tbody>
+                                    <tr t-foreach="d.tables.watch.rows" t-as="r" t-key="r.id">
+                                        <td><button type="button" class="btn btn-link o_tp_pd_link" t-on-click="() => this.openRecord(r.id)" t-out="r.name"/></td>
+                                        <td><span class="o_tp_pd_score" t-att-class="{'is-low': r.score !== null and r.score &lt; 3}" t-out="this.score(r.score)"/></td>
+                                        <td>
+                                            <span t-if="r.state === 'suspended' or r.state === 'blacklisted'" class="o_tp_pd_state" t-att-data-state="r.state" t-out="r.state_label"/>
+                                            <span t-elif="r.score !== null" class="o_tp_pd_state">Điểm dưới 3</span>
+                                            <small t-if="r.reason" class="o_tp_pd_reason" t-out="r.reason"/>
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </section>
+
+                    <section class="o_tp_pd_card o_tp_pd_table_card" aria-labelledby="tp_pd_top_t">
+                        <div class="o_tp_pd_card_head">
+                            <h2 id="tp_pd_top_t">Đối tác nhiều dự án / hợp đồng</h2>
+                            <button type="button" class="btn btn-link o_tp_pd_all" t-on-click="() => this.openDirectory()">Xem tất cả</button>
+                        </div>
+                        <p t-if="!d.tables.top.rows.length" class="o_tp_pd_empty_line">Chưa có đối tác gắn với dự án hay hợp đồng.</p>
+                        <div t-else="" class="o_tp_pd_table_wrap">
+                            <table class="o_tp_pd_table">
+                                <thead><tr>
+                                    <th scope="col">Đối tác</th><th scope="col" class="text-end">Dự án</th><th scope="col" class="text-end">Hợp đồng</th>
+                                    <th t-if="d.tables.top.finance" scope="col" class="text-end">Giá trị HĐ</th>
+                                </tr></thead>
+                                <tbody>
+                                    <tr t-foreach="d.tables.top.rows" t-as="r" t-key="r.id">
+                                        <td><button type="button" class="btn btn-link o_tp_pd_link" t-on-click="() => this.openRecord(r.id)" t-out="r.name"/></td>
+                                        <td class="text-end" t-out="r.projects"/>
+                                        <td class="text-end" t-out="r.contracts"/>
+                                        <td t-if="d.tables.top.finance" class="text-end o_tp_pd_money" t-out="this.fmt(r.value) + ' ' + (r.currency || '')"/>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </section>
+                </div>
+
+                <!-- Row 5: recent activity. -->
+                <section class="o_tp_pd_card o_tp_pd_recent" aria-labelledby="tp_pd_recent_t">
+                    <div class="o_tp_pd_card_head">
+                        <div>
+                            <h2 id="tp_pd_recent_t">Hoạt động gần đây</h2>
+                            <p>10 thay đổi mới nhất: thêm đối tác, đổi trạng thái<t t-if="d.rights.editor">, đánh giá, thêm tài liệu</t>.</p>
+                        </div>
+                    </div>
+                    <p t-if="!d.recent.length" class="o_tp_pd_empty_line">Chưa có hoạt động.</p>
+                    <ol t-else="" class="o_tp_pd_feed">
+                        <li t-foreach="d.recent" t-as="ev" t-key="ev_index" t-att-data-kind="ev.kind">
+                            <i class="oi o_tp_pd_feed_icon" aria-hidden="true"
+                               t-att-data-icon="this.feedIcon(ev.kind)"/>
+                            <div class="o_tp_pd_feed_body">
+                                <button type="button" class="btn btn-link o_tp_pd_link" t-on-click="() => this.openRecord(ev.partner_id)" t-out="ev.partner"/>
+                                <span class="o_tp_pd_feed_text" t-out="ev.text"/>
+                                <small><t t-out="ev.user"/> · <t t-out="ev.date"/></small>
+                            </div>
+                        </li>
+                    </ol>
+                </section>
+            </t>
         </div>
     </t>
 

@@ -81,6 +81,15 @@ Quyền tài chính dùng lại capability `financial_read` của `tp.project.gr
 - Thẻ "Hồ sơ năng lực sắp hết hạn" và "Việc quá hạn" trả `{"key", "access": false}`, không có số, cho người chỉ xem.
 - Phạm vi người phụ trách: người xem = toàn danh bạ; editor = "Tôi"; lãnh đạo = "Tôi" hoặc "Tất cả".
 - `action_tp_partner_open_kpi(key)` dùng chung domain với số đếm, nên danh sách mở ra khớp với con số.
+- P3, ẩn ngay trong payload:
+  - điểm đánh giá (`avg_score` của thẻ Nhà thầu phụ và của từng lĩnh vực), bảng hồ sơ hết hạn, hoạt động "đánh giá" / "tài liệu": chỉ editor trở lên; người chỉ xem nhận `rated: false`, không có khóa điểm;
+  - bảng "Nhà thầu phụ cần lưu ý": chỉ lãnh đạo; người khác nhận `{"access": false}`; `action_tp_partner_open_segment("watch")` báo AccessError;
+  - cột giá trị hợp đồng: khóa `value` chỉ có khi `_tp_user_can_read_finance()`; không trả 0 thay cho số ẩn;
+  - số dự án / hợp đồng đếm bằng quyền người gọi (người không đọc được dự án thấy 0 dự án);
+  - đổi trạng thái lấy từ `mail.message` loại `tracking` mà người gọi đọc được (Odoo 20 không cài `mail_tracking` ghi thay đổi vào nội dung tin nhắn).
+- `action_tp_partner_open_segment(kind, value, filters)` (role / specialty / province / watch) dùng cùng phạm vi lọc với biểu đồ.
+- `tp.partner.evaluation` thêm 4 cột lưu `value_quality`, `value_schedule`, `value_safety`, `value_cooperation` (Float, trung bình trong pivot); menu Báo cáo chỉ cho `group_partner_manager`.
+- Thẻ Home "Đối tác": chỉ editor trở lên, số đọc bằng quyền người dùng.
 
 ## 5. Production
 

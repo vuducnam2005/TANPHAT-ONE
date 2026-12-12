@@ -110,7 +110,12 @@ Cột mặc định: Mã, Tên, Vai trò (chip màu), Lĩnh vực (chip màu, P2
   - đánh giá nhà thầu phụ (`tp.partner.evaluation`, 4 tiêu chí 1–5, điểm trung bình lưu trên đối tác);
   - tab Khoán / thầu phụ; nhóm Theo dõi thêm "Đánh giá nhà thầu phụ"; Cấu hình thêm "Lĩnh vực chuyên môn";
   - danh sách đen có lý do đã có từ P1 (constraint + chỉ lãnh đạo + tracking).
-- **P3**:
-  - đủ bộ lọc dashboard, 4 biểu đồ, 3 bảng, hoạt động gần đây;
-  - Báo cáo pivot/graph;
-  - thẻ "Đối tác" trên Home.
+- **P3** (`tp_partner 20.0.1.2.0`):
+  - bộ lọc Kỳ (tháng / quý / năm / tùy chọn), Vai trò, Lĩnh vực, Tỉnh/thành, Người phụ trách (Tất cả chỉ cho lãnh đạo); lưu theo người dùng;
+  - hàng 2: cột chồng đối tác mới 12 tháng theo vai trò; donut theo vai trò (bấm lát hoặc chú giải mở danh sách);
+  - hàng 3: nhà thầu phụ theo lĩnh vực (số lượng, điểm TB cho người đọc được đánh giá); top 10 tỉnh/thành; mỗi thanh mở danh sách;
+  - hàng 4: hồ sơ sắp/đã hết hạn (editor), nhà thầu phụ cần lưu ý (lãnh đạo: điểm < 3, tạm ngưng, danh sách đen kèm lý do), đối tác nhiều dự án/hợp đồng (cột giá trị chỉ khi có quyền tài chính); mỗi bảng 5 dòng, "Xem tất cả";
+  - hàng 5: 10 hoạt động gần nhất (thêm đối tác, đổi trạng thái hợp tác lấy từ dòng tracking trong chatter, đánh giá và tài liệu cho editor);
+  - màu biểu đồ dùng bảng màu thẻ Odoo theo `color` của vai trò/lĩnh vực, không thêm bảng màu mới;
+  - menu Báo cáo (lãnh đạo): pivot/graph đối tác theo vai trò, lĩnh vực, tỉnh, trạng thái, người phụ trách, tháng thêm; pivot/graph đánh giá theo nhà thầu phụ × tiêu chí (4 cột điểm) × dự án × kỳ; Excel bằng nút tải xlsx của pivot và Xuất của danh sách;
+  - thẻ "Đối tác" trên Home cho editor/lãnh đạo/admin: số đang hợp tác (KPI 1) và "N hồ sơ năng lực sắp hết hạn" (KPI 5), cùng hàm `_tp_dash_home_summary`; bấm mở `/app/doi-tac`. Người chỉ xem không có thẻ.

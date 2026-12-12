@@ -17,6 +17,25 @@ export const CARD_META = {
     activities: { label: "Việc cần làm quá hạn", icon: "event_busy", tone: "red" },
 };
 const PERIOD_LABELS = { month: "tháng này", quarter: "quý này", year: "năm nay", custom: "kỳ đã chọn" };
+export const PERIOD_OPTIONS = [
+    { key: "month", label: "Tháng này" },
+    { key: "quarter", label: "Quý này" },
+    { key: "year", label: "Năm nay" },
+    { key: "custom", label: "Tùy chọn" },
+];
+/** Odoo tag colour indexes (same colours as the role / specialty chips in lists and forms). */
+const TAG_COLORS = [
+    "#8a9bb0", "#f06050", "#f4a460", "#f7cd1f", "#6cc1ed", "#814968",
+    "#eb7e7f", "#2c8397", "#475577", "#d6145f", "#30c381", "#9365b8",
+];
+export function tagColor(index) {
+    return TAG_COLORS[(Number(index) || 0) % TAG_COLORS.length];
+}
+const FEED_ICONS = { create: "person_add", state: "swap_horiz", evaluation: "star", document: "description" };
+const DONUT_GAP = 0.8;
+const DONUT_MIN = 2.5;
+const NUMBER = new Intl.NumberFormat("vi-VN");
+const SCORE = new Intl.NumberFormat("vi-VN", { minimumFractionDigits: 1, maximumFractionDigits: 2 });
 
 function filterKey() {
     return `tp_partner_dash:v1:${session.db || ""}:${user.userId || 0}`;
@@ -30,11 +49,12 @@ export function loadFilters() {
             date_from: typeof raw.date_from === "string" ? raw.date_from : "",
             date_to: typeof raw.date_to === "string" ? raw.date_to : "",
             role_id: Number.isInteger(raw.role_id) ? raw.role_id : false,
+            specialty_id: Number.isInteger(raw.specialty_id) ? raw.specialty_id : false,
             state_id: Number.isInteger(raw.state_id) ? raw.state_id : false,
             owner: raw.owner === "me" ? "me" : "all",
         };
     } catch {
-        return { period: "month", date_from: "", date_to: "", role_id: false, state_id: false, owner: "all" };
+        return { period: "month", date_from: "", date_to: "", role_id: false, specialty_id: false, state_id: false, owner: "all" };
     }
 }
 function saveFilters(filters) {
@@ -66,6 +86,8 @@ export class TpPartnerDashboard extends Component {
 
     cardMeta = CARD_META;
     prefs = ptPrefs;
+    periodOptions = PERIOD_OPTIONS;
+    tagColor = tagColor;
 
     setup() {
         this.orm = useService("orm");
@@ -115,6 +137,7 @@ export class TpPartnerDashboard extends Component {
             date_from: f.period === "custom" ? f.date_from || false : false,
             date_to: f.period === "custom" ? f.date_to || false : false,
             role_id: f.role_id || false,
+            specialty_id: f.specialty_id || false,
             state_id: f.state_id || false,
             owner: f.owner,
         };
@@ -123,7 +146,135 @@ export class TpPartnerDashboard extends Component {
     setFilter(name, value) {
         this.state.filters[name] = value;
         saveFilters({ ...this.state.filters });
+        if (name === "period" && value === "custom" && !(this.state.filters.date_from && this.state.filters.date_to)) {
+            return; // wait for both dates
+        }
         this.reload();
+    }
+
+    onSelect(name, ev) {
+        const raw = ev.target.value;
+        this.setFilter(name, raw ? Number(raw) : false);
+    }
+
+    onDate(name, ev) {
+        this.state.filters[name] = ev.target.value || "";
+        saveFilters({ ...this.state.filters });
+        if (this.state.filters.date_from && this.state.filters.date_to) {
+            this.reload();
+        }
+    }
+
+    get activeFilterCount() {
+        const f = this.state.filters;
+        return [f.role_id, f.specialty_id, f.state_id, f.period !== "month"].filter(Boolean).length;
+    }
+
+    clearFilters() {
+        Object.assign(this.state.filters, { period: "month", date_from: "", date_to: "", role_id: false, specialty_id: false, state_id: false });
+        saveFilters({ ...this.state.filters });
+        this.reload();
+    }
+
+    // ------------------------------------------------------------------ charts
+    fmt(value) {
+        return NUMBER.format(value || 0);
+    }
+    score(value) {
+        return value === null || value === undefined ? "—" : SCORE.format(value);
+    }
+    percent(value, total) {
+        return total ? `${Math.round((value * 100) / total)}%` : "0%";
+    }
+
+    /** Visual arcs only (pathLength 100), as the KD Overview donut; legend shows exact counts. */
+    donut(parts) {
+        const live = parts.filter((p) => p.value > 0);
+        const total = live.reduce((sum, p) => sum + p.value, 0);
+        if (!total) {
+            return [];
+        }
+        const small = live.filter((p) => (p.value * 100) / total < DONUT_MIN);
+        const bigTotal = total - small.reduce((sum, p) => sum + p.value, 0);
+        const room = 100 - small.length * DONUT_MIN;
+        const gap = live.length > 1 ? DONUT_GAP : 0;
+        let start = 0;
+        return live.map((p) => {
+            const arc = small.includes(p) ? DONUT_MIN : (p.value * room) / (bigTotal || 1);
+            const len = Math.max(arc - gap, 0.4);
+            const slice = { ...p, dash: `${len.toFixed(3)} ${(100 - len).toFixed(3)}`, offset: (-start).toFixed(3) };
+            start += arc;
+            return slice;
+        });
+    }
+
+    /** Stacked monthly columns: one segment per role, heights on a shared scale. */
+    monthlyColumns() {
+        const m = this.state.data?.charts?.monthly;
+        if (!m) {
+            return { columns: [], max: 0, empty: true };
+        }
+        const stackTotals = m.months.map((_, i) => m.series.reduce((sum, s) => sum + s.values[i], 0));
+        const max = Math.max(0, ...stackTotals);
+        const columns = m.months.map((month, i) => ({
+            key: month.key,
+            label: month.label,
+            total: m.totals[i],
+            segments: m.series
+                .filter((s) => s.values[i])
+                .map((s) => ({ id: s.id, label: s.label, color: tagColor(s.color), value: s.values[i],
+                               height: max ? (s.values[i] * 100) / max : 0 })),
+        }));
+        return { columns, max, empty: !m.totals.some(Boolean) };
+    }
+
+    barWidth(value, rows) {
+        const max = Math.max(0, ...rows.map((r) => r.value));
+        return max ? `${Math.max((value * 100) / max, 2)}%` : "0%";
+    }
+
+    async openSegment(kind, value) {
+        await this.runAction(() => this.orm.call("res.partner", "action_tp_partner_open_segment", [kind, value || false, this.serverFilters()]));
+    }
+
+    async openRecord(partnerId) {
+        await this.runAction(() => this.orm.call("res.partner", "action_tp_partner_open_record", [partnerId]));
+    }
+
+    async openKpiKey(key) {
+        const card = this.cards().find((c) => c.key === key);
+        if (card) {
+            await this.openCard(card);
+        }
+    }
+
+    feedIcon(kind) {
+        return FEED_ICONS[kind] || "history";
+    }
+
+    openDirectory() {
+        return this.action.doAction("tp_partner.action_partners");
+    }
+
+    async runAction(fetch) {
+        if (this.state.opening) {
+            return;
+        }
+        this.state.opening = "segment";
+        try {
+            const action = await fetch();
+            if (this.alive) {
+                await this.action.doAction(withViews(action));
+            }
+        } catch (error) {
+            if (this.alive) {
+                this.state.error = error?.data?.message || "Không mở được danh sách, thử làm mới.";
+            }
+        } finally {
+            if (this.alive) {
+                this.state.opening = "";
+            }
+        }
     }
 
     cards() {
@@ -148,7 +299,7 @@ export class TpPartnerDashboard extends Component {
             case "active":
                 return `+${card.new_in_period || 0} mới trong ${this.periodLabel}`;
             case "subcontractor":
-                return card.avg_score ? `Điểm đánh giá TB ${card.avg_score}/5` : "Theo vai trò Nhà thầu phụ";
+                return card.avg_score ? `Điểm đánh giá TB ${this.score(card.avg_score)}/5` : "Theo vai trò Nhà thầu phụ";
             case "documents":
                 return card.expired ? `${card.expired} hồ sơ đã quá hạn` : "Trong 30 ngày tới";
             case "activities":

@@ -1,0 +1,106 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- CRM-002 P3 "Báo cáo" (leaders): pivot / graph on the directory and on evaluations.
+         Excel: the pivot's own "Tải xuống xlsx" button, and "Xuất" in the list. -->
+    <record id="partner_report_pivot" model="ir.ui.view">
+        <field name="name">tp.partner.report.pivot</field>
+        <field name="model">res.partner</field>
+        <field name="priority">90</field>
+        <field name="arch" type="xml">
+            <pivot string="Đối tác" sample="1">
+                <field name="tp_partner_role_ids" type="row"/>
+                <field name="tp_cooperation_state" type="col"/>
+            </pivot>
+        </field>
+    </record>
+    <record id="partner_report_graph" model="ir.ui.view">
+        <field name="name">tp.partner.report.graph</field>
+        <field name="model">res.partner</field>
+        <field name="priority">90</field>
+        <field name="arch" type="xml">
+            <graph string="Đối tác" type="bar" sample="1">
+                <field name="tp_partner_role_ids"/>
+                <field name="tp_cooperation_state"/>
+            </graph>
+        </field>
+    </record>
+    <record id="partner_report_search" model="ir.ui.view">
+        <field name="name">tp.partner.report.search</field>
+        <field name="model">res.partner</field>
+        <field name="priority">90</field>
+        <field name="arch" type="xml">
+            <search string="Báo cáo đối tác">
+                <field name="name" string="Đối tác" filter_domain="['|', ('name', 'ilike', self), ('tp_partner_code', 'ilike', self)]"/>
+                <field name="tp_partner_role_ids"/>
+                <field name="tp_specialty_ids"/>
+                <field name="state_id"/>
+                <field name="tp_owner_user_id"/>
+                <filter name="q_active" string="Đang hợp tác" domain="[('tp_cooperation_state', '=', 'active')]"/>
+                <filter name="q_mine" string="Tôi phụ trách" domain="[('tp_owner_user_id', '=', uid)]"/>
+                <separator/>
+                <filter name="q_created" string="Ngày thêm" date="create_date"/>
+                <group>
+                    <filter name="g_role" string="Vai trò" context="{'group_by': 'tp_partner_role_ids'}"/>
+                    <filter name="g_specialty" string="Lĩnh vực" context="{'group_by': 'tp_specialty_ids'}"/>
+                    <filter name="g_state" string="Tỉnh / thành" context="{'group_by': 'state_id'}"/>
+                    <filter name="g_coop" string="Trạng thái hợp tác" context="{'group_by': 'tp_cooperation_state'}"/>
+                    <filter name="g_owner" string="Người phụ trách" context="{'group_by': 'tp_owner_user_id'}"/>
+                    <filter name="g_created" string="Tháng thêm" context="{'group_by': 'create_date:month'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="partner_evaluation_pivot" model="ir.ui.view">
+        <field name="name">tp.partner.evaluation.pivot</field>
+        <field name="model">tp.partner.evaluation</field>
+        <field name="arch" type="xml">
+            <pivot string="Đánh giá nhà thầu phụ" sample="1">
+                <field name="partner_id" type="row"/>
+                <field name="date" interval="quarter" type="col"/>
+                <field name="score" type="measure"/>
+                <field name="value_quality" type="measure"/>
+                <field name="value_schedule" type="measure"/>
+                <field name="value_safety" type="measure"/>
+                <field name="value_cooperation" type="measure"/>
+            </pivot>
+        </field>
+    </record>
+    <record id="partner_evaluation_graph" model="ir.ui.view">
+        <field name="name">tp.partner.evaluation.graph</field>
+        <field name="model">tp.partner.evaluation</field>
+        <field name="arch" type="xml">
+            <graph string="Đánh giá nhà thầu phụ" type="bar" sample="1">
+                <field name="partner_id"/>
+                <field name="score" type="measure"/>
+            </graph>
+        </field>
+    </record>
+
+    <record id="action_report_partners" model="ir.actions.act_window">
+        <field name="name">Báo cáo đối tác</field>
+        <field name="path">doi-tac-bao-cao</field>
+        <field name="res_model">res.partner</field>
+        <field name="view_mode">pivot,graph,list</field>
+        <field name="domain">[('tp_partner_code', '!=', False), ('parent_id', '=', False), ('tp_is_internal', '=', False)]</field>
+        <field name="context">{'tp_partner_leaf': 'tp_partner.menu_report_partners', 'create': False}</field>
+        <field name="search_view_id" ref="partner_report_search"/>
+        <field name="view_ids" eval="[Command.clear(),
+            Command.create({'sequence': 1, 'view_mode': 'pivot', 'view_id': ref('partner_report_pivot')}),
+            Command.create({'sequence': 2, 'view_mode': 'graph', 'view_id': ref('partner_report_graph')}),
+            Command.create({'sequence': 3, 'view_mode': 'list', 'view_id': ref('partner_directory_list')})]"/>
+    </record>
+
+    <record id="action_report_evaluations" model="ir.actions.act_window">
+        <field name="name">Báo cáo đánh giá nhà thầu phụ</field>
+        <field name="path">doi-tac-bao-cao-danh-gia</field>
+        <field name="res_model">tp.partner.evaluation</field>
+        <field name="view_mode">pivot,graph,list</field>
+        <field name="context">{'tp_partner_leaf': 'tp_partner.menu_report_evaluations', 'create': False}</field>
+        <field name="search_view_id" ref="partner_evaluation_search"/>
+        <field name="view_ids" eval="[Command.clear(),
+            Command.create({'sequence': 1, 'view_mode': 'pivot', 'view_id': ref('partner_evaluation_pivot')}),
+            Command.create({'sequence': 2, 'view_mode': 'graph', 'view_id': ref('partner_evaluation_graph')}),
+            Command.create({'sequence': 3, 'view_mode': 'list', 'view_id': ref('partner_evaluation_list')})]"/>
+    </record>
+</odoo>

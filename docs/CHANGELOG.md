@@ -1,5 +1,9 @@
 # TPD Holding — Nhật ký thay đổi
 
+## CHG-20261212-019 — 2026-12-13 — Gói phát hành Production CRM-002 P3
+
+- Gói phát hành Production `rel-20261212-006` = `main c439c1c6` + CRM-002 P3 trùng DEV `3f162502` (CHG-20261212-018): nâng `tp_partner 20.0.1.2.0` (Tổng quan `/app/doi-tac` có bộ lọc lưu theo người dùng, biểu đồ 12 tháng theo vai trò, vòng tròn vai trò, nhà thầu phụ theo lĩnh vực, 10 tỉnh/thành, 3 bảng 5 dòng, 10 hoạt động gần đây; dữ liệu không có quyền bỏ khỏi payload; menu Báo cáo pivot/graph Đối tác và Đánh giá nhà thầu phụ cho lãnh đạo, xuất Excel; thẻ Trang chủ "Đối tác") và `tp_branding 20.0.2.10.6` (route `/app/doi-tac/bao-cao`, `/app/doi-tac/bao-cao-danh-gia`). Không có bảng mới; thêm 4 cột điểm tiêu chí lưu sẵn trên `tp_partner_evaluation`. DEV đã deploy: health 200, `X-TP-Release 3f162502`, log deploy 0 ERROR. Phát hành `-Modules tp_partner,tp_branding`, có backup, warm asset bundle. Rollback: `rel-20261212-005` rồi lưu trữ menu Báo cáo (runbook CRM-002).
+
 ## CHG-20261212-016 — 2026-12-12 — Gói phát hành Production CRM-002 P2
 
 - Gói phát hành Production `rel-20261212-005` = `main b8cb94ca` + CRM-002 P2 trùng DEV `7a2c31ea` (CHG-20261212-015): nâng `tp_partner 20.0.1.1.0` (lĩnh vực chuyên môn, khu vực hoạt động, cron nhắc hồ sơ năng lực sắp hết hạn, đánh giá nhà thầu phụ, tab Khoán / thầu phụ, mục Theo dõi "Đánh giá nhà thầu phụ") và `tp_branding 20.0.2.10.5` (route `/app/doi-tac/danh-gia`, `/app/doi-tac/linh-vuc`). DEV đã deploy: health 200, `X-TP-Release 7a2c31ea`, log deploy 0 ERROR. Phát hành `-Modules tp_partner,tp_branding`, có backup, warm asset bundle. Rollback: `rel-20261212-004` và tắt cron `tp_partner.ir_cron_document_expiry_reminder` (runbook CRM-002).

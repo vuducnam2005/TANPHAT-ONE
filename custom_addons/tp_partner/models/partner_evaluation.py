@@ -40,7 +40,12 @@ class PartnerEvaluation(models.Model):
     score_schedule = fields.Selection(SCORES, string="Tiến độ", required=True)
     score_safety = fields.Selection(SCORES, string="An toàn", required=True)
     score_cooperation = fields.Selection(SCORES, string="Hợp tác", required=True)
-    score = fields.Float("Điểm trung bình", digits=(3, 2), compute="_compute_score", store=True)
+    score = fields.Float("Điểm trung bình", digits=(3, 2), compute="_compute_score", store=True, aggregator="avg")
+    # P3 report measures: each criterion as a number, averaged in pivot / graph.
+    value_quality = fields.Float("Điểm chất lượng", digits=(3, 2), compute="_compute_score", store=True, aggregator="avg")
+    value_schedule = fields.Float("Điểm tiến độ", digits=(3, 2), compute="_compute_score", store=True, aggregator="avg")
+    value_safety = fields.Float("Điểm an toàn", digits=(3, 2), compute="_compute_score", store=True, aggregator="avg")
+    value_cooperation = fields.Float("Điểm hợp tác", digits=(3, 2), compute="_compute_score", store=True, aggregator="avg")
     comment = fields.Text("Nhận xét")
 
     @api.depends(*(name for name, _label in CRITERIA))
@@ -48,6 +53,8 @@ class PartnerEvaluation(models.Model):
         for evaluation in self:
             values = [int(evaluation[name]) for name, _label in CRITERIA if evaluation[name]]
             evaluation.score = sum(values) / len(CRITERIA) if len(values) == len(CRITERIA) else 0.0
+            for name, _label in CRITERIA:
+                evaluation["value_" + name.removeprefix("score_")] = float(evaluation[name] or 0)
 
     @api.constrains("partner_id")
     def _check_partner(self):

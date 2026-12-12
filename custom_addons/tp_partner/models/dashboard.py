@@ -5,6 +5,8 @@ not see are returned as ``{"access": False}`` without a number, and data reserve
 (evaluations, subcontractors to watch) or to financial grants (contract values) is left out of
 the JSON payload itself, not only hidden in the browser.
 """
+import html
+import re
 from datetime import date, datetime, time, timedelta
 
 from dateutil.relativedelta import relativedelta
@@ -14,12 +16,29 @@ from odoo.exceptions import AccessError, UserError
 from odoo.fields import Domain
 from odoo.tools.safe_eval import safe_eval
 
-from .partner_document import EXPIRY_WARNING_DAYS
+from .partner_document import DOCUMENT_TYPES, EXPIRY_WARNING_DAYS
 from .partner_role import ROLE_CONSULTANT, ROLE_CUSTOMER, ROLE_SUBCONTRACTOR, ROLE_SUPPLIER
-from .res_partner import DIRECTORY_CONTEXT, directory_domain
+from .res_partner import COOPERATION_STATES, DIRECTORY_CONTEXT, directory_domain
 
 PERIODS = ("month", "quarter", "year", "custom")
 KPI_KEYS = ("active", "customer", "subcontractor", "supplier", "documents", "activities")
+SEGMENT_KINDS = ("role", "specialty", "province", "watch")
+TABLE_ROWS = 5
+RECENT_ROWS = 10
+# Subcontractors to watch (leaders only): average score below this, or suspended / blacklisted.
+WATCH_SCORE = 3.0
+
+
+def _tracked_change(body, marker):
+    """(old, new) from a chatter tracking body line ending with ``marker``, or None."""
+    for chunk in re.split(r"<br\s*/?>", body):
+        if marker not in chunk:
+            continue
+        text = html.unescape(re.sub(r"<[^>]+>", "", chunk)).replace(marker, "").strip()
+        if "→" in text:
+            old, new = text.split("→", 1)
+            return old.strip(), new.strip()
+    return None
 
 
 class PartnerDashboard(models.Model):
@@ -64,6 +83,8 @@ class PartnerDashboard(models.Model):
             domain &= Domain("tp_partner_role_ids", "in", [int(filters["role_id"])])
         if filters.get("state_id"):
             domain &= Domain("state_id", "=", int(filters["state_id"]))
+        if filters.get("specialty_id"):
+            domain &= Domain("tp_specialty_ids", "in", [int(filters["specialty_id"])])
         if self._tp_dash_owner_mode(filters) == "me":
             domain &= Domain("tp_owner_user_id", "=", self.env.uid)
         return domain
@@ -104,6 +125,7 @@ class PartnerDashboard(models.Model):
         start_dt = datetime.combine(start, time.min)
         end_dt = datetime.combine(end + timedelta(days=1), time.min)
         scope = self._tp_dash_scope(filters)
+        finance = self._tp_user_can_read_finance()
 
         def count(key):
             model, domain = domains[key]
@@ -122,6 +144,8 @@ class PartnerDashboard(models.Model):
             if key == "active" and value is not None:
                 card["new_in_period"] = self.search_count(
                     scope & Domain("create_date", ">=", start_dt) & Domain("create_date", "<", end_dt))
+            if key == "subcontractor" and value is not None and editor:
+                card["avg_score"] = self._tp_dash_avg_score(domains["subcontractor"][1])
             if key == "documents" and value is not None:
                 today = fields.Date.context_today(self)
                 card["expired"] = self.env["tp.partner.document"].search_count(
@@ -139,12 +163,212 @@ class PartnerDashboard(models.Model):
             "owner_mode": self._tp_dash_owner_mode(filters),
             "cards": cards,
             "empty": total == 0,
-            "rights": {"editor": editor, "manager": manager, "create": editor},
+            "rights": {"editor": editor, "manager": manager, "create": editor, "finance": finance},
             "options": {
                 "roles": [{"id": r.id, "label": r.name, "color": r.color} for r in roles],
                 "states": [{"id": s.id, "label": s.name} for s in states],
+                "specialties": [{"id": sp.id, "label": sp.name, "color": sp.color}
+                                for sp in self.env["tp.partner.specialty"].search([])],
             },
+            "charts": {
+                "monthly": self._tp_dash_monthly(scope, roles),
+                "roles": self._tp_dash_role_share(scope, roles),
+                "specialties": self._tp_dash_specialties(scope, editor),
+                "provinces": self._tp_dash_provinces(scope),
+            },
+            "tables": {
+                "documents": self._tp_dash_documents_table(domains["documents"][1]) if editor else {"access": False},
+                "watch": self._tp_dash_watch_table(scope) if manager else {"access": False},
+                "top": self._tp_dash_top_table(scope, finance),
+            },
+            "recent": self._tp_dash_recent(scope, editor),
         }
+
+    @api.model
+    def _tp_dash_home_summary(self):
+        """KPI 1 and KPI 5 with the dashboard's default filters (Home card "Đối tác")."""
+        domains = self._tp_dash_kpi_domains({})
+        return {
+            "active": self.search_count(domains["active"][1]),
+            "documents": self.env["tp.partner.document"].search_count(domains["documents"][1]),
+        }
+
+    # ------------------------------------------------------------------ charts (P3)
+    @api.model
+    def _tp_dash_avg_score(self, domain):
+        """Average evaluation score of evaluated partners in ``domain`` (callers check editor rights)."""
+        partners = self.search(domain & Domain("tp_evaluation_count", ">", 0))
+        scores = partners.mapped("tp_evaluation_score")
+        return round(sum(scores) / len(scores), 2) if scores else None
+
+    @api.model
+    def _tp_dash_monthly(self, scope, roles):
+        """New partners per month over the last 12 months, one series per role.
+
+        A partner with several roles counts once in each of its roles (stacked bars show roles,
+        the total line shows distinct partners).
+        """
+        today = fields.Date.context_today(self)
+        first = (today.replace(day=1) - relativedelta(months=11))
+        months = [first + relativedelta(months=i) for i in range(12)]
+        start = datetime.combine(first, time.min)
+        window = scope & Domain("create_date", ">=", start)
+        keys = [m.strftime("%Y-%m") for m in months]
+
+        def per_month(domain):
+            counts = dict.fromkeys(keys, 0)
+            for month, count in self._read_group(domain, ["create_date:month"], ["__count"]):
+                if month:
+                    counts[month.strftime("%Y-%m")] = count
+            return [counts[k] for k in keys]
+
+        return {
+            "months": [{"key": k, "label": f"T{m.month}/{m.strftime('%y')}"} for k, m in zip(keys, months)],
+            "series": [{"id": r.id, "label": r.name, "color": r.color,
+                        "values": per_month(window & Domain("tp_partner_role_ids", "in", r.ids))} for r in roles],
+            "totals": per_month(window),
+        }
+
+    @api.model
+    def _tp_dash_role_share(self, scope, roles):
+        return {
+            "total": self.search_count(scope),
+            "parts": [{"id": r.id, "label": r.name, "color": r.color,
+                       "value": self.search_count(scope & Domain("tp_partner_role_ids", "in", r.ids))} for r in roles],
+        }
+
+    @api.model
+    def _tp_dash_specialties(self, scope, editor):
+        """Subcontractors per specialty; the average score only for users who may read evaluations."""
+        subs = scope & Domain("tp_partner_role_ids.code", "=", ROLE_SUBCONTRACTOR)
+        rows = []
+        for specialty in self.env["tp.partner.specialty"].search([]):
+            domain = subs & Domain("tp_specialty_ids", "in", specialty.ids)
+            count = self.search_count(domain)
+            if not count:
+                continue
+            row = {"id": specialty.id, "label": specialty.name, "color": specialty.color, "value": count}
+            if editor:
+                row["avg_score"] = self._tp_dash_avg_score(domain)
+            rows.append(row)
+        rows.sort(key=lambda r: (-r["value"], r["label"]))
+        return {"rows": rows, "rated": editor, "unclassified": self.search_count(subs & Domain("tp_specialty_ids", "=", False))}
+
+    @api.model
+    def _tp_dash_provinces(self, scope):
+        rows = self._read_group(scope & Domain("state_id", "!=", False), ["state_id"], ["__count"])
+        rows = sorted(((state, count) for state, count in rows), key=lambda r: (-r[1], r[0].name))
+        return {
+            "rows": [{"id": state.id, "label": state.name, "value": count} for state, count in rows[:10]],
+            "more": max(len(rows) - 10, 0),
+            "none": self.search_count(scope & Domain("state_id", "=", False)),
+        }
+
+    # ------------------------------------------------------------------ tables (P3)
+    @api.model
+    def _tp_dash_documents_table(self, domain):
+        Doc = self.env["tp.partner.document"]
+        labels = dict(DOCUMENT_TYPES)
+        docs = Doc.search(domain, order="expiry_date asc, id asc", limit=TABLE_ROWS)
+        return {
+            "access": True,
+            "total": Doc.search_count(domain),
+            "rows": [{"id": d.id, "partner_id": d.partner_id.id, "partner": d.partner_id.display_name,
+                      "type": labels.get(d.doc_type, ""), "number": d.number or "",
+                      "expiry": fields.Date.to_string(d.expiry_date), "days_left": d.days_left} for d in docs],
+        }
+
+    @api.model
+    def _tp_dash_watch_domain(self, scope):
+        return scope & Domain("tp_partner_role_ids.code", "=", ROLE_SUBCONTRACTOR) & (
+            Domain("tp_cooperation_state", "in", ["suspended", "blacklisted"])
+            | (Domain("tp_evaluation_count", ">", 0) & Domain("tp_evaluation_score", "<", WATCH_SCORE))
+        )
+
+    @api.model
+    def _tp_dash_watch_table(self, scope):
+        domain = self._tp_dash_watch_domain(scope)
+        states = dict(COOPERATION_STATES)
+        partners = self.search(domain, order="tp_evaluation_score asc, name asc", limit=TABLE_ROWS)
+        return {
+            "access": True,
+            "total": self.search_count(domain),
+            "rows": [{"id": p.id, "name": p.display_name, "code": p.tp_partner_code,
+                      "state": p.tp_cooperation_state, "state_label": states.get(p.tp_cooperation_state, ""),
+                      "score": p.tp_evaluation_score if p.tp_evaluation_count else None,
+                      "reason": (p.tp_blacklist_reason or "") if p.tp_cooperation_state == "blacklisted" else ""}
+                     for p in partners],
+        }
+
+    @api.model
+    def _tp_dash_top_table(self, scope, finance):
+        """Partners with the most projects / contracts (computed from real records with the user's rights).
+
+        The contract value key is absent from the payload when the user has no financial grant.
+        """
+        partners = self.search(scope)
+        ranked = sorted(
+            (p for p in partners if p.tp_project_count or p.tp_contract_count),
+            key=lambda p: (-p.tp_project_count, -p.tp_contract_count, p.name or ""),
+        )[:TABLE_ROWS]
+        rows = []
+        for p in ranked:
+            row = {"id": p.id, "name": p.display_name, "code": p.tp_partner_code,
+                   "projects": p.tp_project_count, "contracts": p.tp_contract_count}
+            if finance:
+                row["value"] = p.tp_contract_value
+                row["currency"] = p.tp_finance_currency_id.symbol or ""
+            rows.append(row)
+        return {"access": True, "finance": finance, "rows": rows}
+
+    # ------------------------------------------------------------------ recent activity (P3)
+    @api.model
+    def _tp_dash_recent(self, scope, editor):
+        """Ten latest changes: partner created, cooperation state changed, evaluation, document.
+
+        Partners, evaluations, documents and chatter messages are all searched with the user's rights.
+        """
+        events = []
+        for p in self.search(scope, order="create_date desc, id desc", limit=RECENT_ROWS):
+            events.append({"kind": "create", "date": p.create_date, "user": p.create_uid.name,
+                           "partner_id": p.id, "partner": p.display_name, "text": "Thêm vào danh bạ"})
+        partner_ids = self.search(scope).ids
+        if partner_ids:
+            # Odoo 20 (without mail_tracking) writes the change into the chatter message body:
+            # "old → <b>new</b> <i>(label)</i>". Only messages the user can read are searched.
+            label = self._fields["tp_cooperation_state"].get_description(self.env)["string"]
+            marker = f"({label})"
+            messages = self.env["mail.message"].search([
+                ("model", "=", "res.partner"), ("res_id", "in", partner_ids),
+                ("message_type", "=", "tracking"), ("body", "ilike", label),
+            ], order="date desc, id desc", limit=RECENT_ROWS)
+            names = {p.id: p.display_name for p in self.browse({m.res_id for m in messages})}
+            for message in messages:
+                change = _tracked_change(str(message.body or ""), marker)
+                if change is None:
+                    continue
+                old, new = change
+                events.append({"kind": "state", "date": message.date, "user": message.author_id.name or "",
+                               "partner_id": message.res_id, "partner": names.get(message.res_id, ""),
+                               "text": f"Trạng thái: {old or '—'} → {new or '—'}"})
+        if editor:
+            for e in self.env["tp.partner.evaluation"].search(
+                    [("partner_id", "in", partner_ids)], order="create_date desc, id desc", limit=RECENT_ROWS):
+                events.append({"kind": "evaluation", "date": e.create_date, "user": e.evaluator_id.name,
+                               "partner_id": e.partner_id.id, "partner": e.partner_id.display_name,
+                               "text": f"Đánh giá {e.score:.2f}/5".replace(".", ",")})
+            labels = dict(DOCUMENT_TYPES)
+            for d in self.env["tp.partner.document"].search(
+                    [("partner_id", "in", partner_ids)], order="create_date desc, id desc", limit=RECENT_ROWS):
+                events.append({"kind": "document", "date": d.create_date, "user": d.create_uid.name,
+                               "partner_id": d.partner_id.id, "partner": d.partner_id.display_name,
+                               "text": f"Thêm tài liệu: {labels.get(d.doc_type, '')} {d.number or ''}".strip()})
+        events.sort(key=lambda e: e["date"], reverse=True)
+        result = []
+        for e in events[:RECENT_ROWS]:
+            local = fields.Datetime.context_timestamp(self, e["date"])
+            result.append({**e, "date": local.strftime("%d/%m/%Y %H:%M")})
+        return result
 
     # ------------------------------------------------------------------ drill-down
     @api.model
@@ -184,6 +408,57 @@ class PartnerDashboard(models.Model):
             "target": "current",
         })
         action.pop("path", None)
+        return action
+
+    @api.model
+    def action_tp_partner_open_segment(self, kind, value=None, filters=None):
+        """Open the directory narrowed to one chart segment (role slice, specialty, province) or the
+        leaders' "subcontractors to watch" table, with the same filters as the dashboard."""
+        filters = dict(filters or {})
+        if kind not in SEGMENT_KINDS:
+            raise UserError(self.env._("Phân đoạn không hợp lệ."))
+        scope = self._tp_dash_scope(filters)
+        xmlid, name = "tp_partner.action_partners", "Đối tác"
+        if kind == "role":
+            role = self.env["tp.partner.role"].browse(int(value)).exists()
+            if not role:
+                raise UserError(self.env._("Vai trò không còn tồn tại."))
+            domain, name = scope & Domain("tp_partner_role_ids", "in", role.ids), role.name
+        elif kind == "specialty":
+            specialty = self.env["tp.partner.specialty"].browse(int(value)).exists()
+            if not specialty:
+                raise UserError(self.env._("Lĩnh vực không còn tồn tại."))
+            xmlid = "tp_partner.action_partners_subcontractor"
+            domain = scope & Domain("tp_partner_role_ids.code", "=", ROLE_SUBCONTRACTOR) & Domain(
+                "tp_specialty_ids", "in", specialty.ids)
+            name = f"Nhà thầu phụ — {specialty.name}"
+        elif kind == "province":
+            state = self.env["res.country.state"].browse(int(value)).exists()
+            if not state:
+                raise UserError(self.env._("Tỉnh / thành không còn tồn tại."))
+            domain, name = scope & Domain("state_id", "=", state.id), f"Đối tác — {state.name}"
+        else:
+            if not self._tp_is_manager():
+                raise AccessError(self.env._("Chỉ lãnh đạo xem danh sách nhà thầu phụ cần lưu ý."))
+            xmlid, domain, name = ("tp_partner.action_partners_subcontractor",
+                                   self._tp_dash_watch_domain(scope), "Nhà thầu phụ cần lưu ý")
+        action = self.env["ir.actions.actions"]._for_xml_id(xmlid)
+        context = safe_eval(action.get("context") or "{}", {"uid": self.env.uid})
+        action.update({"name": name, "display_name": name, "domain": list(domain), "context": context,
+                       "target": "current"})
+        action.pop("path", None)
+        return action
+
+    @api.model
+    def action_tp_partner_open_record(self, partner_id):
+        """Open one directory partner in the profile form (/app/doi-tac/<id>)."""
+        partner = self.browse(int(partner_id)).exists()
+        if not partner or not partner.tp_in_directory:
+            raise UserError(self.env._("Đối tác không còn trong danh bạ."))
+        partner.check_access("read")
+        action = self.env["ir.actions.actions"]._for_xml_id("tp_partner.action_partners")
+        form = self.env.ref("tp_partner.partner_directory_form").id
+        action.update({"res_id": partner.id, "view_mode": "form", "views": [[form, "form"]], "target": "current"})
         return action
 
     @api.model

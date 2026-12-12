@@ -89,7 +89,7 @@ class TestPartnerDashboard(PartnerCommon):
             self.assertIsInstance(cards[key]["value"], int)
         for key in ("documents", "activities"):
             self.assertEqual(cards[key], {"key": key, "access": False})
-        self.assertEqual(payload["rights"], {"editor": False, "manager": False, "create": False})
+        self.assertEqual(payload["rights"], {"editor": False, "manager": False, "create": False, "finance": False})
         text = str(payload)
         for secret in ("value_total", "contract_value", "evaluation", "score"):
             self.assertNotIn(secret, text)

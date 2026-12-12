@@ -154,6 +154,8 @@ Thay app CRM-001 (phễu cơ hội). `/app/crm-co-hoi` không còn trong điều
 | 64 | **Thẻ** | Khách hàng & Đối tác | `tp_partner.menu_tags` | `tp_partner.action_tags` | `/app/doi-tac-the` | `/app/doi-tac/the` | `base.group_system` | — |
 | 65 | **Đánh giá nhà thầu phụ** (P2) | Khách hàng & Đối tác | `tp_partner.menu_evaluations` | `tp_partner.action_evaluations`<br>*(model: `tp.partner.evaluation`)* | `/app/doi-tac-danh-gia` | `/app/doi-tac/danh-gia` | Xem: người sửa danh bạ; tạo/sửa: lãnh đạo | Chi tiết: `/app/doi-tac/danh-gia/<id>` |
 | 66 | **Lĩnh vực chuyên môn** (P2) | Khách hàng & Đối tác | `tp_partner.menu_specialties` | `tp_partner.action_specialties` | `/app/doi-tac-linh-vuc` | `/app/doi-tac/linh-vuc` | `base.group_system` | — |
+| 67 | **Báo cáo đối tác** (P3) | Khách hàng & Đối tác | `tp_partner.menu_report_partners` | `tp_partner.action_report_partners` | `/app/doi-tac-bao-cao` | `/app/doi-tac/bao-cao` | `tp_partner.group_partner_manager` | Pivot / biểu đồ / danh sách |
+| 68 | **Báo cáo đánh giá nhà thầu phụ** (P3) | Khách hàng & Đối tác | `tp_partner.menu_report_evaluations` | `tp_partner.action_report_evaluations`<br>*(model: `tp.partner.evaluation`)* | `/app/doi-tac-bao-cao-danh-gia` | `/app/doi-tac/bao-cao-danh-gia` | `tp_partner.group_partner_manager` | Pivot / biểu đồ / danh sách |
 
 ---
 

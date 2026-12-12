@@ -63,6 +63,24 @@ Sau khi phát hành: warm bundle và grep marker `partner_evaluations`, `tp_spec
 
 Rollback P2: đưa app về bản P1 `rel-20261212-004` bằng `tp_env_ctl.ps1 rollback -Target prod -Mode app -ToRelease rel-20261212-004`. Bảng/cột mới để lại, code P1 bỏ qua; cron P2 trỏ tới phương thức không còn nên phải tắt: `UPDATE ir_cron SET active = false WHERE id = (SELECT res_id FROM ir_model_data WHERE module = 'tp_partner' AND name = 'ir_cron_document_expiry_reminder');`. Cần trả dữ liệu nguyên trạng thì khôi phục backup trước nâng cấp ghi trong biên nhận.
 
+## P3 — dashboard đầy đủ, báo cáo, thẻ Trang chủ
+
+| Module | Trước (P2) | Sau (P3) |
+| :--- | :--- | :--- |
+| `tp_partner` | 20.0.1.1.0 | 20.0.1.2.0 (biểu đồ, bảng, hoạt động gần đây, Báo cáo pivot/graph, thẻ Home) |
+| `tp_branding` | 20.0.2.10.5 | 20.0.2.10.6 (route `/app/doi-tac/bao-cao`, `/app/doi-tac/bao-cao-danh-gia`) |
+
+```powershell
+scripts/tp_env_ctl.ps1 deploy-dev -Ref origin/dev -Modules tp_partner,tp_branding
+scripts/tp_env_ctl.ps1 release-prod -ReleaseTag <tag> -CommitSha <sha> -ApprovedBy USER-STANDING-20261208-TPD-AUTO -Modules tp_partner,tp_branding
+```
+
+Nâng cấp thêm 4 cột lưu `tp_partner_evaluation.value_*` (tính lại từ điểm sẵn có), view pivot/graph, 2 action và menu Báo cáo. Không đổi dữ liệu nghiệp vụ. `tp_web_home` không đổi: thẻ đi qua hook `_tp_home_extra_cards` đã có.
+
+Sau khi phát hành: warm bundle và grep marker `o_tp_pd_columns`, `action_tp_partner_open_segment`; log 0 ERROR.
+
+Rollback P3: `tp_env_ctl.ps1 rollback -Target prod -Mode app -ToRelease <tag P2>`; các cột `value_*` để lại, code P2 bỏ qua; menu Báo cáo và view pivot đánh giá còn trong DB nhưng view đó dùng cột `value_*` mà code P2 không khai báo, nên lưu trữ menu Báo cáo: `UPDATE ir_ui_menu SET active=false WHERE id IN (SELECT res_id FROM ir_model_data WHERE module='tp_partner' AND name IN ('menu_group_reports','menu_report_partners','menu_report_evaluations'));`.
+
 ## Biên nhận P1
 
 - DEV `e721c90a` (CHG-20261212-012): health 200, log deploy 0 ERROR.
