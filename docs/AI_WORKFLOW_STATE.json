@@ -1,13 +1,13 @@
 {
   "schema_version": 1,
   "scope_version": 1,
-  "updated_at": "2026-12-12T09:20:34.315013+00:00",
-  "last_change_id": "CHG-20261212-011",
-  "code_digest": "ba677792b5e1b5bb8a5a73de37f8f21274ad6c6c85973dc031bb64f9daa9c51c",
-  "code_file_count": 1015,
+  "updated_at": "2026-12-12T11:56:19.870206+00:00",
+  "last_change_id": "CHG-20261212-012",
+  "code_digest": "b088ebed6860c70da7dd7ca9183562c14d65ea3b45d7dfa5d8cc6f409534059e",
+  "code_file_count": 1044,
   "documentation": {
-    "docs/PROJECT_STATUS.md": "01056f2e7f2729beeee3d29e39eec603200dd7b6bc35b1c50da8816d3d5b5b1f",
-    "docs/CHANGELOG.md": "47b9e17b61d2526e826725f4cf08334e729e107405c29d3c01ff33fb37f8d2fb",
+    "docs/PROJECT_STATUS.md": "475946e2d4ef845b548614ad0ec34e25021625cdbd2f1911517bf48bef9e3ff6",
+    "docs/CHANGELOG.md": "91fa1110b26575223915ab4f139a04693ba0bc0a497e338f43149d23fccd9c97",
     "AGENTS.md": "a2663b4bb80336bd94814fff6af458594046b409d08ccdff70d51798c4c51c28",
     "README_TANPHAT.md": "405fa341eb32b5cfa3d590f5ba8c68dc181026c7cfc2a851dbfd37fb27bc9bf2",
     "docs/AI_CHANGE_WORKFLOW.md": "4ddfe38288530a0998e9e298d567046a8365281eb59d3c5f0cb7573d3949992d",
@@ -20,6 +20,6 @@
     "docs/architecture/TP_PRODUCT_NAMING.md": "fee6aa742efdf781e2aa78ae3110630aac25b36e179b650dbe330e0577636e5c"
   },
   "reported_checks": [
-    "docs-only prompt"
+    "tp_partner 17/17; bridge+kd_workspace+web_home+contract+branding 290 run, only pre-existing dev_review title failures; browser 1440/1024/390/320"
   ]
 }

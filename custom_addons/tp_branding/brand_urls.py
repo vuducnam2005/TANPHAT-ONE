@@ -8,6 +8,7 @@ returned unchanged so nothing here can turn into an open redirect.
 """
 
 from odoo.addons.tp_branding.brand_routes import (
+    get_route_by_detail_base,
     get_route_by_native_slug,
     get_route_by_url,
 )
@@ -100,10 +101,13 @@ def canonical_app_path(path):
         parts = sub.split('/')
         if len(parts) >= 2 and (parts[-1].isdigit() or parts[-1] in ('new', 'tao-moi')):
             base_path = APP_PATH + '/' + '/'.join(parts[:-1])
+            suffix = '/tao-moi' if parts[-1] in ('new', 'tao-moi') else '/' + parts[-1]
+            # CRM-002: /app/doi-tac/<id> is a record URL even though /app/doi-tac is a dashboard.
+            if get_route_by_detail_base(base_path):
+                return base_path + suffix
             base_route = get_route_by_url(base_path)
             if base_route and base_route.get('has_detail'):
-                suffix = '/tao-moi' if parts[-1] in ('new', 'tao-moi') else '/' + parts[-1]
-                return base_route['url'] + suffix
+                return (base_route.get('detail_base') or base_route['url']) + suffix
         first_slug = parts[0]
         route = get_route_by_native_slug(first_slug)
         if route:

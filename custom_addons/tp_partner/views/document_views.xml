@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="partner_document_list" model="ir.ui.view">
+        <field name="name">tp.partner.document.list</field>
+        <field name="model">tp.partner.document</field>
+        <field name="arch" type="xml">
+            <list string="Tài liệu năng lực" js_class="tp_partner_list" class="tp_partner_table" decoration-danger="expiry_state == 'expired'"
+                  decoration-warning="expiry_state == 'expiring'">
+                <field name="partner_id"/>
+                <field name="doc_type"/>
+                <field name="number"/>
+                <field name="issue_date" optional="hide"/>
+                <field name="expiry_date"/>
+                <field name="days_left" invisible="expiry_state == 'no_expiry'"/>
+                <field name="expiry_state" widget="badge" decoration-danger="expiry_state == 'expired'"
+                       decoration-warning="expiry_state == 'expiring'" decoration-success="expiry_state == 'valid'"/>
+                <field name="attachment_name" optional="show"/>
+            </list>
+        </field>
+    </record>
+    <record id="partner_document_form" model="ir.ui.view">
+        <field name="name">tp.partner.document.form</field>
+        <field name="model">tp.partner.document</field>
+        <field name="arch" type="xml">
+            <form string="Tài liệu năng lực">
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="partner_id" options="{'no_create': True}"/>
+                            <field name="doc_type"/>
+                            <field name="number"/>
+                        </group>
+                        <group>
+                            <field name="issue_date"/>
+                            <field name="expiry_date"/>
+                            <field name="expiry_state" widget="badge" invisible="not expiry_date"/>
+                        </group>
+                    </group>
+                    <group>
+                        <field name="attachment" filename="attachment_name"/>
+                        <field name="attachment_name" invisible="1"/>
+                        <field name="note"/>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+    <record id="partner_document_search" model="ir.ui.view">
+        <field name="name">tp.partner.document.search</field>
+        <field name="model">tp.partner.document</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="partner_id"/>
+                <field name="number"/>
+                <field name="doc_type"/>
+                <field name="expiry_state"/>
+                <field name="expiry_date"/>
+                <filter name="q_attention" string="Sắp / đã hết hạn" domain="[('expiry_state', 'in', ['expiring', 'expired'])]"/>
+                <filter name="q_expired" string="Đã hết hạn" domain="[('expiry_state', '=', 'expired')]"/>
+                <filter name="q_expiring" string="Hết hạn trong 30 ngày" domain="[('expiry_state', '=', 'expiring')]"/>
+                <separator/>
+                <filter name="inactive" string="Đã lưu trữ" domain="[('active', '=', False)]"/>
+                <group>
+                    <filter name="g_type" string="Loại tài liệu" context="{'group_by': 'doc_type'}"/>
+                    <filter name="g_partner" string="Đối tác" context="{'group_by': 'partner_id'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+</odoo>

@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- CRM-002: the CRM app root (kept for Home tile and rights) becomes "Khách hàng & Đối tác".
+         Every internal user sees it (Q1); its default screen is the Overview. The CRM-001 pipeline
+         menus are archived where they are defined (tp_crm_project_bridge). -->
+    <record id="crm.crm_menu_root" model="ir.ui.menu">
+        <field name="action" ref="action_dashboard"/>
+        <field name="group_ids" eval="[Command.link(ref('base.group_user'))]"/>
+    </record>
+
+    <menuitem id="menu_overview" name="Tổng quan" parent="crm.crm_menu_root" action="action_dashboard" sequence="1"/>
+
+    <menuitem id="menu_group_directory" name="Danh bạ" parent="crm.crm_menu_root" sequence="10"/>
+    <menuitem id="menu_partners_all" name="Tất cả đối tác" parent="menu_group_directory" action="action_partners" sequence="1"/>
+    <menuitem id="menu_partners_customer" name="Khách hàng / Chủ đầu tư" parent="menu_group_directory" action="action_partners_customer" sequence="2"/>
+    <menuitem id="menu_partners_contractor" name="Tổng thầu &amp; Liên danh" parent="menu_group_directory" action="action_partners_contractor" sequence="3"/>
+    <menuitem id="menu_partners_subcontractor" name="Nhà thầu phụ" parent="menu_group_directory" action="action_partners_subcontractor" sequence="4"/>
+    <menuitem id="menu_partners_supplier" name="Nhà cung cấp &amp; Tư vấn" parent="menu_group_directory" action="action_partners_supplier" sequence="5"/>
+    <menuitem id="menu_contacts" name="Người liên hệ" parent="menu_group_directory" action="action_contacts" sequence="6"/>
+
+    <menuitem id="menu_group_follow" name="Theo dõi" parent="crm.crm_menu_root" sequence="20"
+              groups="tp_partner.group_partner_editor"/>
+    <menuitem id="menu_partner_activities" name="Việc cần làm" parent="menu_group_follow" action="action_partner_activities" sequence="1" groups="tp_partner.group_partner_editor"/>
+    <menuitem id="menu_documents" name="Hồ sơ năng lực sắp hết hạn" parent="menu_group_follow" action="action_documents" sequence="2" groups="tp_partner.group_partner_editor"/>
+
+    <menuitem id="menu_group_config" name="Cấu hình" parent="crm.crm_menu_root" sequence="90" groups="base.group_system"/>
+    <menuitem id="menu_roles" name="Vai trò đối tác" parent="menu_group_config" action="action_roles" sequence="1" groups="base.group_system"/>
+    <menuitem id="menu_tags" name="Thẻ" parent="menu_group_config" action="action_tags" sequence="3" groups="base.group_system"/>
+
+    <!-- App name in every installed language (CRM ships its own translations of "CRM"). -->
+    <function model="res.partner" name="_tp_partner_apply_labels"/>
+</odoo>

@@ -1035,7 +1035,7 @@ describe("Unified 9-dot Navbar App Switcher (UI-APPS-001)", () => {
         expect(allTitles.includes("TP Projects — Dự án cầu đường")).toBe(true);
         expect(allTitles.includes("Danh mục công việc")).toBe(true);
         expect(allTitles.includes("Quản lý dự án & Nhiệm vụ")).toBe(true);
-        expect(allTitles.includes("CRM — Cơ hội kinh doanh")).toBe(true);
+        expect(allTitles.includes("Khách hàng & Đối tác")).toBe(true);
         expect(allTitles.includes("TANPHAT")).toBe(false);
 
         // Category tab filtering + search combination (NAV-GROUPS-001: one tab per group)

@@ -623,6 +623,123 @@ export const ROUTE_DEFINITIONS = [
         aliases: [],
     },
 
+    // 4b. Khách hàng & Đối tác (doi-tac) — CRM-002. detail_base: records open at /app/doi-tac/<id>.
+    {
+        url: "/app/doi-tac",
+        action_xml_id: "tp_partner.action_dashboard",
+        action_tag: "tp_partner.dashboard",
+        native_slug: "doi-tac",
+        name: "Khách hàng & Đối tác — Tổng quan",
+        module: "tp_partner",
+        has_detail: false,
+        aliases: ["/app/doi-tac/tong-quan"],
+    },
+    {
+        url: "/app/doi-tac/danh-ba",
+        action_xml_id: "tp_partner.action_partners",
+        model: "res.partner",
+        native_slug: "doi-tac-danh-ba",
+        name: "Tất cả đối tác",
+        module: "tp_partner",
+        has_detail: true,
+        detail_base: "/app/doi-tac",
+        aliases: ["/app/doi-tac-danh-ba"],
+    },
+    {
+        url: "/app/doi-tac/khach-hang",
+        action_xml_id: "tp_partner.action_partners_customer",
+        model: "res.partner",
+        native_slug: "doi-tac-khach-hang",
+        name: "Khách hàng / Chủ đầu tư",
+        module: "tp_partner",
+        has_detail: true,
+        detail_base: "/app/doi-tac",
+        aliases: [],
+    },
+    {
+        url: "/app/doi-tac/tong-thau-lien-danh",
+        action_xml_id: "tp_partner.action_partners_contractor",
+        model: "res.partner",
+        native_slug: "doi-tac-tong-thau",
+        name: "Tổng thầu & Liên danh",
+        module: "tp_partner",
+        has_detail: true,
+        detail_base: "/app/doi-tac",
+        aliases: [],
+    },
+    {
+        url: "/app/doi-tac/thau-phu",
+        action_xml_id: "tp_partner.action_partners_subcontractor",
+        model: "res.partner",
+        native_slug: "doi-tac-thau-phu",
+        name: "Nhà thầu phụ",
+        module: "tp_partner",
+        has_detail: true,
+        detail_base: "/app/doi-tac",
+        aliases: [],
+    },
+    {
+        url: "/app/doi-tac/nha-cung-cap-tu-van",
+        action_xml_id: "tp_partner.action_partners_supplier",
+        model: "res.partner",
+        native_slug: "doi-tac-nha-cung-cap",
+        name: "Nhà cung cấp & Tư vấn",
+        module: "tp_partner",
+        has_detail: true,
+        detail_base: "/app/doi-tac",
+        aliases: [],
+    },
+    {
+        url: "/app/doi-tac/nguoi-lien-he",
+        action_xml_id: "tp_partner.action_contacts",
+        model: "res.partner",
+        native_slug: "doi-tac-nguoi-lien-he",
+        name: "Người liên hệ",
+        module: "tp_partner",
+        has_detail: true,
+        aliases: [],
+    },
+    {
+        url: "/app/doi-tac/viec-can-lam",
+        action_xml_id: "tp_partner.action_partner_activities",
+        model: "mail.activity",
+        native_slug: "doi-tac-viec-can-lam",
+        name: "Việc cần làm với đối tác",
+        module: "tp_partner",
+        has_detail: false,
+        aliases: [],
+    },
+    {
+        url: "/app/doi-tac/ho-so-nang-luc",
+        action_xml_id: "tp_partner.action_documents",
+        model: "tp.partner.document",
+        native_slug: "doi-tac-ho-so-nang-luc",
+        name: "Hồ sơ năng lực & tài liệu",
+        module: "tp_partner",
+        has_detail: true,
+        aliases: [],
+    },
+    {
+        url: "/app/doi-tac/vai-tro",
+        action_xml_id: "tp_partner.action_roles",
+        model: "tp.partner.role",
+        native_slug: "doi-tac-vai-tro",
+        name: "Vai trò đối tác",
+        module: "tp_partner",
+        has_detail: false,
+        aliases: [],
+    },
+    {
+        url: "/app/doi-tac/the",
+        action_xml_id: "tp_partner.action_tags",
+        model: "res.partner.category",
+        native_slug: "doi-tac-the",
+        name: "Thẻ đối tác",
+        module: "tp_partner",
+        has_detail: false,
+        aliases: [],
+    },
+
     // 5. Thiết bị (thiet-bi)
     {
         url: "/app/thiet-bi/tong-quan",
@@ -1689,6 +1806,8 @@ export const MODEL_FALLBACK_URLS = {
     "tp.equipment.import.batch": "/app/thiet-bi/nhap-du-lieu",
     "tp.equipment.import.line": "/app/thiet-bi/dong-nguon-cho",
     "tp.equipment.import.alias": "/app/thiet-bi/anh-xa-nguon",
+    "tp.partner.document": "/app/doi-tac/ho-so-nang-luc",
+    "tp.partner.role": "/app/doi-tac/vai-tro",
     "tp.report.plan": "/app/bao-cao/muc-tieu",
     "tp.report.document": "/app/bao-cao/ca-nhan",
     "tp.report.directive": "/app/bao-cao/viec-can-xu-ly",
@@ -1893,8 +2012,9 @@ export function parseBrandedUrl(pathname) {
         const lastPart = parts.at(-1);
         const basePath = "/" + parts.slice(0, -1).join("/");
 
-        let matchedRoute = null;
-        for (const r of ROUTE_DEFINITIONS) {
+        // CRM-002: a shorter record base (detail_base) wins over a screen at the same path.
+        let matchedRoute = ROUTE_DEFINITIONS.find((r) => r.detail_base === basePath && r.has_detail) || null;
+        for (const r of matchedRoute ? [] : ROUTE_DEFINITIONS) {
             if (r.url === basePath) {
                 matchedRoute = r;
                 break;
@@ -1913,7 +2033,7 @@ export function parseBrandedUrl(pathname) {
                     route: matchedRoute,
                     resId: "new",
                     isNew: true,
-                    canonicalUrl: `${matchedRoute.url}/tao-moi`,
+                    canonicalUrl: `${matchedRoute.detail_base || matchedRoute.url}/tao-moi`,
                 };
             }
             if (/^\d+$/.test(lastPart)) {
@@ -1922,7 +2042,7 @@ export function parseBrandedUrl(pathname) {
                     route: matchedRoute,
                     resId: numericId,
                     isNew: false,
-                    canonicalUrl: `${matchedRoute.url}/${numericId}`,
+                    canonicalUrl: `${matchedRoute.detail_base || matchedRoute.url}/${numericId}`,
                 };
             }
         }
@@ -1986,11 +2106,12 @@ export function buildBrandedUrl(route, options = {}) {
         return null;
     }
     const { resId, isNew } = options;
+    const detailBase = route.detail_base || route.url;
     if ((isNew || resId === "new") && route.has_detail) {
-        return `${route.url}/tao-moi`;
+        return `${detailBase}/tao-moi`;
     }
     if (typeof resId === "number" && route.has_detail) {
-        return `${route.url}/${resId}`;
+        return `${detailBase}/${resId}`;
     }
     return route.url;
 }

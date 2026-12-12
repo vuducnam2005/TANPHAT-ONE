@@ -1,6 +1,6 @@
 # CRM-001 — Kế hoạch chức năng và giao diện CRM (gọn theo nghiệp vụ TPD)
 
-> **Thay thế 12/12/2026:** người dùng bỏ hướng phễu cơ hội; CRM làm lại thành Khách hàng & Đối tác theo [CRM-002](../prompts/CLAUDE_CRM_002_PARTNER_DIRECTORY.md).
+> **Thay thế 12/12/2026:** người dùng bỏ hướng phễu cơ hội; CRM làm lại thành Khách hàng & Đối tác theo [CRM-002](../prompts/CLAUDE_CRM_002_PARTNER_DIRECTORY.md); thiết kế: [CRM_002_DESIGN.md](CRM_002_DESIGN.md). Menu phễu đã được lưu trữ (model và dữ liệu giữ nguyên).
 
 Ngày 12/12/2026. Trạng thái **P1 `rel-20261212-001`, P2+P3 `rel-20261212-002` DEPLOYED_PRODUCTION — CHG-20261212-001/002 (`tp_crm_project_bridge 20.0.1.1.0`); P2+P3_IMPLEMENTED — CHG-20261212-005 (`tp_crm_project_bridge 20.0.1.3.0`, `tp_kd_workspace 20.0.1.12.1`) theo các câu 2–5 đã chốt ở mục 9; KPI Trang chủ của P3 chờ người dùng đồng ý đổi bố cục Trang chủ**.
 Runbook: [CRM_001_DEPLOY_AND_ROLLBACK.md](../../ops/runbooks/CRM_001_DEPLOY_AND_ROLLBACK.md).

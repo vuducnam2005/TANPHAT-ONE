@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- CRM-002 Q1 (12/12/2026): every internal user reads the basic directory (base.group_user ACL);
+         KH-KD, leaders and admins create/edit; evaluations and the blacklist are leaders/admins only.
+         Roles are mapped through implied groups; no real account is added to a group here. -->
+    <record id="privilege_partner" model="res.groups.privilege">
+        <field name="name">Khách hàng &amp; Đối tác</field>
+        <field name="category_id" ref="base.module_category_services"/>
+    </record>
+    <record id="group_partner_editor" model="res.groups">
+        <field name="name">Tạo / sửa đối tác</field>
+        <field name="privilege_id" ref="privilege_partner"/>
+        <field name="implied_ids" eval="[Command.link(ref('base.group_user'))]"/>
+        <field name="comment">KH-KD: tạo và sửa đối tác bên ngoài, người liên hệ, tài liệu năng lực.</field>
+    </record>
+    <record id="group_partner_manager" model="res.groups">
+        <field name="name">Lãnh đạo — đánh giá và danh sách đen</field>
+        <field name="privilege_id" ref="privilege_partner"/>
+        <field name="implied_ids" eval="[Command.link(ref('group_partner_editor'))]"/>
+        <field name="comment">Lãnh đạo / quản trị: thêm đánh giá nhà thầu phụ, đưa vào hoặc gỡ khỏi danh sách đen, xem toàn bộ tổng quan.</field>
+    </record>
+
+    <!-- Existing role groups → partner rights. -->
+    <record id="tp_kd_workspace.group_scoped_staff" model="res.groups">
+        <field name="implied_ids" eval="[Command.link(ref('group_partner_editor'))]"/>
+    </record>
+    <record id="sales_team.group_sale_salesman" model="res.groups">
+        <field name="implied_ids" eval="[Command.link(ref('group_partner_editor'))]"/>
+    </record>
+    <record id="sales_team.group_sale_manager" model="res.groups">
+        <field name="implied_ids" eval="[Command.link(ref('group_partner_manager'))]"/>
+    </record>
+    <record id="base.group_system" model="res.groups">
+        <field name="implied_ids" eval="[Command.link(ref('group_partner_manager'))]"/>
+    </record>
+</odoo>

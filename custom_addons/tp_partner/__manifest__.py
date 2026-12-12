@@ -1,0 +1,41 @@
+{
+    "name": "TPD Holding — Khách hàng & Đối tác",
+    "summary": "Danh bạ khách hàng, đối tác, nhà thầu phụ: vai trò, trạng thái hợp tác, hồ sơ 360 và tổng quan (CRM-002)",
+    "version": "20.0.1.0.0",
+    "license": "LGPL-3",
+    "author": "Tan Phat JSC",
+    "category": "Sales/CRM",
+    # tp_kd_workspace owns tp.project.participation and tp.allocation; it does not depend on
+    # tp_partner, so depending on it here creates no cycle (CRM-002 §10).
+    "depends": ["contacts", "crm", "tp_web_home", "tp_contract", "tp_crm_project_bridge", "tp_kd_workspace"],
+    "data": [
+        "security/partner_security.xml",
+        "security/ir.access.csv",
+        "data/partner_data.xml",
+        "views/role_views.xml",
+        "views/document_views.xml",
+        "views/partner_views.xml",
+        "views/actions.xml",
+        "views/menus.xml",
+    ],
+    "assets": {
+        "web.assets_backend": [
+            "tp_partner/static/src/prefs.js",
+            "tp_partner/static/src/back_fallbacks.js",
+            "tp_partner/static/src/sidebar/sidebar.js",
+            "tp_partner/static/src/sidebar/sidebar.xml",
+            "tp_partner/static/src/sidebar/sidebar.scss",
+            "tp_partner/static/src/list/filter_profiles.js",
+            "tp_partner/static/src/list/partner_list.js",
+            "tp_partner/static/src/list/partner_list.xml",
+            "tp_partner/static/src/list/partner_list.scss",
+            "tp_partner/static/src/list/table.scss",
+            "tp_partner/static/src/dashboard/dashboard.js",
+            "tp_partner/static/src/dashboard/dashboard.xml",
+            "tp_partner/static/src/dashboard/dashboard.scss",
+        ],
+    },
+    "post_init_hook": "post_init_hook",
+    "installable": True,
+    "application": False,
+}

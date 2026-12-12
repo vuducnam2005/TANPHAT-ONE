@@ -16,6 +16,7 @@ Shared specification between backend and frontend.
 #   model: Target res_model (if ir.actions.act_window)
 #   native_slug: Legacy or single-slug path in ir.actions.actions.path (if any)
 #   has_detail: True if screen supports /<id> and /tao-moi
+#   detail_base: optional shorter base for record URLs (CRM-002: /app/doi-tac/<id>)
 #   aliases: Legacy or shorthand URLs that canonicalize to this URL
 ROUTE_DEFINITIONS = [
     {
@@ -639,6 +640,126 @@ ROUTE_DEFINITIONS = [
         "name": "Hồ sơ năng lực và chứng chỉ",
         "module": "tp_kd_workspace",
         "has_detail": True,
+        "aliases": [],
+    },
+
+    # ------------------------------------------------------------------
+    # 4b. Khách hàng & Đối tác (doi-tac) — CRM-002
+    # detail_base: record URLs of every directory list are /app/doi-tac/<id>.
+    # ------------------------------------------------------------------
+    {
+        "url": "/app/doi-tac",
+        "action_xml_id": "tp_partner.action_dashboard",
+        "action_tag": "tp_partner.dashboard",
+        "native_slug": "doi-tac",
+        "name": "Khách hàng & Đối tác — Tổng quan",
+        "module": "tp_partner",
+        "has_detail": False,
+        "aliases": ["/app/doi-tac/tong-quan"],
+    },
+    {
+        "url": "/app/doi-tac/danh-ba",
+        "action_xml_id": "tp_partner.action_partners",
+        "model": "res.partner",
+        "native_slug": "doi-tac-danh-ba",
+        "name": "Tất cả đối tác",
+        "module": "tp_partner",
+        "has_detail": True,
+        "detail_base": "/app/doi-tac",
+        "aliases": ["/app/doi-tac-danh-ba"],
+    },
+    {
+        "url": "/app/doi-tac/khach-hang",
+        "action_xml_id": "tp_partner.action_partners_customer",
+        "model": "res.partner",
+        "native_slug": "doi-tac-khach-hang",
+        "name": "Khách hàng / Chủ đầu tư",
+        "module": "tp_partner",
+        "has_detail": True,
+        "detail_base": "/app/doi-tac",
+        "aliases": [],
+    },
+    {
+        "url": "/app/doi-tac/tong-thau-lien-danh",
+        "action_xml_id": "tp_partner.action_partners_contractor",
+        "model": "res.partner",
+        "native_slug": "doi-tac-tong-thau",
+        "name": "Tổng thầu & Liên danh",
+        "module": "tp_partner",
+        "has_detail": True,
+        "detail_base": "/app/doi-tac",
+        "aliases": [],
+    },
+    {
+        "url": "/app/doi-tac/thau-phu",
+        "action_xml_id": "tp_partner.action_partners_subcontractor",
+        "model": "res.partner",
+        "native_slug": "doi-tac-thau-phu",
+        "name": "Nhà thầu phụ",
+        "module": "tp_partner",
+        "has_detail": True,
+        "detail_base": "/app/doi-tac",
+        "aliases": [],
+    },
+    {
+        "url": "/app/doi-tac/nha-cung-cap-tu-van",
+        "action_xml_id": "tp_partner.action_partners_supplier",
+        "model": "res.partner",
+        "native_slug": "doi-tac-nha-cung-cap",
+        "name": "Nhà cung cấp & Tư vấn",
+        "module": "tp_partner",
+        "has_detail": True,
+        "detail_base": "/app/doi-tac",
+        "aliases": [],
+    },
+    {
+        "url": "/app/doi-tac/nguoi-lien-he",
+        "action_xml_id": "tp_partner.action_contacts",
+        "model": "res.partner",
+        "native_slug": "doi-tac-nguoi-lien-he",
+        "name": "Người liên hệ",
+        "module": "tp_partner",
+        "has_detail": True,
+        "aliases": [],
+    },
+    {
+        "url": "/app/doi-tac/viec-can-lam",
+        "action_xml_id": "tp_partner.action_partner_activities",
+        "model": "mail.activity",
+        "native_slug": "doi-tac-viec-can-lam",
+        "name": "Việc cần làm với đối tác",
+        "module": "tp_partner",
+        "has_detail": False,
+        "aliases": [],
+    },
+    {
+        "url": "/app/doi-tac/ho-so-nang-luc",
+        "action_xml_id": "tp_partner.action_documents",
+        "model": "tp.partner.document",
+        "native_slug": "doi-tac-ho-so-nang-luc",
+        "name": "Hồ sơ năng lực & tài liệu",
+        "module": "tp_partner",
+        "has_detail": True,
+        "aliases": [],
+    },
+    {
+        "url": "/app/doi-tac/vai-tro",
+        "action_xml_id": "tp_partner.action_roles",
+        "model": "tp.partner.role",
+        "native_slug": "doi-tac-vai-tro",
+        "name": "Vai trò đối tác",
+        "module": "tp_partner",
+        "has_detail": False,
+        "aliases": [],
+    },
+    {
+        "url": "/app/doi-tac/the",
+        "action_xml_id": "tp_partner.action_tags",
+        "model": "res.partner.category",
+        "native_slug": "doi-tac-the",
+        "name": "Thẻ đối tác",
+        "module": "tp_partner",
+        "has_detail": False,
         "aliases": [],
     },
 
@@ -1724,6 +1845,8 @@ MODEL_FALLBACK_URLS = {
     "tp.equipment.import.batch": "/app/thiet-bi/nhap-du-lieu",
     "tp.equipment.import.line": "/app/thiet-bi/dong-nguon-cho",
     "tp.equipment.import.alias": "/app/thiet-bi/anh-xa-nguon",
+    "tp.partner.document": "/app/doi-tac/ho-so-nang-luc",
+    "tp.partner.role": "/app/doi-tac/vai-tro",
     "tp.report.plan": "/app/bao-cao/muc-tieu",
     "tp.report.document": "/app/bao-cao/ca-nhan",
     "tp.report.directive": "/app/bao-cao/viec-can-xu-ly",
@@ -1773,6 +1896,15 @@ def get_route_by_url(path):
         for alias in r.get("aliases", []):
             if alias == clean:
                 return r
+    return None
+
+
+def get_route_by_detail_base(path):
+    """First route whose record URLs live under ``path`` (``detail_base``), e.g. /app/doi-tac."""
+    clean = (path or "").rstrip("/") or "/"
+    for r in ROUTE_DEFINITIONS:
+        if r.get("detail_base") == clean and r.get("has_detail"):
+            return r
     return None
 
 

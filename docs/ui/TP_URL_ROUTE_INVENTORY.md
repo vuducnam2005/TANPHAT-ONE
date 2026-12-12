@@ -135,6 +135,26 @@ Hệ thống TANPHAT ONE bao gồm 6 nhóm phân hệ nghiệp vụ chính và p
 
 ---
 
+### 2.9. Phân hệ Khách hàng & Đối tác (`doi-tac` — `tp_partner` 20.0.1.0.0, CRM-002)
+
+Thay app CRM-001 (phễu cơ hội). `/app/crm-co-hoi` không còn trong điều hướng: menu Cơ hội, Hoạt động, Báo cáo phễu và Cấu hình giai đoạn đã được lưu trữ (action và dữ liệu vẫn giữ để rollback). Hồ sơ đối tác của mọi danh sách mở tại `/app/doi-tac/<id>` (khóa `detail_base` trong `tp_branding/brand_routes.py` và `brand_routes.js`).
+
+| STT | Tên hiển thị | Phân hệ | Menu XML ID | Action XML ID / Tag | URL cũ / Alias | URL chuẩn mới | Quyền truy cập | Trang con / Biến thể |
+| :---: | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| 54 | **Tổng quan đối tác** | Khách hàng & Đối tác | `crm.crm_menu_root`, `tp_partner.menu_overview` | `tp_partner.action_dashboard`<br>*(tag: `tp_partner.dashboard`)* | `/app/doi-tac/tong-quan` | `/app/doi-tac` | Mọi người dùng nội bộ (thẻ 5–6 cho người sửa danh bạ) | — |
+| 55 | **Tất cả đối tác** | Khách hàng & Đối tác | `tp_partner.menu_partners_all` | `tp_partner.action_partners`<br>*(model: `res.partner`)* | `/app/doi-tac-danh-ba` | `/app/doi-tac/danh-ba` | Xem: mọi người dùng nội bộ; tạo/sửa: KH-KD, kinh doanh, lãnh đạo | - Chi tiết: `/app/doi-tac/<id>`<br>- Tạo mới: `/app/doi-tac/tao-moi` |
+| 56 | **Khách hàng / Chủ đầu tư** | Khách hàng & Đối tác | `tp_partner.menu_partners_customer` | `tp_partner.action_partners_customer` | `/app/doi-tac-khach-hang` | `/app/doi-tac/khach-hang` | Như trên | Chi tiết: `/app/doi-tac/<id>` |
+| 57 | **Tổng thầu & Liên danh** | Khách hàng & Đối tác | `tp_partner.menu_partners_contractor` | `tp_partner.action_partners_contractor` | `/app/doi-tac-tong-thau` | `/app/doi-tac/tong-thau-lien-danh` | Như trên | Chi tiết: `/app/doi-tac/<id>` |
+| 58 | **Nhà thầu phụ** | Khách hàng & Đối tác | `tp_partner.menu_partners_subcontractor` | `tp_partner.action_partners_subcontractor` | `/app/doi-tac-thau-phu` | `/app/doi-tac/thau-phu` | Như trên | Chi tiết: `/app/doi-tac/<id>` |
+| 59 | **Nhà cung cấp & Tư vấn** | Khách hàng & Đối tác | `tp_partner.menu_partners_supplier` | `tp_partner.action_partners_supplier` | `/app/doi-tac-nha-cung-cap` | `/app/doi-tac/nha-cung-cap-tu-van` | Như trên | Chi tiết: `/app/doi-tac/<id>` |
+| 60 | **Người liên hệ** | Khách hàng & Đối tác | `tp_partner.menu_contacts` | `tp_partner.action_contacts`<br>*(model: `res.partner`)* | `/app/doi-tac-nguoi-lien-he` | `/app/doi-tac/nguoi-lien-he` | Như trên | Chi tiết: `/app/doi-tac/nguoi-lien-he/<id>` |
+| 61 | **Việc cần làm** | Khách hàng & Đối tác | `tp_partner.menu_partner_activities` | `tp_partner.action_partner_activities`<br>*(model: `mail.activity`)* | `/app/doi-tac-viec-can-lam` | `/app/doi-tac/viec-can-lam` | Người sửa danh bạ | — |
+| 62 | **Hồ sơ năng lực sắp hết hạn** | Khách hàng & Đối tác | `tp_partner.menu_documents` | `tp_partner.action_documents`<br>*(model: `tp.partner.document`)* | `/app/doi-tac-ho-so-nang-luc` | `/app/doi-tac/ho-so-nang-luc` | Người sửa danh bạ | Chi tiết: `/app/doi-tac/ho-so-nang-luc/<id>` |
+| 63 | **Vai trò** | Khách hàng & Đối tác | `tp_partner.menu_roles` | `tp_partner.action_roles` | `/app/doi-tac-vai-tro` | `/app/doi-tac/vai-tro` | `base.group_system` | — |
+| 64 | **Thẻ** | Khách hàng & Đối tác | `tp_partner.menu_tags` | `tp_partner.action_tags` | `/app/doi-tac-the` | `/app/doi-tac/the` | `base.group_system` | — |
+
+---
+
 ## 3. Quy tắc ánh xạ tương thích ngược (Backward Compatibility Mapping)
 
 Để đảm bảo người dùng mở các bookmark cũ, liên kết trong email hoặc chatter không gặp lỗi, hệ thống tự động nhận diện và chuẩn hoá các định danh cũ:
@@ -154,4 +174,5 @@ Hệ thống TANPHAT ONE bao gồm 6 nhóm phân hệ nghiệp vụ chính và p
 | `/app/users` | Nhận diện alias Danh sách người dùng | `/app/quan-tri/tai-khoan` |
 | `/app/apps` | Nhận diện alias Danh sách ứng dụng | `/app/quan-tri/ung-dung` |
 | `/app/companies` | Nhận diện alias Danh sách công ty | `/app/quan-tri/cong-ty` |
+| `/app/doi-tac/thau-phu/12` | Hồ sơ đối tác mở từ một danh sách vai trò | `/app/doi-tac/12` |
 | `/web#action=528&id=44` | Chuyển đổi từ hash URL cũ Odoo native | `/app/nhan-su/nhan-vien/44` |

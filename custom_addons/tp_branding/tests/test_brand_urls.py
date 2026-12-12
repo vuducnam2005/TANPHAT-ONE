@@ -108,6 +108,7 @@ class TestBrandUrls(BaseCase):
             '/app/cham-cong',
             '/app/khkd',
             '/app/thiet-bi',
+            '/app/doi-tac',
             '/app/de-nghi',
             '/app/bao-cao',
             '/app/ca-nhan',
@@ -230,6 +231,15 @@ class TestBrandUrls(BaseCase):
         self.assertIsNone(
             get_route_by_action_xml_id('tp_hr_workspace.action_public_overview').get('action_tag'),
         )
+
+    def test_partner_record_urls_use_detail_base(self):
+        """CRM-002: partner records live at /app/doi-tac/<id> while /app/doi-tac is the dashboard."""
+        self.assertEqual(canonical_app_path('/app/doi-tac'), '/app/doi-tac')
+        self.assertEqual(canonical_app_path('/app/doi-tac/12'), '/app/doi-tac/12')
+        self.assertEqual(canonical_app_path('/app/doi-tac/new'), '/app/doi-tac/tao-moi')
+        self.assertEqual(canonical_app_path('/app/doi-tac/thau-phu/7'), '/app/doi-tac/7')
+        self.assertEqual(canonical_app_path('/app/doi-tac/ho-so-nang-luc/3'), '/app/doi-tac/ho-so-nang-luc/3')
+        self.assertEqual(canonical_app_path('/app/doi-tac-danh-ba'), '/app/doi-tac/danh-ba')
 
     def test_canonical_app_path(self):
         """Aliases (including legacy /app/nhan-su/cham-cong/...) canonicalize to business route URLs."""

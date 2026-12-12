@@ -1,0 +1,46 @@
+# CRM-002 — Triển khai và rollback "Khách hàng & Đối tác"
+
+## Module và phiên bản (P1)
+
+| Module | Trước | Sau |
+| :--- | :--- | :--- |
+| `tp_partner` (mới) | — | 20.0.1.0.0 |
+| `tp_crm_project_bridge` | 20.0.1.3.0 | 20.0.1.4.0 (lưu trữ menu phễu) |
+| `tp_web_home` | 20.0.3.4.6 | 20.0.3.4.7 (bỏ thẻ "Cơ hội đang mở", đổi nhãn app) |
+| `tp_branding` | 20.0.2.10.3 | 20.0.2.10.4 (route `/app/doi-tac`, `detail_base`) |
+| `tp_kd_workspace` | 20.0.1.12.1 | không đổi (chỉ sửa test menu, không cần nâng) |
+
+## Triển khai
+
+```powershell
+scripts/tp_env_ctl.ps1 deploy-dev -Ref origin/dev -InstallModules tp_partner -Modules tp_crm_project_bridge,tp_web_home,tp_branding
+scripts/tp_env_ctl.ps1 release-prod -ReleaseTag <tag> -CommitSha <sha> -ApprovedBy USER-STANDING-20261208-TPD-AUTO -InstallModules tp_partner -Modules tp_crm_project_bridge,tp_web_home,tp_branding
+```
+
+`tp_partner` là module mới, nên truyền qua `-InstallModules` (`tp_env_ctl` chạy `-i`); Production đã có sẵn mọi phụ thuộc (`crm`, `contacts`, `tp_contract`, `tp_kd_workspace 20.0.1.12.1`, `tp_crm_project_bridge`) nên chỉ cài thêm `tp_partner`. Khi cài, hook đăng ký đối tác từ hợp đồng, quan hệ dự án và khoán thầu phụ đã có: có ghi dữ liệu, nên phải có bản sao lưu trước khi nâng cấp (release-prod tự làm).
+
+Sau khi phát hành:
+
+1. Warm bundle `web.assets_web` và grep marker `o_tp_partner_sidebar`, `tp_partner.dashboard`.
+2. Mở `/app/doi-tac` bằng tài khoản QA: thấy sidebar và 6 thẻ KPI; Home có ô "Khách hàng & Đối tác".
+3. Log: 0 ERROR; header `X-TP-Release` đúng tag.
+
+## Rollback
+
+1. Đưa app về `rel-20261212-003` (bản trước CRM-002) bằng quy trình rollback tiêu chuẩn của `tp_env_ctl`.
+2. Gỡ `tp_partner` không xóa model gốc. Nếu không gỡ được ngay, mở lại menu phễu (dữ liệu và action vẫn còn):
+
+   ```sql
+   -- Chỉ khi cần mở lại phễu CRM-001 mà chưa rollback code
+   UPDATE ir_ui_menu SET active = true WHERE id IN (
+     SELECT res_id FROM ir_model_data WHERE model = 'ir.ui.menu' AND (module, name) IN (
+       ('crm','menu_crm_opportunities'),('crm','res_partner_menu_customer'),('crm','crm_lead_menu_my_activities'),
+       ('crm','crm_menu_report'),('crm','crm_opportunity_report_menu'),('crm','crm_menu_config'),
+       ('crm','menu_crm_lead_stage_act'),('crm','menu_crm_lead_categ'),('crm','menu_crm_lost_reason'),
+       ('crm','crm_team_config'),('crm','crm_team_member_config'),('crm','crm_config_settings_menu'),
+       ('tp_crm_project_bridge','menu_crm_service_types'),('tp_crm_project_bridge','menu_crm_report_result'),
+       ('tp_crm_project_bridge','menu_crm_report_lost')));
+   ```
+
+3. Schema có thay đổi: cột mới trên `res_partner` (`tp_partner_code`, `tp_cooperation_state`, `tp_blacklist_reason`, `tp_owner_user_id`, `tp_main_contact_id`, `tp_in_directory`), bảng `tp_partner_role`, `tp_partner_role_rel`, `tp_partner_document`. Code cũ bỏ qua các cột này. Nếu cần trả dữ liệu nguyên trạng, khôi phục từ bản sao lưu trước nâng cấp mà release-prod ghi trong receipt.
+4. Không xóa cột hoặc model CRM-001. Không chép dữ liệu DEV lên Production.
