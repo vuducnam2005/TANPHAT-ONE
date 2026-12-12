@@ -1,5 +1,9 @@
 # TPD Holding — Nhật ký thay đổi
 
+## CHG-20261212-010 — 2026-12-12 — Biên nhận Production rel-20261212-003 (thẻ CRM Trang chủ)
+
+- Production `rel-20261212-003 / 6781d632` (= `main 237c77b4` + thẻ Cơ hội đang mở cho lãnh đạo, trùng DEV `74a37e09`): backup trước nâng cấp `C:\TANPHAT-backups\prod-env\20261212T155445` (dump 10 834 000 bytes / 17 472 TOC, SHA A818A28A…E71967DB8; filestore SHA 9E31F17E…0299CBD62); nâng `tp_web_home 20.0.3.4.6`. `tpdholding.vn/web/health` 200, `X-TP-Env: production`, `X-TP-Release: 6781d632`; log ERROR/CRITICAL 15 phút 0. Warm bundle: `/web/assets/ddc2b4e/web.assets_web.min.js` 200 (chứa `data-card-count`), `/web/assets/70cc5cf/web.assets_web.min.css` 200 (chứa `theme-teal`). VM admin Running. Rollback: `tp_env_ctl.ps1 rollback -Target prod -Mode app -ToRelease rel-20261212-002` (không đổi schema; có backup trên nếu cần). Căn cứ `USER-STANDING-20261208-TPD-AUTO`. Chưa xem bằng trình duyệt trên Production.
+
 ## CHG-20261212-008 — 2026-12-12 — CRM-001 P3: thẻ Cơ hội đang mở trên Trang chủ cho lãnh đạo
 
 - CRM-001 P3 thẻ Trang chủ cho lãnh đạo (người dùng chọn "Thêm cho lãnh đạo"): `tp_web_home 20.0.3.4.6` thêm thẻ thứ 5 **Cơ hội đang mở** (số cơ hội đang mở + "Phễu <giá trị> ₫" dạng gọn tỷ/triệu, bấm mở CRM › Cơ hội) chỉ cho người có `sales_team.group_sale_manager`, ở cả chế độ admin và nhân viên; đọc bằng quyền người dùng, không đọc được tiền thì chỉ hiện số. Lưới thẻ 5 cột trên desktop (>1200px) khi có 5 thẻ, màu teal. Test local `tp_web_home` 22/22 (thêm `TestHomeCrmCard`); trình duyệt local 1440×900 với tài khoản QA lãnh đạo: 5 thẻ một hàng, bấm thẻ mở CRM, báo cáo Thắng / thua mở được.
