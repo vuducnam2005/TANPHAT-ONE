@@ -219,5 +219,5 @@ suất PLS vẫn được Odoo tính ngầm nhưng đã ẩn khỏi form/danh s�
 - Tỷ lệ thắng dùng trường lưu `tp_win_rate` (100 khi thắng, 0 khi khác) với phép gộp trung bình; test so với truy
   vấn SQL độc lập.
 - Nhân viên KH-KD không có menu/action báo cáo; tiền vẫn theo quyền gốc.
-- **Chưa làm:** thẻ KPI "Cơ hội đang mở / Giá trị phễu" trên Trang chủ — Trang chủ đang dùng bố cục 4 thẻ theo vai
-  trò đã chốt (CHG-20261211-013); thêm thẻ CRM là đổi bố cục đó nên chờ người dùng đồng ý.
+- Thẻ KPI Trang chủ (người dùng chọn "Thêm cho lãnh đạo", CHG-20261212-008): thẻ thứ 5 **Cơ hội đang mở** kèm giá trị phễu,
+  chỉ cho Quản lý bán hàng; lưới 5 cột trên desktop.

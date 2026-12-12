@@ -1,5 +1,9 @@
 # TPD Holding — Nhật ký thay đổi
 
+## CHG-20261212-008 — 2026-12-12 — CRM-001 P3: thẻ Cơ hội đang mở trên Trang chủ cho lãnh đạo
+
+- CRM-001 P3 thẻ Trang chủ cho lãnh đạo (người dùng chọn "Thêm cho lãnh đạo"): `tp_web_home 20.0.3.4.6` thêm thẻ thứ 5 **Cơ hội đang mở** (số cơ hội đang mở + "Phễu <giá trị> ₫" dạng gọn tỷ/triệu, bấm mở CRM › Cơ hội) chỉ cho người có `sales_team.group_sale_manager`, ở cả chế độ admin và nhân viên; đọc bằng quyền người dùng, không đọc được tiền thì chỉ hiện số. Lưới thẻ 5 cột trên desktop (>1200px) khi có 5 thẻ, màu teal. Test local `tp_web_home` 22/22 (thêm `TestHomeCrmCard`); trình duyệt local 1440×900 với tài khoản QA lãnh đạo: 5 thẻ một hàng, bấm thẻ mở CRM, báo cáo Thắng / thua mở được.
+
 ## CHG-20261212-007 — 2026-12-12 — Biên nhận Production rel-20261212-002 (CRM-001 P2+P3)
 
 - Production `rel-20261212-002 / 237c77b4` (= `main 3891fd10` + CRM-001 P2+P3 trùng DEV `5e9d9e91`): backup trước nâng cấp `C:\TANPHAT-backups\prod-env\20261212T151926` (dump 10 915 684 bytes / 17 427 TOC, SHA 846B42F5…D91E625C; filestore SHA 57CDE615…F80768B1); nâng `tp_crm_project_bridge 20.0.1.3.0`, `tp_kd_workspace 20.0.1.12.1`. `tpdholding.vn/web/health` 200, `X-TP-Env: production`, `X-TP-Release: 237c77b4`; log ERROR/CRITICAL 15 phút 0; kiểm chỉ đọc: đúng phiên bản, 5 loại dịch vụ, cột `tp_service_type_id`/`tp_win_rate`. Không đổi JS/CSS nên không cần warm bundle. VM admin Running trước/sau. Rollback: `tp_env_ctl.ps1 rollback -Target prod -Mode data -FromBackup <thư mục trên>` rồi `-Mode app -ToRelease rel-20261212-001`. Căn cứ `USER-STANDING-20261208-TPD-AUTO`. Chưa kiểm trên trình duyệt Production; nhân viên KH-KD thật thấy CRM khi đã có nhóm KH-KD scoped staff, là thành viên đội KH-KD và nhân sự của phòng KH-KD (4 người hiện có đều thỏa).
