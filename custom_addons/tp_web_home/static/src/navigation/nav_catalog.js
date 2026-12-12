@@ -334,14 +334,14 @@ export const NAV_GROUPS = [
     },
     {
         key: "crm",
-        label: "CRM",
-        tooltip: "CRM — Cơ hội kinh doanh và khách hàng tiềm năng",
-        description: "Pipeline khách hàng tiềm năng và cơ hội bán hàng.",
-        homeIcon: "trending-up",
+        label: "Khách hàng & Đối tác",
+        tooltip: "Khách hàng & Đối tác — chủ đầu tư, tổng thầu, nhà thầu phụ, nhà cung cấp",
+        description: "Danh bạ khách hàng, đối tác và nhà thầu phụ của TPD Holding.",
+        homeIcon: "contact",
         palette: "crm",
         kind: "app",
-        menu: "crm.menu_crm_opportunities",
-        aliases: "crm co hoi kinh doanh pipeline lead sales khach hang tiem nang",
+        menu: "crm.crm_menu_root",
+        aliases: "khach hang doi tac chu dau tu tong thau lien danh nha thau phu nha cung cap tu van crm partner",
     },
 ];
 

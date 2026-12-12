@@ -163,7 +163,7 @@
       </list>
     </field>
   </record>
-  <menuitem id="menu_crm_service_types" name="Loại dịch vụ" parent="crm.crm_menu_config"
+  <menuitem id="menu_crm_service_types" active="False" name="Loại dịch vụ" parent="crm.crm_menu_config"
             action="action_crm_service_types" sequence="15" groups="sales_team.group_sale_manager"/>
 
   <!-- Point the CRM actions at the P2 views. -->

@@ -1,0 +1,6 @@
+id,name,model_id,group_id/id,operation,domain
+partner_role_user,Partner roles readable,tp.partner.role,base.group_user,r,
+partner_role_admin,Partner roles managed by admins,tp.partner.role,base.group_system,cu,
+partner_directory_editor_create,Directory editors create external partners,res.partner,tp_partner.group_partner_editor,cu,"['|', ('tp_partner_code', '!=', False), ('parent_id.tp_partner_code', '!=', False)]"
+partner_directory_manager_delete,Directory managers delete partners without history,res.partner,tp_partner.group_partner_manager,d,"['|', ('tp_partner_code', '!=', False), ('parent_id.tp_partner_code', '!=', False)]"
+partner_document_editor,Partner documents for directory editors,tp.partner.document,tp_partner.group_partner_editor,crud,

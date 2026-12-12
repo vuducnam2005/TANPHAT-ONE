@@ -1,5 +1,9 @@
 # TPD Holding — Nhật ký thay đổi
 
+## CHG-20261212-013 — 2026-12-12 — Gói phát hành Production CRM-002 P1
+
+- Gói phát hành Production `rel-20261212-004` = `main 6781d632` + CRM-002 P1 trùng DEV `e721c90a` (CHG-20261212-012): cài mới `tp_partner 20.0.1.0.0`, nâng `tp_crm_project_bridge 20.0.1.4.0`, `tp_web_home 20.0.3.4.7`, `tp_branding 20.0.2.10.4`. Production đã có sẵn các phụ thuộc (`crm`, `contacts`, `tp_contract`, `tp_kd_workspace 20.0.1.12.1`). DEV đã deploy `e721c90a`: cài `tp_partner`, health 200, `X-TP-Env: dev-review`, `X-TP-Release: e721c90a`, log deploy 0 ERROR. Phát hành `-InstallModules tp_partner -Modules tp_crm_project_bridge,tp_web_home,tp_branding`, có backup, warm asset bundle sau phát hành; căn cứ `USER-STANDING-20261208-TPD-AUTO`. Rollback: `rel-20261212-003` theo [runbook](../ops/runbooks/CRM_002_DEPLOY_AND_ROLLBACK.md).
+
 ## CHG-20261212-009 — 2026-12-12 — Gói phát hành Production rel-20261212-003 (thẻ CRM Trang chủ)
 
 - Gói phát hành Production `rel-20261212-003` = `main 237c77b4` + `tp_web_home 20.0.3.4.6` (thẻ Cơ hội đang mở cho lãnh đạo) trùng DEV `74a37e09`; DEV đã deploy: health 200, `X-TP-Release 74a37e09`, log deploy 0 ERROR. Phát hành `-Modules tp_web_home`, có backup, warm asset bundle sau phát hành; căn cứ `USER-STANDING-20261208-TPD-AUTO`.

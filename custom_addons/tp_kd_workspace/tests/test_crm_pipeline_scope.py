@@ -145,5 +145,6 @@ class TestCrmPipelineScope(TransactionCase):
         self.assertIn(root.id, menus.search([('id', '=', root.id)])._filter_visible_menus().ids)
         visible = menus.search([('parent_id', '=', root.id)])._filter_visible_menus()
         names = set(visible.mapped(lambda m: m.get_external_id()[m.id]))
-        self.assertEqual(names, {'crm.menu_crm_opportunities', 'crm.res_partner_menu_customer',
+        # CRM-002: the pipeline menus are archived; the app now opens "Khách hàng & Đối tác" (tp_partner).
+        self.assertFalse(names & {'crm.menu_crm_opportunities', 'crm.res_partner_menu_customer',
             'crm.crm_lead_menu_my_activities'})

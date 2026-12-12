@@ -1,0 +1,109 @@
+// CRM-002 directory header: role count chips. Scoped to .o_tp_partner_* classes.
+$tp-pt-chip-colors: (
+    0: #8a9bb0, 1: #d9534f, 2: #e8853b, 3: #e6b800, 4: #3b82c4, 5: #8e44ad,
+    6: #d4627b, 7: #2a9d8f, 8: #23527c, 9: #b5376b, 10: #3d9a50, 11: #7b5ea7,
+);
+
+.o_tp_partner_roles {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin: 0 8px 6px 0;
+}
+.o_tp_partner_roles_note {
+    color: #b45309;
+    font-size: 13px;
+}
+.o_tp_partner_role_chip {
+    --pt-chip: #8a9bb0;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 32px;
+    padding: 2px 12px;
+    border: 1px solid #d9e2ec;
+    border-radius: 999px;
+    background: #fff;
+    color: #334e68;
+    font-size: 13px;
+    transition: border-color 150ms, background-color 150ms, color 150ms;
+    b {
+        color: #1f2937;
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+    }
+    &:hover:not(:disabled) {
+        border-color: var(--pt-chip);
+        background: #f6f9fc;
+    }
+    &.is-active {
+        border-color: var(--pt-chip);
+        background: color-mix(in srgb, var(--pt-chip) 12%, #fff);
+        color: #102a43;
+        font-weight: 600;
+    }
+    &:disabled {
+        cursor: default;
+        opacity: 0.7;
+    }
+    &:focus-visible {
+        outline: 2px solid #255f85;
+        outline-offset: 2px;
+    }
+    @each $index, $color in $tp-pt-chip-colors {
+        &[data-color="#{$index}"] {
+            --pt-chip: #{$color};
+        }
+    }
+}
+.o_tp_partner_role_dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--pt-chip);
+}
+.o_tp_partner_page_size {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0 6px;
+    font-size: 13px;
+    color: #52677d;
+    select {
+        min-height: 32px;
+        border: 1px solid #c3cfdc;
+        border-radius: 6px;
+        padding: 0 6px;
+        background: #fff;
+    }
+}
+.o_tp_partner_display_options {
+    position: relative;
+    summary {
+        cursor: pointer;
+        font-size: 13px;
+        color: #255f85;
+        padding: 4px 6px;
+    }
+    &[open] > :not(summary) {
+        margin-top: 4px;
+    }
+}
+.o_tp_partner_codeline {
+    color: #52677d;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+}
+@media (max-width: 767px) {
+    .o_tp_partner_roles {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        max-width: 100%;
+        padding-bottom: 2px;
+    }
+    .o_tp_partner_role_chip {
+        min-height: 44px;
+        flex: 0 0 auto;
+    }
+}

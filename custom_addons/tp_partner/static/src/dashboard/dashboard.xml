@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+
+    <t t-name="tp_partner.Dashboard">
+        <div class="o_tp_partner_dash" t-att-class="{'is-loading': this.state.loading}"
+             t-att-aria-busy="(this.state.loading) ? 'true' : 'false'">
+            <t t-set="d" t-value="this.state.data"/>
+
+            <header class="o_tp_pd_head">
+                <div class="o_tp_pd_heading">
+                    <h1>Tổng quan Khách hàng &amp; Đối tác</h1>
+                    <p class="o_tp_pd_sub">
+                        <t t-if="d">Cập nhật lúc <b t-out="d.updated_at"/> · trong phạm vi quyền của bạn</t>
+                        <t t-else="">Số liệu trong phạm vi quyền của bạn</t>
+                    </p>
+                </div>
+                <div class="o_tp_pd_toolbar" role="toolbar" aria-label="Thao tác Tổng quan">
+                    <div t-if="d and d.owner_mode and d.rights.manager" class="o_tp_partner_seg" role="radiogroup" aria-label="Người phụ trách">
+                        <button type="button" role="radio" t-att-aria-checked="(d.owner_mode === 'me') ? 'true' : 'false'"
+                                t-att-class="{'is-on': d.owner_mode === 'me'}" t-on-click="() => this.setFilter('owner', 'me')">Tôi</button>
+                        <button type="button" role="radio" t-att-aria-checked="(d.owner_mode === 'all') ? 'true' : 'false'"
+                                t-att-class="{'is-on': d.owner_mode === 'all'}" t-on-click="() => this.setFilter('owner', 'all')">Tất cả</button>
+                    </div>
+                    <span t-elif="d and d.owner_mode === 'me'" class="o_tp_pd_scope">Đối tác tôi phụ trách</span>
+                    <button t-if="d and d.rights.create" type="button" class="btn btn-primary o_tp_pd_create" t-on-click="() => this.createPartner()">
+                        <i class="oi" data-icon="add" aria-hidden="true"/><span class="o_tp_pd_btn_text"> Thêm đối tác</span>
+                    </button>
+                    <button type="button" class="btn btn-secondary o_tp_pd_refresh" t-on-click="() => this.reload()"
+                            t-att-disabled="this.state.loading" title="Tải lại số liệu" aria-label="Làm mới">
+                        <i class="oi" data-icon="refresh" aria-hidden="true"/><span class="o_tp_pd_btn_text"> Làm mới</span>
+                    </button>
+                </div>
+            </header>
+
+            <div t-if="this.state.error" class="o_tp_pd_alert" role="alert">
+                <i class="oi" data-icon="warning" aria-hidden="true"/>
+                <span><t t-if="d">Đang hiện số liệu lúc <t t-out="d.updated_at"/>. </t><t t-out="this.state.error"/></span>
+                <button type="button" class="btn btn-link" t-on-click="() => this.reload()">Thử làm mới</button>
+            </div>
+
+            <!-- First load: skeleton. -->
+            <section t-if="!d and this.state.loading" class="o_tp_pd_kpis" aria-label="Đang tải số liệu">
+                <div t-foreach="this.skeleton" t-as="k" t-key="k" class="o_tp_pd_kpi is-skeleton" aria-hidden="true">
+                    <span class="o_tp_pd_sk o_tp_pd_sk_label"/>
+                    <span class="o_tp_pd_sk o_tp_pd_sk_value"/>
+                    <span class="o_tp_pd_sk o_tp_pd_sk_note"/>
+                </div>
+            </section>
+
+            <!-- No directory partner yet. -->
+            <section t-elif="d and d.empty" class="o_tp_pd_empty" role="status">
+                <i class="oi" data-icon="handshake" aria-hidden="true"/>
+                <h2>Chưa có đối tác nào</h2>
+                <p>Danh bạ chỉ gồm khách hàng, đối tác, nhà thầu phụ, nhà cung cấp và đơn vị tư vấn bên ngoài.</p>
+                <button t-if="d.rights.create" type="button" class="btn btn-primary" t-on-click="() => this.createPartner()">Thêm đối tác</button>
+            </section>
+
+            <section t-elif="d" class="o_tp_pd_kpis" aria-label="Chỉ số chính">
+                <button t-foreach="this.cards()" t-as="card" t-key="card.key" type="button"
+                        class="o_tp_pd_kpi" t-att-data-kpi="card.key" t-att-data-tone="this.cardTone(card)"
+                        t-att-class="{'is-denied': !card.access, 'is-opening': this.state.opening === card.key}"
+                        t-att-disabled="!card.access" t-att-aria-label="card.meta.label"
+                        t-on-click="() => this.openCard(card)">
+                    <span class="o_tp_pd_kpi_top">
+                        <span class="o_tp_pd_kpi_label" t-out="card.meta.label"/>
+                        <i class="oi o_tp_pd_kpi_icon" t-att-data-icon="card.access ? card.meta.icon : 'lock'" aria-hidden="true"/>
+                    </span>
+                    <span t-if="card.access" class="o_tp_pd_kpi_value" t-out="card.value"/>
+                    <span t-else="" class="o_tp_pd_kpi_value is-denied">—</span>
+                    <span class="o_tp_pd_kpi_note" t-out="this.cardNote(card)"/>
+                </button>
+            </section>
+        </div>
+    </t>
+
+</templates>

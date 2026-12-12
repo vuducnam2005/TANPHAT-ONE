@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="partner_role_list" model="ir.ui.view">
+        <field name="name">tp.partner.role.list</field>
+        <field name="model">tp.partner.role</field>
+        <field name="arch" type="xml">
+            <list string="Vai trò đối tác" editable="bottom" delete="0">
+                <field name="sequence" widget="handle"/>
+                <field name="name"/>
+                <field name="code"/>
+                <field name="color" widget="color_picker"/>
+                <field name="description"/>
+                <field name="active" widget="boolean_toggle"/>
+            </list>
+        </field>
+    </record>
+    <record id="partner_role_search" model="ir.ui.view">
+        <field name="name">tp.partner.role.search</field>
+        <field name="model">tp.partner.role</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name"/>
+                <field name="code"/>
+                <filter name="inactive" string="Đã lưu trữ" domain="[('active', '=', False)]"/>
+            </search>
+        </field>
+    </record>
+</odoo>

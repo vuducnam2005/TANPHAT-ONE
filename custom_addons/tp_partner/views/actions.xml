@@ -1,0 +1,158 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- CRM-002: every directory action carries tp_partner_directory (records created there join the
+         directory and get a DT-xxxx code) and the sidebar leaf hint tp_partner_leaf. -->
+    <record id="action_dashboard" model="ir.actions.client">
+        <field name="name">Tổng quan Khách hàng &amp; Đối tác</field>
+        <field name="tag">tp_partner.dashboard</field>
+        <field name="path">doi-tac</field>
+        <field name="context">{'tp_partner_leaf': 'tp_partner.menu_overview'}</field>
+    </record>
+
+    <record id="action_partners" model="ir.actions.act_window">
+        <field name="name">Tất cả đối tác</field>
+        <field name="path">doi-tac-danh-ba</field>
+        <field name="res_model">res.partner</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('tp_partner_code', '!=', False), ('parent_id', '=', False), ('tp_is_internal', '=', False)]</field>
+        <field name="context">{'tp_partner_directory': True, 'tp_filter_profile': 'partner_directory', 'tp_partner_leaf': 'tp_partner.menu_partners_all'}</field>
+        <field name="search_view_id" ref="partner_directory_search"/>
+        <field name="view_ids" eval="[Command.clear(),
+            Command.create({'sequence': 1, 'view_mode': 'list', 'view_id': ref('partner_directory_list')}),
+            Command.create({'sequence': 2, 'view_mode': 'form', 'view_id': ref('partner_directory_form')})]"/>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Chưa có đối tác nào.</p>
+            <p>Bấm <b>Mới</b> để thêm đối tác; mã DT-xxxx được cấp khi lưu.</p>
+        </field>
+    </record>
+
+    <record id="action_partners_customer" model="ir.actions.act_window">
+        <field name="name">Khách hàng / Chủ đầu tư</field>
+        <field name="path">doi-tac-khach-hang</field>
+        <field name="res_model">res.partner</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('tp_partner_code', '!=', False), ('parent_id', '=', False), ('tp_is_internal', '=', False), ('tp_partner_role_ids.code', '=', 'customer')]</field>
+        <field name="context">{'tp_partner_directory': True, 'tp_filter_profile': 'partner_directory', 'tp_partner_leaf': 'tp_partner.menu_partners_customer', 'tp_partner_default_roles': ['customer']}</field>
+        <field name="search_view_id" ref="partner_directory_search"/>
+        <field name="view_ids" eval="[Command.clear(),
+            Command.create({'sequence': 1, 'view_mode': 'list', 'view_id': ref('partner_directory_list')}),
+            Command.create({'sequence': 2, 'view_mode': 'form', 'view_id': ref('partner_directory_form')})]"/>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Chưa có khách hàng / chủ đầu tư nào.</p>
+            <p>Bấm <b>Mới</b> để thêm đối tác; mã DT-xxxx được cấp khi lưu.</p>
+        </field>
+    </record>
+
+    <record id="action_partners_contractor" model="ir.actions.act_window">
+        <field name="name">Tổng thầu &amp; Liên danh</field>
+        <field name="path">doi-tac-tong-thau</field>
+        <field name="res_model">res.partner</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('tp_partner_code', '!=', False), ('parent_id', '=', False), ('tp_is_internal', '=', False), ('tp_partner_role_ids.code', 'in', ['general_contractor', 'consortium'])]</field>
+        <field name="context">{'tp_partner_directory': True, 'tp_filter_profile': 'partner_directory', 'tp_partner_leaf': 'tp_partner.menu_partners_contractor', 'tp_partner_default_roles': ['general_contractor']}</field>
+        <field name="search_view_id" ref="partner_directory_search"/>
+        <field name="view_ids" eval="[Command.clear(),
+            Command.create({'sequence': 1, 'view_mode': 'list', 'view_id': ref('partner_directory_list')}),
+            Command.create({'sequence': 2, 'view_mode': 'form', 'view_id': ref('partner_directory_form')})]"/>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Chưa có tổng thầu hoặc đối tác liên danh nào.</p>
+            <p>Bấm <b>Mới</b> để thêm đối tác; mã DT-xxxx được cấp khi lưu.</p>
+        </field>
+    </record>
+
+    <record id="action_partners_subcontractor" model="ir.actions.act_window">
+        <field name="name">Nhà thầu phụ</field>
+        <field name="path">doi-tac-thau-phu</field>
+        <field name="res_model">res.partner</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('tp_partner_code', '!=', False), ('parent_id', '=', False), ('tp_is_internal', '=', False), ('tp_partner_role_ids.code', '=', 'subcontractor')]</field>
+        <field name="context">{'tp_partner_directory': True, 'tp_filter_profile': 'partner_directory', 'tp_partner_leaf': 'tp_partner.menu_partners_subcontractor', 'tp_partner_default_roles': ['subcontractor']}</field>
+        <field name="search_view_id" ref="partner_directory_search"/>
+        <field name="view_ids" eval="[Command.clear(),
+            Command.create({'sequence': 1, 'view_mode': 'list', 'view_id': ref('partner_directory_list')}),
+            Command.create({'sequence': 2, 'view_mode': 'form', 'view_id': ref('partner_directory_form')})]"/>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Chưa có nhà thầu phụ nào.</p>
+            <p>Bấm <b>Mới</b> để thêm đối tác; mã DT-xxxx được cấp khi lưu.</p>
+        </field>
+    </record>
+
+    <record id="action_partners_supplier" model="ir.actions.act_window">
+        <field name="name">Nhà cung cấp &amp; Tư vấn</field>
+        <field name="path">doi-tac-nha-cung-cap</field>
+        <field name="res_model">res.partner</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('tp_partner_code', '!=', False), ('parent_id', '=', False), ('tp_is_internal', '=', False), ('tp_partner_role_ids.code', 'in', ['supplier', 'consultant'])]</field>
+        <field name="context">{'tp_partner_directory': True, 'tp_filter_profile': 'partner_directory', 'tp_partner_leaf': 'tp_partner.menu_partners_supplier', 'tp_partner_default_roles': ['supplier']}</field>
+        <field name="search_view_id" ref="partner_directory_search"/>
+        <field name="view_ids" eval="[Command.clear(),
+            Command.create({'sequence': 1, 'view_mode': 'list', 'view_id': ref('partner_directory_list')}),
+            Command.create({'sequence': 2, 'view_mode': 'form', 'view_id': ref('partner_directory_form')})]"/>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Chưa có nhà cung cấp hoặc đơn vị tư vấn nào.</p>
+            <p>Bấm <b>Mới</b> để thêm đối tác; mã DT-xxxx được cấp khi lưu.</p>
+        </field>
+    </record>
+
+    <record id="action_contacts" model="ir.actions.act_window">
+        <field name="name">Người liên hệ</field>
+        <field name="path">doi-tac-nguoi-lien-he</field>
+        <field name="res_model">res.partner</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('parent_id.tp_partner_code', '!=', False), ('tp_is_internal', '=', False)]</field>
+        <field name="context">{'default_type': 'contact', 'tp_filter_profile': 'partner_contacts', 'tp_partner_leaf': 'tp_partner.menu_contacts'}</field>
+        <field name="search_view_id" ref="partner_contact_search"/>
+        <field name="view_ids" eval="[Command.clear(),
+            Command.create({'sequence': 1, 'view_mode': 'list', 'view_id': ref('partner_contact_list')}),
+            Command.create({'sequence': 2, 'view_mode': 'form', 'view_id': ref('partner_contact_form')})]"/>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Chưa có người liên hệ nào.</p>
+            <p>Thêm người liên hệ ở tab <b>Người liên hệ</b> của hồ sơ đối tác hoặc bấm <b>Mới</b>.</p>
+        </field>
+    </record>
+
+    <record id="action_partner_activities" model="ir.actions.act_window">
+        <field name="name">Việc cần làm</field>
+        <field name="path">doi-tac-viec-can-lam</field>
+        <field name="res_model">mail.activity</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('res_model', '=', 'res.partner')]</field>
+        <field name="context">{'tp_partner_leaf': 'tp_partner.menu_partner_activities', 'create': False}</field>
+        <field name="search_view_id" ref="mail.mail_activity_view_search"/>
+        <field name="view_ids" eval="[Command.clear(),
+            Command.create({'sequence': 1, 'view_mode': 'list', 'view_id': ref('mail.mail_activity_view_tree')})]"/>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Chưa có việc cần làm trên đối tác.</p>
+            <p>Lên lịch gọi điện, gặp gỡ hoặc gửi hồ sơ ngay trong khung trao đổi của hồ sơ đối tác.</p>
+        </field>
+    </record>
+
+    <record id="action_documents" model="ir.actions.act_window">
+        <field name="name">Hồ sơ năng lực sắp hết hạn</field>
+        <field name="path">doi-tac-ho-so-nang-luc</field>
+        <field name="res_model">tp.partner.document</field>
+        <field name="view_mode">list,form</field>
+        <field name="context">{'search_default_q_attention': 1, 'tp_filter_profile': 'partner_documents', 'tp_partner_leaf': 'tp_partner.menu_documents'}</field>
+        <field name="search_view_id" ref="partner_document_search"/>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Không có tài liệu năng lực nào sắp hết hạn.</p>
+            <p>Tài liệu được thêm ở tab <b>Năng lực &amp; tài liệu</b> của hồ sơ đối tác.</p>
+        </field>
+    </record>
+
+    <record id="action_roles" model="ir.actions.act_window">
+        <field name="name">Vai trò đối tác</field>
+        <field name="path">doi-tac-vai-tro</field>
+        <field name="res_model">tp.partner.role</field>
+        <field name="view_mode">list</field>
+        <field name="context">{'tp_partner_leaf': 'tp_partner.menu_roles', 'active_test': False}</field>
+    </record>
+
+    <record id="action_tags" model="ir.actions.act_window">
+        <field name="name">Thẻ đối tác</field>
+        <field name="path">doi-tac-the</field>
+        <field name="res_model">res.partner.category</field>
+        <field name="view_mode">list,form</field>
+        <field name="context">{'tp_partner_leaf': 'tp_partner.menu_tags'}</field>
+    </record>
+</odoo>

@@ -112,8 +112,8 @@
     </field>
   </record>
 
-  <menuitem id="menu_crm_report_result" name="Thắng / thua" parent="crm.crm_menu_report"
+  <menuitem id="menu_crm_report_result" active="False" name="Thắng / thua" parent="crm.crm_menu_report"
             action="action_crm_report_result" sequence="2" groups="sales_team.group_sale_manager"/>
-  <menuitem id="menu_crm_report_lost" name="Lý do thua" parent="crm.crm_menu_report"
+  <menuitem id="menu_crm_report_lost" active="False" name="Lý do thua" parent="crm.crm_menu_report"
             action="action_crm_report_lost" sequence="3" groups="sales_team.group_sale_manager"/>
 </odoo>
