@@ -1,6 +1,6 @@
 {
     "name": "TPD Holding — Kế hoạch Kinh doanh",
-    "version": "20.0.1.11.6",
+    "version": "20.0.1.12.1",
     "license": "LGPL-3",
     "author": "Tan Phat JSC",
     "depends": ["tp_contract", "tp_crm_project_bridge", "tp_web_home"],
@@ -8,6 +8,7 @@
         "security/staff_scope.xml",
         "security/ir.access.csv",
         "views/workspace.xml",
+        "views/crm_pipeline_views.xml",
         "views/opportunity_money.xml",
         "views/wbs.xml",
         "views/allocation.xml",

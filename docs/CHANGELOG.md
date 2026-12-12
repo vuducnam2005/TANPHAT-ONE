@@ -1,5 +1,9 @@
 # TPD Holding — Nhật ký thay đổi
 
+## CHG-20261212-005 — 2026-12-12 — CRM-001 P2 + P3
+
+- CRM-001 P2 + P3 (theo 4 lựa chọn người dùng chốt 12/12): `tp_crm_project_bridge 20.0.1.3.0`, `tp_kd_workspace 20.0.1.12.1`. P2: nhân viên KH-KD (nhóm `KH-KD scoped staff`, đồng thời là thành viên đội KH-KD và nhân sự HR của phòng đó) dùng CRM (Cơ hội/Khách hàng/Hoạt động), thấy cơ hội trước dự án của cả đội, chỉ sửa cơ hội mình phụ trách; trường Loại dịch vụ (5 loại mặc định, Cấu hình → Loại dịch vụ); không đặt được Thắng khi chưa có dự án, nút Chuyển thành dự án (chọn dự án có sẵn hoặc lập mới: quản trị nền tảng, hoặc HEAD qua `tp.kd.head.command` có nhật ký); đánh dấu thua/mở lại cho owner; form/list/kanban/tạo nhanh riêng cho CRM, ẩn xác suất; màn CRM không tải cột tiền với nhân viên KH-KD; nhật ký đổi giai đoạn của owner được ghi (không chứa tiền); bộ lọc Chưa có việc tiếp theo / Quá hạn quyết định. P3: Báo cáo Phễu cơ hội, Thắng / thua (tỷ lệ thắng `tp_win_rate`), Lý do thua, chỉ Quản lý bán hàng. Test local `tp_tanphat_test`: bridge 26/26, KH-KD + bridge 137 (lỗi duy nhất là test vừa sửa, chạy lại PASS); 342 test gồm HR/admin: 14 lỗi đều thuộc HR/admin do môi trường test (hết dải mã TP999, thiếu node Playwright, audit sót), không chạm CRM. Trình duyệt local với tài khoản QA nhân viên KH-KD: thấy 3 menu CRM, tạo nhanh cơ hội kèm Loại dịch vụ, form không tiền/xác suất; bỏ 4 trường rỗng mà form gốc luôn gửi khi tạo (`activity_ids`, `lead_properties`, `lost_reason_id`, `utm_reference`). Chưa làm: thẻ KPI CRM trên Trang chủ (chờ người dùng đồng ý đổi bố cục 4 thẻ).
+
 ## CHG-20261212-004 — 2026-12-12 — Sửa ký tự đường dẫn backup trong biên nhận CRM-001
 
 - Chỉ tài liệu; không đổi code/runtime.

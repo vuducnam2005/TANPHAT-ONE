@@ -1,6 +1,6 @@
 # CRM-001 — Kế hoạch chức năng và giao diện CRM (gọn theo nghiệp vụ TPD)
 
-Ngày 12/12/2026. Trạng thái **P1_DEPLOYED_PRODUCTION `rel-20261212-001` — CHG-20261212-001/002 (`tp_crm_project_bridge 20.0.1.1.0`); P2/P3 chờ người dùng chốt mục 9**.
+Ngày 12/12/2026. Trạng thái **P1_DEPLOYED_PRODUCTION `rel-20261212-001` — CHG-20261212-001/002 (`tp_crm_project_bridge 20.0.1.1.0`); P2+P3_IMPLEMENTED — CHG-20261212-005 (`tp_crm_project_bridge 20.0.1.3.0`, `tp_kd_workspace 20.0.1.12.1`) theo các câu 2–5 đã chốt ở mục 9; KPI Trang chủ của P3 chờ người dùng đồng ý đổi bố cục Trang chủ**.
 Runbook: [CRM_001_DEPLOY_AND_ROLLBACK.md](../../ops/runbooks/CRM_001_DEPLOY_AND_ROLLBACK.md).
 Yêu cầu: "lên kế hoạch viết chức năng và giao diện cho CRM, bỏ những thứ không cần thiết".
 Ảnh người dùng gửi: màn `CRM — Cơ hội kinh doanh` (kanban rỗng, menu Bán hàng/Báo cáo/Cấu hình,
@@ -196,3 +196,28 @@ Chatter: trao đổi, hoạt động (gọi, gặp, gửi hồ sơ năng lực),
    QLDA…)?
 5. **Thắng mà chưa có dự án**: bắt buộc gắn/lập dự án ngay, hay cho phép "Thắng — chờ lập dự án"?
 6. Lưu trữ team `Bán hàng` mặc định, gom về một đội KH-KD?
+
+### 9.1 Người dùng đã chốt (12/12/2026, cho P2)
+
+| Câu | Quyết định | Cách làm trong P2 |
+|---|---|---|
+| 2. Ai dùng | **KH-KD + lãnh đạo** | Menu CRM (Cơ hội, Khách hàng, Hoạt động) mở cho nhóm `KH-KD scoped staff`; Báo cáo/Cấu hình vẫn chỉ Quản lý bán hàng. Phòng khác không thấy CRM. |
+| 3. Phạm vi xem | **Cả đội KH-KD** | Nhân viên thấy mọi cơ hội trước dự án của đội KH-KD mình; **chỉ sửa cơ hội mình phụ trách**. "Đội" = vừa là thành viên đội KH-KD, vừa là nhân sự của phòng KH-KD đó trong HR — chỉ là thành viên đội thì không đủ (giữ nguyên nguyên tắc bảo mật KH-KD). Tiền vẫn theo quyền tài chính KH-KD: màn CRM không tải cột tiền cho nhân viên KH-KD. |
+| 4. Loại dịch vụ | **Có, danh mục mặc định** | Trường `Loại dịch vụ` (Khảo sát, Thiết kế, Thẩm tra, Giám sát, Tư vấn QLDA); sửa danh mục tại Cấu hình → Loại dịch vụ (Quản lý bán hàng). |
+| 5. Khi thắng | **Bắt buộc gắn dự án** | Không kéo/đặt được giai đoạn Thắng khi chưa có dự án; nút **Chuyển thành dự án** chọn dự án có sẵn (cùng công ty, cùng khách hàng) hoặc lập dự án mới. Lập mới: quản trị nền tảng, hoặc trưởng phòng KH-KD qua lệnh tạo dự án có nhật ký. |
+| 1, 6 | Chưa hỏi lại | Giữ giai đoạn của P1; không đổi team `Bán hàng`. |
+
+Giới hạn P2: nhân viên KH-KD không tạo khách hàng mới từ CRM (giữ quyền đối tác hiện có); xác
+suất PLS vẫn được Odoo tính ngầm nhưng đã ẩn khỏi form/danh sách CRM.
+
+### 9.2 P3 — Báo cáo (12/12/2026)
+
+- Menu **Báo cáo** (chỉ Quản lý bán hàng/lãnh đạo; action có `group_ids`): **Phễu cơ hội** (cột theo giai đoạn,
+  pivot giai đoạn × loại dịch vụ, số lượng + giá trị dự kiến, mặc định cơ hội đang mở), **Thắng / thua** (theo
+  tháng/quý tạo cơ hội; số lượng, **Tỷ lệ thắng (%)** = trung bình trên cơ hội đã kết thúc, giá trị), **Lý do thua**
+  (biểu đồ tròn, pivot lý do × loại dịch vụ). Nhóm thêm theo Nguồn, Tỉnh/thành, Loại dịch vụ, Người phụ trách.
+- Tỷ lệ thắng dùng trường lưu `tp_win_rate` (100 khi thắng, 0 khi khác) với phép gộp trung bình; test so với truy
+  vấn SQL độc lập.
+- Nhân viên KH-KD không có menu/action báo cáo; tiền vẫn theo quyền gốc.
+- **Chưa làm:** thẻ KPI "Cơ hội đang mở / Giá trị phễu" trên Trang chủ — Trang chủ đang dùng bố cục 4 thẻ theo vai
+  trò đã chốt (CHG-20261211-013); thêm thẻ CRM là đổi bố cục đó nên chờ người dùng đồng ý.

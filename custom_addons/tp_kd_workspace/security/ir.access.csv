@@ -93,3 +93,5 @@ head_event_reader,HEAD business intervention history,tp.kd.head.event,tp_core.gr
 head_event_scope,HEAD business intervention history scope,tp.kd.head.event,,crud,"[('company_id', 'in', company_ids), ('kd_accessible', '=', True)]"
 kd_document_reader,Typed dossier document,tp.kd.document,tp_core.group_user,r,"[('project_id', 'access', 'read'), ('project_id.tp_scope_access', '=', True), '|', ('confidentiality', '=', 'general'), ('project_id.tp_financial_read_granted', '=', True)]"
 kd_document_company,Typed dossier document company,tp.kd.document,,crud,"[('company_id', 'in', company_ids), ('kd_accessible', '=', True)]"
+staff_crm_tag,KH-KD CRM tags readable,crm.tag,tp_kd_workspace.group_scoped_staff,r,
+staff_crm_lost,KH-KD CRM mark lost wizard,crm.lead.lost,tp_kd_workspace.group_scoped_staff,cru,

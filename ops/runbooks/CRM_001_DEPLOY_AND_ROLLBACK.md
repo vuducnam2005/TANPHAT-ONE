@@ -27,6 +27,29 @@ gặp "Không tìm thấy trang". `tp_kd_workspace` giữ nguyên `20.0.1.11.6` 
   Tìm hiểu nhu cầu / Gửi đề xuất / Thắng và thêm "Chờ quyết định" (sequence 4). Có dữ liệu thì giữ
   nguyên tên giai đoạn. Kiểm 12/12/2026: DEV và Production đều 0 cơ hội.
 
+## Thay đổi P2 + P3 (CHG-20261212-005)
+
+Module: `tp_crm_project_bridge 20.0.1.3.0`, `tp_kd_workspace 20.0.1.12.1` (cả hai cùng nâng). Không có migration;
+chỉ thêm bảng `tp_crm_service_type`, cột `crm_lead.tp_service_type_id`, cột lưu `crm_lead.tp_win_rate` (tính lúc nâng cấp) và view/menu/quyền.
+
+- P3: action `action_crm_report_result` (Thắng / thua), `action_crm_report_lost` (Lý do thua), view graph/pivot riêng cho Phễu; cả ba action chỉ `sales_team.group_sale_manager`.
+
+- Bridge: model `tp.crm.service.type` + 5 loại mặc định (noupdate), trường `tp_service_type_id`, ràng buộc
+  "cơ hội Thắng phải có dự án", wizard `tp.crm.convert.project` (nút **Chuyển thành dự án**), view riêng cho CRM
+  (form/list/kanban/quick create/activity, `mode=primary` — view gốc và màn KH-KD không đổi), menu Cấu hình →
+  Loại dịch vụ.
+- KH-KD: `_kd_preproject_teams('prepare')` thêm đội KH-KD mà người dùng **vừa là thành viên vừa là nhân sự HR
+  của phòng** đó; cơ hội trước dự án của đội đọc được cho cả đội (trước: chỉ owner), sửa vẫn chỉ owner/HEAD;
+  thêm trường CRM gốc vào danh sách được sửa; `action_set_lost` cho owner (ghi bằng quyền hệ thống sau khi kiểm);
+  chuyển dự án: owner/HEAD; HEAD lập dự án qua `tp.kd.head.command` (có nhật ký `tp.kd.head.event`);
+  menu CRM mở cho `group_scoped_staff`; quyền đọc thẻ và wizard thua; view mở rộng ẩn cột tiền với nhóm này.
+- Triển khai: DEV `deploy-dev -Modules tp_crm_project_bridge,tp_kd_workspace`; Production `release-prod -Modules
+  tp_crm_project_bridge,tp_kd_workspace` (có backup).
+- Rollback P2: view CRM mới tham chiếu trường `tp_service_type_id`, nên **không** chỉ đổi image. Dùng cả hai
+  bước của `tp_env_ctl.ps1 rollback -Target prod`: `-Mode data -FromBackup <thư mục backup trước phát hành P2>`
+  rồi `-Mode app -ToRelease rel-20261212-001`. Nếu chỉ cần tạm đóng CRM với nhân viên KH-KD (không rollback):
+  bỏ nhóm `tp_kd_workspace.group_scoped_staff` khỏi menu `crm.crm_menu_root`.
+
 ## Triển khai
 
 1. DEV: commit/push `dev`, `scripts/tp_env_ctl.ps1 deploy-dev -Modules tp_crm_project_bridge,tp_kd_workspace`

@@ -1,0 +1,7 @@
+<odoo noupdate="1">
+    <record id="service_type_survey" model="tp.crm.service.type"><field name="name">Khảo sát</field><field name="sequence">10</field></record>
+    <record id="service_type_design" model="tp.crm.service.type"><field name="name">Thiết kế</field><field name="sequence">20</field></record>
+    <record id="service_type_review" model="tp.crm.service.type"><field name="name">Thẩm tra</field><field name="sequence">30</field></record>
+    <record id="service_type_supervision" model="tp.crm.service.type"><field name="name">Giám sát</field><field name="sequence">40</field></record>
+    <record id="service_type_pmc" model="tp.crm.service.type"><field name="name">Tư vấn QLDA</field><field name="sequence">50</field></record>
+</odoo>

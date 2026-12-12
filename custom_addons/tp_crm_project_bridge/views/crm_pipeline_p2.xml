@@ -1,0 +1,183 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+  <!-- CRM-001 P2 — dedicated CRM views (primary copies, so native/KH-KD screens are unchanged). -->
+  <record id="crm_pipeline_lead_form" model="ir.ui.view">
+    <field name="name">crm.lead.form.tp.pipeline</field>
+    <field name="model">crm.lead</field>
+    <field name="inherit_id" ref="crm.crm_lead_view_form"/>
+    <field name="mode">primary</field>
+    <field name="priority">90</field>
+    <field name="arch" type="xml">
+      <xpath expr="//header/button[@name='action_set_won_rainbowman']" position="attributes">
+        <attribute name="invisible">1</attribute>
+      </xpath>
+      <xpath expr="//header/button[@name='action_set_won_rainbowman']" position="after">
+        <button name="action_tp_crm_open_convert" string="Chuyển thành dự án" type="object"
+                class="oe_highlight" data-hotkey="w"
+                invisible="won_status != 'pending' or type == 'lead' or not active"/>
+      </xpath>
+      <xpath expr="//h2//label[@for='probability']/../.." position="attributes">
+        <attribute name="invisible">1</attribute>
+      </xpath>
+      <xpath expr="//h2/span[not(@groups)]" position="attributes">
+        <attribute name="invisible">1</attribute>
+      </xpath>
+      <xpath expr="//group[hasclass('d-sm-none')]//label[@for='probability']/.." position="attributes">
+        <attribute name="invisible">1</attribute>
+      </xpath>
+      <xpath expr="//field[@name='tp_project_id']" position="before">
+        <field name="tp_service_type_id" options="{'no_create': True, 'no_open': True}"/>
+      </xpath>
+      <xpath expr="//field[@name='tp_project_id']" position="attributes">
+        <attribute name="readonly">1</attribute>
+        <attribute name="invisible">not tp_project_id</attribute>
+      </xpath>
+    </field>
+  </record>
+
+  <record id="crm_pipeline_lead_list" model="ir.ui.view">
+    <field name="name">crm.lead.list.tp.pipeline</field>
+    <field name="model">crm.lead</field>
+    <field name="inherit_id" ref="crm.crm_case_tree_view_oppor"/>
+    <field name="mode">primary</field>
+    <field name="priority">90</field>
+    <field name="arch" type="xml">
+      <xpath expr="//field[@name='probability']" position="replace"/>
+      <xpath expr="//field[@name='stage_id']" position="before">
+        <field name="tp_service_type_id" optional="show"/>
+      </xpath>
+      <xpath expr="//field[@name='partner_id']" position="attributes">
+        <attribute name="optional">show</attribute>
+      </xpath>
+    </field>
+  </record>
+
+  <record id="crm_pipeline_lead_kanban" model="ir.ui.view">
+    <field name="name">crm.lead.kanban.tp.pipeline</field>
+    <field name="model">crm.lead</field>
+    <field name="inherit_id" ref="crm.crm_case_kanban_view_leads"/>
+    <field name="mode">primary</field>
+    <field name="priority">90</field>
+    <field name="arch" type="xml">
+      <xpath expr="//kanban" position="attributes">
+        <attribute name="quick_create_view">tp_crm_project_bridge.crm_pipeline_quick_create</attribute>
+      </xpath>
+      <xpath expr="//field[@name='tag_ids']" position="before">
+        <field name="tp_service_type_id" invisible="not tp_service_type_id" class="small text-muted"/>
+      </xpath>
+    </field>
+  </record>
+
+  <record id="crm_pipeline_quick_create" model="ir.ui.view">
+    <field name="name">crm.lead.quick_create.tp.pipeline</field>
+    <field name="model">crm.lead</field>
+    <field name="inherit_id" ref="crm.quick_create_opportunity_form"/>
+    <field name="mode">primary</field>
+    <field name="priority">1090</field>
+    <field name="arch" type="xml">
+      <xpath expr="//field[@name='name']" position="after">
+        <field name="tp_service_type_id" placeholder="Loại dịch vụ" options="{'no_create': True, 'no_open': True}"/>
+      </xpath>
+    </field>
+  </record>
+
+  <record id="crm_pipeline_lead_activity" model="ir.ui.view">
+    <field name="name">crm.lead.activity.tp.pipeline</field>
+    <field name="model">crm.lead</field>
+    <field name="inherit_id" ref="crm.crm_lead_view_activity"/>
+    <field name="mode">primary</field>
+    <field name="priority">90</field>
+    <field name="arch" type="xml">
+      <xpath expr="//field[@name='stage_id']" position="before">
+        <field name="tp_service_type_id" invisible="1"/>
+      </xpath>
+    </field>
+  </record>
+
+  <record id="crm_pipeline_lead_search" model="ir.ui.view">
+    <field name="name">crm.lead.search.tp.pipeline</field>
+    <field name="model">crm.lead</field>
+    <field name="inherit_id" ref="crm.view_crm_case_opportunities_filter"/>
+    <field name="arch" type="xml">
+      <xpath expr="//field[@name='tag_ids']" position="after">
+        <field name="tp_service_type_id"/>
+      </xpath>
+      <xpath expr="//group" position="before">
+        <separator/>
+        <filter string="Chưa có việc tiếp theo" name="tp_no_next_activity"
+                domain="[('activity_ids', '=', False), ('won_status', '=', 'pending')]"/>
+        <filter string="Quá hạn quyết định" name="tp_deadline_overdue"
+                domain="[('date_deadline', '&lt;', context_today().strftime('%Y-%m-%d')), ('won_status', '=', 'pending')]"/>
+      </xpath>
+      <xpath expr="//group" position="inside">
+        <filter string="Loại dịch vụ" name="groupby_service_type" context="{'group_by': 'tp_service_type_id'}"/>
+        <filter string="Nguồn" name="groupby_source" context="{'group_by': 'source_id'}"/>
+        <filter string="Tỉnh/thành" name="groupby_state" context="{'group_by': 'state_id'}"/>
+      </xpath>
+    </field>
+  </record>
+
+  <record id="crm_convert_project_form" model="ir.ui.view">
+    <field name="name">tp.crm.convert.project.form</field>
+    <field name="model">tp.crm.convert.project</field>
+    <field name="arch" type="xml">
+      <form string="Chuyển thành dự án">
+        <field name="can_create" invisible="1"/>
+        <field name="company_id" invisible="1"/>
+        <field name="commercial_partner_id" invisible="1"/>
+        <p class="text-muted">Cơ hội sẽ chuyển sang <b>Thắng</b> và gắn với dự án; sau đó hiện ở Hồ sơ dự án KH-KD.</p>
+        <group>
+          <field name="lead_id" string="Cơ hội"/>
+          <field name="partner_id"/>
+          <field name="mode" widget="radio" readonly="not can_create"/>
+          <field name="project_id" invisible="mode != 'link'" required="mode == 'link'"
+                 options="{'no_create': True, 'no_open': True}"/>
+          <field name="code" invisible="mode != 'create'" required="mode == 'create'"/>
+          <field name="name" invisible="mode != 'create'" required="mode == 'create'"/>
+          <field name="reason" invisible="mode != 'create'" placeholder="Căn cứ lập dự án (không bắt buộc)"/>
+        </group>
+        <p class="text-muted" invisible="can_create">
+          Chỉ trưởng phòng KH-KD hoặc quản trị được lập dự án mới. Nếu chưa có dự án, nhờ trưởng phòng chuyển.
+        </p>
+        <footer>
+          <button name="action_confirm" string="Chuyển thành dự án" type="object" class="btn-primary" data-hotkey="q"/>
+          <button string="Hủy" class="btn-secondary" special="cancel" data-hotkey="x"/>
+        </footer>
+      </form>
+    </field>
+  </record>
+
+  <record id="action_crm_service_types" model="ir.actions.act_window">
+    <field name="name">Loại dịch vụ</field>
+    <field name="res_model">tp.crm.service.type</field>
+    <field name="view_mode">list,form</field>
+  </record>
+  <record id="crm_service_type_list" model="ir.ui.view">
+    <field name="name">tp.crm.service.type.list</field>
+    <field name="model">tp.crm.service.type</field>
+    <field name="arch" type="xml">
+      <list editable="bottom">
+        <field name="sequence" widget="handle"/>
+        <field name="name"/>
+        <field name="active" widget="boolean_toggle"/>
+      </list>
+    </field>
+  </record>
+  <menuitem id="menu_crm_service_types" name="Loại dịch vụ" parent="crm.crm_menu_config"
+            action="action_crm_service_types" sequence="15" groups="sales_team.group_sale_manager"/>
+
+  <!-- Point the CRM actions at the P2 views. -->
+  <record id="action_crm_pipeline" model="ir.actions.act_window">
+    <field name="view_ids" eval="[Command.clear(),
+        Command.create({'sequence': 1, 'view_mode': 'kanban', 'view_id': ref('crm_pipeline_lead_kanban')}),
+        Command.create({'sequence': 2, 'view_mode': 'list', 'view_id': ref('crm_pipeline_lead_list')}),
+        Command.create({'sequence': 3, 'view_mode': 'activity', 'view_id': ref('crm_pipeline_lead_activity')}),
+        Command.create({'sequence': 4, 'view_mode': 'form', 'view_id': ref('crm_pipeline_lead_form')})]"/>
+  </record>
+  <record id="action_crm_activities" model="ir.actions.act_window">
+    <field name="view_ids" eval="[Command.clear(),
+        Command.create({'sequence': 1, 'view_mode': 'list', 'view_id': ref('crm.crm_lead_view_list_activities')}),
+        Command.create({'sequence': 2, 'view_mode': 'activity', 'view_id': ref('crm_pipeline_lead_activity')}),
+        Command.create({'sequence': 3, 'view_mode': 'form', 'view_id': ref('crm_pipeline_lead_form')})]"/>
+  </record>
+</odoo>
