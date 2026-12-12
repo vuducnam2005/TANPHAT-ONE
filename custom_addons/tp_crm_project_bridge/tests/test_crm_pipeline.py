@@ -31,7 +31,8 @@ class TestCrmPipeline(TransactionCase):
         config = self.visible_children(admin, 'crm.crm_menu_config')
         self.assertEqual(set(config.mapped(lambda m: m.get_external_id()[m.id])), {
             'crm.menu_crm_lead_stage_act', 'crm.menu_crm_lead_categ', 'crm.menu_crm_lost_reason',
-            'crm.crm_team_config', 'crm.crm_team_member_config', 'crm.crm_config_settings_menu'})
+            'crm.crm_team_config', 'crm.crm_team_member_config', 'crm.crm_config_settings_menu',
+            'tp_crm_project_bridge.menu_crm_service_types'})
 
     def test_hidden_menus_are_archived_not_deleted(self):
         for xmlid in HIDDEN:

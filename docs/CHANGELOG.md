@@ -1,5 +1,9 @@
 # TPD Holding — Nhật ký thay đổi
 
+## CHG-20261212-006 — 2026-12-12 — Gói phát hành Production rel-20261212-002 (CRM-001 P2+P3)
+
+- Gói phát hành Production `rel-20261212-002` = `main 3891fd10` + code CRM-001 P2+P3 trùng DEV `5e9d9e91` (`tp_crm_project_bridge 20.0.1.3.0`, `tp_kd_workspace 20.0.1.12.1`); DEV đã kiểm: health 200, `X-TP-Release 5e9d9e91`, module/dữ liệu đúng, log deploy 0 ERROR. Phát hành `-Modules tp_crm_project_bridge,tp_kd_workspace`, có backup, căn cứ `USER-STANDING-20261208-TPD-AUTO`.
+
 ## CHG-20261212-002 — 2026-12-12 — Gói Production CRM-001 P1 (`tp_crm_project_bridge 20.0.1.1.0`)
 
 - Gói `rel-20261212-001` = `main 971feb05` + code CRM-001 P1 từ DEV `910f42e4` (CHG-20261212-001/002). Kiểm: `tp_tanphat_test` 121/121 PASS, trình duyệt Quản lý bán hàng đạt, DEV health 200.

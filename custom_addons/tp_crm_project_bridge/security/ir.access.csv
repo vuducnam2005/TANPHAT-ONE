@@ -1,2 +1,5 @@
 id,name,model_id,group_id/id,operation,domain
 crm_linked_project_scope,Linked CRM requires project scope,crm.lead,,crud,"['|', ('tp_project_id', '=', False), ('tp_project_id', 'access', 'read')]"
+service_type_user,CRM service types readable,tp.crm.service.type,base.group_user,r,
+service_type_manager,CRM service types managed by sales managers,tp.crm.service.type,sales_team.group_sale_manager,crud,
+convert_project_user,Convert opportunity wizard,tp.crm.convert.project,base.group_user,crud,"[('create_uid', '=', user.id)]"

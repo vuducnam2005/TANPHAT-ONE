@@ -10,6 +10,12 @@ from .workspace import _INTERNAL
 EDITABLE = frozenset({'name', 'type', 'partner_id', 'company_id', 'tp_project_id', 'user_id', 'team_id',
     'kd_source', 'kd_scope', 'kd_checklist', 'kd_deadline', 'kd_route', 'kd_receipt', 'kd_credential_ids',
     'expected_revenue', 'recurring_revenue', 'recurring_plan', 'kd_package_id'})
+# CRM-001 P2: native pipeline fields an owner may edit on a pre-project opportunity.
+CRM_EDITABLE = frozenset({'stage_id', 'tag_ids', 'tp_service_type_id', 'priority', 'description',
+    'date_deadline', 'contact_name', 'partner_name', 'email_from', 'phone', 'website', 'function',
+    'street', 'street2', 'city', 'state_id', 'zip', 'country_id', 'lang_id', 'probability',
+    'source_id', 'medium_id', 'campaign_id', 'referred'})
+EDITABLE = EDITABLE | CRM_EDITABLE
 
 
 class OpportunityMoney(fields.Monetary):
@@ -108,8 +114,16 @@ class Opportunity(models.Model):
     def _kd_preproject_teams(self, capability='prepare'):
         projects = self._kd_project_scope()
         departments = projects.filtered(lambda p: self.env['tp.kd.grant']._has(p, 'opportunity', capability)).tp_department_id
-        return self.env['crm.team'].search([('company_id', 'in', self.env.companies.ids),
-            ('kd_department_id', 'in', departments.ids), ('member_ids', 'in', self.env.uid), ('active', '=', True)])
+        domain = [('company_id', 'in', self.env.companies.ids), ('member_ids', 'in', self.env.uid), ('active', '=', True)]
+        if capability == 'prepare':
+            # CRM-001 P2: team membership alone never grants access; a member who is also an
+            # employee of the team's KH-KD department prepares that team's pre-project opportunities.
+            # Security metadata only (HR department of the current user).
+            own = self.env['hr.employee'].sudo().search([('user_id', '=', self.env.uid),
+                ('company_id', 'in', self.env.companies.ids)]).department_id
+            if own:
+                departments |= self.env['hr.department'].sudo().search([('id', 'parent_of', own.ids)])
+        return self.env['crm.team'].search(domain + [('kd_department_id', 'in', departments.ids)])
 
     def _search_kd_accessible(self, operator, value):
         if operator != 'in' or set(value) != {True}:
@@ -117,8 +131,8 @@ class Opportunity(models.Model):
         projects = self._kd_project_scope()
         teams = self._kd_preproject_teams()
         return (Domain('tp_project_id', 'in', projects.ids)
-                | (Domain('tp_project_id', '=', False) & Domain('user_id', '=', self.env.uid)
-                   & Domain('team_id', 'in', teams.ids))) & Domain('company_id', 'in', self.env.companies.ids)
+                | (Domain('tp_project_id', '=', False) & Domain('team_id', 'in', teams.ids))
+                ) & Domain('company_id', 'in', self.env.companies.ids)
 
     @api.depends_context('uid')
     @api.depends('tp_project_id', 'company_id', 'team_id', 'user_id')
@@ -127,7 +141,7 @@ class Opportunity(models.Model):
         for lead in self:
             lead.kd_accessible = lead.company_id in self.env.companies and (
                 lead.tp_project_id.id in projects if lead.tp_project_id else
-                lead.user_id == self.env.user and lead.team_id.id in teams)
+                lead.team_id.id in teams)
 
     def _kd_allowed(self, capability='prepare'):
         self.ensure_one()
