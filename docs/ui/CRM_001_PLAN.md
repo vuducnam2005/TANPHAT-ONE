@@ -1,6 +1,6 @@
 # CRM-001 — Kế hoạch chức năng và giao diện CRM (gọn theo nghiệp vụ TPD)
 
-Ngày 12/12/2026. Trạng thái **P1_IMPLEMENTED — CHG-20261212-001/002 (`tp_crm_project_bridge 20.0.1.1.0`); P2/P3 chờ người dùng chốt mục 9**.
+Ngày 12/12/2026. Trạng thái **P1_DEPLOYED_PRODUCTION `rel-20261212-001` — CHG-20261212-001/002 (`tp_crm_project_bridge 20.0.1.1.0`); P2/P3 chờ người dùng chốt mục 9**.
 Runbook: [CRM_001_DEPLOY_AND_ROLLBACK.md](../../ops/runbooks/CRM_001_DEPLOY_AND_ROLLBACK.md).
 Yêu cầu: "lên kế hoạch viết chức năng và giao diện cho CRM, bỏ những thứ không cần thiết".
 Ảnh người dùng gửi: màn `CRM — Cơ hội kinh doanh` (kanban rỗng, menu Bán hàng/Báo cáo/Cấu hình,
