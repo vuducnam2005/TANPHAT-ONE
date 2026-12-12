@@ -631,6 +631,16 @@ body.o_web_client:has(.o_action.o_tp_web_home) {
         background: linear-gradient(145deg, #F1B95C 0%, #E39F38 100%);
         box-shadow: 0 6px 13px rgba(232, 170, 64, 0.22);
     }
+    // CRM-001 P3: leaders' fifth card (Cơ hội đang mở).
+    .tp-kpi-card.theme-teal .tp-kpi-icon {
+        background: linear-gradient(145deg, #5CC6C0 0%, #2FA39C 100%);
+        box-shadow: 0 6px 13px rgba(47, 163, 156, 0.22);
+    }
+    @media (min-width: 1201px) {
+        .tp-home-kpi-grid[data-card-count="5"] {
+            grid-template-columns: repeat(5, minmax(0, 1fr));
+        }
+    }
 
     .tp-kpi-main {
         display: flex;

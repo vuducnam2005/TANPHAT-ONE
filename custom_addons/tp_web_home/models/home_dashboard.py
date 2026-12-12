@@ -522,6 +522,55 @@ class ResUsersHomeDashboard(models.Model):
         return action
 
     @api.model
+    def _tp_home_crm_compact_money(self, amount):
+        amount = float(amount or 0)
+        if abs(amount) >= 1e9:
+            text = f"{amount / 1e9:.1f}".rstrip("0").rstrip(".") + " tỷ"
+        elif abs(amount) >= 1e6:
+            text = f"{amount / 1e6:.1f}".rstrip("0").rstrip(".") + " triệu"
+        else:
+            text = f"{amount:,.0f}".replace(",", ".")
+        return text.replace(".", ",", 1) if ("tỷ" in text or "triệu" in text) else text
+
+    @api.model
+    def _tp_home_kpi_crm(self, user, company):
+        """CRM-001 P3: open opportunities and pipeline value, for sales managers (leaders) only.
+
+        Returns None for everyone else, so no card is shown. Figures are read as the user;
+        if money is not readable (KH-KD financial scope), only the count is shown.
+        """
+        group = self.env.ref("sales_team.group_sale_manager", raise_if_not_found=False)
+        action = self.env.ref("tp_crm_project_bridge.action_crm_pipeline", raise_if_not_found=False)
+        if "crm.lead" not in self.env or not group or not action or group not in user.all_group_ids:
+            return None
+        Lead = self.env["crm.lead"].sudo(False)
+        domain = [("type", "=", "opportunity"), ("won_status", "=", "pending"), ("active", "=", True),
+                  ("company_id", "in", [company.id, False])]
+        base = {
+            "key": "crm",
+            "card_kind": "metric",
+            "label": "Cơ hội đang mở",
+            "can_open": True,
+            "drilldown": {"type": "client_action", "action_xmlid": "tp_crm_project_bridge.action_crm_pipeline",
+                          "menu_xmlid": "crm.menu_crm_opportunities"},
+        }
+        try:
+            count = Lead.search_count(domain)
+        except AccessError:
+            return {**base, "status": "no_access", "status_text": "Không có quyền", "count": None,
+                    "badge_text": "Không có quyền", "tooltip": "Tài khoản không đủ quyền đọc cơ hội CRM.",
+                    "can_open": False, "drilldown": None}
+        try:
+            [(value,)] = Lead._read_group(domain, [], ["expected_revenue:sum"])
+            value_text = self._tp_home_crm_compact_money(value)
+            badge = f"Phễu {value_text} ₫"
+            tooltip = f"{count} cơ hội đang mở · giá trị phễu dự kiến {value_text} ₫"
+        except AccessError:
+            badge, tooltip = None, f"{count} cơ hội đang mở"
+        return {**base, "status": "ok", "count": count, "badge_text": badge, "badge_kind": "neutral",
+                "tooltip": tooltip}
+
+    @api.model
     def _tp_home_kpi_stock(self, company):
         if "maintenance.equipment" not in self.env:
             return {
@@ -2076,6 +2125,12 @@ class ResUsersHomeDashboard(models.Model):
                 ]
                 kpis_map.update(announcements=ann_kpi, emp_calendar=emp_cal_kpi)
             apps_title = "Ứng dụng của bạn"
+
+        # CRM-001 P3: leaders (sales managers) get a fifth card, in either mode.
+        crm_kpi = self._tp_home_kpi_crm(user, company)
+        if crm_kpi:
+            cards.append({**crm_kpi, "theme": "teal", "icon_name": "trending-up"})
+            kpis_map["crm"] = crm_kpi
 
         return {
             "home_mode": home_mode,

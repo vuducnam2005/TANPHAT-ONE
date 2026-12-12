@@ -1,6 +1,6 @@
 # CRM-001 — Kế hoạch chức năng và giao diện CRM (gọn theo nghiệp vụ TPD)
 
-Ngày 12/12/2026. Trạng thái **P1_DEPLOYED_PRODUCTION `rel-20261212-001` — CHG-20261212-001/002 (`tp_crm_project_bridge 20.0.1.1.0`); P2+P3_IMPLEMENTED — CHG-20261212-005 (`tp_crm_project_bridge 20.0.1.3.0`, `tp_kd_workspace 20.0.1.12.1`) theo các câu 2–5 đã chốt ở mục 9; KPI Trang chủ của P3 chờ người dùng đồng ý đổi bố cục Trang chủ**.
+Ngày 12/12/2026. Trạng thái **P1 `rel-20261212-001`, P2+P3 `rel-20261212-002` DEPLOYED_PRODUCTION — CHG-20261212-001/002 (`tp_crm_project_bridge 20.0.1.1.0`); P2+P3_IMPLEMENTED — CHG-20261212-005 (`tp_crm_project_bridge 20.0.1.3.0`, `tp_kd_workspace 20.0.1.12.1`) theo các câu 2–5 đã chốt ở mục 9; KPI Trang chủ của P3 chờ người dùng đồng ý đổi bố cục Trang chủ**.
 Runbook: [CRM_001_DEPLOY_AND_ROLLBACK.md](../../ops/runbooks/CRM_001_DEPLOY_AND_ROLLBACK.md).
 Yêu cầu: "lên kế hoạch viết chức năng và giao diện cho CRM, bỏ những thứ không cần thiết".
 Ảnh người dùng gửi: màn `CRM — Cơ hội kinh doanh` (kanban rỗng, menu Bán hàng/Báo cáo/Cấu hình,
@@ -219,5 +219,5 @@ suất PLS vẫn được Odoo tính ngầm nhưng đã ẩn khỏi form/danh s�
 - Tỷ lệ thắng dùng trường lưu `tp_win_rate` (100 khi thắng, 0 khi khác) với phép gộp trung bình; test so với truy
   vấn SQL độc lập.
 - Nhân viên KH-KD không có menu/action báo cáo; tiền vẫn theo quyền gốc.
-- **Chưa làm:** thẻ KPI "Cơ hội đang mở / Giá trị phễu" trên Trang chủ — Trang chủ đang dùng bố cục 4 thẻ theo vai
-  trò đã chốt (CHG-20261211-013); thêm thẻ CRM là đổi bố cục đó nên chờ người dùng đồng ý.
+- Thẻ KPI Trang chủ (người dùng chọn "Thêm cho lãnh đạo", CHG-20261212-008): thẻ thứ 5 **Cơ hội đang mở** kèm giá trị phễu,
+  chỉ cho Quản lý bán hàng; lưới 5 cột trên desktop.

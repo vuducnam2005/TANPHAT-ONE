@@ -634,7 +634,7 @@
                         <!-- ================================================== -->
                         <!-- TIER C: 4 INFO / KPI CARDS (ADMIN OR EMPLOYEE)      -->
                         <!-- ================================================== -->
-                        <section class="tp-home-kpi-grid" aria-label="Chỉ số tổng quan">
+                        <section class="tp-home-kpi-grid" aria-label="Chỉ số tổng quan" t-att-data-card-count="this.kpiCards().length">
                             <t t-foreach="this.kpiCards()" t-as="card" t-key="card.key">
                                 <button t-if="(card.status === 'ok' or card.status === 'unlinked_employee') and card.can_open"
                                         type="button"

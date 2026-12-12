@@ -175,7 +175,9 @@ class TestHomeDashboard(TransactionCase):
             else "Ứng dụng nghiệp vụ"
         )
         self.assertEqual(admin_dash["apps_title"], expected_apps_title)
-        self.assertEqual([c["key"] for c in admin_dash["cards"]], ["hr", "requests", "tasks", "announcements"])
+        leader = self.env.ref("sales_team.group_sale_manager", raise_if_not_found=False)
+        crm_card = ["crm"] if leader and leader in self.admin_user.all_group_ids else []
+        self.assertEqual([c["key"] for c in admin_dash["cards"]], ["hr", "requests", "tasks", "announcements"] + crm_card)
         self.assertEqual(admin_dash["charts"]["bar"]["kind"], "department")
         self.assertEqual(admin_dash["charts"]["period_key"], "this_month")
 
@@ -691,3 +693,33 @@ class TestHomeDashboard(TransactionCase):
                 self.assertEqual(dev_dash["charts"]["scope_key"], "managed")
         finally:
             Param.set_str("tp_env.mode", prev_mode)
+
+
+@tagged("post_install", "-at_install")
+class TestHomeCrmCard(TransactionCase):
+    """CRM-001 P3: leaders (sales managers) get the "Cơ hội đang mở" card; nobody else does."""
+
+    def test_crm_card_for_leaders_only(self):
+        if "crm.lead" not in self.env or not self.env.ref("tp_crm_project_bridge.action_crm_pipeline", raise_if_not_found=False):
+            self.skipTest("CRM pipeline is not installed")
+        leader = new_test_user(self.env, login="home_crm_leader", groups="base.group_user,sales_team.group_sale_manager")
+        plain = new_test_user(self.env, login="home_crm_plain", groups="base.group_user")
+        partner = self.env["res.partner"].create({"name": "Synthetic Home CRM client"})
+        Lead = self.env["crm.lead"].with_user(leader)
+        domain = [("type", "=", "opportunity"), ("won_status", "=", "pending"), ("active", "=", True),
+                  ("company_id", "in", [self.env.company.id, False])]
+        before = Lead.search_count(domain)
+        Lead.create([{"name": f"Synthetic Home CRM {i}", "type": "opportunity", "partner_id": partner.id,
+                      "expected_revenue": 600_000_000} for i in range(2)])
+        card = self.env["res.users"].with_user(leader).get_tp_home_dashboard({})["kpis"]["crm"]
+        self.assertEqual(card["status"], "ok")
+        self.assertEqual(card["count"], before + 2)
+        self.assertTrue(card["badge_text"].startswith("Phễu "))
+        self.assertEqual(card["drilldown"]["action_xmlid"], "tp_crm_project_bridge.action_crm_pipeline")
+        plain_dash = self.env["res.users"].with_user(plain).get_tp_home_dashboard({})
+        self.assertNotIn("crm", plain_dash["kpis"])
+        self.assertNotIn("crm", [c["key"] for c in plain_dash["cards"]])
+        Users = self.env["res.users"]
+        self.assertEqual(Users._tp_home_crm_compact_money(1_200_000_000), "1,2 tỷ")
+        self.assertEqual(Users._tp_home_crm_compact_money(350_000_000), "350 triệu")
+        self.assertEqual(Users._tp_home_crm_compact_money(950_000), "950.000")
