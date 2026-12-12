@@ -1,5 +1,9 @@
 # TPD Holding — Nhật ký thay đổi
 
+## CHG-20261212-002 — 2026-12-12 — CRM-001 P1: chuyển CRM sang `tp_crm_project_bridge 20.0.1.1.0`
+
+- Action/menu/setup CRM rời `tp_kd_workspace` (trả về `20.0.1.11.6`) vì cổng workspace KH-KD chặn action có xmlid KH-KD với người dùng CRM thường; pre-migrate gỡ path action cũ. Kiểm: `/tp_crm_project_bridge,/tp_kd_workspace` 121/121 PASS trên `tp_tanphat_test`; trình duyệt 1440 tài khoản Quản lý bán hàng đạt (menu 5 mục, không Generate/team switcher, 5 giai đoạn, 4 màn mở không lỗi).
+
 ## CHG-20261212-001 — 2026-12-12 — CRM-001 P1: dọn gọn app CRM (`tp_kd_workspace 20.0.1.12.0`)
 
 - Action/menu CRM mới (Cơ hội, Khách hàng, Hoạt động, Báo cáo, Cấu hình) dùng lại view gốc nhưng bỏ nút Generate và team switcher; lưu trữ 13 menu gốc thừa; nhãn Việt mọi ngôn ngữ; migration tắt làm giàu lead và đổi giai đoạn khi chưa có cơ hội. Kế hoạch `docs/ui/CRM_001_PLAN.md`, prompt `docs/prompts/CLAUDE_CRM_001_PIPELINE.md`, runbook `ops/runbooks/CRM_001_DEPLOY_AND_ROLLBACK.md`.

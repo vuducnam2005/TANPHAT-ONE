@@ -2,7 +2,6 @@ from . import (
     test_acceptance,
     test_allocation,
     test_credential,
-    test_crm_pipeline,
     test_dashboard,
     test_dataset,
     test_department_head_scope,

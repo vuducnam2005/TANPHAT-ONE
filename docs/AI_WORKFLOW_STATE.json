@@ -1,13 +1,13 @@
 {
   "schema_version": 1,
   "scope_version": 1,
-  "updated_at": "2026-12-12T07:01:54.009596+00:00",
-  "last_change_id": "CHG-20261212-001",
-  "code_digest": "bde55730ce07b4484d9ebb1303948ffd19b2f2180673ce34c5e833308199df12",
-  "code_file_count": 1003,
+  "updated_at": "2026-12-12T07:16:14.384266+00:00",
+  "last_change_id": "CHG-20261212-002",
+  "code_digest": "25fd73f1ac8a505eaf25fd21520fabf4fea6ca77f257c2aa970af42b246dfb7d",
+  "code_file_count": 1004,
   "documentation": {
-    "docs/PROJECT_STATUS.md": "94fa35135139aa9a34ffdf4ba2bfa0faae3f3f773ac871811cbaf871b5c3819f",
-    "docs/CHANGELOG.md": "27a5f614bfffd93c423067ba3b48e0b0c944f2562c24009d1a02a16bd4bf8070",
+    "docs/PROJECT_STATUS.md": "e94dbb0b3b0ff8e9dec389f40a9bed0ea5758c0510a7e1eb88cca1c4ee771957",
+    "docs/CHANGELOG.md": "c2d21445d679e7732a966fc3e7555acff0f231b0dc83b205e3d22a0f1db30ff4",
     "AGENTS.md": "a2663b4bb80336bd94814fff6af458594046b409d08ccdff70d51798c4c51c28",
     "README_TANPHAT.md": "405fa341eb32b5cfa3d590f5ba8c68dc181026c7cfc2a851dbfd37fb27bc9bf2",
     "docs/AI_CHANGE_WORKFLOW.md": "4ddfe38288530a0998e9e298d567046a8365281eb59d3c5f0cb7573d3949992d",
@@ -20,6 +20,6 @@
     "docs/architecture/TP_PRODUCT_NAMING.md": "fee6aa742efdf781e2aa78ae3110630aac25b36e179b650dbe330e0577636e5c"
   },
   "reported_checks": [
-    "tp_tanphat_test: -u tp_kd_workspace OK; /tp_kd_workspace 118/118 PASS; /tp_crm_project_bridge 7/7; tp_web_home Menu+Dashboard 18/18; TestHomeHttp load_menus pre-existing on base cc4e170b; git diff --check OK"
+    "tp_tanphat_test: -u tp_crm_project_bridge,tp_kd_workspace OK; 121/121 PASS; browser 1440 QA sales manager OK"
   ]
 }

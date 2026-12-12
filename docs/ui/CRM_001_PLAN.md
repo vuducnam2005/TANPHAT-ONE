@@ -1,6 +1,6 @@
 # CRM-001 — Kế hoạch chức năng và giao diện CRM (gọn theo nghiệp vụ TPD)
 
-Ngày 12/12/2026. Trạng thái **P1_IMPLEMENTED — CHG-20261212-001 (`tp_kd_workspace 20.0.1.12.0`); P2/P3 chờ người dùng chốt mục 9**.
+Ngày 12/12/2026. Trạng thái **P1_IMPLEMENTED — CHG-20261212-001/002 (`tp_crm_project_bridge 20.0.1.1.0`); P2/P3 chờ người dùng chốt mục 9**.
 Runbook: [CRM_001_DEPLOY_AND_ROLLBACK.md](../../ops/runbooks/CRM_001_DEPLOY_AND_ROLLBACK.md).
 Yêu cầu: "lên kế hoạch viết chức năng và giao diện cho CRM, bỏ những thứ không cần thiết".
 Ảnh người dùng gửi: màn `CRM — Cơ hội kinh doanh` (kanban rỗng, menu Bán hàng/Báo cáo/Cấu hình,
@@ -162,9 +162,10 @@ Chatter: trao đổi, hoạt động (gọi, gặp, gửi hồ sơ năng lực),
 
 ## 7. Kỹ thuật
 
-- Đặt trong **`tp_kd_workspace`** (đã sở hữu phần mở rộng `crm.lead`, quyền theo đội/dự án và bảo
-  vệ tiền) — file mới `models/crm_pipeline.py`, `views/crm_pipeline.xml`; `tp_crm_project_bridge`
-  giữ mỏng. Không tạo addon mới, không sửa `odoo/`/`addons/`.
+- **Cập nhật khi làm P1:** action/menu/setup CRM đặt trong **`tp_crm_project_bridge`** (`models/crm_pipeline.py`,
+  `views/crm_pipeline.xml`), không đặt trong `tp_kd_workspace`, vì `tp_hr_workspace` chặn mọi action có
+  xmlid thuộc `tp_kd_workspace` với người không có workspace KH-KD. View dùng trường `kd_*` ở P2 vẫn có
+  thể kế thừa trong `tp_kd_workspace`, nhưng action/menu CRM giữ ở bridge. Không tạo addon mới, không sửa `odoo/`/`addons/`.
 - Giao diện native: action/kanban/list/form kế thừa view `crm`, SCSS scoped `.tp_crm_*`, tái dùng
   `table_tools`, `status_badge`, filter profiles của KH-KD. Không frontend riêng.
 - Ẩn menu gốc: ghi đè `groups_id`/`active` trên menu `crm.*` trong dữ liệu addon; ghi danh sách để

@@ -40,11 +40,11 @@ class TestCrmPipeline(TransactionCase):
 
     def test_actions_drop_lead_generation_and_team_switcher(self):
         for name in ACTIONS:
-            action = self.env.ref('tp_kd_workspace.' + name)
+            action = self.env.ref('tp_crm_project_bridge.' + name)
             context = safe_eval(action.context or '{}', {'uid': self.env.uid})
             self.assertFalse(context.get('show_lead_gen_button'), name)
             self.assertFalse(context.get('show_team_switcher'), name)
-        pipeline = self.env.ref('tp_kd_workspace.action_crm_pipeline')
+        pipeline = self.env.ref('tp_crm_project_bridge.action_crm_pipeline')
         self.assertEqual(pipeline.view_mode, 'kanban,list,activity,form')
         self.assertEqual(self.env.ref('crm.menu_crm_opportunities').action, pipeline)
 

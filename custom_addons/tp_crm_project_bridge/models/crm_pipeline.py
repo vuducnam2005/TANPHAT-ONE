@@ -49,7 +49,7 @@ class CrmLeadPipelineSetup(models.Model):
 
     @api.model
     def _tp_crm_apply_menus(self):
-        """Called from data XML on every install/upgrade of tp_kd_workspace."""
+        """Called from data XML on every install/upgrade of tp_crm_project_bridge."""
         for xmlid, label in MENU_LABELS.items():
             menu = self.env.ref(xmlid, raise_if_not_found=False)
             if menu:
@@ -58,7 +58,7 @@ class CrmLeadPipelineSetup(models.Model):
 
     @api.model
     def _tp_crm_initial_setup(self):
-        """One-time setup (migration 20.0.1.12.0): stages and outbound enrichment off.
+        """One-time setup (migration 20.0.1.1.0): stages and outbound enrichment off.
 
         Stages are only renamed while no opportunity exists, so an unexpected live
         pipeline is never relabelled silently.

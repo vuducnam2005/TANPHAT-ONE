@@ -63,6 +63,10 @@ Không tắt router `localhost:20128`, không đụng VPS admin.
 
 ## 3. Nơi đặt code
 
+> **Cập nhật sau P1 (CHG-20261212-002):** action/menu/setup CRM nằm trong `tp_crm_project_bridge`, không
+> trong `tp_kd_workspace` — `tp_hr_workspace/controllers/workspace_scope.py` chặn action có xmlid thuộc
+> `tp_kd_workspace` với người không có workspace KH-KD. P2 giữ action/menu ở bridge.
+
 - Code CRM đặt trong **`tp_kd_workspace`** (đã sở hữu phần mở rộng `crm.lead`, quyền đội/dự án,
   bảo vệ tiền): `models/crm_pipeline.py`, `views/crm_pipeline.xml`, `data/crm_cleanup.xml`,
   `static/src/crm/*` (nếu cần OWL/SCSS), test `tests/test_crm_pipeline.py`. Nâng version manifest.
