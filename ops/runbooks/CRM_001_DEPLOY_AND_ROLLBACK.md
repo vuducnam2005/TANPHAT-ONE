@@ -1,0 +1,42 @@
+# CRM-001 — Triển khai và rollback
+
+Phạm vi P1 (CHG-20261212-001): `tp_kd_workspace 20.0.1.12.0`. Kế hoạch: [CRM_001_PLAN.md](../../docs/ui/CRM_001_PLAN.md).
+
+## Thay đổi P1
+
+- Action mới: `tp_kd_workspace.action_crm_pipeline` (path `crm-co-hoi`), `action_crm_activities`,
+  `action_crm_customers`, `action_crm_report_pipeline`. Không có context `show_lead_gen_button`/
+  `show_team_switcher` nên không còn nút "Tạo tự động" (Generate) và dropdown "Tất cả đội nhóm".
+- Menu gốc dùng lại (đổi cha/action/nhãn): `crm.menu_crm_opportunities` (Cơ hội — thẻ Trang chủ
+  vẫn trỏ menu này), `crm.res_partner_menu_customer` (Khách hàng), `crm.crm_lead_menu_my_activities`
+  (Hoạt động), `crm.crm_menu_report` (Báo cáo, chỉ `sales_team.group_sale_manager`),
+  `crm.crm_opportunity_report_menu` (Phễu cơ hội), `crm.crm_menu_config` (Cấu hình); Giai đoạn,
+  Thẻ, Lý do thua chuyển thẳng vào Cấu hình; Thành viên đội mở cho Quản lý bán hàng.
+- Menu gốc **lưu trữ** (`active=False`, không xóa): `crm.crm_menu_sales`,
+  `crm.sales_team_menu_team_pipeline`, `crm.crm_menu_leads`, `crm.menu_import_crm`,
+  `crm.crm_menu_forecast`, `crm.crm_opportunity_report_menu_lead`, `crm.crm_activity_report_menu`,
+  `crm.menu_crm_config_opportunity`, `crm.menu_crm_config_lead`,
+  `crm.crm_team_menu_config_activities`, `crm.crm_team_menu_config_activity_types`,
+  `crm.mail_activity_plan_menu_config_lead`, `crm.crm_recurring_plan_menu_config`.
+- Nhãn tiếng Việt ghi cho mọi ngôn ngữ đã cài ở mỗi lần cài/nâng cấp (`_tp_crm_apply_menus`).
+- Migration một lần `migrations/20.0.1.12.0/post-migrate.py`: `crm.iap.lead.enrich.setting=manual`,
+  `crm.lead_mining_in_pipeline=False`; nếu **0 cơ hội** thì đổi tên 4 giai đoạn gốc thành Tiếp cận /
+  Tìm hiểu nhu cầu / Gửi đề xuất / Thắng và thêm "Chờ quyết định" (sequence 4). Có dữ liệu thì giữ
+  nguyên tên giai đoạn. Kiểm 12/12/2026: DEV và Production đều 0 cơ hội.
+
+## Triển khai
+
+1. DEV: commit/push `dev`, `scripts/tp_env_ctl.ps1 deploy-dev` (nâng `tp_kd_workspace`). Kiểm
+   `127.0.0.1:8079` (`X-TP-Env: dev-review`), menu CRM, kanban không có Generate/team switcher.
+2. Production: gói trên `origin/main` mới nhất, `release-prod` có backup, chỉ nâng
+   `tp_kd_workspace`; warm assets, kiểm health/log, ghi biên nhận `USER-STANDING-20261208-TPD-AUTO`.
+
+## Rollback
+
+- Code: phát hành lại image/tag trước (`rel-…` liền trước trong `release-history.jsonl`).
+- Dữ liệu menu (nếu chỉ cần mở lại menu gốc, không rollback image): trong odoo shell
+  `env.ref('<xmlid>').active = True` cho các menu lưu trữ ở trên; trả cha/action gốc bằng
+  `-u crm` (crm ghi lại menu của nó; sau đó **không** nâng `tp_kd_workspace` hoặc gỡ file
+  `views/crm_pipeline.xml` khỏi manifest trước).
+- Giai đoạn: đổi tên lại trong CRM › Cấu hình › Giai đoạn; xóa "Chờ quyết định" nếu chưa có cơ hội.
+- Cài đặt làm giàu lead: `crm.iap.lead.enrich.setting=auto` (không cần vì `crm_iap_enrich` chưa cài).

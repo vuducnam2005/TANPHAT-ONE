@@ -28,3 +28,4 @@ from . import scoped_task
 from . import project_perspective
 from . import head_operations
 from . import head_chatter
+from . import crm_pipeline

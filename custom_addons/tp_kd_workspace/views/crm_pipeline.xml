@@ -1,0 +1,141 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+  <!-- CRM-001 P1 — CRM app trimmed to the TPD pre-project pipeline (docs/ui/CRM_001_PLAN.md).
+       Native views are reused; the actions below omit `show_lead_gen_button` and
+       `show_team_switcher`, which removes the "Generate" (Tạo tự động) dropdown and the
+       "All Teams" switcher. Hidden native menus are archived only (rollback: set active=True,
+       list in ops/runbooks/CRM_001_DEPLOY_AND_ROLLBACK.md). -->
+
+  <record id="action_crm_pipeline" model="ir.actions.act_window">
+    <field name="name">Cơ hội</field>
+    <field name="path">crm-co-hoi</field>
+    <field name="res_model">crm.lead</field>
+    <field name="view_mode">kanban,list,activity,form</field>
+    <field name="domain">[('type', '=', 'opportunity')]</field>
+    <field name="context">{'default_type': 'opportunity', 'search_default_filter_won_status_pending': 1}</field>
+    <field name="search_view_id" ref="crm.view_crm_case_opportunities_filter"/>
+    <field name="view_ids" eval="[Command.clear(),
+        Command.create({'sequence': 1, 'view_mode': 'kanban', 'view_id': ref('crm.crm_case_kanban_view_leads')}),
+        Command.create({'sequence': 2, 'view_mode': 'list', 'view_id': ref('crm.crm_case_tree_view_oppor')}),
+        Command.create({'sequence': 3, 'view_mode': 'activity', 'view_id': ref('crm.crm_lead_view_activity')}),
+        Command.create({'sequence': 4, 'view_mode': 'form', 'view_id': ref('crm.crm_lead_view_form')})]"/>
+    <field name="help" type="html">
+      <p class="o_view_nocontent_smiling_face">Chưa có cơ hội nào.</p>
+      <p>Bấm <b>Mới</b> để ghi nhận cơ hội đầu tiên.</p>
+    </field>
+  </record>
+
+  <record id="action_crm_activities" model="ir.actions.act_window">
+    <field name="name">Hoạt động</field>
+    <field name="res_model">crm.lead</field>
+    <field name="view_mode">list,activity,form</field>
+    <field name="domain">[('type', '=', 'opportunity'), ('active', 'in', [True, False]), ('activity_ids.active', 'in', [True, False])]</field>
+    <field name="context">{'default_type': 'opportunity', 'force_search_count': 1, 'search_default_assigned_to_me': 1}</field>
+    <field name="search_view_id" ref="crm.view_crm_case_my_activities_filter"/>
+    <field name="view_ids" eval="[Command.clear(),
+        Command.create({'sequence': 1, 'view_mode': 'list', 'view_id': ref('crm.crm_lead_view_list_activities')}),
+        Command.create({'sequence': 2, 'view_mode': 'activity', 'view_id': ref('crm.crm_lead_view_activity')}),
+        Command.create({'sequence': 3, 'view_mode': 'form', 'view_id': ref('crm.crm_lead_view_form')})]"/>
+    <field name="help" type="html">
+      <p class="o_view_nocontent_smiling_face">Chưa có hoạt động nào.</p>
+      <p>Lên lịch gọi điện, gặp khách hàng hoặc gửi hồ sơ năng lực ngay trên từng cơ hội.</p>
+    </field>
+  </record>
+
+  <record id="action_crm_customers" model="ir.actions.act_window">
+    <field name="name">Khách hàng</field>
+    <field name="res_model">res.partner</field>
+    <field name="view_mode">list,form</field>
+    <field name="domain">[('opportunity_ids', '!=', False)]</field>
+    <field name="context">{'create': False}</field>
+    <field name="help" type="html">
+      <p class="o_view_nocontent_smiling_face">Chưa có khách hàng nào.</p>
+      <p>Khách hàng xuất hiện ở đây khi được chọn trong một cơ hội.</p>
+    </field>
+  </record>
+
+  <record id="action_crm_report_pipeline" model="ir.actions.act_window">
+    <field name="name">Phễu cơ hội</field>
+    <field name="res_model">crm.lead</field>
+    <field name="view_mode">graph,pivot,list,form</field>
+    <field name="domain">[('type', '=', 'opportunity')]</field>
+    <field name="context">{'search_default_stage': 1}</field>
+    <field name="search_view_id" ref="crm.view_crm_case_opportunities_filter"/>
+    <field name="view_ids" eval="[Command.clear(),
+        Command.create({'sequence': 1, 'view_mode': 'graph', 'view_id': ref('crm.crm_opportunity_report_view_graph')}),
+        Command.create({'sequence': 2, 'view_mode': 'pivot', 'view_id': ref('crm.crm_opportunity_report_view_pivot')}),
+        Command.create({'sequence': 3, 'view_mode': 'list', 'view_id': ref('crm.crm_case_tree_view_oppor')}),
+        Command.create({'sequence': 4, 'view_mode': 'form', 'view_id': ref('crm.crm_lead_view_form')})]"/>
+    <field name="help" type="html">
+      <p class="o_view_nocontent_smiling_face">Chưa có dữ liệu cơ hội để báo cáo.</p>
+    </field>
+  </record>
+
+  <!-- Top bar: Cơ hội · Khách hàng · Hoạt động · Báo cáo · Cấu hình -->
+  <record id="crm.menu_crm_opportunities" model="ir.ui.menu">
+    <field name="parent_id" ref="crm.crm_menu_root"/>
+    <field name="action" ref="action_crm_pipeline"/>
+    <field name="sequence">1</field>
+  </record>
+  <record id="crm.res_partner_menu_customer" model="ir.ui.menu">
+    <field name="parent_id" ref="crm.crm_menu_root"/>
+    <field name="action" ref="action_crm_customers"/>
+    <field name="sequence">2</field>
+  </record>
+  <record id="crm.crm_lead_menu_my_activities" model="ir.ui.menu">
+    <field name="parent_id" ref="crm.crm_menu_root"/>
+    <field name="action" ref="action_crm_activities"/>
+    <field name="sequence">3</field>
+  </record>
+  <record id="crm.crm_menu_report" model="ir.ui.menu">
+    <field name="group_ids" eval="[Command.set([ref('sales_team.group_sale_manager')])]"/>
+    <field name="sequence">20</field>
+  </record>
+  <record id="crm.crm_opportunity_report_menu" model="ir.ui.menu">
+    <field name="action" ref="action_crm_report_pipeline"/>
+    <field name="sequence">1</field>
+  </record>
+  <record id="crm.crm_menu_config" model="ir.ui.menu">
+    <field name="action" ref="action_crm_pipeline"/>
+  </record>
+  <record id="crm.menu_crm_lead_stage_act" model="ir.ui.menu">
+    <field name="parent_id" ref="crm.crm_menu_config"/>
+    <field name="sequence">1</field>
+  </record>
+  <record id="crm.menu_crm_lead_categ" model="ir.ui.menu">
+    <field name="parent_id" ref="crm.crm_menu_config"/>
+    <field name="sequence">2</field>
+  </record>
+  <record id="crm.menu_crm_lost_reason" model="ir.ui.menu">
+    <field name="parent_id" ref="crm.crm_menu_config"/>
+    <field name="sequence">3</field>
+  </record>
+  <record id="crm.crm_team_config" model="ir.ui.menu">
+    <field name="sequence">4</field>
+  </record>
+  <record id="crm.crm_team_member_config" model="ir.ui.menu">
+    <field name="group_ids" eval="[Command.set([ref('sales_team.group_sale_manager')])]"/>
+    <field name="sequence">5</field>
+  </record>
+  <record id="crm.crm_config_settings_menu" model="ir.ui.menu">
+    <field name="sequence">90</field>
+  </record>
+
+  <!-- Hidden (archived, reversible). -->
+  <record id="crm.crm_menu_sales" model="ir.ui.menu"><field name="active" eval="False"/></record>
+  <record id="crm.sales_team_menu_team_pipeline" model="ir.ui.menu"><field name="active" eval="False"/></record>
+  <record id="crm.crm_menu_leads" model="ir.ui.menu"><field name="active" eval="False"/></record>
+  <record id="crm.menu_import_crm" model="ir.ui.menu"><field name="active" eval="False"/></record>
+  <record id="crm.crm_menu_forecast" model="ir.ui.menu"><field name="active" eval="False"/></record>
+  <record id="crm.crm_opportunity_report_menu_lead" model="ir.ui.menu"><field name="active" eval="False"/></record>
+  <record id="crm.crm_activity_report_menu" model="ir.ui.menu"><field name="active" eval="False"/></record>
+  <record id="crm.menu_crm_config_opportunity" model="ir.ui.menu"><field name="active" eval="False"/></record>
+  <record id="crm.menu_crm_config_lead" model="ir.ui.menu"><field name="active" eval="False"/></record>
+  <record id="crm.crm_team_menu_config_activities" model="ir.ui.menu"><field name="active" eval="False"/></record>
+  <record id="crm.crm_team_menu_config_activity_types" model="ir.ui.menu"><field name="active" eval="False"/></record>
+  <record id="crm.mail_activity_plan_menu_config_lead" model="ir.ui.menu"><field name="active" eval="False"/></record>
+  <record id="crm.crm_recurring_plan_menu_config" model="ir.ui.menu"><field name="active" eval="False"/></record>
+
+  <!-- Vietnamese labels for every installed language (native records carry their own vi_VN text). -->
+  <function model="crm.lead" name="_tp_crm_apply_menus"/>
+</odoo>

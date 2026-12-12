@@ -1,5 +1,10 @@
 # TPD Holding — Nhật ký thay đổi
 
+## CHG-20261212-001 — 2026-12-12 — CRM-001 P1: dọn gọn app CRM (`tp_kd_workspace 20.0.1.12.0`)
+
+- Action/menu CRM mới (Cơ hội, Khách hàng, Hoạt động, Báo cáo, Cấu hình) dùng lại view gốc nhưng bỏ nút Generate và team switcher; lưu trữ 13 menu gốc thừa; nhãn Việt mọi ngôn ngữ; migration tắt làm giàu lead và đổi giai đoạn khi chưa có cơ hội. Kế hoạch `docs/ui/CRM_001_PLAN.md`, prompt `docs/prompts/CLAUDE_CRM_001_PIPELINE.md`, runbook `ops/runbooks/CRM_001_DEPLOY_AND_ROLLBACK.md`.
+- Kiểm: Kiểm local `tp_tanphat_test` (nâng cấp `-u tp_kd_workspace` sạch, migration chạy, đổi giai đoạn `True`): `/tp_kd_workspace` **118/118 PASS** gồm `TestCrmPipeline` 8 mới (menu 5 mục theo vai trò, 13 menu lưu trữ, action không có Generate/team switcher, nhãn Việt mọi ngôn ngữ, Báo cáo/Cấu hình chỉ quản lý, nhân viên thường không thấy CRM, migration đổi giai đoạn khi rỗng/giữ nguyên khi có dữ liệu, idempotent) và `TestOpportunityAccess` 8/8; `/tp_crm_project_bridge` 7/7; `tp_web_home` TestHomeMenu/TestHomeDashboard 18/18. `TestHomeHttp.test_internal_user_gets_web_client_and_valid_assets` lỗi (load_menus bị chuyển về `/dang-nhap`) **tái hiện y hệt trên code gốc `cc4e170b`** cùng DB → lỗi môi trường test có sẵn, không do CRM-001. `git diff --check` đạt.
+
 ## CHG-20261211-014 — 2026-12-11 — Biên nhận Production rel-20261211-009 (Trang chủ thẻ theo vai trò)
 
 - DEV `afa670c0` deploy đạt (health 200; kiểm chỉ đọc trên `tp_tanphat_review`: 1 quản lý thấy Yêu cầu phê duyệt + Thông báo, nhân viên thấy Thông báo + Lịch hẹn hôm nay, mọi ô `ok`).
