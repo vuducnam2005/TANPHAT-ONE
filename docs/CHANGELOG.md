@@ -1,5 +1,9 @@
 # TPD Holding — Nhật ký thay đổi
 
+## CHG-20261212-002 — 2026-12-12 — Gói Production CRM-001 P1 (`tp_crm_project_bridge 20.0.1.1.0`)
+
+- Gói `rel-20261212-001` = `main 971feb05` + code CRM-001 P1 từ DEV `910f42e4` (CHG-20261212-001/002). Kiểm: `tp_tanphat_test` 121/121 PASS, trình duyệt Quản lý bán hàng đạt, DEV health 200.
+
 ## CHG-20261211-013 — 2026-12-11 — Trang chủ Nhân viên: bộ thẻ theo vai trò quản lý / nhân viên (`tp_web_home 20.0.3.4.5`)
 
 - Theo yêu cầu người dùng: tài khoản không phải Admin thấy Việc chưa hoàn thành, Chấm công hôm nay, Thông báo, Lịch hẹn hôm nay; người quản lý thấy Yêu cầu phê duyệt thay cho Lịch hẹn hôm nay. Bỏ ô "Yêu cầu của tôi chờ duyệt" (`_tp_home_kpi_employee_requests`). Chế độ Admin giữ nguyên.

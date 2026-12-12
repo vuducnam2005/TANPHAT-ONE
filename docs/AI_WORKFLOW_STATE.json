@@ -1,13 +1,13 @@
 {
   "schema_version": 1,
   "scope_version": 1,
-  "updated_at": "2026-12-11T10:18:03.275478+00:00",
-  "last_change_id": "CHG-20261211-013",
-  "code_digest": "96250ac2c1bf0c55dee1c050d0bca580a4f8d47c083e527ae555df81211f39d6",
-  "code_file_count": 999,
+  "updated_at": "2026-12-12T07:21:02.399002+00:00",
+  "last_change_id": "CHG-20261212-002",
+  "code_digest": "25fd73f1ac8a505eaf25fd21520fabf4fea6ca77f257c2aa970af42b246dfb7d",
+  "code_file_count": 1004,
   "documentation": {
-    "docs/PROJECT_STATUS.md": "9c5fef298526d422603a804c17995bb95d063a827024c90c47b4a1dbd0009667",
-    "docs/CHANGELOG.md": "2c48140996ff378f94a6d7007059bdd93fe6d3756bdb826b3e35480818ee8851",
+    "docs/PROJECT_STATUS.md": "152ecd653749b0ec03d9a5c6c117d52c9dff8be9ed4611918741ea1a6633142d",
+    "docs/CHANGELOG.md": "6637b8ab8131119ba879ccabfc4b75a39c84e4afba0254a8a248a497fb9b3615",
     "AGENTS.md": "a2663b4bb80336bd94814fff6af458594046b409d08ccdff70d51798c4c51c28",
     "README_TANPHAT.md": "405fa341eb32b5cfa3d590f5ba8c68dc181026c7cfc2a851dbfd37fb27bc9bf2",
     "docs/AI_CHANGE_WORKFLOW.md": "4ddfe38288530a0998e9e298d567046a8365281eb59d3c5f0cb7573d3949992d",
@@ -20,6 +20,6 @@
     "docs/architecture/TP_PRODUCT_NAMING.md": "fee6aa742efdf781e2aa78ae3110630aac25b36e179b650dbe330e0577636e5c"
   },
   "reported_checks": [
-    "release package: origin/main 86b64a7f + CHG-013 (code identical to DEV afa670c0 for tp_web_home)"
+    "release package = main 971feb05 + DEV 910f42e4 code; tp_tanphat_test 121/121 PASS; DEV health 200"
   ]
 }
