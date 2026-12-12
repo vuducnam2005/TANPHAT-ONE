@@ -1,5 +1,9 @@
 # TPD Holding — Nhật ký thay đổi
 
+## CHG-20261212-011 — 2026-12-12 — Prompt CRM-002: Khách hàng & Đối tác thay phễu cơ hội
+
+- Người dùng không đồng ý CRM dạng "Cơ hội kinh doanh": muốn sidebar và màu đồng bộ với Nhân sự/KH-KD, và CRM là **quản lý khách hàng, đối tác, nhà thầu phụ**. Viết prompt `docs/prompts/CLAUDE_CRM_002_PARTNER_DIRECTORY.md`: app "Khách hàng & Đối tác" mở rộng `res.partner` (vai trò nhiều-nhiều, mã, trạng thái hợp tác/danh sách đen, lĩnh vực, khu vực, tài liệu năng lực có hạn, đánh giá nhà thầu phụ), hồ sơ 360 lấy từ `tp.contract`, `tp.project.participation`, khoán thầu phụ; shell + sidebar theo mẫu `tp_equipment` với token `#17324d`/`#22476a`; gỡ phễu cơ hội khỏi app CRM (giữ model/cột); P1 khung + danh bạ, P2 nhà thầu phụ/năng lực, P3 tổng quan/báo cáo/thẻ Trang chủ; 5 câu hỏi cần chốt trước P1. Đã đọc Production chỉ để đếm: 0 cơ hội, 0 công ty đối tác, 58 partner cá nhân, chưa có hợp đồng/tham gia dự án. Chưa sửa code.
+
 ## CHG-20261212-010 — 2026-12-12 — Biên nhận Production rel-20261212-003 (thẻ CRM Trang chủ)
 
 - Production `rel-20261212-003 / 6781d632` (= `main 237c77b4` + thẻ Cơ hội đang mở cho lãnh đạo, trùng DEV `74a37e09`): backup trước nâng cấp `C:\TANPHAT-backups\prod-env\20261212T155445` (dump 10 834 000 bytes / 17 472 TOC, SHA A818A28A…E71967DB8; filestore SHA 9E31F17E…0299CBD62); nâng `tp_web_home 20.0.3.4.6`. `tpdholding.vn/web/health` 200, `X-TP-Env: production`, `X-TP-Release: 6781d632`; log ERROR/CRITICAL 15 phút 0. Warm bundle: `/web/assets/ddc2b4e/web.assets_web.min.js` 200 (chứa `data-card-count`), `/web/assets/70cc5cf/web.assets_web.min.css` 200 (chứa `theme-teal`). VM admin Running. Rollback: `tp_env_ctl.ps1 rollback -Target prod -Mode app -ToRelease rel-20261212-002` (không đổi schema; có backup trên nếu cần). Căn cứ `USER-STANDING-20261208-TPD-AUTO`. Chưa xem bằng trình duyệt trên Production.
