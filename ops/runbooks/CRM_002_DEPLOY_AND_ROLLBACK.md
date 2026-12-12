@@ -44,3 +44,8 @@ Sau khi phát hành:
 
 3. Schema có thay đổi: cột mới trên `res_partner` (`tp_partner_code`, `tp_cooperation_state`, `tp_blacklist_reason`, `tp_owner_user_id`, `tp_main_contact_id`, `tp_in_directory`), bảng `tp_partner_role`, `tp_partner_role_rel`, `tp_partner_document`. Code cũ bỏ qua các cột này. Nếu cần trả dữ liệu nguyên trạng, khôi phục từ bản sao lưu trước nâng cấp mà release-prod ghi trong receipt.
 4. Không xóa cột hoặc model CRM-001. Không chép dữ liệu DEV lên Production.
+
+## Biên nhận P1
+
+- DEV `e721c90a` (CHG-20261212-012): health 200, log deploy 0 ERROR.
+- Production `rel-20261212-004 / b8cb94ca` (CHG-20261212-014): backup `C:\TANPHAT-backups\prod-env\20261212T190048`, health 200, `X-TP-Release: b8cb94ca`, log 0 ERROR, bundle `cd6f58f` có code mới.
