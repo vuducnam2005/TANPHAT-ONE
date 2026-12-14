@@ -47,8 +47,6 @@ TECH = {
     "tp.kd.dataset.entry": "Sổ đăng ký bản ghi của bộ dữ liệu mẫu KD (kỹ thuật).",
 }
 GATED = {
-    "tp.field.checkin": "Tính năng chấm công GPS/Selfie đã dựng sẵn nhưng bị khóa bằng tham số `tp_attendance.field_gps_enabled` "
-                        "cho tới khi có quy chế; 0 dòng ở mọi môi trường. Xóa = bỏ tính năng: cần quyết định nghiệp vụ.",
     "tp.kd.dataset": "Bộ dữ liệu mẫu KD (2 bộ, tạo 2026-11-06) còn trên Production; nhiều dòng đăng ký trỏ tới bản ghi mẫu "
                      "đã bị xóa. Dọn dữ liệu mẫu là việc riêng, cần quyết định.",
     "tp.kd.dataset.entry": "Như `tp.kd.dataset`.",
@@ -184,7 +182,8 @@ def main(capture_dir, addons_dir, out_md):
     w = out.append
     w("# DB-CONSOLIDATE-001 — Kiểm kê và quyết định từng bảng `tp_`")
     w("")
-    w("Tệp sinh tự động bởi `scripts/db_consolidate/report.py` từ ảnh chụp chỉ đọc ngày 2026-12-14. "
+    w("Tệp sinh tự động bởi `scripts/db_consolidate/report.py` từ ảnh chụp chỉ đọc ngày 2026-12-14, "
+      "sau khi gỡ `tp_cham_cong_hien_truong` (CHG-20261214-008; laptop dev chưa cài tp_enterprise_ops). "
       "Không sửa tay; chạy lại script khi cần cập nhật.")
     w("")
     w("## 1. Số bảng theo môi trường")

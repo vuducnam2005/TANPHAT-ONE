@@ -1,5 +1,51 @@
 # TPD Holding — Nhật ký thay đổi
 
+## CHG-20261214-011 — 2026-12-14 — Gỡ sổ dữ liệu mẫu KD (`tp.kd.dataset*`), lưu trữ 4 partner mẫu
+
+- **Quyết định người dùng:** phương án B, kèm lưu trữ partner (mục 8.2 của `TP_DB_CONSOLIDATE_001.md`).
+- **Code:**
+  - Gỡ `tp_kd_workspace/models/dataset.py` và test `test_dataset.py`.
+  - Bỏ 2 model khỏi `dedicated_models` trong `tp_branding/release_registry.py`.
+  - `tp_kd_workspace` lên `20.0.1.13.0`.
+- **Migration `pre-migrate` 20.0.1.13.0:**
+  - Dừng nếu có khóa ngoại trỏ vào sổ, hoặc nếu còn bản ghi mẫu sở hữu ngoài `res.users`/`res.partner`.
+  - Lưu trữ partner mẫu của tài khoản mẫu đã lưu trữ (bỏ qua partner có vai trò CRM hoặc là partner công ty).
+  - Xóa xmlid trong namespace mẫu (bản ghi được giữ).
+  - `DROP TABLE` không CASCADE.
+- **Lưu trữ trước khi gỡ:** script `scripts/db_consolidate/kd_dataset_export.sql`, xuất ra CSV kèm SHA256, đặt ngoài Git.
+- **Diễn tập `tp_tanphat_test`:**
+  - 237 → 235 bảng `tp_`; snapshot 234/234 bảng còn lại trùng khớp.
+  - Metadata `ir.model`/fields/access của 2 model đều về 0; xmlid mẫu 477 → 0; partner 80–83 đã lưu trữ.
+  - Test `tp_kd_workspace`: 112 test post_install, 0 lỗi.
+  - Test `tp_branding`: 5 lỗi HTTP có sẵn do DB test đặt `tp_env.mode` dev (tiền tố `[DEV/REVIEW]`), không liên quan.
+
+## CHG-20261214-010 — 2026-12-14 — Khảo sát chỉ đọc việc dọn sổ dữ liệu mẫu KD (`tp.kd.dataset*`)
+
+- **Công cụ:** `scripts/db_consolidate/kd_dataset_survey.py`. Chạy trên Production, DEV và 2 database laptop; kết quả giống nhau.
+- **Sổ:** 1815 dòng; chỉ còn 11 bản ghi được trỏ tới tồn tại:
+  - 3 bản ghi thật chỉ được tham chiếu: công ty, tiền tệ, phòng ban.
+  - 4 tài khoản mẫu đã lưu trữ.
+  - 4 partner của các tài khoản đó, vẫn đang hoạt động.
+- 467 dòng ghi `present` nhưng bản ghi đã mất.
+- Còn 477 xmlid `tp_kd_native001_*`, trong đó 3 là bí danh vào công ty, tiền tệ và phòng ban thật.
+- Không còn code nào ghi vào sổ (công cụ seed đã gỡ ở CHG-20261201-015).
+- Phương án A/B ghi ở `TP_DB_CONSOLIDATE_001.md` mục 8.2. **Chưa thay đổi gì**; chờ người dùng chọn.
+
+## CHG-20261214-009 — 2026-12-14 — Biên nhận gỡ chấm công GPS/Selfie trên DEV/REVIEW và Production `rel-20261214-004`
+
+- **DEV/REVIEW (`dev f177fd29`):**
+  - `deploy-dev -Modules tp_enterprise_ops`: xóa bảng rỗng `tp_cham_cong_hien_truong`, 0 lỗi, health 200.
+  - Model, field và xmlid đã gỡ sạch. Bảng `tp_`/public: 237/768 → 236/767. Kiểm tra ORM: 188 model OK.
+- **Production `rel-20261214-004 / 15e2d8e1`:**
+  - Cây mã = `dev f177fd29`; căn cứ `USER-STANDING-20261208-TPD-AUTO`; chỉ nâng `tp_enterprise_ops` (`20.0.1.2.4` → `20.0.1.3.0`).
+  - Backup `C:\TANPHAT-backups\prod-env\20261214T160718`: dump `11,169,620` B, TOC `17,716`, SHA `33B5541C…7E7657395`; filestore SHA `C9478E32…D6BC3356`. Hệ thống tạm dừng 46.8 s để backup.
+  - Kết quả: 0 ERROR/CRITICAL; model, field và xmlid đã gỡ sạch; bảng `tp_`/public 237/768 → 236/767; postcheck đổi tên sạch.
+  - Snapshot 236 bảng: 9548/9548 dòng trùng khớp.
+  - Kiểm tra ORM 187/188 (`tp.request` 19/42 do thùng rác, như trước).
+  - Public `/web/health` 200, `X-TP-Release: 15e2d8e1`; log ứng dụng 0 lỗi.
+- **Hạ tầng:** VM `admin` chạy liên tục (uptime `3.01:36` → `3.02:03`); ENTI, ServerWatchdog, Cloudflared, `tp-9router`, `retail_ai_*` và 9router laptop đều chạy bình thường. Ổ C trống 16.5 GB.
+- **Tài liệu:** đã cập nhật `TP_DB_CONSOLIDATE_001.md` (mục 1, 4, 8.1, 12) và tái tạo `TP_DB_CONSOLIDATE_001_INVENTORY.md` từ ảnh chụp sau thay đổi.
+
 ## CHG-20261214-008 — 2026-12-14 — DB-CONSOLIDATE-001: gỡ chấm công GPS/Selfie (`tp.field.checkin`), xóa bảng `tp_cham_cong_hien_truong`
 
 - **Căn cứ:** người dùng quyết định "Bỏ, xóa bảng". Tính năng chưa từng bật; mọi môi trường có 0 dòng, 0 khóa ngoại trỏ vào, 0 tệp đính kèm.

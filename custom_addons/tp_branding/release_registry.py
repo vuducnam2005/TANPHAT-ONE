@@ -246,8 +246,6 @@ RELEASE_FEATURES = (
             'tp.kd.overview',
             'tp.kd.grant',
             'tp.kd.document',
-            'tp.kd.dataset',
-            'tp.kd.dataset.entry',
             'tp.kd.head.event',
             'tp.kd.head.command',
             'tp.kd.opportunity.money',

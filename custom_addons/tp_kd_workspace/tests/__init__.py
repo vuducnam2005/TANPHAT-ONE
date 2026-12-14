@@ -4,7 +4,6 @@ from . import (
     test_credential,
     test_crm_pipeline_scope,
     test_dashboard,
-    test_dataset,
     test_department_head_scope,
     test_head_dossiers,
     test_head_operations,

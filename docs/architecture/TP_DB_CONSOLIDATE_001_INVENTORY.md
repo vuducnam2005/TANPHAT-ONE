@@ -1,15 +1,15 @@
 # DB-CONSOLIDATE-001 — Kiểm kê và quyết định từng bảng `tp_`
 
-Tệp sinh tự động bởi `scripts/db_consolidate/report.py` từ ảnh chụp chỉ đọc ngày 2026-12-14. Không sửa tay; chạy lại script khi cần cập nhật.
+Tệp sinh tự động bởi `scripts/db_consolidate/report.py` từ ảnh chụp chỉ đọc ngày 2026-12-14, sau khi gỡ `tp_cham_cong_hien_truong` (CHG-20261214-008; laptop dev chưa cài tp_enterprise_ops). Không sửa tay; chạy lại script khi cần cập nhật.
 
 ## 1. Số bảng theo môi trường
 
 | Môi trường | Database | PostgreSQL | Bảng `tp_` | Model lưu | Tạm (wizard) | Quan hệ n-n | SQL thuần | View/MV `tp_` | Partition | Bảng public | Dung lượng `tp_` (KB) | Database (MB) |
 |---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | Laptop dev | `tp_tanphat_dev` | 18.1 | 155 | 101 | 34 | 19 | 1 | 0 | 0 | 651 | 10488 | 107 |
-| Laptop test | `tp_tanphat_test` | 18.1 | 238 | 153 | 36 | 47 | 2 | 0 | 0 | 769 | 21216 | 143 |
-| DEV/REVIEW | `tp_tanphat_review` | 16.9 | 237 | 153 | 36 | 47 | 1 | 0 | 0 | 768 | 15840 | 104 |
-| Production | `tp_tanphat_dev` | 16.9 | 237 | 153 | 36 | 47 | 1 | 0 | 0 | 768 | 17712 | 112 |
+| Laptop test | `tp_tanphat_test` | 18.1 | 237 | 152 | 36 | 47 | 2 | 0 | 0 | 768 | 21240 | 143 |
+| DEV/REVIEW | `tp_tanphat_review` | 16.9 | 236 | 152 | 36 | 47 | 1 | 0 | 0 | 767 | 15808 | 104 |
+| Production | `tp_tanphat_dev` | 16.9 | 236 | 152 | 36 | 47 | 1 | 0 | 0 | 767 | 17680 | 112 |
 
 Số bảng khác nhau do module cài đặt, không do migration: laptop dev chưa cài tp_data_admin, tp_digital_office, tp_enterprise_governance, tp_enterprise_ops, tp_hr_bank, tp_partner, tp_personal_tools, tp_request. Laptop test, DEV và Production cài cùng bộ module, cùng phiên bản. Laptop test có thêm `tp_meeting_employee_rel` (bảng quan hệ cũ không còn model, chỉ có trên DB thử; không thuộc migration).
 
@@ -23,8 +23,8 @@ Số bảng khác nhau do module cài đặt, không do migration: laptop dev ch
 | D. Tạm / đồng bộ / kỹ thuật | 60 |
 | E. Có thể gộp | 0 |
 | F. Có thể loại bỏ | 0 |
-| G. Chờ quyết định nghiệp vụ | 3 |
-| **Tổng** | **237** |
+| G. Chờ quyết định nghiệp vụ | 2 |
+| **Tổng** | **236** |
 
 Nhóm E và F rỗng: không bảng nào đủ bằng chứng để gộp hay xóa an toàn theo quy tắc của nhiệm vụ (xem `TP_DB_CONSOLIDATE_001.md`).
 
@@ -120,12 +120,11 @@ Cột dòng: Laptop dev / Laptop test / DEV / Production (`–` = không có b�
 | `tp_phien_ban_ho_so_giao_nop_du_an` | `tp.project.dossier.version` | Phiên bản tệp Hồ sơ dự án | Model | C | – / 0 / 0 / 0 | 0 / 0 / 32 | 0 | 0 | act 0 · menu 0 · cron 0 · view 0 | 0 | Giữ. Lịch sử/nhật ký bất biến, khác vòng đời với bản ghi hiện hành: không gộp. |
 | `tp_tac_vu_thu_muc_nas` | `tp.nas.folder.job` | Tác vụ khởi tạo cây thư mục NAS theo Mã dự án cố định | Model | D | – / 0 / 0 / 0 | 0 / 0 / 48 | 0 | 0 | act 0 · menu 0 · cron 0 · view 0 | 0 | Giữ. Hàng đợi tác vụ tạo thư mục NAS. |
 
-### tp_enterprise_ops (12)
+### tp_enterprise_ops (11)
 
 | Bảng | Model | Mục đích | Loại | Nhóm | Dòng | KB | FK vào | Field vào | Dùng bởi | SQL | Quyết định và căn cứ |
 |---|---|---|---|---|---|---|---:|---:|---|---:|---|
 | `tp_bang_dau_vao_luong` | `tp.payroll.input.sheet` | Bảng đối soát dữ liệu đầu vào tiền lương theo kỳ (chưa giả lập công thức lương) | Model | A | – / 1 / 1 / 1 | 8 / 0 / 64 | 1 | 1 | act 0 · menu 0 · cron 0 · view 0 | 0 | Giữ. Đối tượng nghiệp vụ riêng có màn hình/quyền riêng. |
-| `tp_cham_cong_hien_truong` | `tp.field.checkin` | Chấm công hiện trường GPS/Selfie (chờ kích hoạt theo quy chế) | Model | G | – / 0 / 0 / 0 | 0 / 0 / 24 | 0 | 0 | act 0 · menu 0 · cron 0 · view 0 | 0 | Giữ. Tính năng chấm công GPS/Selfie đã dựng sẵn nhưng bị khóa bằng tham số `tp_attendance.field_gps_enabled` cho tới khi có quy chế; 0 dòng ở mọi môi trường. Xóa = bỏ tính năng: cần quyết định nghiệp vụ. |
 | `tp_danh_gia_ung_vien` | `tp.applicant.evaluation` | Phiếu đánh giá phỏng vấn ứng viên (bảo mật nội bộ tuyển dụng) | Model | A | – / 0 / 0 / 0 | 0 / 0 / 32 | 0 | 0 | act 0 · menu 0 · cron 0 · view 0 | 0 | Giữ. Đối tượng nghiệp vụ riêng có màn hình/quyền riêng. |
 | `tp_de_xuat_tuyen_dung` | `tp.recruitment.requisition` | Đề xuất nhu cầu tuyển dụng phòng ban | Model | A | – / 0 / 0 / 0 | 0 / 0 / 40 | 1 | 1 | act 0 · menu 0 · cron 0 · view 0 | 0 | Giữ. Đối tượng nghiệp vụ riêng có màn hình/quyền riêng. |
 | `tp_dem_su_dung_tro_ly_ai` | `tp.ai.usage.counter` | Bộ đếm giới hạn tần suất sử dụng Trợ lý AI | Model | D | – / 2 / 5 / 12 | 8 / 0 / 80 | 0 | 0 | act 0 · menu 0 · cron 0 · view 0 | 1 | Giữ. Bộ đếm giới hạn tần suất Trợ lý AI. |

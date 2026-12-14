@@ -1,29 +1,29 @@
 # DB-CONSOLIDATE-001 — Quy hoạch tinh gọn bảng custom `tp_`
 
-Trạng thái: **khảo sát và quyết định xong, không thay đổi schema**. Ngày 2026-12-14.
+Trạng thái: **khảo sát và quyết định xong; đã gỡ 1 bảng nhóm G theo quyết định của người dùng (CHG-20261214-008, `rel-20261214-004`)**. Ngày 2026-12-14.
 Kiểm kê từng bảng: [TP_DB_CONSOLIDATE_001_INVENTORY.md](TP_DB_CONSOLIDATE_001_INVENTORY.md).
 Đổi tên tiếng Việt đã làm trước đó: [TP_DB_VN_RENAME_001.md](TP_DB_VN_RENAME_001.md).
 
 ## 1. Kết luận
 
 - **Mục tiêu khoảng 20 bảng custom không đạt được** nếu vẫn giữ đủ dữ liệu, tính năng, giao diện và phân quyền như hiện nay. Báo cáo này không tuyên bố đạt mục tiêu.
-- Production và DEV/REVIEW đều có **237 bảng `tp_`**:
+- Lúc kiểm kê, Production và DEV/REVIEW đều có **237 bảng `tp_`**. Sau CHG-20261214-008 còn **236** (đã xóa `tp_cham_cong_hien_truong`). Thành phần lúc kiểm kê:
   - 153 bảng model lưu dữ liệu lâu dài.
   - 36 bảng tạm của hộp thoại (TransientModel).
   - 47 bảng quan hệ nhiều-nhiều.
   - 1 bảng SQL thuần cho phiên đăng nhập.
   - Không có view, materialized view hay partition `tp_`.
-- **Gộp: 0 bảng. Xóa: 0 bảng.** Tôi đã xét từng nhóm (mục 5) và phân tích sâu ba ví dụ bắt buộc (mục 6). Không phép gộp hay xóa nào vừa có bằng chứng an toàn, vừa không rơi vào các trường hợp nhiệm vụ cấm:
+- **Gộp: 0 bảng. Xóa: 1 bảng** (nhóm G, theo quyết định nghiệp vụ, mục 8.1). Tôi đã xét từng nhóm (mục 5) và phân tích sâu ba ví dụ bắt buộc (mục 6). Không phép gộp hay xóa nào vừa có bằng chứng an toàn, vừa không rơi vào các trường hợp nhiệm vụ cấm:
   - Các cặp bị cấm gộp: công ngày/phiên công, hiện hành/lịch sử, yêu cầu/bước duyệt, thông báo/người nhận, header/lines.
   - Dữ liệu khác quyền truy cập.
   - Bảng đang rỗng.
   - Tính năng đang bị ẩn hoặc tắt.
-- **Số bảng tối thiểu có căn cứ với bộ module hiện tại: 237.** Chỉ có thể giảm thêm 3 bảng (nhóm G, mục 8), và mỗi bảng cần một quyết định nghiệp vụ riêng. Muốn xuống khoảng 20 bảng thì phải gỡ khoảng 217 bảng, tức là gỡ module hoặc tính năng, nằm ngoài phạm vi.
+- **Số bảng tối thiểu có căn cứ với bộ module hiện tại: 236.** Chỉ còn có thể giảm thêm 2 bảng (sổ dữ liệu mẫu KD, mục 8), và việc đó cần một quyết định nghiệp vụ riêng. Muốn xuống khoảng 20 bảng thì phải gỡ khoảng 216 bảng, tức là gỡ module hoặc tính năng, nằm ngoài phạm vi.
 - Mức giảm thật đã có trước nhiệm vụ này:
   - DB-SLIM-001 và ATT-PRUNE-001 đã xóa 17 bảng cũ.
   - DB-VN-RENAME-001 đã xóa 2 bảng quan hệ cũ trên server (238 → 236 trên Production).
   - Sau đó CRM-003 thêm bảng tạm `tp_tam_nhap_doi_tac`, nên Production lên 237.
-- Không có migration, không phát hành, không backup phá hủy trong nhiệm vụ này. Mọi thao tác trên server đều chỉ đọc.
+- Phần kiểm kê chỉ đọc trên server. Thay đổi schema duy nhất là CHG-20261214-008: có backup Production `C:\TANPHAT-backups\prod-env\20261214T160718`, xem mục 8.1.
 
 ## 2. Môi trường đã xác minh (2026-12-14)
 
@@ -83,6 +83,8 @@ Kiểm kê từng bảng: [TP_DB_CONSOLIDATE_001_INVENTORY.md](TP_DB_CONSOLIDATE
 | tp_hr_bank | 1 | 0 | 0 | 1 | 76 |
 | Bảng phiên đăng nhập (SQL) | | | | 1 | 9 |
 | **Tổng** | **153** | **36** | **47** | **237** | |
+
+Bảng trên là số lúc kiểm kê. Sau CHG-20261214-008, `tp_enterprise_ops` còn 11 model lưu; tổng còn 152 model lưu và 236 bảng.
 
 Ba loại bảng không thể giảm nếu không đổi tính năng:
 
@@ -165,7 +167,7 @@ Ba loại bảng không thể giảm nếu không đổi tính năng:
 | `tp_cham_cong_hien_truong` (`tp.field.checkin`) — **đã quyết định gỡ 2026-12-14, CHG-20261214-008** | Chấm công GPS/Selfie dựng sẵn, bị khóa bằng tham số `tp_attendance.field_gps_enabled` cho tới khi công ty có quy chế dữ liệu vị trí. 0 dòng ở mọi môi trường, không có màn hình. | Công ty quyết định không dùng chấm công hiện trường. Sau đó gỡ model, quyền và bảng bằng migration có kiểm tra rỗng. Giảm 1 bảng. |
 | `tp_bo_du_lieu_mau_kinh_doanh`, `tp_ban_ghi_du_lieu_mau_kinh_doanh` (`tp.kd.dataset*`) | Sổ đăng ký hai bộ dữ liệu mẫu KD tạo ngày 2026-11-06, vẫn còn trên Production (2 bộ, 1815 dòng). Nhiều dòng trỏ tới bản ghi mẫu đã bị xóa, ví dụ `tp.kd.grant` còn 0 dòng. | Quyết định riêng về dữ liệu mẫu trên Production: kiểm tra còn bản ghi mẫu thật hay không, dọn theo quy trình dữ liệu, rồi mới xét gỡ công cụ seed. Giảm tối đa 2 bảng. |
 
-Kể cả khi làm hết nhóm G, Production vẫn còn 234 bảng.
+Sau khi gỡ chấm công GPS/Selfie, Production còn 236 bảng. Nếu dọn thêm sổ dữ liệu mẫu KD thì còn 234 bảng.
 
 ### 8.1 Gỡ chấm công GPS/Selfie (CHG-20261214-008)
 
@@ -188,6 +190,59 @@ Kể cả khi làm hết nhóm G, Production vẫn còn 234 bảng.
   - Snapshot các bảng khác (6013 dòng) trùng khớp.
   - Nâng cấp lần hai không làm gì thêm.
   - Test `/tp_enterprise_ops`: 25 test, 1 fail có sẵn (`TestAiAnswerScope001.test_07`, mã gốc cũng fail y hệt).
+- **DEV/REVIEW (`dev f177fd29`):**
+  - `deploy-dev -Modules tp_enterprise_ops`: bảng rỗng bị xóa, 0 lỗi, health 200.
+  - Không còn sót model, field hay xmlid.
+  - Bảng `tp_`/public: 237/768 → 236/767. Kiểm tra ORM: 188 model OK.
+- **Production `rel-20261214-004 / 15e2d8e1`:**
+  - Cây mã = `dev f177fd29`. Căn cứ phát hành `USER-STANDING-20261208-TPD-AUTO`. Chỉ nâng `tp_enterprise_ops`.
+  - Backup trước nâng cấp `C:\TANPHAT-backups\prod-env\20261214T160718`: dump `11,169,620` B, TOC `17,716`, SHA `33B5541C…7E7657395`; filestore SHA `C9478E32…D6BC3356`. Hệ thống tạm dừng `46.8` s để backup.
+  - Kết quả: 0 ERROR/CRITICAL trong log nâng cấp và log ứng dụng. Không còn sót model, field hay xmlid. Bảng `tp_`/public: 237/768 → 236/767.
+  - Postcheck đổi tên sạch.
+  - Snapshot 236 bảng: 9548 dòng trước và sau, trùng khớp. Khác biệt duy nhất là bảng rỗng đã xóa.
+  - Kiểm tra ORM: 187/188 model. `tp.request` vẫn 19/42 vì 23 yêu cầu đang ở thùng rác, giống trước.
+  - `https://tpdholding.vn/web/health` 200, `X-TP-Release: 15e2d8e1`; `/web/login` và `/odoo` 302.
+- **Rollback:**
+  - Nếu chưa có dữ liệu mới, restore backup `20261214T160718` rồi chạy image `rel-20261214-003`.
+  - Nếu đã có dữ liệu mới, chỉ cần chạy image `rel-20261214-003` với `-u tp_enterprise_ops`. Odoo sẽ tạo lại bảng rỗng và model; không có dữ liệu nào cần khôi phục.
+
+### 8.2 Khảo sát dọn sổ dữ liệu mẫu KD (CHG-20261214-010, chỉ đọc)
+
+Công cụ: `scripts/db_consolidate/kd_dataset_survey.py` (chạy trong `odoo-bin shell` với `default_transaction_read_only`, luôn rollback). Chạy trên Production, DEV, laptop dev và laptop test; **kết quả giống nhau ở cả 4 database**.
+
+**Nguồn gốc**
+
+- Hai bộ mẫu `KD_NATIVE_001_REALISTIC_V1` và `KD_NATIVE_001_UI_PROBES_V1` được seed ngày 2026-11-06 vào `tp_tanphat_dev`. Database này sau đó trở thành Production, nên bộ mẫu theo sang.
+- DEC-037 (10/11/2026) là quyết định của người dùng: xóa dữ liệu nghiệp vụ mẫu, giữ tài khoản, quyền và cấu hình. Đợt dọn đó đã chạy, nên hầu hết bản ghi mẫu đã mất.
+- Công cụ seed/dọn `scripts/kd_native001_dataset.py` đã bị gỡ ở CHG-20261201-015. Hiện **không còn code nào ghi vào sổ**.
+- Chỉ còn hai chỗ đọc tới sổ:
+  - Test `tp_kd_workspace/tests/test_dataset.py`.
+  - Danh sách `dedicated_models` trong `tp_branding/release_registry.py`.
+- Model được thiết kế bất biến (cấm `write`/`unlink`) để "giữ provenance kể cả khi bản ghi đã được dọn".
+
+**Hiện trạng (Production)**
+
+| Hạng mục | Số liệu |
+|---|---|
+| Dòng trong sổ | 1815 (2 bộ). Trạng thái ghi trong sổ: 1337 `unlinked`, 478 `present` |
+| Bản ghi được trỏ tới còn tồn tại | **11** |
+| Bản ghi đã mất | 1804, kể cả 467 dòng vẫn ghi `present`: trạng thái trong sổ đã sai |
+| 3 bản ghi thật, sổ chỉ tham chiếu (không sở hữu) | `res.company` chính, `res.currency`, một `hr.department`. Dữ liệu thật trỏ vào chúng (nhân sự, công, yêu cầu…) |
+| 4 tài khoản mẫu (sở hữu) | `kd_native001_editor` / `reviewer` / `metadata` / `planner`. **Đã lưu trữ** (`active=false`), không đăng nhập được; mỗi tài khoản đăng nhập 1 lần vào 7–8/11. Tài khoản `planner` vẫn mang nhóm "Quản trị nền tảng" |
+| 4 partner của các tài khoản đó | "KH-KD — lập hồ sơ / rà soát / hỗ trợ hồ sơ / điều phối tổng hợp". **Vẫn đang hoạt động**, không có vai trò CRM, là thành viên của 4 kênh chat (OdooBot) |
+| Xmlid trong namespace `tp_kd_native001_*` | 477: 466 trỏ tới bản ghi đã mất, 11 còn sống. 3 trong số đó là **bí danh trỏ vào công ty, tiền tệ và phòng ban thật** |
+| Khóa ngoại từ bảng khác trỏ vào 2 bảng sổ | 0 |
+| Dung lượng 2 bảng | 808 KB |
+
+**Phương án**
+
+| Phương án | Việc làm | Kết quả | Rủi ro |
+|---|---|---|---|
+| A. Giữ nguyên | Không làm gì | 236 bảng | Sổ tiếp tục ghi trạng thái sai; xmlid bí danh vào công ty thật vẫn còn |
+| **B. Gỡ sổ, giữ bản ghi thật** (đề xuất nếu muốn dọn) | 1) Xuất 2 bảng và 477 xmlid ra tệp lưu trữ riêng ngoài Git, có SHA (thay cho chức năng provenance). 2) Gỡ 2 model, test và mục `release_registry`. 3) Migration `tp_kd_workspace`: kiểm tra số bản ghi còn sống đúng 11 như khảo sát (khác thì dừng), không có khóa ngoại trỏ vào, rồi `DROP TABLE` không CASCADE. 4) Xóa 477 dòng `ir_model_data` mẫu. Chỉ xóa xmlid; công ty, tiền tệ, phòng ban, tài khoản và partner không bị xóa | 234 bảng (−2), −1815 dòng sổ, −477 xmlid | Mất provenance trong DB (có tệp lưu trữ thay thế); đảo thiết kế "giữ provenance" của KD-NATIVE-001 |
+| B + tùy chọn | Thêm: lưu trữ (`active=false`) 4 partner mẫu; bỏ nhóm "Quản trị nền tảng" khỏi tài khoản mẫu đã lưu trữ | Như B; danh bạ không còn 4 partner mẫu | Là thay đổi dữ liệu và quyền trên Production, cần đồng ý riêng. Không xóa tài khoản vì còn bị tham chiếu (lịch sử, kênh chat) |
+
+Không phương án nào xóa tài khoản người dùng, công ty, tiền tệ hay phòng ban. Không dùng CASCADE, không dọn theo tiền tố tên.
 
 ## 9. Tra cứu dữ liệu nghiệp vụ
 
@@ -280,6 +335,8 @@ Bảng chi tiết liên quan:
 
 - VM `admin`: chỉ đọc bằng `Get-VM`.
   - Trước: `Running / Operating normally`, uptime `3.00:21`.
-  - Sau: `Running / Operating normally`, uptime `3.00:35` (chạy liên tục).
+  - Sau kiểm kê: `Running / Operating normally`, uptime `3.00:35` (chạy liên tục).
+  - Sau phát hành `rel-20261214-004`: `Running / Operating normally`, uptime `3.02:03` (chạy liên tục). ENTI và ServerWatchdog giữ nguyên tiến trình.
+- Ổ C: trống `17.8 GB` → `16.5 GB` (thêm backup và image mới).
 - Không dừng hay khởi động lại container nào.
 - Các thành phần sau không bị đụng tới: `tp-9router`, `retail_ai_*`, ENTI và 9router local.

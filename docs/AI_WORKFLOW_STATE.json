@@ -1,13 +1,13 @@
 {
   "schema_version": 1,
   "scope_version": 1,
-  "updated_at": "2026-12-14T09:01:21.019952+00:00",
-  "last_change_id": "CHG-20261214-008",
-  "code_digest": "cd839d7cd8957032ee3facd9736e28e6180f837cef80b8ed2670781c7e10843c",
-  "code_file_count": 1069,
+  "updated_at": "2026-12-14T10:19:36.365882+00:00",
+  "last_change_id": "CHG-20261214-011",
+  "code_digest": "614e1ae6749580ece981d5ae398cdf76406e6c2ca0ba0d9e361e7ea325cebf18",
+  "code_file_count": 1071,
   "documentation": {
-    "docs/PROJECT_STATUS.md": "b4aae75f6937ef258178e2e0375957865616a3b27e56c9ebbe8d0e549e2e59e7",
-    "docs/CHANGELOG.md": "1117619b16a945c64586e4144dc8306aa4a03d2e4f1fa9ab40e6c89b561b8dc1",
+    "docs/PROJECT_STATUS.md": "bfef4e1f6689b5c193ede1b25c34a10d926adeccc21c37a1ceaf1edbb8bc4942",
+    "docs/CHANGELOG.md": "d2c7b93d72d46b205121e083525ffaf4dbfa71b14cf7ec49d6f2e427f652879d",
     "AGENTS.md": "eb518037e41db38cc7925b0ed2123f4539f36714bfd1f7a93fa1dd9a82b32124",
     "README_TANPHAT.md": "405fa341eb32b5cfa3d590f5ba8c68dc181026c7cfc2a851dbfd37fb27bc9bf2",
     "docs/AI_CHANGE_WORKFLOW.md": "4ddfe38288530a0998e9e298d567046a8365281eb59d3c5f0cb7573d3949992d",
@@ -20,9 +20,8 @@
     "docs/architecture/TP_PRODUCT_NAMING.md": "fee6aa742efdf781e2aa78ae3110630aac25b36e179b650dbe330e0577636e5c"
   },
   "reported_checks": [
-    "prod/DEV read-only: tp_cham_cong_hien_truong 0 rows, 0 incoming FK, 0 attachments, param absent",
-    "tp_tanphat_test -u tp_enterprise_ops: exit 0, 0 ERROR, table/model/fields/xmlid/seq gone, rename postcheck clean, snapshot 6013/6013 equal, idempotent rerun",
-    "/tp_enterprise_ops 25 tests: 1 pre-existing FAIL TestAiAnswerScope001.test_07 (same on baseline code)",
-    "ruff F,E9 PASS; git diff --check PASS"
+    "rehearsal -u tp_kd_workspace on tp_tanphat_test: 2 tables dropped, 234/234 snapshot equal, metadata 0, 477 xmlids removed, 4 partners archived",
+    "tp_kd_workspace post_install 112 tests 0 failed; tp_branding 5 pre-existing [DEV/REVIEW] title failures",
+    "archives exported with SHA256 for prod, dev, laptop dev/test"
   ]
 }
