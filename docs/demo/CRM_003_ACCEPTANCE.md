@@ -60,3 +60,15 @@ Một hồ sơ `res.partner` duy nhất mang nhiều vai trò qua `tp_partner_ro
 
 - **Dữ liệu sau migration `20.0.3.0.0`:** Bảo toàn trọn vẹn **`223`** hồ sơ danh bạ (`81` tổ chức + `142` cá nhân) và **`40`** người liên hệ con (giữ nguyên ID & mã `DT-*`, `0` bản ghi trùng). `Ban Quản lý dự án Mỹ Thuận` (`ID 159`, `DT-0001`, `DATA-D8-CDT`) mang đồng thời `customer,investor` trên 1 hồ sơ. Di chuyển `67` ghi chú thuế/hóa đơn từ `comment` sang `tp_tax_note` (chỉ editor+) và `214` dòng dự án tham chiếu sang `tp_source_projects`; đánh chỉ mục `223/223` vào `tp_search_folded`; giữ đúng **`2`** dòng chờ đối chiếu (`TQ-087` dòng 102 & `TQ-230` dòng 241 — `Phạm Chí Thành`).
 - **Kiểm tra xem trước (zero-write preview) trên đúng file `S04.xlsm`:** nhận diện `SHA-256` khớp đợt cũ (`DEV-S04-20261214-01/02`), `rows_read=255`, `entities_unique=223`, **`to_create=0`, `to_link=223`, `to_update=0`, `contacts_to_create=0`, `skipped_internal=13`, `unresolved=2`, `errors=0`**.
+
+---
+
+## 5. Biên nhận phát hành Production (`https://tpdholding.vn`)
+
+- **Release:** `rel-20261214-003` (`main` SHA `fc422d93a8ccc410fd280ce29357dbb41a28f8a5`, trùng cây mã `dev 1b9016f3` trên nền `a1fc6051` DB-VN-RENAME-001; căn cứ ủy quyền `USER-STANDING-20261208-TPD-AUTO`).
+- **Backup tự động trước nâng cấp:** `C:\TANPHAT-backups\prod-env\20261214T141405` (`dump_bytes=11,130,562`, `toc_lines=17,665`, dump SHA-256 `D7858332CBA4070B17CAE18B2CF693F8C21E46C363DDBC344490E75A06C4BCD8`, filestore SHA-256 `47464532893687B0460B75FE27B913A0193877F1DCB662D6B48841C71C73789D`).
+- **Image & module nâng cấp:** `tanphat-one-prod:rel-20261214-003` (`4.52 GB`); nâng đúng 3 module (`tp_branding 20.0.2.12.0`, `tp_web_home 20.0.3.6.0`, `tp_partner 20.0.3.0.1`), `post-migrate 20.0.3.0.0` chạy sạch (`directory=223, investor_linked=1, extracted_notes=218`).
+- **Kiểm công khai & tài sản:** `https://tpdholding.vn/web/health` `200` (`X-TP-Env: production`, `X-TP-Release: fc422d93`); `/app/crm` & `/app/doi-tac` `303`; warm `/web/assets/24ad0b5/web.assets_web.min.css` (`200`, `2,239,238` B) & `/web/assets/ff6b2b4/web.assets_web.min.js` (`200`, `10,831,850` B); log `tp-prod-odoo` `0 ERROR/CRITICAL`.
+- **Đối soát SQL chỉ đọc (trước → sau):** `223` hồ sơ (`81` tổ chức + `142` cá nhân) + `40` người liên hệ trùng khớp MD5 100% (`bb387f79ad5c284e92957f12bc1bb5e7` / `7bc25cb34293884713183108c70914f0`); `ID 209 DT-0001` mang `customer,investor`; `67` `tp_tax_note`, `214` `tp_source_projects`, `223/223` `tp_search_folded`, `156` hồ sơ thiếu thông tin; đúng `2` dòng chờ đối chiếu (`TQ-087`, `TQ-230`); `mail_mail` giữ `490`, `0` hồ sơ năng lực giả, `0` đối tác nội bộ bị chạm.
+- **Bảo vệ hạ tầng (đọc trước → sau):** VM Hyper-V `admin` `Running / Operating normally` (`2.23:40:37 → 3.00:14:54`), `Enti` (`PID 12388`), `ServerWatchdog` (`PID 7696`), `cloudflared` (`3368/4148`), `TPD-ENTI-Autostart` (`Running`), `tp-9router` (`Up 3 days healthy`), `9router` laptop (`HTTP 307`).
+- **Giới hạn đã nêu rõ:** Kiểm thử tương tác trình duyệt (Playwright) thực hiện trên bản sao y hệt DEV/REVIEW (`tp_tanphat_review`); không tạo tài khoản thử nghiệm hay dữ liệu giả trên Production.

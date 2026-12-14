@@ -11,10 +11,6 @@ access_tp_app_eval_orig_admin,Applicant evaluation orig admin,tp.applicant.evalu
 access_tp_app_eval_full_admin,Applicant evaluation full admin,tp.applicant.evaluation,tp_admin_delegation.group_full_admin,crud,
 access_tp_app_eval_system,Applicant evaluation system,tp.applicant.evaluation,base.group_system,crud,
 rule_tp_app_eval_company,Applicant evaluation company scope,tp.applicant.evaluation,,crud,"['|', ('company_id', '=', False), ('company_id', 'in', company_ids)]"
-access_tp_field_checkin_own,Field checkin own read,tp.field.checkin,base.group_user,r,"[('employee_id.user_id', '=', user.id)]"
-access_tp_field_checkin_hr,Field checkin HR manager,tp.field.checkin,hr.group_hr_manager,r,
-access_tp_field_checkin_system,Field checkin system,tp.field.checkin,base.group_system,crud,
-rule_tp_field_checkin_company,Field checkin company scope,tp.field.checkin,,crud,"[('company_id', 'in', company_ids)]"
 access_tp_payroll_policy_hr_mgr,Payroll policy HR manager,tp.payroll.policy,hr.group_hr_manager,cru,
 access_tp_payroll_policy_orig_admin,Payroll policy orig admin,tp.payroll.policy,tp_admin_delegation.group_original_admin,crud,
 access_tp_payroll_policy_full_admin,Payroll policy full admin,tp.payroll.policy,tp_admin_delegation.group_full_admin,crud,

@@ -53,7 +53,7 @@ Tài liệu hướng dẫn ngắn gọn theo vai trò và tổng hợp kết qu�
 ## 2. Tổng hợp 5 Cổng quy chế / Hạ tầng chờ xác nhận trước khi bật tự động hóa sâu
 
 1. **Quy chế Tiền lương, BHXH & Thuế TNCN (`tp.payroll.policy`):** Hiện đang để trạng thái `pending_approval`; bảng đối soát đầu vào lương đã hoạt động, công thức tính lương thực trả sẽ mở ngay khi Ban Giám đốc phê duyệt tham số chính thức.
-2. **Thu thập GPS / Selfie chấm công hiện trường (`tp.field.checkin`):** Đã chuẩn bị schema tách biệt khỏi ảnh hồ sơ HR và sinh trắc học; mặc định tắt (`tp_attendance.field_gps_enabled = 0`) cho đến khi ban hành quy chế quyền riêng tư & thời hạn lưu trữ.
+2. **Thu thập GPS / Selfie chấm công hiện trường (`tp.field.checkin`):** **Đã gỡ ngày 2026-12-14** theo quyết định công ty (DB-CONSOLIDATE-001, CHG-20261214-008). Tính năng chưa từng được bật và không có dữ liệu; bảng `tp_cham_cong_hien_truong` đã xóa.
 3. **Đồng bộ SMB trực tiếp lên ổ NAS vật lý (`tp.nas.folder.job`):** Hàng đợi cấu trúc thư mục chuẩn idempotent theo `project_id` và kho phiên bản ACL trên Odoo đã vận hành; kết nối ghi file SMB trực tiếp chờ cấu hình thông số mạng NAS (`tp_nas.smb_enabled`).
 4. **Kết nối LLM bên ngoài cho Trợ lý AI (`tp.ai.assistant`):** Chế độ tra cứu nội bộ có trích dẫn theo RBAC đã hoạt động đầy đủ; kết nối API LLM đám mây tắt mặc định (`tp_ai.external_llm_enabled = 0`) chờ chốt nhà cung cấp, ngân sách và chính sách dữ liệu.
 5. **Tài khoản đăng nhập & Quyền Admin (`DEC-053/054/062`):** Mọi luồng nghiệp vụ giữ nguyên tắc chỉ **Admin gốc** được cấp/thu quyền Admin; tiếp nhận ứng viên không tự sinh `res.users`.

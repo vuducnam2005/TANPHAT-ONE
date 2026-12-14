@@ -1,7 +1,9 @@
 # Part of TANPHAT ONE. License LGPL-3 (see LICENSE of the Odoo distribution).
-"""J3: Approved Leave / Business Trip -> Attendance Summary Bridge (Mandatory Case #12) & Disabled-by-default Field Checkin Schema."""
-from odoo import _, api, fields, models
-from odoo.exceptions import UserError
+"""J3: Approved Leave / Business Trip -> Attendance Summary Bridge (Mandatory Case #12).
+
+The disabled-by-default GPS/Selfie field check-in model (tp.field.checkin) was removed by DB-CONSOLIDATE-001
+(company decision 2026-12-14); migration 20.0.1.3.0 drops its empty table."""
+from odoo import api, models
 
 from odoo.addons.tp_hr_attendance.models.attendance_logic import dates_between
 
@@ -44,34 +46,3 @@ class TpAttendanceDayLeaveBridge(models.Model):
         """
         result, has_leave = super()._tp_presence(company, employee_ids, start, end, today)
         return result, bool(has_leave or ('tp.request' in self.env))
-
-
-class TpFieldCheckin(models.Model):
-    """Prepared schema for optional Field GPS/Selfie check-in (strictly disabled until company policy enables it)."""
-    _name = 'tp.field.checkin'
-    _table = 'tp_cham_cong_hien_truong'
-    _description = 'Chấm công hiện trường GPS/Selfie (chờ kích hoạt theo quy chế)'
-    _order = 'checkin_at desc, id desc'
-
-    company_id = fields.Many2one('res.company', required=True, default=lambda s: s.env.company, index=True)
-    employee_id = fields.Many2one('hr.employee', required=True, ondelete='restrict', index=True)
-    project_id = fields.Many2one('project.project', string='Dự án hiện trường', ondelete='set null')
-    checkin_at = fields.Datetime(required=True, default=fields.Datetime.now, readonly=True)
-    latitude = fields.Float(digits=(10, 7), readonly=True)
-    longitude = fields.Float(digits=(10, 7), readonly=True)
-    selfie_attachment_id = fields.Many2one(
-        'ir.attachment',
-        ondelete='restrict',
-        readonly=True,
-        help='Tách biệt hoàn toàn khỏi ảnh đại diện hồ sơ nhân sự (image_1920) và sinh trắc học.',
-    )
-    note = fields.Char(readonly=True)
-
-    @api.model_create_multi
-    def create(self, vals_list):
-        enabled = self.env['ir.config_parameter'].sudo().get_str('tp_attendance.field_gps_enabled') == '1'
-        if not enabled:
-            raise UserError(_(
-                'Chức năng thu thập GPS/Selfie hiện trường đang tắt mặc định cho đến khi công ty ban hành quy chế bảo mật dữ liệu vị trí & thời hạn lưu trữ.',
-            ))
-        return super().create(vals_list)

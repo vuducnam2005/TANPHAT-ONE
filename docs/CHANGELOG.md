@@ -1,5 +1,45 @@
 # TPD Holding — Nhật ký thay đổi
 
+## CHG-20261214-008 — 2026-12-14 — DB-CONSOLIDATE-001: gỡ chấm công GPS/Selfie (`tp.field.checkin`), xóa bảng `tp_cham_cong_hien_truong`
+
+- **Căn cứ:** người dùng quyết định "Bỏ, xóa bảng". Tính năng chưa từng bật; mọi môi trường có 0 dòng, 0 khóa ngoại trỏ vào, 0 tệp đính kèm.
+- **Code:**
+  - Gỡ model và 4 dòng quyền.
+  - `tp_enterprise_ops` `20.0.1.2.4` → `20.0.1.3.0`.
+  - Migration `pre-migrate` chỉ xóa khi bảng rỗng và không bị tham chiếu (không CASCADE, chạy lại an toàn). Odoo tự dọn metadata.
+- **Diễn tập trên `tp_tanphat_test`:**
+  - Xóa sạch: không còn model, field, xmlid hay sequence; postcheck đổi tên sạch.
+  - Các bảng còn lại khớp 6013/6013 dòng; nâng cấp lần hai không làm gì thêm.
+  - Test `/tp_enterprise_ops`: 25 test, 1 fail có sẵn (`TestAiAnswerScope001.test_07`, mã gốc cũng fail).
+- Cập nhật tài liệu: `TP_DB_CONSOLIDATE_001.md` (mục 8.1), inventory doanh nghiệp, hướng dẫn bàn giao.
+- **Còn lại:** triển khai DEV và Production; biên nhận ở CHG kế tiếp.
+
+## CHG-20261214-007 — 2026-12-14 — DB-CONSOLIDATE-001: kiểm kê và quyết định tinh gọn bảng `tp_` (không đổi schema)
+
+- **Kiểm kê chỉ đọc** trên 4 database:
+  - Laptop dev: 155 bảng `tp_`.
+  - Laptop test: 238 bảng `tp_`.
+  - DEV/REVIEW và Production: mỗi nơi 237 bảng `tp_` = 153 model lưu + 36 bảng tạm + 47 quan hệ n-n + 1 bảng SQL phiên đăng nhập; 0 view, 0 partition.
+- **Quyết định:** gộp 0, xóa 0. Mục tiêu khoảng 20 bảng **không đạt** nếu vẫn giữ đủ tính năng; số tối thiểu có căn cứ là 237. Lý do:
+  - Bảng tạm và bảng quan hệ n-n do ORM bắt buộc.
+  - 16 bảng giá trị tiền tách quyền xem.
+  - Các cặp hiện hành/lịch sử, header/lines, yêu cầu/bước duyệt, thông báo/người nhận đều thuộc loại nhiệm vụ cấm gộp.
+- **Phân tích sâu trên dữ liệu Production:**
+  - Nhập nhân sự: 39 `create` rồi 39 `skip` là bằng chứng chống trùng.
+  - Công: dữ liệu máy 1716 dòng và công hiệu lực 1715 dòng; 20 ngày lấy theo điều chỉnh, khác giá trị máy.
+  - Ảnh máy chấm công: 38 tệp `ir_attachment`, khóa khác bảng mã nhân viên.
+- **Nhóm G** cần quyết định nghiệp vụ (tối đa −3 bảng): `tp_cham_cong_hien_truong` (GPS/Selfie bị khóa) và sổ dữ liệu mẫu KD còn trên Production.
+- **Tài liệu:**
+  - [TP_DB_CONSOLIDATE_001.md](architecture/TP_DB_CONSOLIDATE_001.md): kết luận, đánh giá theo nhóm, truy vấn tra cứu nhân sự/phòng ban/công/yêu cầu đã chạy thử trên Production.
+  - [TP_DB_CONSOLIDATE_001_INVENTORY.md](architecture/TP_DB_CONSOLIDATE_001_INVENTORY.md): 238 bảng, số dòng theo môi trường, dung lượng, khóa ngoại, quyết định và căn cứ.
+- **Công cụ:** `scripts/db_consolidate/` (`registry_inventory.py`, `inventory_sizes.sql`, `report.py`). Tất cả chỉ đọc.
+- Không migration, không phát hành, không test Odoo (không đổi code nghiệp vụ). VM `admin` vẫn chạy liên tục; container và 9router không bị đụng.
+
+## CHG-20261214-006 — 2026-12-14 — Biên nhận Production CRM-003 `rel-20261214-003 / fc422d93`
+
+- Phát hành Production `rel-20261214-003 / fc422d93` (cây mã trùng `dev 1b9016f3` trên nền `main a1fc6051` DB-VN-RENAME-001; căn cứ `USER-STANDING-20261208-TPD-AUTO`): backup `C:\TANPHAT-backups\prod-env\20261214T141405` (`dump_bytes=11,130,562`, TOC `17,665`, dump SHA-256 `D7858332…06C4BCD8`, filestore SHA-256 `47464532…71C73789D`); image `tanphat-one-prod:rel-20261214-003` (`4.52 GB`); nâng 3 module (`tp_branding 20.0.2.12.0`, `tp_web_home 20.0.3.6.0`, `tp_partner 20.0.3.0.1`), migration `20.0.3.0.0/post-migrate.py` chạy sạch (`directory=223, investor_linked=1, extracted_notes=218`).
+- Kiểm công khai & đối soát: `https://tpdholding.vn/web/health` `200` (`X-TP-Env: production`, `X-TP-Release: fc422d93`), `/app/crm` & `/app/doi-tac` `303`, warm `/web/assets/24ad0b5/web.assets_web.min.css` (`200`, `2,239,238` B) & `/web/assets/ff6b2b4/web.assets_web.min.js` (`200`, `10,831,850` B), log 15 phút `0 ERROR/CRITICAL`; đối soát MD5 danh bạ (`bb387f79ad5c284e92957f12bc1bb5e7`) & 40 người liên hệ (`7bc25cb34293884713183108c70914f0`) trùng khớp 100% trước/sau, `ID 209 DT-0001` mang `customer,investor`, `67` `tp_tax_note`, `214` `tp_source_projects`, `223/223` `tp_search_folded`, `2` dòng chờ đối chiếu (`TQ-087`, `TQ-230`), `mail_mail` giữ `490`, `0` đối tác nội bộ bị chạm. VM `admin`, `Enti`, `ServerWatchdog`, `TPD-ENTI-Autostart`, `tp-9router`, `9router` laptop ổn định trước và sau phát hành.
+
 ## CHG-20261214-005 — 2026-12-14 — CRM-003: tinh chỉnh Khách hàng & Đối tác thành CRM TPD Holding (DEV verified)
 
 - **Module nâng cấp (`tp_branding 20.0.2.12.0`, `tp_web_home 20.0.3.6.0`, `tp_partner 20.0.3.0.1` trên nền `DB-VN-RENAME-001`):**

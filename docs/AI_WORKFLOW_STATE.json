@@ -1,13 +1,13 @@
 {
   "schema_version": 1,
   "scope_version": 1,
-  "updated_at": "2026-12-14T07:12:58.333105+00:00",
-  "last_change_id": "CHG-20261214-005",
-  "code_digest": "3d64db9fc8b60a5d3aed924a8fbb7cab13e1beb5387f6c1db9a1f5667ac16acf",
-  "code_file_count": 1066,
+  "updated_at": "2026-12-14T09:01:21.019952+00:00",
+  "last_change_id": "CHG-20261214-008",
+  "code_digest": "cd839d7cd8957032ee3facd9736e28e6180f837cef80b8ed2670781c7e10843c",
+  "code_file_count": 1069,
   "documentation": {
-    "docs/PROJECT_STATUS.md": "7a112d334ed47df47f1096ae3b88d5f2d9da46622eff3cec9daefaed4567e3cf",
-    "docs/CHANGELOG.md": "2aaffc398a8964049d0401c601faa138b4265da292e71e45502fa806f70bd042",
+    "docs/PROJECT_STATUS.md": "b4aae75f6937ef258178e2e0375957865616a3b27e56c9ebbe8d0e549e2e59e7",
+    "docs/CHANGELOG.md": "1117619b16a945c64586e4144dc8306aa4a03d2e4f1fa9ab40e6c89b561b8dc1",
     "AGENTS.md": "eb518037e41db38cc7925b0ed2123f4539f36714bfd1f7a93fa1dd9a82b32124",
     "README_TANPHAT.md": "405fa341eb32b5cfa3d590f5ba8c68dc181026c7cfc2a851dbfd37fb27bc9bf2",
     "docs/AI_CHANGE_WORKFLOW.md": "4ddfe38288530a0998e9e298d567046a8365281eb59d3c5f0cb7573d3949992d",
@@ -15,11 +15,14 @@
     "docs/DECISIONS.md": "8321958709ce78b96f25ffc119d24816184695fde9d3d60125fdc073eadd357d",
     "docs/HANDOFF_TEMPLATE.md": "c7f2182efec0f0f66ac133dc7926f619b5935db5ba65d477b88830a3b2346471",
     "docs/architecture/TP_BUSINESS_WORKFLOW.md": "4988a5387362411a5b4c667082b9875709a353dc2eb5fd4b7df0a0ffedb328f8",
-    "docs/architecture/TP_DATABASE_DESIGN.md": "1ccacd370dd63a2522c49c01075e991b3cf947c02c3d226ec8a9a456230175d1",
+    "docs/architecture/TP_DATABASE_DESIGN.md": "fb04c77e96754685e4575997b0625b17557d6ef4f4eb6cd7fc7731ac88fc0474",
     "docs/architecture/TP_PLATFORM_SOURCE_STRUCTURE.md": "1bd18e3e95e1fd2080e7ae81924f09e3c76258ee9422e4ebcde5518ee4e29bcf",
     "docs/architecture/TP_PRODUCT_NAMING.md": "fee6aa742efdf781e2aa78ae3110630aac25b36e179b650dbe330e0577636e5c"
   },
   "reported_checks": [
-    "DEV tp_tanphat_review: TestBrandUrls 15/15, tp_partner 35/35 (incl. TestPartnerImport 3/3), tp_web_home 18/18 -> 68/68 PASS; Playwright 1920/1366/768/390/360px 0px overflow 0 errors; S04.xlsm zero-write preview to_create=0 to_link=223"
+    "prod/DEV read-only: tp_cham_cong_hien_truong 0 rows, 0 incoming FK, 0 attachments, param absent",
+    "tp_tanphat_test -u tp_enterprise_ops: exit 0, 0 ERROR, table/model/fields/xmlid/seq gone, rename postcheck clean, snapshot 6013/6013 equal, idempotent rerun",
+    "/tp_enterprise_ops 25 tests: 1 pre-existing FAIL TestAiAnswerScope001.test_07 (same on baseline code)",
+    "ruff F,E9 PASS; git diff --check PASS"
   ]
 }
