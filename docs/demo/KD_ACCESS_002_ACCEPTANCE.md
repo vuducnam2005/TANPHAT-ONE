@@ -4,10 +4,10 @@
 A06 chưa đạt:3lỗi native F1–F3 được tái hiện (preview PDF, upload/delete sau nộp,
 update chatter trả nội dung bị chặn). Bảng PASS bên dưới giữ nguyên kết quả
 tự kiểm tại thời điểm triển khai; không thay kết luận hậu kiểm mới nhất tại
-[báo cáo audit](../reviews/KD_ACCESS_002_INDEPENDENT_AUDIT.md).
+báo cáo audit (`KD_ACCESS_002_INDEPENDENT_AUDIT.md`, đã lưu lịch sử Git).
 A04 chưa bao phủ mutation native file/chatter; A12 chỉ xác nhận phạm vi kiểm
 dev đã chạy, không chứng minh đã kín toàn bộ quyền. Cần
-[correction và hậu kiểm lại](../prompts/CLAUDE_KD_ACCESS_002_SECURITY_CORRECTION.md).
+correction và hậu kiểm lại (`CLAUDE_KD_ACCESS_002_SECURITY_CORRECTION.md`, đã lưu lịch sử Git).
 
 09/11/2026, Asia/Saigon. `IMPLEMENTED_VERIFIED_DEV_WITH_DOCUMENTED_GAPS`.
 Kế hoạch A01–A12 đã được ghi trước sửa application source; bảng này cập nhật
@@ -25,7 +25,7 @@ CHG-20261109-002 đã bàn giao trước khi checkpoint batch003 bắt đầu.
 | A06 | File/chatter parent scope/phân loại; revoke/expiry/assignment trong phiên mở | PASS —direct URL/RPC/token/public, message body, attachment mutation; revoke/expiry/unassigned trong cùng browser session. Không redaction mọi free text/file |
 | A07 | Typed7domain prepare/submit/return/rework/resubmit và ca âm từng role | PASS —275rehearsal assertions toàn vai; rollback rowsets account/quyền khớp. Head review, deputy/lead workflow7domain, planning4domain, support credential prepare |
 | A08 | Contract owner/reviewer/self-review/version/reason/tiền giữ guard | PASS —73Odoo contract + hai chuỗi deputy/lead→head→rework/resubmit trong rehearsal |
-| A09 | Project/Task đọc; create/WBS scoped chưa có action, không manager | PASS đọc; NOT_IMPLEMENTED tạo/sửa/WBS scoped —giữ reader8/4/4/4/2; [follow-up](../prompts/CLAUDE_KD_SCOPED_PROJECT_TASK_FOLLOWUP.md) |
+| A09 | Project/Task đọc; create/WBS scoped chưa có action, không manager | PASS đọc; NOT_IMPLEMENTED tạo/sửa/WBS scoped —giữ reader8/4/4/4/2; follow-up (`CLAUDE_KD_SCOPED_PROJECT_TASK_FOLLOWUP.md`, đã lưu lịch sử Git) |
 | A10 | Năm browser session thật desktop/mobile, Tổng quan/Báo cáo/CRM/export/file/account | PASS —clone175checks, native flows30, HOOT11+25test;5context riêng;1440×1000/390×844. Báo cáo hiện dùng lại Tổng quan |
 | A11 | Delta idempotent/rollback; backup mới DB+blob+source/config/hash+restore; exact apply | PASS —grant rerun/dev no duplicate; exact rights rollback + full source rollback/reapply clone; backup122file/576table/295reference verified/restore |
 | A12 | Dev5role chỉ đọc, preservation/password/TOTP/grant/rowset/blob; label công ty bỏ | PASS —dev1426rights/112browser/4auth;244table/6094baseline rows,282nonasset attachment; chỉ delta mô tả dưới đây |

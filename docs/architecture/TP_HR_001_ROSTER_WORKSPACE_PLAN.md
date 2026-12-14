@@ -20,7 +20,7 @@ private `.local/hr001/`. Nghiệm thu nghiệp vụ, phản hồi giao diện v�
 Trạng thái lúc soạn kế hoạch: `PROMPT_READY_NOT_IMPLEMENTED` (lịch sử).
 Yêu cầu hiện hành mở rộng HR Foundation S0/S1: dữ liệu nhân sự thật từ file mới,
 mã TP, dọn mẫu/account không phù hợp, sidebar theo KH-KD, dashboard và Excel.
-DEC-038 ghi phạm vi. [Prompt thực thi](../prompts/CLAUDE_HR_001_NATIVE_ROSTER_WORKSPACE.md).
+DEC-038 ghi phạm vi. Prompt thực thi (`CLAUDE_HR_001_NATIVE_ROSTER_WORKSPACE.md`, đã lưu lịch sử Git).
 
 ## 1. Căn cứ đã kiểm
 

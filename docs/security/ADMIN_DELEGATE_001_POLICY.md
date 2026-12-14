@@ -1,7 +1,7 @@
 # ADMIN-FULL-001 (thay thế ADMIN-DELEGATE-001/002) — Chính sách Quản trị viên toàn hệ thống & Ngoại lệ chỉ Admin gốc cấp quyền
 
 Cập nhật: 18/11/2026 (`tp_admin_delegation` **20.0.2.0.0**).
-Nguồn quyết định: [DEC-053](../DECISIONS.md), [DEC-054](../DECISIONS.md), [prompt ADMIN-FULL-001](../prompts/CLAUDE_ADMIN_FULL_001_SECOND_ADMIN.md).
+Nguồn quyết định: [DEC-053](../DECISIONS.md), [DEC-054](../DECISIONS.md), prompt ADMIN-FULL-001 (`CLAUDE_ADMIN_FULL_001_SECOND_ADMIN.md`, đã lưu lịch sử Git).
 Kết quả kiểm thực runtime và giới hạn nằm tại [ADMIN_FULL_001_ACCEPTANCE.md](../demo/ADMIN_FULL_001_ACCEPTANCE.md).
 
 > **Lưu ý quan trọng cho mọi phiên AI:** Từ ngày 18/11/2026 (`DEC-053` / `DEC-054`), mô hình *"phòng mình giữ quyền nhân viên, chỉ quản trị phòng khác"* của `DEC-050` / `ADMIN-DELEGATE-001/002` **đã ngừng sử dụng**. Tài khoản được cấp quản trị là **Quản trị viên toàn hệ thống** trên mọi phòng ban (gồm cả phòng của chính họ), với **ngoại lệ duy nhất ở backend (DEC-054): chỉ Quản trị gốc được cấp hoặc thu hồi quyền quản trị viên**.

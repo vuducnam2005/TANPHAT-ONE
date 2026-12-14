@@ -1,6 +1,6 @@
 # TANPHAT ONE — DP-001 Data Platform discovery
 
-**Phiên bản:** DP-DISC-v1.1 — 29/10/2026. **Change:** `CHG-20261029-026` (correction của DP-DISC-v1, `CHG-20261029-023`). **Task:** DP-001, làn tài liệu/spec-only theo [prompt DP-001](../prompts/CLAUDE_DATA_PLATFORM_DISCOVERY.md), [prompt correction](../prompts/CLAUDE_DP001_CORRECTION.md) và [kế hoạch chuẩn bị](TP_DATA_PLATFORM_PREPARATION_PLAN.md).
+**Phiên bản:** DP-DISC-v1.1 — 29/10/2026. **Change:** `CHG-20261029-026` (correction của DP-DISC-v1, `CHG-20261029-023`). **Task:** DP-001, làn tài liệu/spec-only theo prompt DP-001 (`CLAUDE_DATA_PLATFORM_DISCOVERY.md`, đã lưu lịch sử Git), prompt correction (`CLAUDE_DP001_CORRECTION.md`, đã lưu lịch sử Git) và [kế hoạch chuẩn bị](TP_DATA_PLATFORM_PREPARATION_PLAN.md).
 
 | Phiên bản | Change | Nội dung | Kết luận review |
 | --- | --- | --- | --- |

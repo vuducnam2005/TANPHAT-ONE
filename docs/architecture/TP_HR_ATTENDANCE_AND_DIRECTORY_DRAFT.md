@@ -1,7 +1,7 @@
 # HR — Danh bạ chỉ xem và bảng công dùng chung (thiết kế17/11/2026)
 
 **PROMPT_READY_NOT_IMPLEMENTED — CHG-20261117-091.** Người dùng đã giao viết
-[prompt triển khai](../prompts/CLAUDE_HR_ATTENDANCE_001_AND_DIRECTORY_READONLY.md),
+prompt triển khai (`CLAUDE_HR_ATTENDANCE_001_AND_DIRECTORY_READONLY.md`, đã lưu lịch sử Git),
 rollout từng phần theo DEC-051; chưa code/nhập công/cấp quyền trong phiên này.
 Người dùng muốn quản lý công trong Nhân sự,
 nhân viên xem công ngày của mình tại Hồ sơ cá nhân; bổ sung mọi nhân viên

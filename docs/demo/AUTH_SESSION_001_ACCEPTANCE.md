@@ -2,7 +2,7 @@
 
 Ngày lập tiêu chí trước code: 18/11/2026 (Asia/Saigon). Cập nhật bản hiệu chỉnh `tp_web_login` **20.0.2.0.1** ngày 18/11/2026; `tp_api` giữ **20.0.1.2.0**.
 
-Nguồn: [prompt triển khai](../prompts/CLAUDE_AUTH_SESSION_001_SINGLE_ACTIVE_LOGIN.md), [DEC-057](../DECISIONS.md), [chính sách phiên](../security/AUTH_SESSION_001_POLICY.md), [hướng dẫn](AUTH_SESSION_001_USER_GUIDE.md), [ADMIN-FULL-001 / DEC-053/054](ADMIN_FULL_001_ACCEPTANCE.md), [quy trình giao bản liên tục](../operations/TP_CONTINUOUS_DELIVERY_POLICY.md).
+Nguồn: prompt triển khai (`CLAUDE_AUTH_SESSION_001_SINGLE_ACTIVE_LOGIN.md`, đã lưu lịch sử Git), [DEC-057](../DECISIONS.md), [chính sách phiên](../security/AUTH_SESSION_001_POLICY.md), [hướng dẫn](AUTH_SESSION_001_USER_GUIDE.md), [ADMIN-FULL-001 / DEC-053/054](ADMIN_FULL_001_ACCEPTANCE.md), [quy trình giao bản liên tục](../operations/TP_CONTINUOUS_DELIVERY_POLICY.md).
 
 ## 1. Trạng thái bản hiện tại và giới hạn kiểm chứng
 

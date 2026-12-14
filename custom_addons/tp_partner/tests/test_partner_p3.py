@@ -195,17 +195,12 @@ class TestPartnerP3(PartnerCommon):
             action = self.env.ref(f"tp_partner.{xmlid}")
             self.assertTrue(action.view_mode.startswith("pivot,graph"), xmlid)
 
-    # ------------------------------------------------------------------ Home card
-    def test_home_card_matches_kpis_and_audience(self):
+    # ------------------------------------------------------------------ Home card removed
+    def test_home_card_removed_from_top_kpi_strip(self):
+        """Top Home KPI strip must not inject the 'Đối tác' card; directory stays in Apps/Sidebar."""
         Users = self.env["res.users"]
-        for user in (self.editor, self.leader):
+        for user in (self.viewer, self.editor, self.leader):
             cards = Users.with_user(user)._tp_home_extra_cards(user, self.company)
-            card = next(c for c in cards if c["key"] == "partners")
-            kpis = {c["key"]: c for c in self.dash(user)["cards"]}
-            self.assertEqual(card["count"], kpis["active"]["value"], user.login)
-            self.assertEqual(card["documents"], kpis["documents"]["value"], user.login)
-            self.assertEqual(card["drilldown"]["action_xmlid"], "tp_partner.action_dashboard")
-            if card["documents"]:
-                self.assertIn("hồ sơ năng lực sắp hết hạn", card["badge_text"])
-        cards = Users.with_user(self.viewer)._tp_home_extra_cards(self.viewer, self.company)
-        self.assertFalse([c for c in cards if c["key"] == "partners"])
+            self.assertFalse([c for c in cards if c["key"] == "partners"], user.login)
+        root_menu = self.env.ref("crm.crm_menu_root")
+        self.assertEqual(root_menu.action, self.env.ref("tp_partner.action_dashboard"))

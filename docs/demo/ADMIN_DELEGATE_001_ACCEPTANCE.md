@@ -15,7 +15,7 @@ phòng khác. Source HR safe view đang thay đổi sau snapshot R11; chờ ki�
 tích hợp cuối. AD09 chưa PASS. Main/server chờ chủ batch ghi kết quả áp thực
 tế vào bảng môi trường bên dưới.
 
-Nguồn: [prompt](../prompts/CLAUDE_ADMIN_DELEGATE_001_AND_PUBLIC_FILES.md),
+Nguồn: prompt (`CLAUDE_ADMIN_DELEGATE_001_AND_PUBLIC_FILES.md`, đã lưu lịch sử Git),
 [policy](../security/ADMIN_DELEGATE_001_POLICY.md),
 [coverage](../security/ADMIN_DELEGATE_001_COVERAGE.md).
 Evidence riêng tư: `.local/admin-delegate001/`. Các đường dẫn evidence dưới

@@ -120,7 +120,7 @@
         <field name="context">{'tp_partner_leaf': 'tp_partner.menu_partner_activities', 'create': False}</field>
         <field name="search_view_id" ref="mail.mail_activity_view_search"/>
         <field name="view_ids" eval="[Command.clear(),
-            Command.create({'sequence': 1, 'view_mode': 'list', 'view_id': ref('mail.mail_activity_view_tree')})]"/>
+            Command.create({'sequence': 1, 'view_mode': 'list', 'view_id': ref('partner_activity_list')})]"/>
         <field name="help" type="html">
             <p class="o_view_nocontent_smiling_face">Chưa có việc cần làm trên đối tác.</p>
             <p>Lên lịch gọi điện, gặp gỡ hoặc gửi hồ sơ ngay trong khung trao đổi của hồ sơ đối tác.</p>

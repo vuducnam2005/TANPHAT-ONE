@@ -6,7 +6,7 @@
 
 ## 1. Phạm vi và baseline
 
-- Đối chiếu [discovery DP-DISC-v1](TP_DATA_PLATFORM_DISCOVERY.md), [prompt DP-001](../prompts/CLAUDE_DATA_PLATFORM_DISCOVERY.md), [kế hoạch chuẩn bị](TP_DATA_PLATFORM_PREPARATION_PLAN.md), status, changelog và source Odoo/API liên quan.
+- Đối chiếu [discovery DP-DISC-v1](TP_DATA_PLATFORM_DISCOVERY.md), prompt DP-001 (`CLAUDE_DATA_PLATFORM_DISCOVERY.md`, đã lưu lịch sử Git), [kế hoạch chuẩn bị](TP_DATA_PLATFORM_PREPARATION_PLAN.md), status, changelog và source Odoo/API liên quan.
 - HEAD `95bfc3f4`, branch `main`; thay đổi chưa commit CHG-016…023 đã có trước audit. Không nhận các thay đổi code đang có trong working tree là sản phẩm của DP-001 hoặc lượt audit.
 - Preflight `scripts/ai_workflow.py check` đạt CHG-023. Không có checkpoint trước lượt này. Snapshot trước audit dùng đúng `scripts.ai_workflow.snapshot`: 127 file, digest `056ae25bced60c72acae70507533e78377d8bd8a9839e0bc194027c05bc392ca`; lưu ngoài Git tại `.local/dp001-audit/before.json`.
 - Chỉ sửa tài liệu bàn giao/audit/prompt. Không sửa application code, OpenAPI, toolchain hoặc runtime scripts; không kết nối database, đọc NAS/Excel/filestore thật, start/upgrade/seed Odoo, triển khai PoC, commit hoặc push.
@@ -87,7 +87,7 @@ Checker không hash tự động mọi tài liệu architecture/prompt mới. Vi
 | `READY_FOR_SYNTHETIC_POC` | Lake `NOT_APPLICABLE`; O0 UC-01 `NOT_READY` | Chọn UC-01, scope/công thức test và giao task riêng; C01 cho runtime cô lập |
 | `REAL_DATA_APPROVAL` | `BLOCKED` | Q/owner/source/policy/ops tương ứng và bằng chứng kỹ thuật, nghiệp vụ đúng phạm vi |
 
-Bước gần nhất là [prompt correction DP-001](../prompts/CLAUDE_DP001_CORRECTION.md). Không cần người dùng trả lời cả năm câu hỏi để sửa bốn lỗi thiết kế này. Sau correction, ưu tiên application code độc lập vẫn là C01/FND-002 theo master plan; Data Lake không chặn C01. C17/RPT-001 chỉ mở khi use case/công thức/scope được chọn và giao task riêng. BASE approval, ký, hiệu lực, thanh toán và grant người thật giữ ngoài phạm vi.
+Bước gần nhất là prompt correction DP-001 (`CLAUDE_DP001_CORRECTION.md`, đã lưu lịch sử Git). Không cần người dùng trả lời cả năm câu hỏi để sửa bốn lỗi thiết kế này. Sau correction, ưu tiên application code độc lập vẫn là C01/FND-002 theo master plan; Data Lake không chặn C01. C17/RPT-001 chỉ mở khi use case/công thức/scope được chọn và giao task riêng. BASE approval, ký, hiệu lực, thanh toán và grant người thật giữ ngoài phạm vi.
 
 ## 6. Audit lại correction DP-DISC-v1.1 (CHG-027)
 

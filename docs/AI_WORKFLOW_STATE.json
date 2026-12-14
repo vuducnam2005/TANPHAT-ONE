@@ -1,25 +1,25 @@
 {
   "schema_version": 1,
   "scope_version": 1,
-  "updated_at": "2026-12-12T17:19:03.470357+00:00",
-  "last_change_id": "CHG-20261212-019",
-  "code_digest": "309b2cafbece0a1b90afdf4e1208231bb5a508b1e8f1556ddcf0e455008fa8ab",
-  "code_file_count": 1051,
+  "updated_at": "2026-12-14T03:35:08.973319+00:00",
+  "last_change_id": "CHG-20261214-001",
+  "code_digest": "ea2d2cff6e6828035ec5114b1c51f6a8385880a4d7ceb5d0cd3e8610e0ad7320",
+  "code_file_count": 1050,
   "documentation": {
-    "docs/PROJECT_STATUS.md": "c57bb6278a696f327c9193b8bd55e96aadc0f2acef6dcdfb08dbce8214016233",
-    "docs/CHANGELOG.md": "1ad412395d360cd9795b5e208645c3a9e6dffe7735101300f6f72abb1b619ab4",
-    "AGENTS.md": "a2663b4bb80336bd94814fff6af458594046b409d08ccdff70d51798c4c51c28",
+    "docs/PROJECT_STATUS.md": "33565136939c97dd5b8d9d4acf5271a502f032394b0dc615ad86327e531d9822",
+    "docs/CHANGELOG.md": "4732238d3410eebd988cff9dc0ace1b532cc6b89519a84c541f74b6b11471dff",
+    "AGENTS.md": "eb518037e41db38cc7925b0ed2123f4539f36714bfd1f7a93fa1dd9a82b32124",
     "README_TANPHAT.md": "405fa341eb32b5cfa3d590f5ba8c68dc181026c7cfc2a851dbfd37fb27bc9bf2",
     "docs/AI_CHANGE_WORKFLOW.md": "4ddfe38288530a0998e9e298d567046a8365281eb59d3c5f0cb7573d3949992d",
-    "docs/ROADMAP.md": "94d80e67a9a67acf82a35cf7bce4d78cbeb2a3e00cd1bac71204ecb6a29c853e",
-    "docs/DECISIONS.md": "b3936350c7b650a159a088bcb1b85d4ff6e40b1a10d63f61dafef40e07c3fbdd",
+    "docs/ROADMAP.md": "a708ded86ac5277210fb0c8a4c56c8b90c05d18bdb72c50481c99a7feff9b218",
+    "docs/DECISIONS.md": "8321958709ce78b96f25ffc119d24816184695fde9d3d60125fdc073eadd357d",
     "docs/HANDOFF_TEMPLATE.md": "c7f2182efec0f0f66ac133dc7926f619b5935db5ba65d477b88830a3b2346471",
     "docs/architecture/TP_BUSINESS_WORKFLOW.md": "4988a5387362411a5b4c667082b9875709a353dc2eb5fd4b7df0a0ffedb328f8",
     "docs/architecture/TP_DATABASE_DESIGN.md": "a5f098aa502f1cac3e0e9465c692c6cfed643dce869753eecea3b4d0ed99526a",
-    "docs/architecture/TP_PLATFORM_SOURCE_STRUCTURE.md": "ab116137fac640d5bb583a8a3eb931dde703b0343c6a70ddfa927715e515792b",
+    "docs/architecture/TP_PLATFORM_SOURCE_STRUCTURE.md": "1bd18e3e95e1fd2080e7ae81924f09e3c76258ee9422e4ebcde5518ee4e29bcf",
     "docs/architecture/TP_PRODUCT_NAMING.md": "fee6aa742efdf781e2aa78ae3110630aac25b36e179b650dbe330e0577636e5c"
   },
   "reported_checks": [
-    "release code identical to dev 3f162502 for tp_partner/tp_branding; DEV deploy health 200, 0 ERROR"
+    "upgrade 6 mods exit=0; /tp_partner 42/42 PASS; /tp_web_home 27/27 PASS; 10 unit tests PASS; CLI S04.xlsm preview/apply/apply(0 dup)/rollback PASS; Playwright 52 screens + 5 viewports purple=0 hOv=0 err=0"
   ]
 }

@@ -32,7 +32,7 @@ Odoo là nguồn sự thật cho dữ liệu, tính tiền, trạng thái, lịc
 
 Không sửa `odoo/` hoặc `addons/`. Mọi code riêng đặt trong `custom_addons/`. Repository hiện là Odoo 20.0, vì vậy manifest, ORM, route và security phải bám source phiên bản này.
 
-Tận dụng form/list/search và session Odoo để giảm phần giao diện phải xây riêng; Home/dashboard/mobile đã có tùy biến native. Hợp đồng có backend/test và UI React cũ; CHG-20261106-002 thêm `tp_contract_native.py`, XML view/menu và transient adapter trong addon `tp_contract`, gọi sáu action có sẵn bằng user hiện tại. Chỉ upgrade owned clone18169, đã tự kiểm Odoo107/browser42, chờ audit implementation, chưa áp dev. [Bàn giao](../reviews/UI_CTR_NATIVE_001A_IMPLEMENTATION.md). Không cần backend Node, microservices hoặc hệ đăng nhập thứ hai cho hướng này.
+Tận dụng form/list/search và session Odoo để giảm phần giao diện phải xây riêng; Home/dashboard/mobile đã có tùy biến native. Hợp đồng có backend/test và UI React cũ; CHG-20261106-002 thêm `tp_contract_native.py`, XML view/menu và transient adapter trong addon `tp_contract`, gọi sáu action có sẵn bằng user hiện tại. Chỉ upgrade owned clone18169, đã tự kiểm Odoo107/browser42, chờ audit implementation, chưa áp dev. Bàn giao (`UI_CTR_NATIVE_001A_IMPLEMENTATION.md`, đã lưu lịch sử Git). Không cần backend Node, microservices hoặc hệ đăng nhập thứ hai cho hướng này.
 
 ## 2. Cấu trúc source mục tiêu
 

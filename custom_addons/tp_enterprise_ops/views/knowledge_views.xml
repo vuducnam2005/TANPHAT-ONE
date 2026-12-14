@@ -28,22 +28,22 @@
         <field name="arch" type="xml">
             <list string="Nguồn kiến thức nội bộ cho Trợ lý AI">
                 <field name="name"/>
-                <field name="version"/>
-                <field name="source_filename" string="Tệp / Nguồn"/>
-                <field name="source_kind" optional="show"/>
+                <field name="version" optional="show"/>
+                <field name="source_filename" string="Tệp / Nguồn" optional="show"/>
+                <field name="source_kind" optional="hide"/>
                 <field name="state" widget="badge"
                        decoration-success="state == 'published'"
                        decoration-info="state == 'draft'"
                        decoration-warning="state == 'superseded'"
                        decoration-muted="state == 'archived'"/>
-                <field name="visibility_scope"/>
-                <field name="ingested_at"/>
+                <field name="visibility_scope" optional="hide"/>
+                <field name="ingested_at" optional="hide"/>
                 <field name="extraction_status" widget="badge"
                        decoration-success="extraction_status == 'verified'"
                        decoration-warning="extraction_status == 'partial_warning'"
                        decoration-danger="extraction_status == 'error'"/>
-                <field name="chunk_count"/>
-                <field name="extraction_notes" optional="show"/>
+                <field name="chunk_count" string="Số mục"/>
+                <field name="extraction_notes" optional="hide"/>
             </list>
         </field>
     </record>

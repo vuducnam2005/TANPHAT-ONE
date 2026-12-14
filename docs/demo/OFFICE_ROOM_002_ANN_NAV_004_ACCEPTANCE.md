@@ -46,3 +46,9 @@ Module: `tp_personal_tools 20.0.2.3.0`, `tp_digital_office 20.0.2.4.0`, `tp_web_
 
 - Cảm ứng mới kiểm bằng sự kiện chạm giả lập (CDP), chưa kiểm trên thiết bị thật.
 - “Admin hệ thống” trong phân quyền thông báo là Admin gốc (`tp_admin_delegation.group_original_admin`, ANN-ADMIN-003); `base.group_system` hay Admin ủy quyền không có trang Toàn bộ/Quản trị.
+
+## 5. DEV/REVIEW & Production
+
+- DEV/REVIEW `002c4063`: `deploy-dev` OK, test đồng thời 2 kết nối 5/5, bundle `0` lỗi.
+- Production `rel-20261209-003` (`9cf6c8e3`): `PRODUCTION RELEASED OK` sau một lần bị Windows Update khởi động lại máy chủ giữa chừng; backup `C:\TANPHAT-backups\prod-env\20261209T153511`; health `200`, log `0` lỗi sau nâng cấp — biên nhận đầy đủ: CHG-20261209-006 trong [CHANGELOG](../CHANGELOG.md).
+- Chưa kiểm tra giao diện đăng nhập trên Production bằng tài khoản thật (không dùng tài khoản thật để thử); Production chưa có phòng họp nào.

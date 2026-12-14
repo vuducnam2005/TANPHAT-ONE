@@ -1,0 +1,660 @@
+// Part of TANPHAT ONE. License LGPL-3 (see LICENSE of the Odoo distribution).
+// TPD-UI-POLISH-001: Shared TPD Holding design system for native Odoo views
+// (ControlPanel, ListView, FormView, KanbanView, Pivot/Graph, Modals/Wizards, Chatter, Empty States).
+// Uses low-specificity `:where(...)` rules so dedicated module stylesheets (HR, Equipment, Partner)
+// retain full control while every unstyled/raw Odoo view automatically matches TPD Holding's UI.
+
+// ------------------------------------------------------------------
+// 1. Control Panel, Search Bar & Action Buttons
+// ------------------------------------------------------------------
+.o_web_client .o_control_panel {
+    background-color: var(--tp-bg-surface, #ffffff);
+    border-bottom: 1px solid var(--tp-border-card, #dce4ef);
+    font-family: var(--tp-font-sans, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif);
+
+    :where(.o_control_panel_main_buttons .btn, .o_cp_buttons .btn, .o_form_button_create, .o_list_button_add, .o-kanban-button-new) {
+        white-space: nowrap;
+        border-radius: var(--tp-radius-control, 7px);
+        font-weight: 600;
+        font-size: 13.5px;
+        min-height: 36px;
+        padding: 6px 14px;
+        transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, box-shadow 150ms ease;
+    }
+
+    :where(.btn-primary) {
+        background-color: var(--tp-primary, #1766c0);
+        border-color: var(--tp-primary, #1766c0);
+        color: #ffffff;
+
+        &:hover,
+        &:focus-visible {
+            background-color: var(--tp-primary-hover, #12539e);
+            border-color: var(--tp-primary-hover, #12539e);
+            color: #ffffff;
+        }
+    }
+
+    :where(.btn-outline-primary) {
+        color: var(--tp-primary, #1766c0);
+        border-color: #93c5fd;
+        background-color: #ffffff;
+
+        &:hover,
+        &:focus-visible {
+            background-color: var(--tp-primary-soft, #ebf3fc);
+            border-color: var(--tp-primary, #1766c0);
+            color: var(--tp-primary-hover, #12539e);
+        }
+    }
+
+    :where(.btn-secondary) {
+        background-color: #ffffff;
+        border-color: var(--tp-border-control, #cbd5e1);
+        color: var(--tp-text-body, #1e293b);
+
+        &:hover,
+        &:focus-visible {
+            background-color: var(--tp-bg-canvas, #f4f7fb);
+            border-color: #94a3b8;
+            color: var(--tp-text-primary, #0f172a);
+        }
+    }
+
+    // Breadcrumb clarity
+    :where(.o_breadcrumb) {
+        color: var(--tp-text-heading, #183153);
+
+        .active,
+        .o_last_breadcrumb_item {
+            color: var(--tp-text-heading, #183153);
+            font-weight: 700;
+        }
+    }
+
+    // Fix broken double-border on Odoo 20 rounded search pill (.o_cp_searchview > .o_searchview)
+    .o_cp_searchview {
+        border: 1px solid var(--tp-border-control, #cbd5e1) !important;
+        border-radius: 10px !important;
+        background-color: var(--tp-bg-surface, #ffffff) !important;
+        min-height: 36px;
+        transition: border-color 140ms ease, box-shadow 140ms ease;
+        overflow: hidden;
+
+        &:hover {
+            border-color: #94a3b8 !important;
+        }
+
+        &:focus-within {
+            border-color: var(--tp-primary, #1766c0) !important;
+            box-shadow: 0 0 0 3px rgba(23, 102, 192, 0.16);
+        }
+
+        .o_searchview {
+            border: 0 !important;
+            border-radius: 0 !important;
+            box-shadow: none !important;
+            background: transparent !important;
+            padding: 3px 10px;
+            min-height: 34px;
+        }
+
+        .o_searchview_dropdown_toggler {
+            border: 0 !important;
+            border-left: 1px solid var(--tp-border-subtle, #e2e8f0) !important;
+            border-radius: 0 !important;
+            background: transparent !important;
+            color: var(--tp-text-muted, #475569);
+
+            &:hover {
+                background-color: var(--tp-bg-subtle, #f1f5f9) !important;
+                color: var(--tp-primary, #1766c0);
+            }
+        }
+    }
+
+    .o_searchview {
+        .o_searchview_input_container {
+            border: 0;
+            box-shadow: none;
+            background: transparent;
+        }
+
+        .o_searchview_input,
+        input.o_searchview_input {
+            border: 0;
+            box-shadow: none;
+            outline: none;
+            background: transparent;
+            color: var(--tp-text-primary, #0f172a);
+            font-size: 13.5px;
+
+            &:focus,
+            &:focus-visible {
+                border: 0;
+                box-shadow: none;
+                outline: none;
+            }
+        }
+
+        .o_searchview_facet {
+            border: 1px solid #bfdbfe;
+            border-radius: 6px;
+            background-color: var(--tp-primary-soft, #ebf3fc);
+            overflow: hidden;
+
+            .o_searchview_facet_label {
+                background-color: #dbeafe;
+                color: var(--tp-text-heading, #183153);
+                font-weight: 600;
+            }
+
+            .o_facet_values {
+                color: var(--tp-text-primary, #0f172a);
+            }
+        }
+    }
+
+    // View switcher buttons
+    :where(.o_cp_switch_buttons .btn) {
+        border-color: var(--tp-border-control, #cbd5e1);
+        color: var(--tp-text-muted, #52627a);
+        background-color: #ffffff;
+
+        &.active,
+        &:active {
+            background-color: var(--tp-primary-soft, #ebf3fc);
+            border-color: #93c5fd;
+            color: var(--tp-primary, #1766c0);
+        }
+    }
+}
+
+// ------------------------------------------------------------------
+// 2. Native List Views (every uncustomized / standard Odoo list)
+// ------------------------------------------------------------------
+.o_web_client .o_list_view {
+    :where(.o_content) {
+        background-color: var(--tp-bg-canvas, #f4f7fb);
+    }
+
+    :where(.o_list_renderer) {
+        background-color: var(--tp-bg-surface, #ffffff);
+        font-family: var(--tp-font-sans, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif);
+    }
+
+    :where(.o_list_table) {
+        thead th {
+            background-color: var(--tp-bg-table-head, #eaf0f7);
+            color: var(--tp-text-heading, #183153);
+            font-size: 12.5px;
+            font-weight: 700;
+            border-bottom: 1px solid var(--tp-border-card, #dce4ef);
+            padding-top: 10px;
+            padding-bottom: 10px;
+            vertical-align: middle;
+        }
+
+        tbody tr.o_data_row {
+            background-color: #ffffff;
+            transition: background-color 110ms ease;
+
+            > td.o_data_cell {
+                padding-top: 10px;
+                padding-bottom: 10px;
+                color: var(--tp-text-body, #1e293b);
+                font-size: 13.5px;
+                border-bottom: 1px solid var(--tp-border-subtle, #e5ecf6);
+                vertical-align: middle;
+            }
+
+            &:hover > td {
+                background-color: var(--tp-bg-row-hover, #f4f8fe);
+            }
+        }
+
+        tbody tr.o_group_header {
+            background-color: #edf4fc;
+            color: var(--tp-text-heading, #183153);
+            font-weight: 700;
+            border-bottom: 1px solid var(--tp-border-card, #dce4ef);
+        }
+    }
+}
+
+// ------------------------------------------------------------------
+// 3. Native Form Views (elevated TPD card, pill statusbar, clean tabs)
+// ------------------------------------------------------------------
+.o_web_client .o_form_view {
+    font-family: var(--tp-font-sans, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif);
+
+    :where(.o_form_statusbar) {
+        background-color: var(--tp-bg-surface, #ffffff);
+        border-bottom: 1px solid var(--tp-border-card, #dce4ef);
+        padding: 8px 20px;
+        gap: 10px;
+
+        .o_statusbar_buttons {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 8px;
+
+            .btn {
+                border-radius: var(--tp-radius-control, 7px);
+                font-weight: 600;
+                font-size: 13px;
+                padding: 6px 14px;
+                white-space: nowrap;
+            }
+        }
+
+        .o_statusbar_status {
+            gap: 6px;
+            align-items: center;
+
+            .o_arrow_button {
+                border-radius: 999px;
+                border: 1px solid var(--tp-border-card, #dce4ef);
+                background-color: var(--tp-bg-canvas, #f4f7fb);
+                color: var(--tp-text-muted, #52627a);
+                font-size: 12.5px;
+                font-weight: 600;
+                padding: 5px 14px;
+                min-height: 30px;
+
+                &::before,
+                &::after {
+                    display: none;
+                }
+
+                &.o_arrow_button_current,
+                &.btn-primary {
+                    background-color: var(--tp-primary-soft, #ebf3fc);
+                    border-color: #93c5fd;
+                    color: var(--tp-primary, #1766c0);
+                    font-weight: 700;
+                }
+            }
+        }
+    }
+
+    :where(.o_form_sheet_bg) {
+        background-color: var(--tp-bg-canvas, #f4f7fb);
+        padding: 18px 20px 16px;
+    }
+
+    :where(.o_form_sheet) {
+        background-color: var(--tp-bg-surface, #ffffff);
+        border: 1px solid var(--tp-border-card, #dce4ef);
+        border-radius: 14px;
+        box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+        padding: 24px 28px;
+    }
+
+    // Section separators (e.g. PHÁP NHÂN, HỢP TÁC, THÔNG TIN TÀI LIỆU)
+    :where(.o_horizontal_separator) {
+        color: var(--tp-text-heading, #183153);
+        font-size: 12.5px;
+        font-weight: 700;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        padding-bottom: 6px;
+        margin-top: 12px;
+        margin-bottom: 12px;
+        border-bottom: 1.5px solid var(--tp-border-subtle, #e5ecf6);
+    }
+
+    :where(.o_form_label) {
+        color: var(--tp-text-label, #334155);
+        font-weight: 500;
+        font-size: 13.5px;
+    }
+
+    // Bound avatars / image fields so original uploads never break form layout
+    :where(.oe_avatar) {
+        width: 96px;
+        height: 96px;
+        max-width: 112px;
+        max-height: 112px;
+        border-radius: 12px;
+        overflow: hidden;
+        border: 1px solid var(--tp-border-card, #dce4ef);
+        background-color: var(--tp-bg-canvas, #f4f7fb);
+
+        img {
+            width: 100%;
+            height: 100%;
+            max-width: 112px;
+            max-height: 112px;
+            object-fit: cover;
+            border-radius: 11px;
+        }
+    }
+
+    // Modern scrollable notebook tabs (prevents clipping on 1366px / tablet / mobile)
+    :where(.o_notebook) {
+        margin-top: 18px;
+
+        .o_notebook_headers {
+            overflow-x: auto;
+            overflow-y: hidden;
+            max-width: 100%;
+            scrollbar-width: thin;
+        }
+
+        .nav-tabs {
+            flex-wrap: nowrap;
+            border-bottom: 1.5px solid var(--tp-border-card, #dce4ef);
+            gap: 2px;
+
+            .nav-link {
+                white-space: nowrap;
+                border: 0;
+                border-bottom: 2.5px solid transparent;
+                border-radius: 8px 8px 0 0;
+                padding: 9px 15px;
+                font-size: 13.5px;
+                font-weight: 600;
+                color: var(--tp-text-muted, #52627a);
+                background: transparent;
+                transition: color 140ms ease, background-color 140ms ease, border-color 140ms ease;
+
+                &:hover {
+                    color: var(--tp-text-heading, #183153);
+                    background-color: var(--tp-bg-canvas, #f4f7fb);
+                }
+
+                &.active {
+                    color: var(--tp-primary, #1766c0);
+                    border-bottom-color: var(--tp-primary, #1766c0);
+                    background-color: var(--tp-primary-soft, #ebf3fc);
+                }
+            }
+        }
+
+        .tab-content {
+            padding-top: 18px;
+        }
+    }
+
+    // Smart buttons
+    :where(.oe_button_box .oe_stat_button) {
+        border: 1px solid var(--tp-border-card, #dce4ef);
+        border-radius: 10px;
+        background-color: #ffffff;
+        color: var(--tp-text-heading, #183153);
+        transition: background-color 140ms ease, border-color 140ms ease;
+
+        .o_button_icon {
+            color: var(--tp-primary, #1766c0);
+        }
+
+        &:hover {
+            background-color: var(--tp-primary-soft, #ebf3fc);
+            border-color: #93c5fd;
+        }
+    }
+
+    // Elevated Chatter card underneath the form sheet
+    :where(:is(.o_form_view_container, .o_form_renderer, .o_content) > .o-mail-Form-chatter) {
+        background-color: var(--tp-bg-surface, #ffffff);
+        border: 1px solid var(--tp-border-card, #dce4ef);
+        border-radius: 14px;
+        box-shadow: 0 2px 8px rgba(15, 23, 42, 0.03);
+        padding: 16px 20px;
+    }
+}
+
+// ------------------------------------------------------------------
+// 4. Native Pivot & Graph Report Views (elevated white TPD cards)
+// ------------------------------------------------------------------
+.o_web_client :is(.o_pivot_view, .o_graph_view) {
+    background-color: var(--tp-bg-canvas, #f4f7fb);
+    font-family: var(--tp-font-sans, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif);
+
+    :where(.o_content) {
+        padding: 16px 20px 24px;
+        background-color: var(--tp-bg-canvas, #f4f7fb);
+    }
+
+    :where(.o_pivot, .o_graph_renderer) {
+        background-color: var(--tp-bg-surface, #ffffff);
+        border: 1px solid var(--tp-border-card, #dce4ef);
+        border-radius: 14px;
+        box-shadow: var(--tp-shadow-card, 0 1px 3px rgba(15, 23, 42, 0.06));
+        padding: 16px 18px;
+    }
+
+    :where(.o_pivot_buttons, .o_graph_buttons) {
+        gap: 6px;
+        margin-bottom: 12px;
+
+        .btn {
+            border-radius: var(--tp-radius-control, 7px);
+            font-weight: 600;
+            font-size: 13px;
+        }
+
+        .btn-primary {
+            background-color: var(--tp-primary, #1766c0);
+            border-color: var(--tp-primary, #1766c0);
+            color: #ffffff;
+
+            &:hover {
+                background-color: var(--tp-primary-hover, #12539e);
+                border-color: var(--tp-primary-hover, #12539e);
+            }
+        }
+    }
+
+    :where(.o_pivot table) {
+        font-variant-numeric: tabular-nums;
+        border-color: var(--tp-border-card, #dce4ef);
+
+        th {
+            background-color: var(--tp-bg-table-head, #eaf0f7);
+            color: var(--tp-text-heading, #183153);
+            font-weight: 600;
+        }
+
+        td {
+            color: var(--tp-text-body, #1e293b);
+        }
+    }
+}
+
+// ------------------------------------------------------------------
+// 5. Native Modals, Wizards & Many2one Popups (viewport-safe, TPD chrome)
+// ------------------------------------------------------------------
+.modal.o_technical_modal,
+.o_dialog .modal {
+    font-family: var(--tp-font-sans, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif);
+
+    :where(.modal-content) {
+        border: 1px solid var(--tp-border-card, #dce4ef);
+        border-radius: var(--tp-radius-modal, 14px);
+        box-shadow: var(--tp-shadow-modal, 0 20px 48px rgba(15, 23, 42, 0.2));
+        max-height: calc(100vh - 32px);
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+    }
+
+    :where(.modal-header) {
+        background-color: #ffffff;
+        border-bottom: 1px solid var(--tp-border-card, #dce4ef);
+        padding: 14px 20px;
+        flex-shrink: 0;
+
+        .modal-title {
+            color: var(--tp-text-heading, #183153);
+            font-size: 16px;
+            font-weight: 700;
+        }
+    }
+
+    :where(.modal-body) {
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        min-height: 0;
+        flex: 1 1 auto;
+        padding: 18px 20px;
+        background-color: #ffffff;
+
+        .o_form_sheet_bg {
+            background-color: transparent;
+            padding: 0;
+        }
+
+        .o_form_sheet {
+            border: 0;
+            box-shadow: none;
+            border-radius: 0;
+            padding: 0;
+            max-width: none;
+        }
+    }
+
+    :where(.modal-footer) {
+        background-color: #f8fafc;
+        border-top: 1px solid var(--tp-border-card, #dce4ef);
+        padding: 12px 20px;
+        gap: 8px;
+        flex-shrink: 0;
+
+        .btn {
+            border-radius: var(--tp-radius-control, 7px);
+            font-weight: 600;
+            font-size: 13.5px;
+            min-height: 36px;
+            padding: 6px 16px;
+        }
+
+        .btn-primary {
+            background-color: var(--tp-primary, #1766c0);
+            border-color: var(--tp-primary, #1766c0);
+            color: #ffffff;
+
+            &:hover {
+                background-color: var(--tp-primary-hover, #12539e);
+                border-color: var(--tp-primary-hover, #12539e);
+            }
+        }
+
+        .btn-secondary {
+            background-color: #ffffff;
+            border-color: var(--tp-border-control, #cbd5e1);
+            color: var(--tp-text-body, #1e293b);
+
+            &:hover {
+                background-color: var(--tp-bg-canvas, #f4f7fb);
+                border-color: #94a3b8;
+            }
+        }
+    }
+}
+
+// ------------------------------------------------------------------
+// 6. Native Empty States (replace raw purple Odoo smiling-face SVG)
+// ------------------------------------------------------------------
+.o_web_client .o_view_nocontent {
+    background-color: var(--tp-bg-canvas, #f4f7fb);
+
+    :where(.o_nocontent_help) {
+        max-width: 480px;
+        margin: 40px auto;
+        padding: 28px 24px;
+        background-color: #ffffff;
+        border: 1px dashed #cbd5e1;
+        border-radius: 16px;
+        box-shadow: 0 2px 8px rgba(15, 23, 42, 0.03);
+        color: var(--tp-text-muted, #52627a);
+        font-size: 13.5px;
+        line-height: 1.55;
+
+        .o_view_nocontent_smiling_face {
+            color: var(--tp-text-heading, #183153);
+            font-size: 16px;
+            font-weight: 700;
+            margin-bottom: 8px;
+
+            &::before {
+                content: "";
+                display: block;
+                width: 56px;
+                height: 56px;
+                margin: 0 auto 14px;
+                border-radius: 14px;
+                background-color: var(--tp-primary-soft, #ebf3fc);
+                background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231766c0' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z'/%3E%3Cpolyline points='14 2 14 8 20 8'/%3E%3Cline x1='8' y1='13' x2='16' y2='13'/%3E%3Cline x1='8' y1='17' x2='13' y2='17'/%3E%3C/svg%3E");
+                background-repeat: no-repeat;
+                background-position: center;
+                background-size: 26px 26px;
+            }
+        }
+    }
+}
+
+// ------------------------------------------------------------------
+// 7. Global Checkbox / Radio / Switch / Focus Consistency
+// ------------------------------------------------------------------
+.o_web_client {
+    :where(.form-check-input:checked) {
+        background-color: var(--tp-primary, #1766c0);
+        border-color: var(--tp-primary, #1766c0);
+    }
+
+    :where(.form-check-input:focus-visible) {
+        box-shadow: 0 0 0 3px rgba(23, 102, 192, 0.22);
+        border-color: var(--tp-primary, #1766c0);
+    }
+}
+
+// ------------------------------------------------------------------
+// 8. Responsive (768px / 390px / 360px) & Reduced Motion
+// ------------------------------------------------------------------
+@media (max-width: 767.98px) {
+    .o_web_client .o_form_view {
+        :where(.o_form_sheet_bg) {
+            padding: 10px 8px 16px;
+        }
+
+        :where(.o_form_sheet) {
+            padding: 16px 14px;
+            border-radius: 12px;
+        }
+
+        :where(.o_form_statusbar) {
+            padding: 8px 12px;
+        }
+
+        :where(.o_notebook .nav-tabs .nav-link) {
+            min-height: 44px;
+            padding: 10px 14px;
+        }
+    }
+
+    .o_web_client :is(.o_pivot_view, .o_graph_view) :where(.o_content) {
+        padding: 10px 8px 16px;
+    }
+
+    .modal.o_technical_modal,
+    .o_dialog .modal {
+        :where(.modal-content) {
+            max-height: calc(100vh - 16px);
+        }
+
+        :where(.modal-footer .btn) {
+            min-height: 44px;
+        }
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .o_web_client .o_control_panel *,
+    .o_web_client .o_list_view *,
+    .o_web_client .o_form_view * {
+        transition: none;
+    }
+}

@@ -1,10 +1,11 @@
 {
     "name": "TPD Holding — Khách hàng & Đối tác",
     "summary": "Danh bạ khách hàng, đối tác, nhà thầu phụ: vai trò, lĩnh vực, hồ sơ năng lực, đánh giá, hồ sơ 360 và tổng quan (CRM-002)",
-    "version": "20.0.1.2.0",
+    "version": "20.0.2.0.0",
     "license": "LGPL-3",
     "author": "Tan Phat JSC",
     "category": "Sales/CRM",
+    "external_dependencies": {"python": ["openpyxl"]},
     # tp_kd_workspace owns tp.project.participation and tp.allocation; it does not depend on
     # tp_partner, so depending on it here creates no cycle (CRM-002 §10).
     "depends": ["contacts", "crm", "tp_web_home", "tp_contract", "tp_crm_project_bridge", "tp_kd_workspace"],

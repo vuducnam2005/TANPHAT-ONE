@@ -22,7 +22,7 @@
                             <field name="is_configured" invisible="1"/>
                         </group>
                     </group>
-                    <div class="d-flex gap-2 my-2">
+                    <div class="d-flex flex-wrap align-items-center gap-2 my-3">
                         <button name="action_test_connection" type="object" string="Kiểm tra kết nối" class="btn btn-outline-primary"/>
                         <button name="action_save_credentials" type="object" string="Lưu cấu hình" class="btn btn-primary"/>
                     </div>
@@ -31,10 +31,16 @@
                     </group>
                     <separator string="Đồng bộ thủ công"/>
                     <group>
-                        <field name="date_from" string="Từ ngày"/>
-                        <field name="date_to" string="Đến ngày"/>
+                        <group>
+                            <field name="date_from" string="Từ ngày"/>
+                        </group>
+                        <group>
+                            <field name="date_to" string="Đến ngày"/>
+                        </group>
                     </group>
-                    <button name="action_sync_now" type="object" string="Đồng bộ khoảng ngày" class="btn btn-outline-primary"/>
+                    <div class="mt-2">
+                        <button name="action_sync_now" type="object" string="Đồng bộ khoảng ngày" class="btn btn-outline-primary"/>
+                    </div>
                 </sheet>
                 <footer>
                     <button special="cancel" string="Đóng" class="btn btn-secondary"/>
@@ -49,17 +55,6 @@
         <field name="view_mode">form</field>
         <field name="target">new</field>
     </record>
-
-    <!-- Mapping List & Search -->
-
-
-
-
-
-    <!-- Sync Log List -->
-
-
-
 
     <!-- Employee Image Sync Views -->
     <record id="enti_employee_image_list" model="ir.ui.view">

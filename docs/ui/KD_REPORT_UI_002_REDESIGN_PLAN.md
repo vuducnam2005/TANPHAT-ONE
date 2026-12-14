@@ -11,7 +11,7 @@ Chọn **A — Không gian phân tích**: tên báo cáo đầy đủ, kỳ/ph�
 - Giữ native Odoo, OWL/QWeb/SCSS, session, model/action và quyền backend. Dùng lại `tp.kd.report.center`, `MoneyAccumulator`, parser/filter/builder và hai đường xuất hiện có; không xây report engine/React/queue mới.
 - Không đổi công thức, trạng thái, ngưỡng cảnh báo, assignment/grant, owner hoặc mapping doanh nghiệp. Không sửa application code, database nghiệp vụ, cấu hình, restart/upgrade dev18069; không commit/push.
 - Hai khu vực Quản lý dự án/Quản trị dự án và màn Tổng quan giữ mục đích riêng. Báo cáo phục vụ đọc theo kỳ, đối chiếu và xuất file.
-- Nguồn căn cứ: [prompt được giao](../prompts/CLAUDE_KD_REPORT_UI_002_PLAN.md), [thiết kế cũ](KD_REPORT_001_DESIGN.md), [acceptance lịch sử](../demo/KD_REPORT_001_ACCEPTANCE.md), [hướng dẫn sau restructure](../demo/KD_PROJECT_RESTRUCTURE_001_USER_GUIDE.md), source hiện tại. Technical acceptance, người dùng duyệt hình thức, business acceptance và pilot authorization là bốn kết luận riêng.
+- Nguồn căn cứ: prompt được giao (`CLAUDE_KD_REPORT_UI_002_PLAN.md`, đã lưu lịch sử Git), [thiết kế cũ](KD_REPORT_001_DESIGN.md), [acceptance lịch sử](../demo/KD_REPORT_001_ACCEPTANCE.md), [hướng dẫn sau restructure](../demo/KD_PROJECT_RESTRUCTURE_001_USER_GUIDE.md), source hiện tại. Technical acceptance, người dùng duyệt hình thức, business acceptance và pilot authorization là bốn kết luận riêng.
 
 ## 2. Baseline và mức bằng chứng
 
@@ -243,7 +243,7 @@ Các mục dưới là **chưa chạy trên ứng dụng mới**, dùng để gi
 
 - [Preview tương tác A/B và6report](../../.local/kd-report-ui002/preview.html) — file tĩnh local; có nhãn dữ liệu giả lập. Ảnh `preview-shots/Rxx-desktop.png`, `Rxx-mobile.png`, `variant-B-desktop.png`, `export-dialog.png` hỗ trợ xem khi HTML không mở được trong app.
 - Có thể mở [preview trên máy này](http://127.0.0.1:18762/preview.html) khi server file tĩnh local còn chạy; [ảnh desktop/mobile](../../.local/kd-report-ui002/desktop-mobile-preview.png) luôn xem được từ file. Preview không nối Odoo/DB. KPI/chart là fixture thiết kế cố định; tìm/lọc/nhóm/sort/phân trang chỉ mô phỏng cục bộ, chưa tính lại toàn bộ chỉ tiêu. Date-range picker, chọn cột, cập nhật dữ liệu và thu hồi quyền thật là acceptance triển khai tương lai, không nhận đã có từ HTML.
-- [Prompt code tiếp theo](../prompts/CLAUDE_KD_REPORT_UI_002_IMPLEMENT.md) chỉ thực thi sau khi người dùng giao, mặc định test/clone riêng. Chưa cho phép áp18069.
+- Prompt code tiếp theo (`CLAUDE_KD_REPORT_UI_002_IMPLEMENT.md`, đã lưu lịch sử Git) chỉ thực thi sau khi người dùng giao, mặc định test/clone riêng. Chưa cho phép áp18069.
 - Các phép kiểm thực chạy và giới hạn cuối lượt: xem status/changelog CHG016 và `.local/kd-report-ui002/verification.json`. Hash ứng dụng trước-sau phải giống nhau; kiểm link/artifact/diff/workflow; không lấy `finish/check` thay nghiệm thu nghiệp vụ.
 - Bước tiếp: người dùng xem A/B và hai workbook, chọn/chỉnh hình thức; sau đó giao prompt S0–S4. G08 mapping và G05 policy export tiếp tục là cổng riêng, không chặn những phần UI tái sử dụng đã đủ căn cứ.
 

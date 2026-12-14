@@ -18,7 +18,7 @@ private `.local/hr001/`. Nghiệm thu nghiệp vụ, phản hồi giao diện v�
 
 **Ưu tiên 11/11/2026 — DEC-038:** kế hoạch triển khai hiện hành đã mở rộng tại
 [Roster và workspace HR](TP_HR_001_ROSTER_WORKSPACE_PLAN.md),
-[prompt](../prompts/CLAUDE_HR_001_NATIVE_ROSTER_WORKSPACE.md). Nguồn mới có hai
+prompt (`CLAUDE_HR_001_NATIVE_ROSTER_WORKSPACE.md`, đã lưu lịch sử Git). Nguồn mới có hai
 sheet cùng 39 người/9 nhóm, mã TP, cleanup account phù hợp, UI/dashboard/Excel và
 rollout 18069 sau test. Runtime mới có 3 employee HR scenario/9 department/3 job,
 chưa dọn ở phiên lập prompt; inventory dưới đây là lịch sử. Model native thực

@@ -1,7 +1,7 @@
 # KD-HEAD-001 — Kiểm chứng quyền HEAD toàn phòng KH-KD
 
 Ngày 10/11/2026 (Asia/Saigon). Batch `CHG-20261110-002`.
-Căn cứ: DEC-033 và [prompt KD-HEAD-001](../prompts/CLAUDE_KD_HEAD_001_DEPARTMENT_FULL_CONTROL.md).
+Căn cứ: DEC-033 và prompt KD-HEAD-001 (`CLAUDE_KD_HEAD_001_DEPARTMENT_FULL_CONTROL.md`, đã lưu lịch sử Git).
 
 **Trạng thái: `IMPLEMENTED_VERIFIED_DEV_PENDING_BUSINESS_VISUAL_PILOT`.**
 Đã áp riêng delta HEAD lên Odoo18069/`tp_tanphat_dev` ngày10/11/2026, sau clone,

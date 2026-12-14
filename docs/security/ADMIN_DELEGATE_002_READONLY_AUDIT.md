@@ -91,7 +91,7 @@ cũ trong acceptance001 chỉ có hiệu lực cho source/fixture/lát cắt đ�
 Subagent rà soát không khởi tạo được do model runtime; không gọi đây là audit
 độc lập nhiều người. Không mở hoặc tải tài liệu HR riêng để làm evidence.
 
-Giao [prompt ADMIN-DELEGATE-002](../prompts/CLAUDE_ADMIN_DELEGATE_002_COMPLETE_SCOPED_ADMIN.md)
+Giao prompt ADMIN-DELEGATE-002 (`CLAUDE_ADMIN_DELEGATE_002_COMPLETE_SCOPED_ADMIN.md`, đã lưu lịch sử Git)
 để hoàn thiện theo model/action, xử lý Reporting admin baseline riêng, bảo toàn
 phòng mình/quyền gốc và thu hồi. Prompt không tự chỉ định thêm người nhận quyền;
 không sửa grant người thật hiện có để thử. Phiên này chỉ giao tài liệu, không

@@ -1,22 +1,22 @@
 # UI-CTR-NATIVE-001 — Đặc tả giao diện native TP Contracts
 
-**Audit implementation 06/11/2026 — CHG-20261106-003: `TECHNICAL_ACCEPTED_TEST_ONLY` cho 001a.** [Báo cáo độc lập](../reviews/UI_CTR_NATIVE_001A_INDEPENDENT_AUDIT.md): chạy lại Odoo107/107, browser42/42, runner18/18; D1/D2/owner/đối chứng và AT-17 đạt trên implementation. Không sửa application; chưa áp dev18069. G7/Q2/business/pilot giữ mở; phạm vi upload/BASE/ký/hiệu lực/thanh toán/grant thật không mở. Trạng thái chờ audit CHG002 bên dưới là lịch sử đã được audit này thay cho đúng slice001a.
+**Audit implementation 06/11/2026 — CHG-20261106-003: `TECHNICAL_ACCEPTED_TEST_ONLY` cho 001a.** Báo cáo độc lập (`UI_CTR_NATIVE_001A_INDEPENDENT_AUDIT.md`, đã lưu lịch sử Git): chạy lại Odoo107/107, browser42/42, runner18/18; D1/D2/owner/đối chứng và AT-17 đạt trên implementation. Không sửa application; chưa áp dev18069. G7/Q2/business/pilot giữ mở; phạm vi upload/BASE/ký/hiệu lực/thanh toán/grant thật không mở. Trạng thái chờ audit CHG002 bên dưới là lịch sử đã được audit này thay cho đúng slice001a.
 
-**Implementation 06/11/2026 — CHG-20261106-002: `IMPLEMENTED_VERIFIED_TEST_PENDING_AUDIT` cho 001a.** [Báo cáo và24 AT](../reviews/UI_CTR_NATIVE_001A_IMPLEMENTATION.md): RED22 trước implementation, GREEN Odoo107/browser42 trên owned clone18169 với dữ liệu giả. D1/D2 có control trên model thật; AT-17/G8 đạt kỹ thuật theo request mới, không write grant lúc đổi ngày. Chờ audit implementation bởi phiên khác, G7/Q2/business/pilot giữ mở, không áp dev.
+**Implementation 06/11/2026 — CHG-20261106-002: `IMPLEMENTED_VERIFIED_TEST_PENDING_AUDIT` cho 001a.** Báo cáo và24 AT (`UI_CTR_NATIVE_001A_IMPLEMENTATION.md`, đã lưu lịch sử Git): RED22 trước implementation, GREEN Odoo107/browser42 trên owned clone18169 với dữ liệu giả. D1/D2 có control trên model thật; AT-17/G8 đạt kỹ thuật theo request mới, không write grant lúc đổi ngày. Chờ audit implementation bởi phiên khác, G7/Q2/business/pilot giữ mở, không áp dev.
 
-**Gate thiết kế trước implementation — audit độc lập CHG-20261106-001: D1/D2 `PASS_SPEC`; 001a `READY_FOR_TEST_CODE`.** [Audit chấp nhận đặc tả](../reviews/NATIVE_STABILIZE_001_D1_D2_ACCEPTANCE_AUDIT.md), [prompt code Claude](../prompts/CLAUDE_UI_CTR_NATIVE_001A.md). Những đoạn chờ audit/NEEDS_FIX dưới đây là lịch sử; không yêu cầu correction D1/D2 thêm trước code.
+**Gate thiết kế trước implementation — audit độc lập CHG-20261106-001: D1/D2 `PASS_SPEC`; 001a `READY_FOR_TEST_CODE`.** Audit chấp nhận đặc tả (`NATIVE_STABILIZE_001_D1_D2_ACCEPTANCE_AUDIT.md`, đã lưu lịch sử Git), prompt code Claude (`CLAUDE_UI_CTR_NATIVE_001A.md`, đã lưu lịch sử Git). Những đoạn chờ audit/NEEDS_FIX dưới đây là lịch sử; không yêu cầu correction D1/D2 thêm trước code.
 
 **Correction delta 05/11/2026 — CHG-20261105-006: `CORRECTED_PENDING_AUDIT_DELTA_D1_D2`.**
 - D1: mục 9.2 thêm restriction `[('wizard_id', 'access', 'read')]` cho `draft.line`/`return.issue`; thêm AT-18.
 - D2: mục 9.3 bước 2/3, mục 12, G7 thêm guard capability cho `current_amount_text`; AT-10 tách thành AT-10a..AT-10d, ca metadata đổi thành AT-10g.
 
-Trạng thái tại bàn giao006 là chờ audit đúng hai delta; đã được audit CHG-20261106-001 chấp nhận ở tầng đặc tả (xem đầu tài liệu). [Báo cáo correction](../reviews/NATIVE_STABILIZE_001_CORRECTION.md) mục 7.
+Trạng thái tại bàn giao006 là chờ audit đúng hai delta; đã được audit CHG-20261106-001 chấp nhận ở tầng đặc tả (xem đầu tài liệu). Báo cáo correction (`NATIVE_STABILIZE_001_CORRECTION.md`, đã lưu lịch sử Git) mục 7.
 
-**Kết luận audit delta CHG-20261105-005 (lịch sử, đã xử lý bằng CHG-20261105-006): `NEEDS_FIX`.** A3 runner đạt. Đặc tả A1/A2 còn D1/P2 (scope restriction riêng trên `draft.line`/`return.issue`) và D2/P2 (guard assignment cho compute tiền, AT-10/§12 phải khớp G7). [Báo cáo/bằng chứng độc lập](../reviews/NATIVE_STABILIZE_001_DELTA_AUDIT.md), [prompt correction D1/D2](../prompts/CLAUDE_NATIVE_STABILIZE_001_DELTA_CORRECTION.md). Các đề xuất READY/chờ audit phía dưới là lịch sử; chưa phát prompt code001a. Lượt audit này không tự sửa thiết kế chi tiết, ACL hoặc wizard.
+**Kết luận audit delta CHG-20261105-005 (lịch sử, đã xử lý bằng CHG-20261105-006): `NEEDS_FIX`.** A3 runner đạt. Đặc tả A1/A2 còn D1/P2 (scope restriction riêng trên `draft.line`/`return.issue`) và D2/P2 (guard assignment cho compute tiền, AT-10/§12 phải khớp G7). Báo cáo/bằng chứng độc lập (`NATIVE_STABILIZE_001_DELTA_AUDIT.md`, đã lưu lịch sử Git), prompt correction D1/D2 (`CLAUDE_NATIVE_STABILIZE_001_DELTA_CORRECTION.md`, đã lưu lịch sử Git). Các đề xuất READY/chờ audit phía dưới là lịch sử; chưa phát prompt code001a. Lượt audit này không tự sửa thiết kế chi tiết, ACL hoặc wizard.
 
-**Audit override 05/11/2026 — CHG-20261105-003: `NEEDS_FIX`, chưa phát prompt code 001a.** Kết luận READY bên dưới là đề xuất tự kiểm CHG-20261105-002, chưa được chấp nhận. [Audit độc lập](../reviews/NATIVE_STABILIZE_001_INDEPENDENT_AUDIT.md) phát hiện A1 (transient không có owner rule mặc định trong source này) và A2 (chưa bảo vệ bản sao tiền trong wizard sau revoke). Cần sửa đặc tả/acceptance và audit delta trước code; nội dung lịch sử dưới đây giữ làm căn cứ correction.
+**Audit override 05/11/2026 — CHG-20261105-003: `NEEDS_FIX`, chưa phát prompt code 001a.** Kết luận READY bên dưới là đề xuất tự kiểm CHG-20261105-002, chưa được chấp nhận. Audit độc lập (`NATIVE_STABILIZE_001_INDEPENDENT_AUDIT.md`, đã lưu lịch sử Git) phát hiện A1 (transient không có owner rule mặc định trong source này) và A2 (chưa bảo vệ bản sao tiền trong wizard sau revoke). Cần sửa đặc tả/acceptance và audit delta trước code; nội dung lịch sử dưới đây giữ làm căn cứ correction.
 
-**Correction 05/11/2026 — CHG-20261105-004:** đã sửa A1 (mục 9.1, 9.2, 9.4, 9.5; AT-09, AT-14..AT-16) và A2 (mục 8 "Gửi khóa `amount`", 9.3, 10, 12; AT-03, AT-10..AT-10f, AT-17; G7, G8). Báo cáo: [correction](../reviews/NATIVE_STABILIZE_001_CORRECTION.md). Vẫn **chờ audit delta**, chưa phát prompt code 001a.
+**Correction 05/11/2026 — CHG-20261105-004:** đã sửa A1 (mục 9.1, 9.2, 9.4, 9.5; AT-09, AT-14..AT-16) và A2 (mục 8 "Gửi khóa `amount`", 9.3, 10, 12; AT-03, AT-10..AT-10f, AT-17; G7, G8). Báo cáo: correction (`NATIVE_STABILIZE_001_CORRECTION.md`, đã lưu lịch sử Git). Vẫn **chờ audit delta**, chưa phát prompt code 001a.
 
 **Trạng thái:** đặc tả viết05/11/2026, correction CHG-20261105-004/006, audit thiết kế CHG-20261106-001; implementation001a trên DB test CHG-20261106-002, audit độc lập CHG-20261106-003 đạt phạm vi test.
 **Kết luận hiện hành:** `TECHNICAL_ACCEPTED_TEST_ONLY` cho phạm vi **001a** (mục 1, 16), chưa áp dev hoặc nghiệm thu công ty. **Upload/phân loại tài liệu chưa sẵn sàng** (mục 15, G1).
@@ -179,7 +179,7 @@ Mỗi nút mở một wizard (`TransientModel`). Wizard đọc dữ liệu bằn
 
 ## 9. Điểm vào RPC native, quyền sở hữu wizard và bản sao tiền
 
-Mục này được viết lại trong correction CHG-20261105-004 để xử lý A1/A2 của [audit độc lập](../reviews/NATIVE_STABILIZE_001_INDEPENDENT_AUDIT.md). Bản trước giả định "rule transient mặc định chỉ cho người tạo đọc record của mình". **Giả định đó sai và đã bị bỏ.**
+Mục này được viết lại trong correction CHG-20261105-004 để xử lý A1/A2 của audit độc lập (`NATIVE_STABILIZE_001_INDEPENDENT_AUDIT.md`, đã lưu lịch sử Git). Bản trước giả định "rule transient mặc định chỉ cho người tạo đọc record của mình". **Giả định đó sai và đã bị bỏ.**
 
 Căn cứ source Odoo 20 đọc ngày 05/11/2026:
 

@@ -8,5 +8,9 @@ docker_data
 frontend
 deliverables
 docs
+custom_addons/*/tests
+custom_addons/*/static/tests
+scripts/tests
 **/__pycache__
 **/*.pyc
+*.log

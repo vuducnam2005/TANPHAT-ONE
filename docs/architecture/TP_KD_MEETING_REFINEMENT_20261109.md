@@ -7,7 +7,7 @@ trạng thái, quyền hoặc áp dev. Nội dung cuộc họp do người dùng
 
 **Cập nhật tiếp CHG-20261109-008:** người dùng đã yêu cầu tách riêng hai khu
 vực Quản lý dự án/Quản trị dự án và viết prompt hoàn thiện các ý sau họp.
-Xem DEC-032 và [prompt triển khai](../prompts/CLAUDE_KD_PROJECT_RESTRUCTURE_001.md).
+Xem DEC-032 và prompt triển khai (`CLAUDE_KD_PROJECT_RESTRUCTURE_001.md`, đã lưu lịch sử Git).
 Nội dung phân tích ban đầu dưới đây giữ nguồn gốc; danh mục state/model và
 quyền người thật chưa tự chuyển thành quyết định đã duyệt hoặc code đã chạy.
 

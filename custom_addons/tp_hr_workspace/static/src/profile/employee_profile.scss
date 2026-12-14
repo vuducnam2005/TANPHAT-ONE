@@ -4,7 +4,7 @@
     color: var(--tp-profile-ink);
     .btn-primary { --btn-bg: #2563eb; --btn-border-color: #2563eb; --btn-hover-bg: #1d4ed8; --btn-hover-border-color: #1d4ed8; background-image: none; box-shadow: none; }
     .o_control_panel { background: #fff; border-bottom: 1px solid #dce4ef; padding: 12px 20px; }
-    .o_control_panel .btn { min-height: 40px; border-radius: 6px; padding: 6px 12px; font-size: 14px; display: inline-flex; align-items: center; gap: 8px; }
+    .o_control_panel .btn { min-height: 40px; border-radius: 6px; padding: 6px 14px; font-size: 14px; display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; flex-shrink: 0; }
     .o_control_panel_breadcrumbs { font-size: 14px; }
     .o_control_panel_actions { min-width: 0; }
     .o_breadcrumb .active { color: #183153; font-size: 17px; font-weight: 600; }

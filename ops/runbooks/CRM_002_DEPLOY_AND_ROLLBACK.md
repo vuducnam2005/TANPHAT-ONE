@@ -85,3 +85,12 @@ Rollback P3: `tp_env_ctl.ps1 rollback -Target prod -Mode app -ToRelease <tag P2>
 
 - DEV `e721c90a` (CHG-20261212-012): health 200, log deploy 0 ERROR.
 - Production `rel-20261212-004 / b8cb94ca` (CHG-20261212-014): backup `C:\TANPHAT-backups\prod-env\20261212T190048`, health 200, `X-TP-Release: b8cb94ca`, log 0 ERROR, bundle `cd6f58f` có code mới.
+
+## Biên nhận P2
+
+- Production `rel-20261212-005 / c439c1c6` (= `main b8cb94ca` + CRM-002 P2, trùng DEV `7a2c31ea`): backup trước nâng cấp `C:\TANPHAT-backups\prod-env\20261212T232144` (dump 10 885 962 bytes / 17 542 TOC, SHA C9800A20…54AB077F; filestore SHA 8421470B…3ACF972); nâng `tp_partner 20.0.1.1.0`, `tp_branding 20.0.2.10.5`. `tpdholding.vn/web/health` 200, `X-TP-Env: production`, `X-TP-Release: c439c1c6`; log phát hành và log container 20 phút: 0 ERROR/CRITICAL. Kiểm chỉ đọc: 5 lĩnh vực mặc định, 0 đánh giá, cron `ir_cron_document_expiry_reminder` đang bật (1 ngày), 2 menu mới. Warm bundle: `/web/assets/fbf8fa2/web.assets_web.min.js` 200 (chứa `partner_evaluations`, `tp_specialty_ids`, `tp_region_state_ids`), `/web/assets/1baa37e/web.assets_web.min.css` 200. Rollback: `tp_env_ctl.ps1 rollback -Target prod -Mode app -ToRelease rel-20261212-004` rồi tắt cron P2 (runbook CRM-002). Căn cứ `USER-STANDING-20261208-TPD-AUTO`. Chưa xem bằng trình duyệt trên Production.
+
+## Biên nhận P3
+
+- DEV `3f162502` (CHG-20261212-018): health 200, log deploy 0 ERROR.
+- Production `rel-20261212-006 / c10ce836` (= `main c439c1c6` + CRM-002 P3, trùng DEV `3f162502`): backup trước nâng cấp `C:\TANPHAT-backups\prod-env\20261213T001931` (dump 10 920 348 bytes / 17 606 TOC, SHA 0963B8AB…89EC0079; filestore SHA C8E15BAB…B40C95); nâng `tp_partner 20.0.1.2.0`, `tp_branding 20.0.2.10.6`. `tpdholding.vn/web/health` 200, `X-TP-Env: production`, `X-TP-Release: c10ce836`; log phát hành và log container 30 phút: 0 ERROR/CRITICAL. Kiểm chỉ đọc: 3 menu Báo cáo đang bật, 4 cột `value_*` trên `tp_partner_evaluation`, 0 đánh giá. Warm bundle: `/web/assets/ff3afbb/web.assets_web.min.js` 200 (chứa `o_tp_pd_columns`, `action_tp_partner_open_segment`, route `bao-cao-danh-gia`), `/web/assets/2bca790/web.assets_web.min.css` 200 (chứa `o_tp_pd_columns`). Rollback: `tp_env_ctl.ps1 rollback -Target prod -Mode app -ToRelease rel-20261212-005` rồi lưu trữ menu Báo cáo (runbook CRM-002). Căn cứ `USER-STANDING-20261208-TPD-AUTO`. Chưa xem bằng trình duyệt trên Production.

@@ -6,7 +6,7 @@
   - `.local/base-request-research-20261201/TP_REQUEST_BASE_INSPIRED_IMPLEMENTATION_PROMPT.md`
   - `.local/base-request-research-20261201/BASE_REQUEST_RESEARCH_20261201.md`
   - [Khảo sát Quản trị BASE Request](../architecture/TP_BASE_REQUEST_ADMIN_SURVEY_20261201.md) (`REF-BASE-REQUEST-20261201`)
-  - [Prompt Wave 1 REQ-BASE-PARITY-001](../prompts/CLAUDE_REQ_BASE_PARITY_001.md)
+  - Prompt Wave 1 REQ-BASE-PARITY-001 (`CLAUDE_REQ_BASE_PARITY_001.md`, đã lưu lịch sử Git)
   - [Kiến thức nghiệp vụ Request](../architecture/TP_BASE_REQUEST_BUSINESS_KNOWLEDGE.md)
 
 ## 1. Phạm vi đã hoàn thành

@@ -8,7 +8,7 @@ cầu người dùng; metric/backend/lock không đổi.
 Ngày 11/11/2026 (Asia/Saigon). Kế hoạch gốc CHG008; thực thi tại CHG010: IMPLEMENTED_VERIFIED_MAIN_APPLIED.
 
 Cập nhật: đã áp dashboard và yêu cầu bổ sung khóa/mở lên18069 sau test/restore. [Kết quả](../demo/HR_DASH_001_ACCEPTANCE.md), [hướng dẫn](../demo/HR_DASH_001_USER_GUIDE.md). Các mô tả “chưa triển khai” bên dưới là hiện trạng tại lúc lập kế hoạch, không phải trạng thái runtime mới. Cột trạng thái hồ sơ trên list đã đổi Tình trạng tài khoản theo yêu cầu mới; archive vẫn riêng.
-[Prompt thực thi](../prompts/CLAUDE_HR_DASH_001_OVERVIEW_REDESIGN.md).
+Prompt thực thi (`CLAUDE_HR_DASH_001_OVERVIEW_REDESIGN.md`, đã lưu lịch sử Git).
 
 ## 1. Mục tiêu và căn cứ hiện tại
 

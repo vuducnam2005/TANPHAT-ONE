@@ -1,6 +1,6 @@
 # UI-HOME-002 — Trang chủ theo không gian làm việc
 
-Ngày 07/11/2026, Asia/Saigon. CHG-20261107-004. Căn cứ: [prompt](../prompts/CLAUDE_UI_HOME_002_WORKSPACE_ORGANIZATION.md), DEC-030, bàn giao KD-UI-004 CHG-20261107-003 (checker PASS, checkpoint đã đóng).
+Ngày 07/11/2026, Asia/Saigon. CHG-20261107-004. Căn cứ: prompt (`CLAUDE_UI_HOME_002_WORKSPACE_ORGANIZATION.md`, đã lưu lịch sử Git), DEC-030, bàn giao KD-UI-004 CHG-20261107-003 (checker PASS, checkpoint đã đóng).
 
 ## 1. Phạm vi và nguồn
 

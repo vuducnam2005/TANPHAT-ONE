@@ -53,6 +53,18 @@
         <record id="specialty_pmc" model="tp.partner.specialty">
             <field name="name">Tư vấn QLDA</field><field name="color">9</field><field name="sequence">50</field>
         </record>
+        <record id="specialty_testing" model="tp.partner.specialty">
+            <field name="name">Thí nghiệm</field><field name="color">7</field><field name="sequence">60</field>
+        </record>
+        <record id="specialty_inspection" model="tp.partner.specialty">
+            <field name="name">Kiểm định</field><field name="color">6</field><field name="sequence">70</field>
+        </record>
+        <record id="specialty_bim" model="tp.partner.specialty">
+            <field name="name">BIM</field><field name="color">11</field><field name="sequence">80</field>
+        </record>
+        <record id="specialty_estimation" model="tp.partner.specialty">
+            <field name="name">Dự toán</field><field name="color">8</field><field name="sequence">90</field>
+        </record>
     </data>
 
     <record id="ir_cron_document_expiry_reminder" model="ir.cron">

@@ -184,15 +184,6 @@ class PartnerDashboard(models.Model):
             "recent": self._tp_dash_recent(scope, editor),
         }
 
-    @api.model
-    def _tp_dash_home_summary(self):
-        """KPI 1 and KPI 5 with the dashboard's default filters (Home card "Đối tác")."""
-        domains = self._tp_dash_kpi_domains({})
-        return {
-            "active": self.search_count(domains["active"][1]),
-            "documents": self.env["tp.partner.document"].search_count(domains["documents"][1]),
-        }
-
     # ------------------------------------------------------------------ charts (P3)
     @api.model
     def _tp_dash_avg_score(self, domain):

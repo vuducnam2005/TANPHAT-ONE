@@ -1,7 +1,7 @@
 # HR-ATTENDANCE-001 — Policy quyền, trường, route, export và file
 
 Ngày 17/11/2026 · Batch `CHG-20261117-020` · Áp dụng prompt
-[HR-ATTENDANCE-001](../prompts/CLAUDE_HR_ATTENDANCE_001_AND_DIRECTORY_READONLY.md)
+HR-ATTENDANCE-001 (`CLAUDE_HR_ATTENDANCE_001_AND_DIRECTORY_READONLY.md`, đã lưu lịch sử Git)
 và thiết kế [TP_HR_ATTENDANCE_AND_DIRECTORY_DRAFT](../architecture/TP_HR_ATTENDANCE_AND_DIRECTORY_DRAFT.md).
 
 Policy này là mặc định kỹ thuật theo prompt, không phải quyết định nghiệp vụ mới.

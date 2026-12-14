@@ -1,6 +1,6 @@
 # KD-UI-004 — Thiết kế Tổng quan KH-KD (lô A)
 
-Ngày 07/11/2026, Asia/Saigon. Triển khai [kế hoạch KD-UI-004](KD_UI_004_OVERVIEW_REDESIGN_PLAN.md) theo [prompt thực thi](../prompts/CLAUDE_KD_UI_004_OVERVIEW_REDESIGN.md). Change ID triển khai: CHG-20261107-003. Tài liệu này viết trước code; mục 11 ghi phần đã điều chỉnh khi triển khai.
+Ngày 07/11/2026, Asia/Saigon. Triển khai [kế hoạch KD-UI-004](KD_UI_004_OVERVIEW_REDESIGN_PLAN.md) theo prompt thực thi (`CLAUDE_KD_UI_004_OVERVIEW_REDESIGN.md`, đã lưu lịch sử Git). Change ID triển khai: CHG-20261107-003. Tài liệu này viết trước code; mục 11 ghi phần đã điều chỉnh khi triển khai.
 
 Phạm vi chỉ là giao diện native của action Tổng quan (`tp_kd_workspace.action_overview`, js_class `tp_kd_overview`). Menu, action, XML ID, sidebar, bảng/list/form KD-UI-003, quyền, state, transition, công thức và write action giữ nguyên.
 

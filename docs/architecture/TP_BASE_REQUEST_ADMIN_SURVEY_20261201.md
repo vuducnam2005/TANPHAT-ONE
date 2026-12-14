@@ -263,4 +263,4 @@ SLA theo lịch làm việc, bookmark, xuất xlsx, việc liên kết).
 6. DEC-013 (BASE là nơi duyệt chính thức giai đoạn đầu) vẫn hiệu lực. Bổ sung năng lực cho
    `tp_request` không tự đổi nơi duyệt chính thức; việc chuyển hẳn sang TPONE cần quyết định riêng.
 
-Prompt triển khai: [REQ-BASE-PARITY-001](../prompts/CLAUDE_REQ_BASE_PARITY_001.md).
+Prompt triển khai: REQ-BASE-PARITY-001 (`CLAUDE_REQ_BASE_PARITY_001.md`, đã lưu lịch sử Git).

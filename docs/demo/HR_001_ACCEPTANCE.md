@@ -2,7 +2,7 @@
 
 Ngày 11/11/2026 (Asia/Saigon), `CHG-20261111-002`.
 Trạng thái: `IMPLEMENTED_VERIFIED_MAIN_PENDING_BUSINESS_VISUAL_PILOT`.
-[Prompt phạm vi](../prompts/CLAUDE_HR_001_NATIVE_ROSTER_WORKSPACE.md), DEC-038.
+Prompt phạm vi (`CLAUDE_HR_001_NATIVE_ROSTER_WORKSPACE.md`, đã lưu lịch sử Git), DEC-038.
 Đây là kiểm chứng kỹ thuật của phiên triển khai; phản hồi giao diện, nghiệm
 thu nghiệp vụ và cho phép pilot do người dùng quyết định riêng.
 

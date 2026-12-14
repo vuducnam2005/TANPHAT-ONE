@@ -7,7 +7,7 @@ và session revocation xem [quy tắc HR](HR_ACCOUNT_ROLE_001_SECURITY.md).
 
 ## KD-HEAD-001 — Delta HEAD đã xây dựng, 10/11/2026
 
-DEC-033 và [prompt KD-HEAD-001](../prompts/CLAUDE_KD_HEAD_001_DEPARTMENT_FULL_CONTROL.md)
+DEC-033 và prompt KD-HEAD-001 (`CLAUDE_KD_HEAD_001_DEPARTMENT_FULL_CONTROL.md`, đã lưu lịch sử Git)
 cho phép thay riêng quyền HEAD. Phần này mô tả delta đã áp dev18069 sau kiểm thử;
 **technical verification đạt và dev đã hoạt động**, xem
 [acceptance KD-HEAD-001](../demo/KD_HEAD_001_ACCEPTANCE.md). Verdict dựa trên full211, source seal và preservation của batch này. Bốn vai còn lại giữ policy hiện hữu;
@@ -63,7 +63,7 @@ delta này thay quyền.
 
 **Hậu kiểm CHG-20261109-004:** ma trận dưới đây mô tả policy dự kiến/cấu hình.
 Các dòng CRM file/chatter chưa được enforce đầy đủ trên mọi đường native:
-F1–F3 đã xác nhận ở [báo cáo audit](../reviews/KD_ACCESS_002_INDEPENDENT_AUDIT.md).
+F1–F3 đã xác nhận ở báo cáo audit (`KD_ACCESS_002_INDEPENDENT_AUDIT.md`, đã lưu lịch sử Git).
 Không hiểu M/P hoặc chữ Khóa là bảo đảm bảo mật đã nghiệm thu; phải correction
 và hậu kiểm lại. Project/WBS NI vẫn đúng, không phải lỗi thiếu group manager.
 

@@ -11,7 +11,7 @@ Yêu cầu DEC-036: đúng 7 mục và chỉ trên Trang chủ của quản tr�
 **Correction CHG-20261110-006:** khi nhúng thiết kế vào Odoo phải dùng navbar
 native chung, bỏ navbar nằm trong client action. Giữ7tile; Cài đặt/Quản lý
 ứng dụng/Tất cả ứng dụng là3control gọn cạnh tiêu đề, không thẻ phòng mới.
-Sửa icon đang rơi circle fallback và mapping hình Thiết kế. Xem [review](../reviews/UI_HOME_004_SHELL_ICON_REVIEW.md).
+Sửa icon đang rơi circle fallback và mapping hình Thiết kế. Xem review (`UI_HOME_004_SHELL_ICON_REVIEW.md`, đã lưu lịch sử Git).
 Preview trước đây có shell để trình bày toàn cảnh, không yêu cầu lồng shell
 đó dưới navbar Odoo. Source/runtime ứng dụng chưa sửa trong lượt review này.
 

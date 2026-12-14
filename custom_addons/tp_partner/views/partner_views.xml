@@ -9,8 +9,9 @@
             <list string="Đối tác" js_class="tp_partner_list" class="tp_partner_table" delete="0" sample="0"
                   decoration-muted="tp_cooperation_state == 'suspended'"
                   decoration-danger="tp_cooperation_state == 'blacklisted'">
-                <field name="tp_partner_code" string="Mã"/>
-                <field name="name" string="Tên đối tác"/>
+                <field name="tp_partner_code" string="Mã" width="90px"/>
+                <field name="ref" string="Mã nguồn" optional="hide"/>
+                <field name="name" string="Tên đối tác" width="260px"/>
                 <field name="tp_partner_role_ids" widget="many2many_tags" options="{'color_field': 'color'}"/>
                 <field name="tp_specialty_ids" widget="many2many_tags" options="{'color_field': 'color'}" optional="show"/>
                 <field name="state_id" string="Tỉnh / thành" optional="show"/>
@@ -37,8 +38,8 @@
         <field name="priority">90</field>
         <field name="arch" type="xml">
             <search string="Tìm đối tác">
-                <field name="name" string="Tên / mã / MST"
-                       filter_domain="['|', '|', '|', ('name', 'ilike', self), ('tp_partner_code', 'ilike', self), ('vat', 'ilike', self), ('email', 'ilike', self)]"/>
+                <field name="name" string="Tên / mã / MST / SĐT"
+                       filter_domain="['|', '|', '|', '|', '|', ('name', 'ilike', self), ('tp_partner_code', 'ilike', self), ('ref', 'ilike', self), ('vat', 'ilike', self), ('phone', 'ilike', self), ('email', 'ilike', self)]"/>
                 <field name="tp_partner_role_ids"/>
                 <field name="tp_specialty_ids"/>
                 <field name="tp_region_state_ids"/>
@@ -90,30 +91,58 @@
                     <widget name="web_ribbon" title="Đã lưu trữ" bg_color="text-bg-danger" invisible="active"/>
                     <widget name="web_ribbon" title="Danh sách đen" bg_color="text-bg-danger"
                             invisible="not active or tp_cooperation_state != 'blacklisted'"/>
-                    <field name="avatar_128" invisible="1"/>
-                    <field name="image_1920" widget="image" class="oe_avatar" options="{'preview_image': 'avatar_128'}"/>
-                    <div class="oe_title mb-2">
-                        <h1>
-                            <field name="name" placeholder="Tên đối tác (pháp nhân hoặc cá nhân)" required="1"/>
-                        </h1>
-                        <div class="o_tp_partner_codeline">
-                            <field name="tp_partner_code" placeholder="Mã cấp khi lưu"/>
+                    <div class="o_tp_partner_hero">
+                        <div class="o_tp_partner_hero_avatar">
+                            <field name="avatar_128" invisible="1"/>
+                            <field name="image_1920" widget="image" class="oe_avatar" options="{'preview_image': 'avatar_128'}"/>
                         </div>
-                        <field name="tp_partner_role_ids" widget="many2many_tags" required="1"
-                               options="{'color_field': 'color', 'no_create': True}" placeholder="Vai trò (chọn một hoặc nhiều)"/>
-                        <field name="tp_specialty_ids" widget="many2many_tags"
-                               options="{'color_field': 'color', 'no_create': True}" placeholder="Lĩnh vực chuyên môn"/>
-                        <div class="o_tp_partner_quick d-flex flex-wrap gap-3 mt-2">
-                            <field name="phone" widget="phone" placeholder="Điện thoại" class="o_tp_partner_call"/>
-                            <field name="email" widget="email" placeholder="Email" class="o_tp_partner_mail"/>
+                        <div class="o_tp_partner_hero_body">
+                            <div class="o_tp_partner_hero_top">
+                                <h1 class="o_tp_partner_hero_name">
+                                    <field name="name" placeholder="Tên đối tác (pháp nhân hoặc cá nhân)" required="1"/>
+                                </h1>
+                                <div class="o_tp_partner_meta_row">
+                                    <span class="o_tp_partner_code_pill">
+                                        <field name="tp_partner_code" placeholder="Mã cấp khi lưu"/>
+                                    </span>
+                                    <span class="o_tp_partner_ref_pill" invisible="not ref">
+                                        <field name="ref" readonly="1"/>
+                                    </span>
+                                    <div class="o_tp_partner_type_toggle">
+                                        <field name="is_company" widget="boolean_toggle"/>
+                                        <label for="is_company" string="Pháp nhân / Tổ chức"/>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="o_tp_partner_hero_fields">
+                                <div class="o_tp_partner_hero_field">
+                                    <label for="tp_partner_role_ids" string="Vai trò"/>
+                                    <field name="tp_partner_role_ids" widget="many2many_tags" required="1"
+                                           options="{'color_field': 'color', 'no_create': True}" placeholder="Chọn một hoặc nhiều vai trò"/>
+                                </div>
+                                <div class="o_tp_partner_hero_field">
+                                    <label for="tp_specialty_ids" string="Lĩnh vực chuyên môn"/>
+                                    <field name="tp_specialty_ids" widget="many2many_tags"
+                                           options="{'color_field': 'color', 'no_create': True}" placeholder="Chọn lĩnh vực chuyên môn"/>
+                                </div>
+                                <div class="o_tp_partner_hero_field">
+                                    <label for="phone" string="Điện thoại"/>
+                                    <field name="phone" widget="phone" placeholder="Số điện thoại liên hệ" class="o_tp_partner_call"/>
+                                </div>
+                                <div class="o_tp_partner_hero_field">
+                                    <label for="email" string="Email"/>
+                                    <field name="email" widget="email" placeholder="email@congty.vn" class="o_tp_partner_mail"/>
+                                </div>
+                            </div>
                         </div>
                     </div>
                     <notebook>
                         <page string="Thông tin" name="info">
                             <group>
-                                <group string="Pháp nhân">
+                                <group string="Pháp nhân &amp; Định danh">
                                     <field name="vat" string="Mã số thuế" placeholder="VD: 0101234567"/>
-                                    <field name="website" widget="url" placeholder="https://"/>
+                                    <field name="ref" string="Mã tham chiếu nguồn" placeholder="VD: TQ-001"/>
+                                    <field name="website" string="Website" widget="url" placeholder="https://"/>
                                     <field name="category_id" string="Thẻ" widget="many2many_tags"
                                            options="{'color_field': 'color', 'no_create': True}"/>
                                 </group>
@@ -303,6 +332,27 @@
                     <filter name="g_parent" string="Đối tác" context="{'group_by': 'parent_id'}"/>
                 </group>
             </search>
+        </field>
+    </record>
+    <!-- ================================================================ partner activities -->
+    <record id="partner_activity_list" model="ir.ui.view">
+        <field name="name">mail.activity.list.tp.partner</field>
+        <field name="model">mail.activity</field>
+        <field name="priority">90</field>
+        <field name="arch" type="xml">
+            <list string="Việc cần làm trên đối tác" class="tp_partner_table" create="0" delete="0" sample="0"
+                  decoration-danger="date_deadline &lt; current_date"
+                  decoration-warning="date_deadline == current_date">
+                <field name="res_name" string="Đối tác"/>
+                <field name="activity_type_id" string="Loại việc"/>
+                <field name="summary" string="Nội dung công việc"/>
+                <field name="user_id" string="Người phụ trách" widget="many2one_avatar_user"/>
+                <field name="date_deadline" string="Hạn xử lý"/>
+                <field name="state" string="Trạng thái" widget="badge"
+                       decoration-danger="state == 'overdue'"
+                       decoration-warning="state == 'today'"
+                       decoration-success="state == 'planned'"/>
+            </list>
         </field>
     </record>
 </odoo>

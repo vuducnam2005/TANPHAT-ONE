@@ -1,6 +1,6 @@
 # MEETING-CALENDAR-002 — Sổ lỗi và coverage bổ sung
 
-Ngày 11/12/2026, Asia/Saigon. Local QA VERIFIED (CHG-20261211-008); DEV/Production theo biên nhận [acceptance](MEETING_CALENDAR_002_ACCEPTANCE.md). Phạm vi theo văn bản bổ sung của người dùng; QA writes chỉ trên DB test/DEV biệt lập. Production khi mở đợt bổ sung là rel-20261211-002 / 33de0265; kiểm mới nhất đã là rel-20261211-003 / e2f65a25 do đợt nhãn org riêng. Technical verification, nghiệm thu nghiệp vụ và UI Production được ghi riêng.
+Ngày 11/12/2026, Asia/Saigon. Production `rel-20261211-006 / da8a02d7` (CHG-20261211-008, biên nhận CHG-20261211-010); chi tiết [acceptance](MEETING_CALENDAR_002_ACCEPTANCE.md). Phạm vi theo văn bản bổ sung của người dùng; QA writes chỉ trên DB test/DEV biệt lập. Production khi mở đợt bổ sung là rel-20261211-002 / 33de0265; kiểm mới nhất đã là rel-20261211-003 / e2f65a25 do đợt nhãn org riêng. Technical verification, nghiệm thu nghiệp vụ và UI Production được ghi riêng.
 
 ## Sổ lỗi đã xác minh
 
@@ -68,3 +68,5 @@ V5/v6 sau correction đạt sửa/reopen/cùng calendar event; validation/HTTP40
 ## Biến động hạ tầng quan sát ngoài thao tác của phiên
 
 Probe mới nhất: Production e2f65a25 / DEV 28d45562, health 200. VM admin Running/Operating normally, 6 GiB/2 CPU nhưng uptime mới khoảng 6 phút (probe trước khoảng 46 giờ); ENTI/Watchdog đổi PID 16080/1812→12388/7696; server 9router StartedAt 11/12 07:31:12Z, thay mốc 09/12 trước đó. Production app StartedAt 07:31:26Z/restart 2, DEV 07:31:12Z; ổ C trống khoảng 39.95 GB. Không suy nguyên nhân hoặc người thao tác. Phiên này chỉ đọc server ở giai đoạn bổ sung, không chạy reboot/restart host/Docker Desktop/WSL/Hyper-V, không dừng router; local router vẫn PID24196. Không gọi hạ tầng “không thay đổi” dựa vào probe cũ. Bằng chứng meeting-preflight-latest.log.
+
+**Phát hành:** mọi lỗi FIXED trong sổ này (VERSION-08 … CAL-SAVE-18) đã lên DEV `a6dc5e96` và Production `rel-20261211-006 / da8a02d7`; bundle công khai `b39a26b` có bản sửa. Chưa có nghiệm thu UI Production đã đăng nhập.

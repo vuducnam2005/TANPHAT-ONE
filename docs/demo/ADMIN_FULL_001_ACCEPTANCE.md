@@ -4,7 +4,7 @@ Ngày lập & cập nhật kết quả: 18/11/2026 (Asia/Saigon) — Ma trận t
 
 Nguồn tham chiếu:
 - Quyết định: [DEC-053](../DECISIONS.md), [DEC-054](../DECISIONS.md)
-- Đặc tả triển khai: [CLAUDE_ADMIN_FULL_001_SECOND_ADMIN.md](../prompts/CLAUDE_ADMIN_FULL_001_SECOND_ADMIN.md)
+- Đặc tả triển khai: `CLAUDE_ADMIN_FULL_001_SECOND_ADMIN.md` (đã lưu lịch sử Git)
 - Chính sách & độ phủ bảo mật: [ADMIN_DELEGATE_001_POLICY.md](../security/ADMIN_DELEGATE_001_POLICY.md), [ADMIN_DELEGATE_001_COVERAGE.md](../security/ADMIN_DELEGATE_001_COVERAGE.md)
 - Hướng dẫn sử dụng: [ADMIN_DELEGATE_001_USER_GUIDE.md](ADMIN_DELEGATE_001_USER_GUIDE.md)
 - Quy trình giao bản liên tục: [TP_CONTINUOUS_DELIVERY_POLICY.md](../operations/TP_CONTINUOUS_DELIVERY_POLICY.md)

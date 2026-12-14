@@ -73,7 +73,7 @@ Pilot P1 ở G2 chỉ dùng draft-review và các quyền được phê chuẩn,
 
 ### C01 — Tooling test cô lập có thể dùng lại
 
-**Task đề xuất:** FND-002. **Làn:** F. **Có thể giao prompt code riêng ngay vì không bổ sung nghiệp vụ.** [Prompt cụ thể](../prompts/CLAUDE_C01_ISOLATED_TEST_RUNTIME.md).
+**Task đề xuất:** FND-002. **Làn:** F. **Có thể giao prompt code riêng ngay vì không bổ sung nghiệp vụ.** Prompt cụ thể (`CLAUDE_C01_ISOLATED_TEST_RUNTIME.md`, đã lưu lịch sử Git).
 
 **Hiện trạng:** live spec đã có trong workspace bàn giao nhưng `frontend/tests/e2e/contract-workflow-live.spec.ts` và `runtime.py`, seed fixture, race report/helper của CHG-020 chưa được commit trong Git hiện tại. Người khác checkout Git chưa thể tái lập full live/race chỉ từ source được bàn giao.
 
@@ -204,6 +204,6 @@ Không đổi `TECHNICAL_ACCEPTED` thành `PILOT_READY` chỉ vì có nhiều te
 
 ## 12. Cách dùng kế hoạch ở phiên chính
 
-Quy trình làm việc, prompt khung và mẫu yêu cầu audit nằm ở [AI_COORDINATION_WORKFLOW](../AI_COORDINATION_WORKFLOW.md). Prompt code cụ thể gần nhất là [C01 — môi trường test cô lập](../prompts/CLAUDE_C01_ISOLATED_TEST_RUNTIME.md). C02 trở đi cần đặc tả cuối cùng của chính batch trước khi phát prompt; chưa coi các đoạn mô tả trong roadmap là OpenAPI/action matrix hoàn chỉnh.
+Quy trình làm việc, prompt khung và mẫu yêu cầu audit nằm ở [AI_COORDINATION_WORKFLOW](../AI_COORDINATION_WORKFLOW.md). Prompt code cụ thể gần nhất là C01 — môi trường test cô lập (`CLAUDE_C01_ISOLATED_TEST_RUNTIME.md`, đã lưu lịch sử Git). C02 trở đi cần đặc tả cuối cùng của chính batch trước khi phát prompt; chưa coi các đoạn mô tả trong roadmap là OpenAPI/action matrix hoàn chỉnh.
 
 Sau mỗi kết quả Claude, người dùng quay về phiên chính với task/change ID và nơi lưu source. Phiên chính trực tiếp kiểm workspace được phép, đưa verdict/finding/bằng chứng và prompt sửa hoặc prompt kế tiếp. Không cần người dùng tự kiểm kỹ thuật, không yêu cầu gửi secret/log nhạy cảm qua chat.

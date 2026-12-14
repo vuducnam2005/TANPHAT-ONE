@@ -24,16 +24,20 @@
         <field name="name">tp.partner.evaluation.form</field>
         <field name="model">tp.partner.evaluation</field>
         <field name="arch" type="xml">
-            <form string="Đánh giá nhà thầu phụ">
+            <form string="Đánh giá nhà thầu phụ" class="o_tp_partner_eval_form">
                 <sheet>
+                    <div class="o_tp_partner_subform_head">
+                        <h2>Đánh giá nhà thầu phụ</h2>
+                        <p class="text-muted mb-0">Chấm điểm 1–5 theo bốn tiêu chí chất lượng, tiến độ, an toàn và hợp tác.</p>
+                    </div>
                     <group>
-                        <group>
+                        <group string="Thông tin đánh giá">
                             <field name="partner_id" options="{'no_create': True}"/>
                             <field name="project_id" options="{'no_create': True}"/>
                             <field name="date"/>
                             <field name="evaluator_id"/>
                         </group>
-                        <group string="Điểm (1 – 5)">
+                        <group string="Điểm đánh giá (1 – 5)" class="o_tp_partner_eval_radios">
                             <field name="score_quality" widget="radio" options="{'horizontal': true}"/>
                             <field name="score_schedule" widget="radio" options="{'horizontal': true}"/>
                             <field name="score_safety" widget="radio" options="{'horizontal': true}"/>

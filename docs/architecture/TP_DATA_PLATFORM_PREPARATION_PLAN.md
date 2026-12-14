@@ -180,4 +180,4 @@ Các bảng tối thiểu phải có:
 
 Không tự báo giá vendor hoặc hứa hiệu năng. Có thể lập low/base/high scenario nhưng phải ghi rõ số giả định và mục cần đo. Cuối báo cáo gom tối đa năm câu hỏi quan trọng nhất cho người dùng, xếp theo ảnh hưởng; tiếp tục phần độc lập khi còn thiếu đáp án.
 
-Prompt thực hiện bước chuẩn bị nằm ở [CLAUDE_DATA_PLATFORM_DISCOVERY.md](../prompts/CLAUDE_DATA_PLATFORM_DISCOVERY.md). Phiên chính sẽ review diff/tài liệu, kiểm link/bảng, đối chiếu model/API/security và kết luận trước khi cho phép PoC hoặc code ingestion.
+Prompt thực hiện bước chuẩn bị nằm ở `CLAUDE_DATA_PLATFORM_DISCOVERY.md` (đã lưu lịch sử Git). Phiên chính sẽ review diff/tài liệu, kiểm link/bảng, đối chiếu model/API/security và kết luận trước khi cho phép PoC hoặc code ingestion.

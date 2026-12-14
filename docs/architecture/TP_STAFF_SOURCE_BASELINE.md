@@ -41,7 +41,7 @@ và runtime/account reconciliation; không đưa danh tính vào tracked files.
 
 Người dùng yêu cầu nạp trong phiên thực thi prompt HR, không phải lệnh nhập
 ngay ở phiên này. [Kế hoạch](TP_HR_001_ROSTER_WORKSPACE_PLAN.md) và
-[prompt](../prompts/CLAUDE_HR_001_NATIVE_ROSTER_WORKSPACE.md) thay lộ trình nguồn
+prompt (`CLAUDE_HR_001_NATIVE_ROSTER_WORKSPACE.md`, đã lưu lịch sử Git) thay lộ trình nguồn
 cũ cho lần nhập kế tiếp; các số liệu/giới hạn dưới đây giữ lịch sử 10/11.
 
 ## Nguồn và xác nhận
@@ -104,7 +104,7 @@ ID của file không phải `res.users.id` hoặc `hr.employee.id`.
   trong XLSX; hash file gốc trước/sau giữ nguyên. Không chạy macro/recalc.
 
 Theo yêu cầu tiếp theo, danh mục nhóm được dùng soạn khung Trang chủ tại
-[UI-HOME-004 admin-only](../prompts/CLAUDE_UI_HOME_004_ADMIN_ONLY.md).
+UI-HOME-004 admin-only (`CLAUDE_UI_HOME_004_ADMIN_ONLY.md`, đã lưu lịch sử Git).
 Đây không phải lệnh import hồ sơ nhân sự hoặc triển khai các phòng khác.
 
 DEC-036 chọn 5 phòng/đơn vị và 2 chức năng HR cho Home admin, không thay

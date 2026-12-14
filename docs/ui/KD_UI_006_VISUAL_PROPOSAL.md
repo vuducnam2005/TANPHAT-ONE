@@ -33,7 +33,7 @@ Review trước code: bỏ dải KPI/card thống kê vì không giúp xử lý 
 
 Người dùng tiếp tục phản hồi giao diện ít thay đổi và yêu cầu bộ lọc, chọn số dòng,
 màu trạng thái cho **toàn bộ bảng KH-KD**. Hướng triển khai hiện tại chuyển sang
-[KD-UI-007](../prompts/CLAUDE_KD_UI_007_ALL_TABLES_FILTERS_STATUS.md), rộng hơn bốn
+KD-UI-007 (`CLAUDE_KD_UI_007_ALL_TABLES_FILTERS_STATUS.md`, đã lưu lịch sử Git), rộng hơn bốn
 màn của mẫu này. Giữ mẫu làm tham khảo; không coi phản hồi mới là chấp nhận hình
 thức của mẫu, không đợi một bước duyệt mẫu bốn màn để bắt đầu task mới đã giao.
 
@@ -45,16 +45,16 @@ Bản mẫu HTML chỉ thể hiện thiết kế, tương tác tìm/lọc/chuy�
 
 ## Bản mẫu và tự kiểm thiết kế
 
-[Mở HTML bốn màn](../../deliverables/kd-ui006-proposal/index.html). Chọn các nút ở dải trên cùng để đổi màn; tìm tiếng Việt không dấu, lọc tình trạng, mở form, đổi tab và nhóm hồ sơ liên quan là tương tác minh họa. Những nút workflow chỉ nêu vị trí, không thực thi nghiệp vụ.
+Mở HTML bốn màn (`index.html`, đã lưu lịch sử Git). Chọn các nút ở dải trên cùng để đổi màn; tìm tiếng Việt không dấu, lọc tình trạng, mở form, đổi tab và nhóm hồ sơ liên quan là tương tác minh họa. Những nút workflow chỉ nêu vị trí, không thực thi nghiệp vụ.
 
 | Màn | Desktop1440 | Mobile390 |
 | --- | --- | --- |
-| Danh sách cơ hội | [Ảnh](../../deliverables/kd-ui006-proposal/opportunities-1440.png) | [Ảnh](../../deliverables/kd-ui006-proposal/opportunities-390.png) |
-| Chi tiết cơ hội | [Ảnh](../../deliverables/kd-ui006-proposal/opportunity-1440.png) | [Ảnh](../../deliverables/kd-ui006-proposal/opportunity-390.png) |
-| Danh sách dự án | [Ảnh](../../deliverables/kd-ui006-proposal/projects-1440.png) | [Ảnh](../../deliverables/kd-ui006-proposal/projects-390.png) |
-| Chi tiết dự án | [Ảnh](../../deliverables/kd-ui006-proposal/project-1440.png) | [Ảnh](../../deliverables/kd-ui006-proposal/project-390.png) |
+| Danh sách cơ hội | Ảnh (`opportunities-1440.png`, đã lưu lịch sử Git) | Ảnh (`opportunities-390.png`, đã lưu lịch sử Git) |
+| Chi tiết cơ hội | Ảnh (`opportunity-1440.png`, đã lưu lịch sử Git) | Ảnh (`opportunity-390.png`, đã lưu lịch sử Git) |
+| Danh sách dự án | Ảnh (`projects-1440.png`, đã lưu lịch sử Git) | Ảnh (`projects-390.png`, đã lưu lịch sử Git) |
+| Chi tiết dự án | Ảnh (`project-1440.png`, đã lưu lịch sử Git) | Ảnh (`project-390.png`, đã lưu lịch sử Git) |
 
-Playwright14kiểm bản mẫu đạt:8layout (4màn×2width) không tràn toàn trang; lọc3dòng preparation từ8dòng minh họa, tìm `hoa lam`, mở dòng, tab Checklist,7liên kết phụ và Escape. Không pageerror. [Report](../../deliverables/kd-ui006-proposal/verification.json). Đã mở ảnh desktop và mobile để review; đây không là test Odoo/ACL/native controller hay nghiệm thu của người dùng.
+Playwright14kiểm bản mẫu đạt:8layout (4màn×2width) không tràn toàn trang; lọc3dòng preparation từ8dòng minh họa, tìm `hoa lam`, mở dòng, tab Checklist,7liên kết phụ và Escape. Không pageerror. Report (`verification.json`, đã lưu lịch sử Git). Đã mở ảnh desktop và mobile để review; đây không là test Odoo/ACL/native controller hay nghiệm thu của người dùng.
 
 Trong mẫu cơ hội, phần Checklist ở tab Phạm vi là bản đọc nhanh; ô sửa chỉ ở tab Checklist. Khi triển khai, đọc từ cùng field đã tải, không nhân bản ô nhập hoặc thêm RPC. Đầu ra dự án là nội dung minh họa của `kd_scope`, không tạo field/workflow mới. Count chỉ của dataset giả, không dùng như số liệu doanh nghiệp. Khung sidebar/chrome chỉ tái hiện bối cảnh, không đề xuất đổi theme toàn ứng dụng.
 

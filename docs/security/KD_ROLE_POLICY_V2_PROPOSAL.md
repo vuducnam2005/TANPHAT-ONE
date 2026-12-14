@@ -2,7 +2,7 @@
 
 ## Cập nhật riêng HEAD — KD-HEAD-001, 10/11/2026
 
-DEC-033 và [prompt triển khai](../prompts/CLAUDE_KD_HEAD_001_DEPARTMENT_FULL_CONTROL.md)
+DEC-033 và prompt triển khai (`CLAUDE_KD_HEAD_001_DEPARTMENT_FULL_CONTROL.md`, đã lưu lịch sử Git)
 đã cho phép cụ thể hóa **riêng HEAD**: quản lý nghiệp vụ KH-KD toàn phòng, gồm
 dữ liệu mới và hồ sơ nhân viên khác. Đã áp dev18069 riêng delta
 [ma trận HEAD](KD_ACCESS_002_ROLE_MATRIX.md#kd-head-001--delta-head-đã-xây-dựng-10112026).
@@ -63,7 +63,7 @@ triển khai; tài liệu này không phải prompt, lệnh cấp quyền hoặc
   chính thức giai đoạn đầu; tiền theo scope; TADIC/TACICO cùng pháp nhân; native
   Odoo và ưu tiên KH-KD. Mẫu vai trò không thay assignment/grant cụ thể.
 - [Ma trận runtime cũ](KD_ACCESS_002_ROLE_MATRIX.md) và
-  [audit004](../reviews/KD_ACCESS_002_INDEPENDENT_AUDIT.md) là hiện trạng;
+  audit004 (`KD_ACCESS_002_INDEPENDENT_AUDIT.md`, đã lưu lịch sử Git) là hiện trạng;
   V2 chỉ thay baseline dự kiến khi được người dùng duyệt đúng phạm vi.
   F1–F3 vẫn mở, Project/WBS scoped write chưa triển khai.
 - Không sao chép danh tính/credential vào tài liệu Git. Vai trò dưới đây dùng

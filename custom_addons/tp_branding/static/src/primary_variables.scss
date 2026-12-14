@@ -1,0 +1,19 @@
+// Part of TANPHAT ONE. License LGPL-3 (see LICENSE of the Odoo distribution).
+// TPD-UI-POLISH-001: Override Odoo 20 default purple (#71639e / #714B67) and teal (#017e84)
+// at the SCSS variable root so every native Odoo view, button, checkbox, radio, tab, badge,
+// focus ring, pivot/graph toolbar, and modal compiles natively into TPD Holding's palette.
+
+$o-community-color: #1766c0;
+$o-enterprise-color: #17324d;
+$o-enterprise-action-color: #1766c0;
+
+$o-brand-odoo: #17324d;
+$o-brand-primary: #1766c0;
+$o-brand-secondary: #52627a;
+$o-brand-lightsecondary: #f4f7fb;
+
+$o-action: #1766c0;
+$o-success: #15803d;
+$o-info: #0284c7;
+$o-warning: #d97706;
+$o-danger: #dc2626;

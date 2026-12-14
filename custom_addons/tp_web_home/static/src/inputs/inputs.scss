@@ -167,11 +167,10 @@ $tp-input-editable: ".o_form_editable .o_field_widget:not(.o_readonly_modifier)"
 }
 
 // Search bars and Bootstrap controls inside actions and dialogs (not the navbar or sidebar).
-:is(.o_action_manager, .modal) :is(.o_searchview, .form-control, .form-select) {
+:is(.o_action_manager, .modal) :is(.form-control, .form-select):not(.o_searchview_input) {
     border-color: var(--tp-input-border);
 }
-:is(.o_action_manager, .modal) :is(.form-control, .form-select):focus,
-:is(.o_action_manager, .modal) .o_searchview:focus-within {
+:is(.o_action_manager, .modal) :is(.form-control, .form-select):not(.o_searchview_input):focus {
     border-color: var(--tp-input-focus);
     box-shadow: var(--tp-input-ring);
 }

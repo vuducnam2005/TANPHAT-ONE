@@ -7,7 +7,7 @@
 **Cập nhật CHG-20261114-014 (EQUIP-UI-001):** đã triển khai thiết kế lại UI `tp_equipment` lên **20.0.1.3.0** trên main `18069` (`tp_tanphat_dev`) sau backup riêng tại `.local/equip-ui001/backup-pre-ui/` (DB dump + filestore + source `20.0.1.2.0` + `manifest.json`). Không dùng `18079`, không tạo dữ liệu giả, không chạy bộ test nghiệp vụ; kiểm chứng Playwright `verify_after.mjs` đạt `consoleErrors: 0, pageErrors: 0, serverErrors: 0` và kiểm tra bảo toàn DB (`PRESERVATION_DIFFS: ['modules']` chỉ đổi phiên bản `tp_equipment`).
 
 **Cập nhật CHG-20261114-012:** đã nhập thật hai workbook local theo
-[EQUIP-DATA-001](../../docs/prompts/CLAUDE_EQUIP_DATA_001_IMPORT_REAL.md) trên main18069 sau
+EQUIP-DATA-001 (xem [nghiệm thu EQUIP-001](../../docs/demo/EQUIP_001_ACCEPTANCE.md)) trên main18069 sau
 backup mới; module lên 20.0.1.2.0. Chi tiết ở mục “Nâng cấp và nhập thật CHG-012”. Những dòng
 “không import”/“chưa nhập” dưới đây mô tả lượt triển khai CHG-010.
 

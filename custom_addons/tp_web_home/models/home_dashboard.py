@@ -523,10 +523,10 @@ class ResUsersHomeDashboard(models.Model):
 
     @api.model
     def _tp_home_extra_cards(self, user, company):
-        """Extra KPI cards contributed by business apps (CRM-002: "Đối tác" from tp_partner).
+        """Optional extension hook for extra Home KPI cards; returns [] by default.
 
-        Each card is a dict with ``key``, ``theme`` and ``icon_name``; return [] to show none.
-        Figures must be read with the user's own rights.
+        Top-level KPI strip stays at 4 balanced cards; "Khách hàng & Đối tác" is accessed
+        through the Apps grid, App Switcher and its left sidebar without occupying top KPI space.
         """
         return []
 

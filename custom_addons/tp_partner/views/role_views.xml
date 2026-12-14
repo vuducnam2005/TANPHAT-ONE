@@ -4,13 +4,13 @@
         <field name="name">tp.partner.role.list</field>
         <field name="model">tp.partner.role</field>
         <field name="arch" type="xml">
-            <list string="Vai trò đối tác" editable="bottom" delete="0">
+            <list string="Vai trò đối tác" class="tp_partner_table" editable="bottom" delete="0">
                 <field name="sequence" widget="handle"/>
-                <field name="name"/>
-                <field name="code"/>
-                <field name="color" widget="color_picker"/>
-                <field name="description"/>
-                <field name="active" widget="boolean_toggle"/>
+                <field name="name" string="Tên vai trò"/>
+                <field name="code" string="Mã kỹ thuật"/>
+                <field name="color" string="Màu hiển thị" widget="color_picker"/>
+                <field name="description" string="Mô tả"/>
+                <field name="active" string="Đang dùng" widget="boolean_toggle"/>
             </list>
         </field>
     </record>
@@ -31,11 +31,11 @@
         <field name="name">tp.partner.specialty.list</field>
         <field name="model">tp.partner.specialty</field>
         <field name="arch" type="xml">
-            <list string="Lĩnh vực chuyên môn" editable="bottom" delete="0">
+            <list string="Lĩnh vực chuyên môn" class="tp_partner_table" editable="bottom" delete="0">
                 <field name="sequence" widget="handle"/>
-                <field name="name"/>
-                <field name="color" widget="color_picker"/>
-                <field name="active" widget="boolean_toggle"/>
+                <field name="name" string="Tên lĩnh vực"/>
+                <field name="color" string="Màu hiển thị" widget="color_picker"/>
+                <field name="active" string="Đang dùng" widget="boolean_toggle"/>
             </list>
         </field>
     </record>

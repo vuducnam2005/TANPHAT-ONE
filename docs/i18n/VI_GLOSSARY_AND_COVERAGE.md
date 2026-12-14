@@ -4,7 +4,7 @@
 
 Checker10.494 mục, placeholder, source runtime và locale đạt. UI main rà14 màn; public có13 màn tải và Reporting từ chối vì nhóm quyền có trước, không tự grant. Hai hộp thoại đạt35/35 ở4 kích thước. Catalog mở rộng có dịch tự động UI upstream công khai, kiểm định dạng và rà mẫu; chưa nghiệm thu mọi thuật ngữ/popup/role/luồng. Nội dung nhập tay, tên riêng, mã kỹ thuật và giá trị mẫu ngoài catalog giữ nguyên. Khi nâng cấp upstream cần kiểm lại source/hook và restart mọi worker. Các bảng bên dưới là ghi nhận lịch sử02/11; không dùng gap G1–G3 làm kết quả runtime mới. G5/G6/G8/G10 và các luồng chuyên sâu chưa kiểm vẫn phải đánh giá riêng.
 
-Chuẩn bị 02/11/2026 (Asia/Saigon), CHG-20261102-009, Batch B của [prompt NATIVE-DATA-002 + VI-001](../prompts/CLAUDE_NATIVE_DATA002_AND_VI001_COMPLETE_DEMO.md). Trạng thái: `VI_APPLIED_PENDING_AUDIT`. Phần đã làm là Việt hóa **nhãn giao diện** của các app đang cài trên `tp_tanphat_dev` cho admin. Việc này không phải nghiệm thu nghiệp vụ, và hệ thống chưa được Việt hóa hết: phần còn tiếng Anh được liệt kê trong [mục Gap](#4-gap-còn-lại).
+Chuẩn bị 02/11/2026 (Asia/Saigon), CHG-20261102-009, Batch B của prompt NATIVE-DATA-002 + VI-001 (`CLAUDE_NATIVE_DATA002_AND_VI001_COMPLETE_DEMO.md`, đã lưu lịch sử Git). Trạng thái: `VI_APPLIED_PENDING_AUDIT`. Phần đã làm là Việt hóa **nhãn giao diện** của các app đang cài trên `tp_tanphat_dev` cho admin. Việc này không phải nghiệm thu nghiệp vụ, và hệ thống chưa được Việt hóa hết: phần còn tiếng Anh được liệt kê trong [mục Gap](#4-gap-còn-lại).
 
 ## 1. Thuật ngữ
 

@@ -1,13 +1,13 @@
 # EQUIP-001 — Thiết kế kho và quản lý thiết bị văn phòng
 
-**Hướng UI mới CHG-20261114-013:** [EQUIP-UI-001](../prompts/CLAUDE_EQUIP_UI_001_SIMPLIFY_AND_REDESIGN.md)
+**Hướng UI mới CHG-20261114-013:** EQUIP-UI-001 (`CLAUDE_EQUIP_UI_001_SIMPLIFY_AND_REDESIGN.md`, đã lưu lịch sử Git)
 thu gọn điều hướng theo thiết bị/người dùng/tồn/đề xuất, dashboard sáng có chart
 lớn phía trên và bảng/filter/detail làm lại. Đây là prompt chưa triển khai;
 thay ưu tiên trình bày/menu sâu của thiết kế ban đầu, giữ model/data/history/
 admin-only và cùng ID HR. Không dùng blueprint cũ để mở thêm module/quyền.
 
 **Yêu cầu tiếp theo CHG-20261114-011:** đã giao nhập thật hai file local theo
-[prompt EQUIP-DATA-001](../prompts/CLAUDE_EQUIP_DATA_001_IMPORT_REAL.md); chưa
+prompt EQUIP-DATA-001 (`CLAUDE_EQUIP_DATA_001_IMPORT_REAL.md`, đã lưu lịch sử Git); chưa
 thực hiện nhập trong lượt điều phối. Phạm vi mới thay hạn chế chưa nhập nguồn
 của CHG-010 bên dưới, không chứng minh dữ liệu đã có hoặc nghiệp vụ đã nghiệm thu.
 
@@ -323,7 +323,7 @@ xóa dữ liệu thật để kiểm chức năng. Import nguồn thật giữ t
 preview/mapping, không tự bulk nhập từ quyền deploy. Không tự triển khai kế toán/khấu hao/thanh toán/PO chính thức,
 agent quét mạng, lưu mật khẩu thiết bị hoặc module AI chỉ để “đủ công nghệ”.
 
-[Prompt thực thi](../prompts/CLAUDE_EQUIP_001_OFFICE_EQUIPMENT.md),
+Prompt thực thi (`CLAUDE_EQUIP_001_OFFICE_EQUIPMENT.md`, đã lưu lịch sử Git),
 [quy chuẩn bộ lọc](../ui/TP_TABLE_FILTER_STANDARD.md),
 [quy trình môi trường](../../ops/runbooks/SAMPLE_DATA_CLEANUP_AND_TEST.md).
 

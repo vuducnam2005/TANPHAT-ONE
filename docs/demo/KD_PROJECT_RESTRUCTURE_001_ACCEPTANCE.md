@@ -1,6 +1,6 @@
 # KD-PROJECT-RESTRUCTURE-001 — Báo cáo kiểm chứng và cổng nghiệm thu
 
-Ngày 09/11/2026 (Asia/Saigon). Căn cứ: [prompt triển khai](../prompts/CLAUDE_KD_PROJECT_RESTRUCTURE_001.md), [thiết kế và 16 AT trước code](../ui/KD_PROJECT_RESTRUCTURE_001_DESIGN.md), DEC-030/DEC-032. Báo cáo này ghi bằng chứng kỹ thuật hiện có; không ký thay chủ nghiệp vụ.
+Ngày 09/11/2026 (Asia/Saigon). Căn cứ: prompt triển khai (`CLAUDE_KD_PROJECT_RESTRUCTURE_001.md`, đã lưu lịch sử Git), [thiết kế và 16 AT trước code](../ui/KD_PROJECT_RESTRUCTURE_001_DESIGN.md), DEC-030/DEC-032. Báo cáo này ghi bằng chứng kỹ thuật hiện có; không ký thay chủ nghiệp vụ.
 
 **Kết luận hiện tại: `IMPLEMENTED_VERIFIED_DEV_PENDING_BUSINESS_VISUAL_PILOT`.** Đã triển khai20.0.1.8.0 lên dev18069 sau đủ cổng kỹ thuật, audit quyền độc lập và backup/restore mới. Hai khu vực dùng cùng project ID, đầy đủ backend/quyền/migration/UI. Năm tài khoản hiện có smoke chỉ đọc đạt; quyền/owner thật giữ. Business/visual/pilot và V2/người thật vẫn riêng.
 

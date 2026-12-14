@@ -24,7 +24,7 @@ BRAND-WHITELABEL-002, SYSTEM-URL-001:
 
 Platform licence/copyright notices and technical identifiers are kept.
 """,
-    'version': '20.0.2.10.6',
+    'version': '20.0.2.11.0',
     'category': 'Hidden',
     'author': 'Tan Phat JSC',
     'license': 'LGPL-3',
@@ -42,6 +42,9 @@ Platform licence/copyright notices and technical identifiers are kept.
         'views/branding_templates.xml',
     ],
     'assets': {
+        'web._assets_primary_variables': [
+            ('prepend', 'tp_branding/static/src/primary_variables.scss'),
+        ],
         'web.assets_backend': [
             'tp_branding/static/src/branding.scss',
             'tp_branding/static/src/brand_routes.js',

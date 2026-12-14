@@ -5,4 +5,4 @@ from . import partner_specialty
 from . import partner_evaluation
 from . import dashboard
 from . import contract
-from . import home_card
+from . import partner_import

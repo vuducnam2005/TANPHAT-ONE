@@ -2,7 +2,7 @@
 
 Ngày 18/11/2026 (Asia/Saigon), CHG-20261118-002 trở đi. Ma trận actor/action/
 nguồn lập **trước** khi sửa application, cập nhật theo evidence thực chạy.
-Nguồn: [prompt](../prompts/CLAUDE_ADMIN_DELEGATE_002_COMPLETE_SCOPED_ADMIN.md),
+Nguồn: prompt (`CLAUDE_ADMIN_DELEGATE_002_COMPLETE_SCOPED_ADMIN.md`, đã lưu lịch sử Git),
 [audit chỉ đọc](../security/ADMIN_DELEGATE_002_READONLY_AUDIT.md),
 [policy](../security/ADMIN_DELEGATE_001_POLICY.md),
 [coverage](../security/ADMIN_DELEGATE_001_COVERAGE.md).

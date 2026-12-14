@@ -1,11 +1,11 @@
 # UI-HOME-004 — Acceptance và Tiêu chí kiểm tra
 
 **Ngày:** 10/11/2026 (Asia/Saigon)  
-**Căn cứ:** DEC-030, DEC-036, [Thiết kế Trang chủ quản trị](../ui/UI_HOME_004_ADMIN_DESIGN.md), [Prompt triển khai](../prompts/CLAUDE_UI_HOME_004_ADMIN_ONLY.md), [Kế hoạch HR-001](../architecture/TP_HR_001_FOUNDATION_PLAN.md).  
+**Căn cứ:** DEC-030, DEC-036, [Thiết kế Trang chủ quản trị](../ui/UI_HOME_004_ADMIN_DESIGN.md), Prompt triển khai (`CLAUDE_UI_HOME_004_ADMIN_ONLY.md`, đã lưu lịch sử Git), [Kế hoạch HR-001](../architecture/TP_HR_001_FOUNDATION_PLAN.md).
 **Trạng thái hiện tại:** VERIFIED_DEV_APPLIED — CHG-20261110-007 (Khắc phục triệt để navbar lặp, khôi phục 3 công cụ quản trị/panel và sửa 7 icon SVG).
 
-Sau review 3 finding tại [UI_HOME_004_SHELL_ICON_REVIEW.md](../reviews/UI_HOME_004_SHELL_ICON_REVIEW.md)
-và prompt [CLAUDE_UI_HOME_004_SHELL_ICON_CORRECTION.md](../prompts/CLAUDE_UI_HOME_004_SHELL_ICON_CORRECTION.md),
+Sau review 3 finding tại `UI_HOME_004_SHELL_ICON_REVIEW.md` (đã lưu lịch sử Git)
+và prompt `CLAUDE_UI_HOME_004_SHELL_ICON_CORRECTION.md` (đã lưu lịch sử Git),
 toàn bộ 3 lỗi đã được xử lý triệt để và kiểm chứng trên clone (port 19689) lẫn dev 18069.
 
 ---

@@ -1,6 +1,6 @@
 # UI-HOME-001 — Trang chủ TANPHAT ONE (runbook)
 
-Trạng thái: `IMPLEMENTED_PENDING_AUDIT` (CHG-20261102-006). Addon: [`custom_addons/tp_web_home/`](../../custom_addons/tp_web_home/README.md). Prompt: [CLAUDE_UI_HOME001_NATIVE_APP_LAUNCHER.md](../prompts/CLAUDE_UI_HOME001_NATIVE_APP_LAUNCHER.md).
+Trạng thái: `IMPLEMENTED_PENDING_AUDIT` (CHG-20261102-006). Addon: [`custom_addons/tp_web_home/`](../../custom_addons/tp_web_home/README.md). Prompt: `CLAUDE_UI_HOME001_NATIVE_APP_LAUNCHER.md` (đã lưu lịch sử Git).
 
 **Cập nhật 07/11/2026 — UI-HOME-002:** Trang chủ trên dev18069 đã được tổ chức lại thành bốn khu, `tp_web_home` 20.0.1.2.0. Xem [hướng dẫn hiện hành](UI_HOME_002_USER_GUIDE.md), [acceptance/ảnh/rollback](UI_HOME_002_ACCEPTANCE.md) và [thiết kế/catalog](../ui/UI_HOME_002_DESIGN.md). Nội dung UI-HOME-001 bên dưới giữ làm lịch sử; giới hạn "TP Contracts chưa có menu" không còn mô tả hiện trạng.
 

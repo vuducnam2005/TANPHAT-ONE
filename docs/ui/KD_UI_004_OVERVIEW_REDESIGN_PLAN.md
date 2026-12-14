@@ -66,7 +66,7 @@ Desktop: cặp biểu đồ chính khoảng1/3 và2/3 vùng nội dung. Dải qu
 
 1. Ghi rõ “Việc của tôi” khác “Trong phạm vi được xem”. Một admin có thể xem nhiều nhưng không có việc được giao; không nới assignment/grant hoặc đổi dữ liệu để lấp0.
 2. Bốn KPI cá nhân có thể giao nhau, không cộng thành tổng hoặc làm4lát pie. Mỗi số mở đúng inbox nguồn.
-3. Đổi nhãn “Còn hạn của tôi” thành “Đến hạn trong3ngày” sau xác nhận domain due hiện hành: deadline trong[hôm nay,hôm nay+4), sau khi tách quá hạn, theo date/datetime/timezone nguồn. Không gọi mọi hồ sơ chưa quá hạn là sắp đến hạn.
+3. Đổi nhãn “Còn hạn của tôi” thành “Đến hạn trong3ngày” sau xác nhận domain due hiện hành: deadline tronghôm nay,hôm nay+4), sau khi tách quá hạn, theo date/datetime/timezone nguồn. Không gọi mọi hồ sơ chưa quá hạn là sắp đến hạn.
 4. Dải quy mô hiện không có cùng bộ lọc: project count dùng quyền/project; contract owner dùng create_uid, không lọc ngày; revision có domain/ngày riêng. Tooltip phải ghi đúng; không âm thầm đổi công thức/domain để giả cùng kỳ thống kê.
 5. Lọc ngày tùy nguồn: typed date, plan period_from, credential valid_to, task date_deadline, lead kd_deadline. Chú thích cạnh bộ lọc; không gọi chung là ngày hoàn thành/doanh thu.
 6. Thời điểm cập nhật là của response đã render thành công; refresh lỗi ghi rõ dữ liệu cũ nếu còn được phép xem, không giả là mới.401/403/revoke/session expiry xử lý dữ liệu nhạy cảm theo cơ chế hiện có.
@@ -137,4 +137,4 @@ Lô A là thiết kế trong prompt thực thi, không yêu cầu xin lại màu
 - Source/DB/config/data_dir/port clone owned cô lập; không source chung assets chưa kiểm với dev. Trước áp dev: backup source/config/DB/filestore, verify và rollback delta; so dữ liệu nghiệp vụ/user/grant/state/filestore trước/sau. Dev chỉ smoke đọc/điều hướng, test ghi ở clone.
 - Không dùng scripts/dev.py stop vì có thể dừng PostgreSQL; chỉ restart Odoo đúng ownership theo tooling/runbook. Không seed/cleanup/commit/push, giữ18069chạy.
 
-Prompt thực thi: [CLAUDE_KD_UI_004_OVERVIEW_REDESIGN.md](../prompts/CLAUDE_KD_UI_004_OVERVIEW_REDESIGN.md).
+Prompt thực thi: [CLAUDE_KD_UI_004_OVERVIEW_REDESIGN.md (`CLAUDE_KD_UI_004_OVERVIEW_REDESIGN.md`, đã lưu lịch sử Git).

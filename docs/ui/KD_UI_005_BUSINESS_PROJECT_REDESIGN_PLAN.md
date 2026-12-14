@@ -15,7 +15,7 @@ Không thay Tổng quan, Home, các nhóm hồ sơ khác hoặc nghiệp vụ/ph
 
 **Có phiên khác đang thực thi:** lúc preflight checker còn đạt CHG-20261107-005, sau đó xuất hiện checkpoint `2026-11-07T06:25:22.075303+00:00` và `scripts/ui_home003.py`. Phiên lập kế hoạch gọi `start` thì nhận `RESUME`; không tạo checkpoint riêng, không finish/xóa/ghi đè checkpoint đang có. Lượt này chỉ tạo hai tài liệu KD-UI-005, không ghi status/changelog/roadmap/state đang do phiên triển khai sở hữu. Khi thực thi, đọc lại trạng thái mới, cập nhật bàn giao chủ trong batch CHG mới sau khi UI-HOME-003 đã kết thúc. Không lấy ghi nhận tại thời điểm này làm runtime bất biến.
 
-[Prompt cho Claude](../prompts/CLAUDE_KD_UI_005_BUSINESS_PROJECT.md). Khung chung vẫn theo DEC-030/031; hoàn thiện KH-KD trước các phòng khác.
+Prompt cho Claude (`CLAUDE_KD_UI_005_BUSINESS_PROJECT.md`, đã lưu lịch sử Git). Khung chung vẫn theo DEC-030/031; hoàn thiện KH-KD trước các phòng khác.
 
 ## 2. Quan sát và căn cứ
 

@@ -41,6 +41,42 @@
   5. **Cân bằng lưới 5 ứng dụng chính trên Trang chủ:** `Nhân sự và Hành chính`, `Văn phòng số`, `Lập KH và Báo cáo`, `Việc cá nhân`, `Kho thiết bị` (giữ nút phụ `Tất cả ứng dụng`). Bố cục `3+2` trên desktop (`>=1025px`), `2+2+1` full-width ô cuối trên tablet/mobile (`381–1024px`) và `1` cột ở `<=380px`, không còn ô trống thừa. Giữ nguyên sidebar cũ của `e64248d9` và icon Trợ lý AI lấp lánh.
 - **Triển khai theo phạm vi cho phép:** kiểm thử local trên `tp_tanphat_test` và đẩy **chỉ lên DEV/REVIEW (`127.0.0.1:8079`)** để nghiệm thu trước khi có lệnh phát hành Production riêng.
 
+## DEC-087 — Trang nhóm theo ảnh tham chiếu và phát hành khi hoàn tất (NAV-GROUPS-002, 08/12/2026)
+
+- **Nguồn quyết định:** Người dùng trực tiếp yêu cầu “thiết kế giao diện Trang nhóm đúng y hệt như này giúp tôi làm xong thì đẩy lên tpdholding”, kèm ảnh mẫu 1672×941.
+- **Điều chỉnh trực tiếp tiếp theo:** Người dùng yêu cầu “thanh side bar thì vẫn giữ nguyên như cũ ko cần chỉnh sửa, tôi muốn chỉnh icon AI thôi còn đâu side bar giữ nguyên”. Vì vậy giữ nguyên sidebar và header/khung điều hướng trước NAV-GROUPS-002; chỉ thay SVG Trợ lý AI trong sidebar.
+- **Thực hiện:** Giữ native Odoo và catalog của DEC-086, thay hình thức phần nội dung Trang nhóm theo mẫu, dùng chính artwork trang trí sạch chữ từ ảnh. Nội dung, mục chức năng, trạng thái và badge theo tài khoản thật; không cố định số thông báo hay tên Administrator từ ảnh.
+- **Phạm vi phát hành đã cho phép:** Riêng UI này sau kiểm phù hợp, phát hành cô lập từ Production `rel-20261208-002` / `985d5ee4`. Giữ DEC-085 và các chức năng chưa được duyệt; không kèm DEC-083 hoặc code Reporting đang làm dở. Không đổi quyền/dữ liệu/model/workflow, không chép database DEV sang Production.
+- **Đã phát hành:** Production `rel-20261208-003` / `e5d1fbf47943fef03e01922ae53d83c93baa34ca`, image `tanphat-one-prod:rel-20261208-003`, sau kiểm DEV cuối `e64248d9`; backup, snapshot/HTTP/log/VPS/container đạt theo `CHG-20261208-006`. Giữ sidebar/header cũ, chỉ SVG AI mới; UI Production kiểm trên phiên Administrator sẵn có ở `1047×713`, nghiệm thu hình thức/vai trò vẫn riêng.
+- **Kiểm và bàn giao:** [Đặc tả](ui/NAV_GROUPS_002_REFERENCE_UI.md); phân biệt kiểm harness, tích hợp Odoo và phản hồi hình thức của người dùng. Trạng thái phát hành thực tế ghi trong PROJECT_STATUS/CHANGELOG.
+
+## DEC-086 — Sáu ứng dụng Trang chủ, một nguồn cấu hình điều hướng và sidebar nhóm dạng accordion (NAV-GROUPS-001, 08/12/2026)
+
+- **Bối cảnh:** Trang chủ có nhiều ô trùng chức năng (Nhân sự, Chấm công, Thông báo, Lịch, Yêu cầu phê duyệt đứng riêng). Mỗi ứng dụng có sidebar riêng, nên khi ghép thành nhóm dễ thành sidebar lồng nhau. Ô Trang chủ, menu 9 chấm, tìm kiếm và breadcrumb mỗi nơi tự dựng danh sách riêng.
+- **Quyết định:**
+  1. Trang chủ có sáu ứng dụng: **Nhân sự và Hành chính**, **Văn phòng số**, **Lập KH và Báo cáo**, **Hội đồng quản trị**, **Việc cá nhân**, **Kho thiết bị**. “Tất cả ứng dụng” là điều hướng phụ.
+  2. `tp_web_home/static/src/navigation/nav_catalog.js` (`NAV_GROUPS`) là nguồn duy nhất cho ô Trang chủ, menu 9 chấm, tìm kiếm, sidebar nhóm, breadcrumb và nhãn trạng thái.
+     - Trạng thái gồm Đang sử dụng / Chưa phát hành (theo `release_registry`) / Chưa phát triển (không có nguồn chức năng).
+     - Quyền vẫn lấy từ cây menu đã lọc ở backend.
+  3. Mỗi nhóm có một sidebar accordion (`TpGroupSidebar`). Sidebar riêng của ứng dụng con tắt khi ứng dụng thuộc nhóm. Addon đóng góp badge và ánh xạ màn hình qua `registry.category("tp_nav_adapters")`.
+  4. Trang nhóm và trang trạng thái là 21 `ir.actions.client` tĩnh (`tp_web_home.action_nav_*`, route `/app/ung-dung/...`, mục release `home.navigation_groups`).
+     - Không gọi API, không có số liệu giả.
+     - Hội đồng quản trị chỉ là khung “Đang chuẩn bị”, không suy luận thành viên, không cấp quyền.
+  5. **Đặt phòng họp** dùng lại `calendar.event` + `tp.meeting.room` và kiểm tra trùng phòng hiện có (`tp_personal_tools.action_meeting_room_booking`), thuộc `personal_tools.calendar`.
+  6. Giữ XML ID, action, model, URL cũ; không đổi model/ACL/record rule; không khôi phục KH-KD hay Trao đổi trên Production; không đưa code Reporting đang làm sang Production.
+- **Hệ quả:** Thêm ứng dụng hoặc mục mới chỉ cần khai báo trong `NAV_GROUPS` (và `release_registry` nếu cần gate). Chi tiết: [NAV_GROUPS_001_DESIGN.md](ui/NAV_GROUPS_001_DESIGN.md).
+
+- **Đã phát hành Production (08/12/2026, CHG-20261208-003):** Theo lệnh trực tiếp “deploy tpd”, phát hành cô lập `rel-20261208-002` / `985d5ee4715574429ab9de64ce0e3d278327bd99` qua `release-prod`, image `tanphat-one-prod:rel-20261208-002`, backup `C:\TANPHAT-backups\prod-env\20261208T112842`. Cờ `-Modules` gồm đúng 7 module NAV; Odoo tự nạp/cập nhật thêm 7 module phụ thuộc (xem biên nhận). Trong các số đếm SELECT trước/sau, chênh lệch là `+21` client action, `+1` menu và `+1` act_window; số bản ghi nghiệp vụ/ACL/nhóm/liên kết quyền giữ nguyên. HTTP đúng SHA và log không có ERROR/CRITICAL/Traceback; VPS `admin` Running, uptime liên tục, tài nguyên giữ nguyên. Nghiệm thu giao diện Production sau đăng nhập và kiểm theo vai trò còn chờ người dùng; không mở lại các feature bị thu hồi ở DEC-085.
+
+## DEC-085 — Thu hồi `kd.workspace` & `personal_tools.discuss` trên Production + Hoàn thiện `Việc cá nhân` & `Lịch làm việc` trên cả DEV và Production (`PERSONAL-TOOLS-001` / `REL-PRUNE-002`, `rel-20261208-001`, 08/12/2026)
+
+- **Bối cảnh:** Sau `DEC-084` (`REL-PRUNE-001`), catalog từng gộp `Việc cá nhân`, `Lịch làm việc`, `Trao đổi` vào chung một feature `personal_tools.workspace` và vẫn để `kd.workspace` mở trên Production. Ngoài ra trên dữ liệu Production thật (`tp_tanphat_dev`), 12/12 tài khoản nội bộ đang hoạt động đều không gắn nhóm `base.group_user_regular`, khiến menu gắn cứng `group_user_regular` không hiển thị đồng đều nếu không chuẩn hóa về `base.group_user`.
+- **Quyết định:**
+  1. **Tách feature trong `custom_addons/tp_branding/release_registry.py` (`RELEASE_CATALOG_VERSION='2026.12.07-personal-tools-rel-prune-002'`):** thay thế `personal_tools.workspace` bằng `personal_tools.todo` (`production=True`), `personal_tools.calendar` (`production=True`) và `personal_tools.discuss` (`production=False`, `dev_review=True`); đồng thời chuyển `kd.workspace` sang `production=False`, `dev_review=True`.
+  2. **Thu hồi đồng bộ trên Production (`https://tpdholding.vn`):** ẩn toàn bộ điểm vào KH-KD & Trao đổi trên Trang chủ, menu 9 chấm, Tất cả ứng dụng, sidebar, tìm kiếm toàn cục, tab Trao đổi trong chuông thông báo, nút chia sẻ/mở Trao đổi, route `/app/khkd/*`, `/app/hop-dong/*`, `/app/danh-muc-hang-muc/*`, `/app/ca-nhan/trao-doi`, `/odoo/discuss`, action/RPC chuyên biệt và trích dẫn/tool AI (`ai_tools.py`) cho mọi vai trò gồm Admin hệ thống và Admin tối cao; trang URL bị chặn hiển thị thông báo rõ và nút quay về `/app/trang-chu` (không trắng trang, không traceback). Không uninstall addon hay xóa dự án, hợp đồng, kênh, tin nhắn, mail/bus, thông báo chuông hay lời mời lịch; DEV (`dev_review`) giữ nguyên cả hai workspace theo RBAC.
+  3. **Hoàn thiện `Việc cá nhân` (`tp_personal_tools 20.0.2.1.0`) & `Lịch làm việc` trên cả DEV và Production:** chuẩn hóa quyền menu `project_todo.menu_todo_todos` và `calendar.mail_menu_calendar` sang `base.group_user`, giữ việc KH-KD được giao hiển thị trong `Việc cá nhân` theo RBAC và liên kết hai chiều Task ↔ Calendar qua bảng trung gian `tp_personal_calendar_task_rel` / `tp_task_link_ids`, chú giải 6 nhóm màu, vạch giờ hiện tại (`nowIndicator`), lớp hạn việc tùy chọn chỉ đọc, chọn nhiều việc liên kết trong dialog `+ Tạo lịch`, kiểm tra trùng phòng họp và xóa sự kiện lặp an toàn (`self_only` / `future_events` / `all_events`).
+  4. **Phát hành cô lập:** code chỉ tách 37 file của task vào `dev` (`bfc8a5d2`), cherry-pick cô lập lên `main` (`99a88d6b`, bỏ qua hoàn toàn `DEC-083` `69cf6772` / `tp_reporting`), gắn tag `rel-20261208-001` và chạy `release-prod` sau khi backup Production tại `C:\TANPHAT-backups\prod-env\20261208T092416`.
+
 ## DEC-084 — Thu gọn bản phát hành Production (`https://tpdholding.vn`): tách trạng thái phát hành khỏi phân quyền (`tp_branding 20.0.2.9.0+`, REL-PRUNE-001, 07/12/2026)
 
 **Người dùng yêu cầu trực tiếp** thu hồi khỏi giao diện và phạm vi sử dụng chính thức trên **Production (`https://tpdholding.vn`)** các module, thẻ phòng ban khung và chức năng con chưa hoàn thiện hoặc chưa phát hành, đồng thời giữ nguyên 100% source, bảng dữ liệu, addon đã cài, phân quyền nhóm, dữ liệu phòng ban/nhân sự/hồ sơ thật và khả năng kiểm thử/review trên **DEV/REVIEW (`127.0.0.1:8079`)**:
@@ -50,6 +86,21 @@
   - Phủ đồng bộ toàn bộ điểm vào: menu máy chủ `ir.ui.menu` (`_visible_menu_ids`, `load_menus`, `base.menu_management` riêng cho `base.group_system`, `DelegationMenus`), session (`session.tp_release`), lưới Trang chủ (`tp_web_home/static/src/home/home_catalog.js`, sắp xếp lại 0 ô trống, bỏ thẻ `Sắp ra mắt`, nút `Tất cả ứng dụng` chỉ mở danh sách đã lọc và ẩn hoàn toàn khi không còn mục ẩn), Tìm kiếm toàn cục (`search_tp_home_global`), Menu 9 chấm (`app_switcher.js`), router & client guard (`release_guard.js`, `router_patch.js`, `webclient_patch.js` → màn hình `"Chức năng này chưa được phát hành."` + `"Về Trang chủ TANPHAT ONE"`), AI citation/tools (`ai_tools.py`, kèm nút 1 chạm header `Nguồn kiến thức (Nội quy)` cho Admin trên AI Drawer), và backend HTTP/RPC guard (`release_guard.py`, `tp_reporting/controllers/export.py`, `tp_enterprise_governance`, `tp_enterprise_ops`, `tp_digital_office`, `tp_hr_workspace`).
 - **Tách theo chức năng con & bảo toàn model dùng chung:** giữ nguyên **11 nhóm tính năng đã vận hành** (Trang chủ, Đăng nhập/Bảo mật, Nhân sự & Phòng ảo, Chấm công & ENTI, Yêu cầu phê duyệt, Kho thiết bị văn phòng, Văn phòng số — đổi nhãn **Thông báo nội bộ**, Trợ lý AI & Kho Nội quy, Công cụ cá nhân, Kế hoạch Kinh doanh/Hợp đồng/Nghiệm thu, Quản trị kỹ thuật) và thu hồi **10 nhóm chưa phát hành** (5 thẻ phòng ban khung, `"Phòng ban của tôi"`, Biên bản họp, Báo cáo doanh nghiệp & ủy quyền, Điều hành lãnh đạo/WBS-CPM/Hồ sơ NAS, Tuyển dụng, Đối soát lương, Thiết bị khảo sát, điểm vào nền trùng lặp cũ `tp_core.menu_platform`, và 12 nhóm menu/action Odoo mặc định). Các model dùng chung (`project.project`, `project.task`, `hr.department`, `maintenance.equipment`, `tp.meeting.room`, `tp.announcement`, `/web/content/*`) không bị chặn toàn cục.
 - **Tương thích Odoo 20 & Rollback không mất dữ liệu:** sửa toàn bộ truy cập `ir.config_parameter` của `tp_branding` sang native Odoo 20 `get_str`/`set_str` và xóa cả ormcache `'default'` + `'stable'` khi cập nhật `tp_env.mode` / `tp_release.production_overrides` / `database.is_neutralized`. Phát hành cô lập lên `main` bằng cherry-pick riêng commit `REL-PRUNE-001` (không gộp `DEC-083` `69cf6772`). Xem [Danh mục phát hành Production](operations/TP_PRODUCTION_FEATURE_CATALOG.md) và [Runbook triển khai & rollback](../ops/runbooks/REL_PRUNE_001_DEPLOY_AND_ROLLBACK.md).
+
+## DEC-083 — Ghi chú đơn chấm công đã duyệt đồng nhất trên Bảng chấm công Web và File Excel (`tp_hr_attendance 20.0.4.0.18`, `tp_request 20.0.2.7.1`, ATT-APPROVED-NOTES-EXCEL-001, 07/12/2026)
+
+**Người dùng yêu cầu trực tiếp** hiển thị ghi chú rõ ràng, tự động, thống nhất từ **một nguồn dữ liệu backend duy nhất** cho các đơn chấm công đã duyệt đang có hiệu lực (Nghỉ phép cả ngày/nửa ngày/nhiều ngày, Xin đi muộn, Xin về sớm, Công tác/Làm ngoài VP, Tăng ca, Đổi ca/Làm bù) trên cả giao diện web chấm công lẫn tệp Excel xuất ra:
+
+- **Một nguồn ghi chú chuẩn duy nhất ở backend (`attendance_export.py`, `attendance_overview.py`, `attendance_day.py`):**
+  - Hợp nhất logic sinh ghi chú vào `compose_day_note_entries()` / `compose_day_note()` và `person_note()`, được tái sử dụng đồng nhất bởi `tp_sheet` (Ngày/Tuần/Tháng/Khoảng ngày), `_tp_person_data` (`PersonDialog`), `_tp_mine_dataset` (`Công của tôi`), `tp_overview`, `tp_overview_group`, `tp_export_sheet` và `tp_export_mine` — không ghép chuỗi thủ công ở frontend hay lưu cục bộ `localStorage`.
+  - Định dạng tiếng Việt chuẩn ngắn gọn, gắn đúng nhân viên, ngày, phạm vi, `request_id`, `version`: `"Nghỉ phép đã duyệt — cả ngày"`, `"Nghỉ phép đã duyệt — buổi sáng"`, `"Nghỉ phép đã duyệt — buổi chiều"`, `"Nghỉ phép đã duyệt — cả ngày (sáng + chiều)"`, `"Xin đi muộn đã duyệt: đến HH:MM, cho phép M phút"` (kèm thực tế / trong hạn mức / vượt hoặc `(chưa chấm vào)` mà **tuyệt đối không điền giờ dự kiến thành giờ vào thực tế**, không tạo giờ vào/ra giả, không đổi nửa ngày nghỉ thành cả ngày, và đơn nghỉ nhiều ngày chỉ gắn trên ngày làm việc thực sự theo lịch).
+  - Bổ sung trường `manual_note` trên `tp.hr.attendance.day` để bảo toàn ghi chú thủ công/nguồn khác khi duyệt, vô hiệu lực, tải lại hay đồng bộ ENTI; khử trùng theo `(source, request_id, version, handler_kind, scope)` và văn bản chuẩn hóa để không bao giờ lặp dòng.
+  - Chỉ đơn `approval_state == 'approved'` đang hiệu lực mới hiển thị là đã duyệt; `draft`/`pending`/`returned`/`rejected`/`withdrawn`/`invalidated` không hiển thị là đã duyệt; khi vô hiệu lực chỉ gỡ đúng ghi chú từ quyết định đó, giữ ghi chú khác và lịch sử kiểm toán. Mở rộng `_tp_notify_attendance_bus()` phát đủ toàn bộ dải ngày bị ảnh hưởng để màn hình đang mở tự cập nhật live không cần đăng xuất.
+- **Hiển thị đồng bộ trên Web & Xuất Excel đơn giản, chống tràn, an toàn công thức:**
+  - Bổ sung cột **Ghi chú** nhất quán trên **Bảng chấm công** (`board.xml` desktop + thẻ mobile `o_tp_att_mcard_note`), **Công của tôi** (`mine.xml` desktop + mobile card), **Chi tiết nhân viên** (`parts.xml`), **Tổng quan chấm công** (`dashboard.xml`) và **Hộp nhóm** (`group_dialog.js`); đồng thời khắc phục lỗi hiển thị `row.late_request.approved_minutes` (trước đây đọc nhầm `.minutes`).
+  - Xuất Excel (`Report`) giữ nguyên bố cục đơn giản, tái sử dụng đúng một cột **Ghi chú** (không tạo cột ghi chú trùng): chế độ 1 ngày hiển thị trực tiếp ghi chú của ngày đó; chế độ nhiều ngày tổng hợp theo đúng thứ tự thời gian kèm tiền tố `dd/mm:` (ví dụ `05/12: Nghỉ phép đã duyệt — cả ngày.`) và **chỉ lấy đơn nằm trong khoảng ngày đang xuất**; tính động độ rộng (`38..56`) trước khi tính chiều cao dòng tiếng Việt (`14.5pt`/dòng, `wrap_text=True`) chống cắt chữ; gia cố `xlsx_safe()` chặn công thức Excel (`=`, `+`, `-`, `@`, kể cả có khoảng trắng đầu dòng).
+- **Quyền riêng tư & bảo mật:** loại hoàn toàn `title`, `description`, lý do nhạy cảm, `leave_handover_note`, `ot_work_content` và tên tệp đính kèm khỏi mọi payload bảng công chung và tệp Excel xuất ra; xuất bảng công chung giữ nguyên kiểm quyền `AccessError` tại backend.
+- **Phát hành theo `DEC-077`:** đã triển khai & xác minh lên **DEV/REVIEW (`tp-dev-odoo`, `127.0.0.1:8079`, `tp_tanphat_review`, commit `69cf6772`)**; giữ nguyên **PRODUCTION (`https://tpdholding.vn`, `rel-20261207-001` / `d7b5817a`)** chờ nghiệm thu và lệnh **`"deploy tpd"`**. Xem [biên bản nghiệm thu](demo/ATT_APPROVED_NOTES_EXCEL_001_ACCEPTANCE.md).
 
 ## DEC-082 — Mục “Yêu cầu” thống nhất trong Chấm công cho đủ 8 loại đơn chấm công & định tuyến bắt buộc qua Quản lý trực tiếp (`tp_request 20.0.2.7.0`, `tp_hr_attendance 20.0.4.0.17`, `tp_branding 20.0.2.9.0`, `tp_hr_workspace`, ATT-REQUEST-HUB-001, 07/12/2026)
 
@@ -204,7 +255,7 @@
 
 ## DEC-072 — Hoàn thiện `tp_request` 20.0.2.2.0 & `REQ-BASE-PARITY-001` Wave 1 (`20.0.2.3.0`, 01/12/2026)
 
-**Người dùng (Admin gốc) chỉ thị trực tiếp** hoàn thiện `tp_request` (`20.0.2.2.0`) và triển khai **`REQ-BASE-PARITY-001` Wave 1 (`20.0.2.3.0`)** theo [khảo sát quản trị BASE](architecture/TP_BASE_REQUEST_ADMIN_SURVEY_20261201.md) và [prompt WAVE 1](prompts/CLAUDE_REQ_BASE_PARITY_001.md), đồng thời **giữ nguyên toàn bộ quyết định nền** (`DEC-013`, `DEC-053/054`, `DEC-061`, `DEC-062`, `DEC-066`, `DEC-068`):
+**Người dùng (Admin gốc) chỉ thị trực tiếp** hoàn thiện `tp_request` (`20.0.2.2.0`) và triển khai **`REQ-BASE-PARITY-001` Wave 1 (`20.0.2.3.0`)** theo [khảo sát quản trị BASE](architecture/TP_BASE_REQUEST_ADMIN_SURVEY_20261201.md) và prompt WAVE 1 (`CLAUDE_REQ_BASE_PARITY_001.md`, đã lưu lịch sử Git), đồng thời **giữ nguyên toàn bộ quyết định nền** (`DEC-013`, `DEC-053/054`, `DEC-061`, `DEC-062`, `DEC-066`, `DEC-068`):
 
 - **Biểu mẫu động, kho mẫu chuẩn hóa & trải nghiệm điều hành (`20.0.2.2.0`):** bổ sung `tp.request.type.field` + `custom_values_json` / `schema_snapshot_json` bất biến sau gửi (kèm điều kiện ẩn/hiện trường và trình kéo thả trên Admin Console), tách nháp vs phát hành cấu hình (`draft_config_json` / `config_state`), thêm `tp.request.type.favorite` (mẫu hay dùng) & `tp.request.bookmark` (đánh dấu cá nhân), bổ sung 3 bộ lọc ngày theo múi giờ (`submitted`, `due`, `completed`), dashboard 2 biểu đồ cao ở đỉnh, guard rời form chưa lưu (`askUnsavedChoice`) và kho mẫu chuẩn hành chính/dự án mặc định tắt (`active=False`) ẩn hoàn toàn khỏi nhân viên cho đến khi Admin cấu hình người duyệt & phát hành.
 - **Duyệt đồng thời trong bước (`all_required`) & `tp.request.step.decision` (`20.0.2.3.0`):** hỗ trợ song song `"Một người duyệt là đủ"` (`any_one`) và `"Tất cả người duyệt trong bước đều phải chấp thuận"` (`all_required`) với bảng quyết định độc lập `tp.request.step.decision` (`UniqueIndex (step_id, user_id)`), chặn bỏ phiếu lại/tự duyệt, tách rõ vòng đời `step.request_version` khỏi bộ đếm lạc quan `rec.version`, ghi nhận một phần và chỉ chuyển bước kế tiếp khi toàn bộ thành viên bước đều chấp thuận (`action_reject` / `action_return` vẫn kết thúc hoặc trả lại bước ngay).
@@ -345,7 +396,7 @@ Người dùng yêu cầu trực tiếp “BỔ SUNG: ADMIN CHÍNH DUYỆT ĐI�
   dữ liệu. Giờ08:30–17:00 là tham chiếu; không tự suy nghỉ hoặc tạo giờ thiếu.
 - Cùng addon/PostgreSQL/employee IDs, giữ ACL/period locks/corrections và
   chống apply trùng/ghi đồng thời tại backend. Không tạo DB cho từng file.
-- [Prompt003](prompts/CLAUDE_HR_ATTENDANCE_MATRIX_003_FILE_COMPARISON.md)
+- Prompt003 (`CLAUDE_HR_ATTENDANCE_MATRIX_003_FILE_COMPARISON.md`, đã lưu lịch sử Git)
   kế thừa SIMPLE002 đã giao; mới tài liệu, chưa triển khai hoặc import lại.
   Khi Claude thực thi: giao18069/PCserver theo policy17/11, không bắt18079.
 
@@ -364,7 +415,7 @@ Người dùng yêu cầu trực tiếp “BỔ SUNG: ADMIN CHÍNH DUYỆT ĐI�
 - Backend thu hồi ngay khi giao dịch mới commit và chặn truy cập cookie cũ;
   bus báo đúng đời phiên, fallback khi online/focus. Máy offline nhận khi
   kết nối lại, không hứa báo tức thì; old logout không được xóa phiên mới.
-- [Prompt](prompts/CLAUDE_AUTH_SESSION_001_SINGLE_ACTIVE_LOGIN.md) có race,
+- Prompt (`CLAUDE_AUTH_SESSION_001_SINGLE_ACTIVE_LOGIN.md`, đã lưu lịch sử Git) có race,
   cache/JSON-RPC/API/file, no-mutation-replay, cutover legacy và rollback.
   Đây mới là policy/prompt, chưa sửa code/DB hoặc thu hồi phiên người thật.
   Thực thi giao18069/PCserver theo policy17/11, không bắt18079.
@@ -404,7 +455,7 @@ Người dùng yêu cầu trực tiếp “BỔ SUNG: ADMIN CHÍNH DUYỆT ĐI�
 - **Yêu cầu trực tiếp:** một dashboard tổng nhân viên, người nghỉ hôm nay và
   người đã về, quản lý theo ngày/tuần/tháng; dữ liệu Excel đã import được giữ.
   Chuẩn bị điểm tích hợp API máy để dữ liệu về web trực tiếp về sau.
-- [Prompt SIMPLE002](prompts/CLAUDE_HR_ATTENDANCE_SIMPLE_002_DASHBOARD_AND_API_READY.md)
+- Prompt SIMPLE002 (`CLAUDE_HR_ATTENDANCE_SIMPLE_002_DASHBOARD_AND_API_READY.md`, đã lưu lịch sử Git)
   tái sử dụng addon/day/session/mapping HR và cùng DB. UI gọn, sáng, chart rõ,
   filter/list/drilldown cùng nguồn. Các chức năng nâng cao đã có chỉ chuyển
   khỏi menu thường nếu cần, không xóa bảng/data/workflow/lịch sử.
@@ -446,7 +497,7 @@ Người dùng yêu cầu trực tiếp “BỔ SUNG: ADMIN CHÍNH DUYỆT ĐI�
 
   có thể vòng qua ngoại lệ này dành admin gốc; nghiệp vụ không bị hạn chế phòng.
 
-- [Prompt ADMIN-FULL-001](prompts/CLAUDE_ADMIN_FULL_001_SECOND_ADMIN.md) đã sửa
+- Prompt ADMIN-FULL-001 (`CLAUDE_ADMIN_FULL_001_SECOND_ADMIN.md`, đã lưu lịch sử Git) đã sửa
 
   tại cùng file; đoạn cũ cho admin thứ hai cấp tiếp không còn hiệu lực.
 
@@ -486,7 +537,7 @@ Người dùng yêu cầu trực tiếp “BỔ SUNG: ADMIN CHÍNH DUYỆT ĐI�
 
   Không phải cấp UID1/SSH/PostgreSQL hay bỏ quyền riêng tư của nhân viên thường.
 
-- Người dùng giao viết [prompt triển khai](prompts/CLAUDE_ADMIN_FULL_001_SECOND_ADMIN.md).
+- Người dùng giao viết prompt triển khai (`CLAUDE_ADMIN_FULL_001_SECOND_ADMIN.md`, đã lưu lịch sử Git).
 
   Khi giao Claude thực thi, chuyển các grant hiện đang hiệu lực sang mô hình
 
@@ -608,7 +659,7 @@ Người dùng yêu cầu trực tiếp “BỔ SUNG: ADMIN CHÍNH DUYỆT ĐI�
 
 
 
-[prompt triển khai](prompts/CLAUDE_HR_ATTENDANCE_001_AND_DIRECTORY_READONLY.md).
+prompt triển khai (`CLAUDE_HR_ATTENDANCE_001_AND_DIRECTORY_READONLY.md`, đã lưu lịch sử Git).
 
 
 
@@ -706,7 +757,7 @@ Phần dưới giữ để truy vết quyết định cũ, không dùng làm yê
 
 
 
-- **Phạm vi lượt này:** [prompt](prompts/CLAUDE_ADMIN_DELEGATE_001_AND_PUBLIC_FILES.md)
+- **Phạm vi lượt này:** prompt (`CLAUDE_ADMIN_DELEGATE_001_AND_PUBLIC_FILES.md`, đã lưu lịch sử Git)
 
 
 
@@ -750,7 +801,7 @@ Phần dưới giữ để truy vết quyết định cũ, không dùng làm yê
 
 
 
-- **Phạm vi đã làm:** [prompt BRAND-WHITELABEL-002](prompts/CLAUDE_BRAND_002_WHITE_LABEL_AND_URLS.md),
+- **Phạm vi đã làm:** prompt BRAND-WHITELABEL-002 (`CLAUDE_BRAND_002_WHITE_LABEL_AND_URLS.md`, đã lưu lịch sử Git),
 
 
 
@@ -1090,7 +1141,7 @@ sửa sở hữu pháp lý để làm máy đủ điều kiện. Lượt này ch
 
 
 
-- **Trạng thái:** CHG-20261116-001/002 chỉ [prompt](prompts/CLAUDE_EQUIP_SIMPLE_003.md)
+- **Trạng thái:** CHG-20261116-001/002 chỉ prompt (`CLAUDE_EQUIP_SIMPLE_003.md`, đã lưu lịch sử Git)
 
 
 
@@ -1118,7 +1169,7 @@ sửa sở hữu pháp lý để làm máy đủ điều kiện. Lượt này ch
 
 
 
-  trong [prompt](prompts/CLAUDE_EQUIP_UI_002_USERS_AND_GLOBAL_BACK.md) chưa code.
+  trong prompt (`CLAUDE_EQUIP_UI_002_USERS_AND_GLOBAL_BACK.md`, đã lưu lịch sử Git) chưa code.
 
 
 
@@ -1198,7 +1249,7 @@ phòng ban hiện tại. Thiết bị dùng chung/chưa rõ/tồn vẫn còn l�
 
 
 
-không đổi dữ liệu để tách UI. [Prompt EQUIP-UI-002](prompts/CLAUDE_EQUIP_UI_002_USERS_AND_GLOBAL_BACK.md)
+không đổi dữ liệu để tách UI. Prompt EQUIP-UI-002 (`CLAUDE_EQUIP_UI_002_USERS_AND_GLOBAL_BACK.md`, đã lưu lịch sử Git)
 
 
 
@@ -1234,7 +1285,7 @@ lớn ở đầu, bảng rõ không đè ô, filter thiết kế lại và bỏ 
 
 
 
-[Prompt EQUIP-UI-001](prompts/CLAUDE_EQUIP_UI_001_SIMPLIFY_AND_REDESIGN.md)
+Prompt EQUIP-UI-001 (`CLAUDE_EQUIP_UI_001_SIMPLIFY_AND_REDESIGN.md`, đã lưu lịch sử Git)
 
 
 
@@ -1274,7 +1325,7 @@ hai file local `C:\2026_tanphat_cntt_thiet-bi_0611.xlsx` và
 
 
 
-không tạo nguồn thứ ba. [Prompt nhập](prompts/CLAUDE_EQUIP_DATA_001_IMPORT_REAL.md)
+không tạo nguồn thứ ba. Prompt nhập (`CLAUDE_EQUIP_DATA_001_IMPORT_REAL.md`, đã lưu lịch sử Git)
 
 
 
@@ -1422,7 +1473,7 @@ gốc. Thay phương án nhiều role/self-service trong bản thiết kế đ�
 
 
 
-  [prompt](prompts/CLAUDE_EQUIP_001_OFFICE_EQUIPMENT.md) cho S0 và EQUIP-001a–e,
+  prompt (`CLAUDE_EQUIP_001_OFFICE_EQUIPMENT.md`, đã lưu lịch sử Git) cho S0 và EQUIP-001a–e,
 
 
 
@@ -1502,7 +1553,7 @@ gốc. Thay phương án nhiều role/self-service trong bản thiết kế đ�
 
 
 
-  sửa application code/runtime/dữ liệu. [Prompt](prompts/CLAUDE_UI_TABLE_FILTER_001.md)
+  sửa application code/runtime/dữ liệu. Prompt (`CLAUDE_UI_TABLE_FILTER_001.md`, đã lưu lịch sử Git)
 
 
 
@@ -2174,7 +2225,7 @@ chức năng HR thực, sidebar theo KH-KD và dashboard có biểu đồ tròn.
 
 
 
-Chi tiết giao việc tại [prompt HR-001](prompts/CLAUDE_HR_001_NATIVE_ROSTER_WORKSPACE.md).
+Chi tiết giao việc tại prompt HR-001 (`CLAUDE_HR_001_NATIVE_ROSTER_WORKSPACE.md`, đã lưu lịch sử Git).
 
 
 
@@ -2346,7 +2397,7 @@ admin; thiết kế trước, bước phát triển tiếp theo là module quả
 
 
 
-  chuẩn bị [prompt triển khai mới](prompts/CLAUDE_UI_HOME_004_ADMIN_ONLY.md)
+  chuẩn bị prompt triển khai mới (`CLAUDE_UI_HOME_004_ADMIN_ONLY.md`, đã lưu lịch sử Git)
 
 
 
@@ -2426,7 +2477,7 @@ phát triển”, thiết kế gọn/đẹp, thêm Quản lý nhân sự và Tuy
 
 
 
-- [UI-HOME-004](prompts/CLAUDE_UI_HOME_004_DEPARTMENTS_HR_RECRUITMENT.md) giao
+- UI-HOME-004 (`CLAUDE_UI_HOME_004_DEPARTMENTS_HR_RECRUITMENT.md`, đã lưu lịch sử Git) giao
 
 
 
@@ -2526,7 +2577,7 @@ quyền thực tế chưa thực hiện trong lượt soạn prompt này.
 
 
 
-  Chi tiết triển khai/test tại [KD-HEAD-001](prompts/CLAUDE_KD_HEAD_001_DEPARTMENT_FULL_CONTROL.md).
+  Chi tiết triển khai/test tại KD-HEAD-001 (`CLAUDE_KD_HEAD_001_DEPARTMENT_FULL_CONTROL.md`, đã lưu lịch sử Git).
 
 
 
@@ -2654,7 +2705,7 @@ và viết prompt triển khai, hoàn thiện các mục đã bàn với lãnh �
 
 
 
-  [prompt KD-PROJECT-RESTRUCTURE-001](prompts/CLAUDE_KD_PROJECT_RESTRUCTURE_001.md),
+  prompt KD-PROJECT-RESTRUCTURE-001 (`CLAUDE_KD_PROJECT_RESTRUCTURE_001.md`, đã lưu lịch sử Git),
 
 
 
@@ -2706,7 +2757,7 @@ và viết prompt triển khai, hoàn thiện các mục đã bàn với lãnh �
 
 
 
-[Prompt UI-HOME-003](prompts/CLAUDE_UI_HOME_003_KD_FIRST.md) là bước thực thi tiếp theo; CHG-20261107-005 chỉ chuẩn bị tài liệu, chưa sửa application/runtime.
+Prompt UI-HOME-003 (`CLAUDE_UI_HOME_003_KD_FIRST.md`, đã lưu lịch sử Git) là bước thực thi tiếp theo; CHG-20261107-005 chỉ chuẩn bị tài liệu, chưa sửa application/runtime.
 
 
 
@@ -3058,7 +3109,7 @@ DEC-013–017 cụ thể hóa baseline ở DEC-007 và thay phần chưa chốt 
 
 
 
-**Ranh giới:** đây là bản trình diễn ưu tiên trước, không thay DEC-001/023 về frontend React + API Odoo hoặc DEC-013/017 về BASE/quyền tiền. Không mở production/pilot, không nâng cấp DB dev/test, không tự nghiệm thu AUTH-002 còn pending. Chức năng dự kiến và chức năng runtime phải phân biệt trên UI/tài liệu. Prompt tại [UI-DEMO-001](prompts/CLAUDE_UI001_NATIVE_ODOO_DEMO.md); việc viết prompt không chứng minh đã có demo chạy được.
+**Ranh giới:** đây là bản trình diễn ưu tiên trước, không thay DEC-001/023 về frontend React + API Odoo hoặc DEC-013/017 về BASE/quyền tiền. Không mở production/pilot, không nâng cấp DB dev/test, không tự nghiệm thu AUTH-002 còn pending. Chức năng dự kiến và chức năng runtime phải phân biệt trên UI/tài liệu. Prompt tại UI-DEMO-001 (`CLAUDE_UI001_NATIVE_ODOO_DEMO.md`, đã lưu lịch sử Git); việc viết prompt không chứng minh đã có demo chạy được.
 
 
 
@@ -3170,7 +3221,7 @@ RACI/capability/transition mới, policy field/export/attachment, SLA/threshold/
 
 
 
-| DEC-026 | Người dùng yêu cầu soạn prompt, chưa thực thi | Chuẩn bị bộ dữ liệu mẫu hiện có trên dev 18069 thành tình huống vận hành liên thông theo người dùng/dự án/chứng từ; tái sử dụng ID, giữ nguồn gốc giả lập, chứng minh bằng actor/action/quyền và dữ liệu nguồn. [Prompt NATIVE-DATA-003](prompts/CLAUDE_NATIVE_DATA003_CONNECTED_OPERATIONS.md) mô tả phạm vi để giao Claude sau. | Không coi đây là nghiệm thu hoặc lệnh chạy migrator ở phiên viết prompt. Phạm vi đề xuất khi giao thực thi gồm actor giả/login, linkage và native action an toàn; policy managed-task/TP workflow và posting/thu chi dev cần batch riêng, không tự mở người dùng thật/pilot hoặc phục hồi demo cũ. |
+| DEC-026 | Người dùng yêu cầu soạn prompt, chưa thực thi | Chuẩn bị bộ dữ liệu mẫu hiện có trên dev 18069 thành tình huống vận hành liên thông theo người dùng/dự án/chứng từ; tái sử dụng ID, giữ nguồn gốc giả lập, chứng minh bằng actor/action/quyền và dữ liệu nguồn. Prompt NATIVE-DATA-003 (`CLAUDE_NATIVE_DATA003_CONNECTED_OPERATIONS.md`, đã lưu lịch sử Git) mô tả phạm vi để giao Claude sau. | Không coi đây là nghiệm thu hoặc lệnh chạy migrator ở phiên viết prompt. Phạm vi đề xuất khi giao thực thi gồm actor giả/login, linkage và native action an toàn; policy managed-task/TP workflow và posting/thu chi dev cần batch riêng, không tự mở người dùng thật/pilot hoặc phục hồi demo cũ. |
 
 
 

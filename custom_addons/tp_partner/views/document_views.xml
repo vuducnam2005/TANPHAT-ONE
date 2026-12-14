@@ -22,21 +22,25 @@
         <field name="name">tp.partner.document.form</field>
         <field name="model">tp.partner.document</field>
         <field name="arch" type="xml">
-            <form string="Tài liệu năng lực">
+            <form string="Tài liệu năng lực" class="o_tp_partner_doc_form">
                 <sheet>
+                    <div class="o_tp_partner_subform_head">
+                        <h2>Hồ sơ năng lực &amp; tài liệu</h2>
+                        <p class="text-muted mb-0">Theo dõi giấy phép, chứng chỉ năng lực và hạn hiệu lực của đối tác.</p>
+                    </div>
                     <group>
-                        <group>
+                        <group string="Thông tin tài liệu">
                             <field name="partner_id" options="{'no_create': True}"/>
                             <field name="doc_type"/>
                             <field name="number"/>
                         </group>
-                        <group>
+                        <group string="Hiệu lực">
                             <field name="issue_date"/>
                             <field name="expiry_date"/>
                             <field name="expiry_state" widget="badge" invisible="not expiry_date"/>
                         </group>
                     </group>
-                    <group>
+                    <group string="Tệp đính kèm &amp; ghi chú">
                         <field name="attachment" filename="attachment_name"/>
                         <field name="attachment_name" invisible="1"/>
                         <field name="note"/>

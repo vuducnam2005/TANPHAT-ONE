@@ -35,7 +35,7 @@ Với Request/BASE, đọc [kiến thức nghiệp vụ Request](architecture/TP
 
 ## 3. Mẫu prompt triển khai
 
-Đây là khung; phiên điều phối phải thay hết ô trống và gắn đặc tả đủ chi tiết trước khi giao. C01 có [prompt đầy đủ](prompts/CLAUDE_C01_ISOLATED_TEST_RUNTIME.md).
+Đây là khung; phiên điều phối phải thay hết ô trống và gắn đặc tả đủ chi tiết trước khi giao. C01 có prompt đầy đủ (`CLAUDE_C01_ISOLATED_TEST_RUNTIME.md`, đã lưu lịch sử Git).
 
 ```text
 Làm việc trong C:\TANPHAT ONE. Task [TASK-ID], batch [Cxx], lane [M/F/P/O], scope version [VERSION]. Chọn CHG-ID mới chưa dùng. Không commit/push/deploy hoặc sửa odoo/ và addons/.

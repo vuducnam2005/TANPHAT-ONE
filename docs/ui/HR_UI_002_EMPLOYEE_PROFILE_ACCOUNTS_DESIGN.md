@@ -1,7 +1,7 @@
 # HR-UI-002 — Thiết kế hồ sơ nhân viên và tài khoản
 
 Ngày 11/11/2026 (Asia/Saigon). Trạng thái `PROMPT_READY_NOT_IMPLEMENTED`.
-[Prompt triển khai](../prompts/CLAUDE_HR_UI_002_EMPLOYEE_PROFILE_ACCOUNTS.md).
+Prompt triển khai (`CLAUDE_HR_UI_002_EMPLOYEE_PROFILE_ACCOUNTS.md`, đã lưu lịch sử Git).
 
 ## Căn cứ và kết quả mong muốn
 

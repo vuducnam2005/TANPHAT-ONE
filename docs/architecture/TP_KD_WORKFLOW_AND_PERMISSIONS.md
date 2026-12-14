@@ -22,7 +22,7 @@ và [ma trận HEAD](../security/KD_ACCESS_002_ROLE_MATRIX.md).
 toàn V2/business acceptance/pilot chưa được delta này duyệt. Các ghi nhận
 09/11 và CTR dưới đây giữ làm lịch sử, không thay verdict KD-HEAD-001.
 
-**Hậu kiểm runtime09/11/2026, CHG-20261109-004:** [KD-ACCESS-002 chưa đạt](../reviews/KD_ACCESS_002_INDEPENDENT_AUDIT.md)
+**Hậu kiểm runtime09/11/2026, CHG-20261109-004:** KD-ACCESS-002 chưa đạt (`KD_ACCESS_002_INDEPENDENT_AUDIT.md`, đã lưu lịch sử Git)
 do3lỗi quyền file/chatter native đã tái hiện trên clone. Quyền đọc metadata/tiền
 và luồng đã có qua hồi quy, nhưng chưa nghiệm thu toàn bộ. Sửa F1–F3 trước
 Project/WBS hoặc pilot; không thay các cổng nghiệp vụ bên dưới.

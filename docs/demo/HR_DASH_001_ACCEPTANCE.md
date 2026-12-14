@@ -11,7 +11,7 @@ test 18079, backup/restore kiểm chứng rồi áp 18069, không commit/push.
 
 ## Ca kiểm trước code
 
-HD01–HD12 theo [prompt](../prompts/CLAUDE_HR_DASH_001_OVERVIEW_REDESIGN.md).
+HD01–HD12 theo prompt (`CLAUDE_HR_DASH_001_OVERVIEW_REDESIGN.md`, đã lưu lịch sử Git).
 
 | ID | Điều kiện đạt | Kết quả |
 | --- | --- | --- |

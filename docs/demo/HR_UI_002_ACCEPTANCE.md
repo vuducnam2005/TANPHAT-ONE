@@ -4,7 +4,7 @@ Ngày 11/11/2026 (Asia/Saigon).
 Trạng thái: **`ACCEPTANCE_PASSED`** (Đạt toàn bộ 12/12 tiêu chí nghiệm thu trên `tp_tanphat_test` 18079; sao lưu và áp dụng an toàn lên `tp_tanphat_dev` 18069).
 
 Tài liệu tham chiếu:
-- [Prompt triển khai](../prompts/CLAUDE_HR_UI_002_EMPLOYEE_PROFILE_ACCOUNTS.md)
+- Prompt triển khai (`CLAUDE_HR_UI_002_EMPLOYEE_PROFILE_ACCOUNTS.md`, đã lưu lịch sử Git)
 - [Thiết kế hồ sơ & tài khoản](../ui/HR_UI_002_EMPLOYEE_PROFILE_ACCOUNTS_DESIGN.md)
 - [Hướng dẫn sử dụng hồ sơ & tài khoản](HR_UI_002_USER_GUIDE.md)
 - [Acceptance HR-001](HR_001_ACCEPTANCE.md)

@@ -229,7 +229,7 @@ Người dùng chuyển cả hai slice ngày 29/10/2026. Phiên điều phối l
 - **Hồi quy live hiện có:** `projects.spec.ts` không phải mock; spec đọc `.local/dev-secrets.json` và chạy trên runtime dev (Odoo cổng 18069). T11 cần runtime này. Slice 1 chỉ được `dev.ps1 start`/`stop` để chạy hồi quy và phải trả runtime về trạng thái ban đầu; không setup, upgrade, seed hay cài addon. Không chạy được thì báo T11 chưa đủ, không coi là đạt.
 - **Odoo test T10:** không thêm `tp_web_login` vào `MODULES` của `scripts/dev.py` trong AUTH-002, vì lần `setup`/`upgrade` dev kế tiếp sẽ cài addon lên dev. Chạy T10 bằng cài addon với `--test-enable` trên database test cô lập có marker sở hữu (ưu tiên `tp_tanphat_auth002_verify` của mục 8.2); không dùng `tp_tanphat_dev` hay `tp_tanphat_test`. Lệnh chạy ghi vào handoff để lặp lại được.
 - **Live E2E:** spec mới chạy theo opt-in, có guard database/origin như `contract-workflow-live.spec.ts`; credential và secret TOTP đọc từ biến môi trường hoặc `.local/`, không vào Git, log hay report. Playwright dùng lại Vite đang chạy ở cổng 4173 (`reuseExistingServer`), nên trước khi chạy phải kiểm cổng trống hoặc server đúng `TP_ODOO_ORIGIN`/`VITE_ODOO_DATABASE` của database test.
-- **Prompt:** [slice 1 — React](../prompts/CLAUDE_AUTH002_S1_REACT_LOGIN.md), [slice 2 — trang native và handoff](../prompts/CLAUDE_AUTH002_S2_NATIVE_LOGIN.md).
+- **Prompt:** slice 1 — React (`CLAUDE_AUTH002_S1_REACT_LOGIN.md`, đã lưu lịch sử Git), slice 2 — trang native và handoff (`CLAUDE_AUTH002_S2_NATIVE_LOGIN.md`, đã lưu lịch sử Git).
 
 ### 10.3. Bàn giao slice 1 (`CHG-20261029-035`, `IMPLEMENTED_PENDING_AUDIT`)
 
@@ -330,5 +330,5 @@ Lượt `CHG-20261029-038` (AUTH-002 slice 2, `IMPLEMENTED_PENDING_AUDIT`, AUTH-
 3. ~~Người dùng chọn D6 và duyệt câu chữ 6.1~~ — xong 29/10/2026: D6-a (v0.4, `CHG-20261029-032`), 6.1 nguyên văn (v0.5, `CHG-20261029-033`).
 4. ~~Người dùng chọn chuyển slice sang `READY_FOR_TEST_CODE`~~ — xong 29/10/2026 (v0.6, `CHG-20261029-034`): chuyển cả hai; prompt ở mục 10.2.
 5. ~~Người dùng giao prompt slice 1 cho một phiên Claude~~ — xong 29/10/2026 (`CHG-20261029-035`, mục 10.3); review CHG-036 và audit/correction CHG-037 giữ `TECHNICAL_ACCEPTED` phạm vi test. P2 mutation 401 và gap R5 đã xử lý; R1–R4 còn theo dõi.
-6. ~~Người dùng giao [prompt slice 2](../prompts/CLAUDE_AUTH002_S2_NATIVE_LOGIN.md)~~ — đã triển khai/test CHG-038 trên database test cô lập (mục 10.7), `IMPLEMENTED_PENDING_AUDIT`. Phiên điều phối audit độc lập rồi ghi verdict cho slice 2.
+6. ~~Người dùng giao prompt slice 2 (`CLAUDE_AUTH002_S2_NATIVE_LOGIN.md`, đã lưu lịch sử Git)~~ — đã triển khai/test CHG-038 trên database test cô lập (mục 10.7), `IMPLEMENTED_PENDING_AUDIT`. Phiên điều phối audit độc lập rồi ghi verdict cho slice 2.
 7. AUTH-002 độc lập với Q1–Q14 và có thể chạy song song C01; không mở pilot hay người dùng thật.

@@ -7,7 +7,7 @@
         <field name="model">res.partner</field>
         <field name="priority">90</field>
         <field name="arch" type="xml">
-            <pivot string="Đối tác" sample="1">
+            <pivot string="Đối tác" sample="0">
                 <field name="tp_partner_role_ids" type="row"/>
                 <field name="tp_cooperation_state" type="col"/>
             </pivot>
@@ -18,7 +18,7 @@
         <field name="model">res.partner</field>
         <field name="priority">90</field>
         <field name="arch" type="xml">
-            <graph string="Đối tác" type="bar" sample="1">
+            <graph string="Đối tác" type="bar" sample="0">
                 <field name="tp_partner_role_ids"/>
                 <field name="tp_cooperation_state"/>
             </graph>
@@ -55,7 +55,7 @@
         <field name="name">tp.partner.evaluation.pivot</field>
         <field name="model">tp.partner.evaluation</field>
         <field name="arch" type="xml">
-            <pivot string="Đánh giá nhà thầu phụ" sample="1">
+            <pivot string="Đánh giá nhà thầu phụ" sample="0">
                 <field name="partner_id" type="row"/>
                 <field name="date" interval="quarter" type="col"/>
                 <field name="score" type="measure"/>
@@ -70,7 +70,7 @@
         <field name="name">tp.partner.evaluation.graph</field>
         <field name="model">tp.partner.evaluation</field>
         <field name="arch" type="xml">
-            <graph string="Đánh giá nhà thầu phụ" type="bar" sample="1">
+            <graph string="Đánh giá nhà thầu phụ" type="bar" sample="0">
                 <field name="partner_id"/>
                 <field name="score" type="measure"/>
             </graph>
