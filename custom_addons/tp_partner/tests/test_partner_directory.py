@@ -23,7 +23,15 @@ class TestPartnerDirectory(PartnerCommon):
         subcontractors = self.env["res.partner"].search([("tp_partner_role_ids", "in", self.role["subcontractor"].ids)])
         self.assertIn(partner, subcontractors)
         self.assertNotIn(other, subcontractors)
-        self.assertEqual(len(self.role), 6)
+        self.assertEqual(len(self.role), 7)
+        self.assertEqual(self.role["customer"].name, "Khách hàng")
+        self.assertEqual(self.role["investor"].name, "Chủ đầu tư")
+        # Multi-role customer + investor stays on ONE res.partner without duplication
+        both = self._partner("Ban Quản lý dự án Mỹ Thuận (test)", roles=("customer", "investor"))
+        self.assertEqual(set(both.tp_partner_role_ids.mapped("code")), {"customer", "investor"})
+        # Accent-insensitive Vietnamese search via tp_search_query
+        found = self.env["res.partner"].search([("tp_search_query", "ilike", "My Thuan")])
+        self.assertIn(both, found)
 
     def test_codes_are_sequential_and_only_on_top_level(self):
         first = self._partner("PT Code A")
@@ -107,6 +115,8 @@ class TestPartnerDirectory(PartnerCommon):
             partner.unlink()
         partner.with_user(self.editor).action_tp_partner_archive()
         self.assertFalse(partner.active)
+        partner.with_user(self.editor).action_tp_partner_unarchive()
+        self.assertTrue(partner.active)
         participant = self._partner("PT With project")
         self._participation(self.project_b, participant, "investor")
         with self.assertRaises(UserError), self.cr.savepoint():
@@ -155,23 +165,57 @@ class TestPartnerDirectory(PartnerCommon):
         self.env["res.partner"]._tp_partner_register_existing()  # idempotent
         self.assertEqual(outsider.tp_partner_code, code)
 
+        outsider_inv = self.env["res.partner"].create({"name": "PT Legacy investor", "is_company": True})
+        self._participation(self.project_a, outsider_inv, "investor")
+        outsider_inviter = self.env["res.partner"].create({"name": "PT Legacy inviter", "is_company": True})
+        self._participation(self.project_a, outsider_inviter, "inviter")
+        self.env["res.partner"]._tp_partner_register_existing()
+        self.assertIn(self.role["investor"], outsider_inv.tp_partner_role_ids)
+        self.assertIn(self.role["customer"], outsider_inviter.tp_partner_role_ids)
+        self.assertNotIn(self.role["investor"], outsider_inviter.tp_partner_role_ids)
+
+    def test_sensitive_fields_and_unrated_display(self):
+        sub = self._partner("PT Sensitive Sub", roles=("subcontractor",), user=self.editor, tp_tax_note="Hóa đơn VAT riêng")
+        self.assertEqual(sub.with_user(self.editor).tp_tax_note, "Hóa đơn VAT riêng")
+        self.assertEqual(sub.with_user(self.editor).tp_evaluation_display, "Chưa đánh giá")
+        with self.assertRaises(AccessError), self.cr.savepoint():
+            sub.with_user(self.viewer).read(["tp_tax_note"])
+        with self.assertRaises(AccessError), self.cr.savepoint():
+            sub.with_user(self.viewer).read(["tp_evaluation_display"])
+
     def test_app_menus_have_no_pipeline(self):
         root = self.env.ref("crm.crm_menu_root")
-        self.assertEqual(root.with_context(lang="vi_VN").name, "Khách hàng & Đối tác")
+        self.assertEqual(root.with_context(lang="vi_VN").name, "CRM")
         self.assertEqual(root.action, self.env.ref("tp_partner.action_dashboard"))
 
         def visible(user):
             menus = self.env["ir.ui.menu"].with_user(user).search([("id", "child_of", root.id)])
             return set(menus._filter_visible_menus().mapped(lambda m: m.get_external_id()[m.id]))
 
-        viewer, editor, admin = visible(self.viewer), visible(self.editor), visible(self.env.ref("base.user_admin"))
+        viewer, editor, leader, admin = (
+            visible(self.viewer), visible(self.editor), visible(self.leader), visible(self.env.ref("base.user_admin"))
+        )
         self.assertIn("crm.crm_menu_root", viewer)
-        self.assertIn("tp_partner.menu_partners_all", viewer)
+        for m in (
+            "tp_partner.menu_partners_all",
+            "tp_partner.menu_partners_customer",
+            "tp_partner.menu_partners_collaborators",
+            "tp_partner.menu_partners_subcontractor",
+            "tp_partner.menu_partners_investor",
+            "tp_partner.menu_contacts",
+        ):
+            self.assertIn(m, viewer, m)
+        self.assertNotIn("tp_partner.menu_partners_contractor", admin)
+        self.assertNotIn("tp_partner.menu_partners_supplier", admin)
         self.assertNotIn("tp_partner.menu_documents", viewer)
         self.assertIn("tp_partner.menu_documents", editor)
+        self.assertNotIn("tp_partner.menu_import_batches", viewer)
+        self.assertNotIn("tp_partner.menu_import_batches", editor)
+        self.assertIn("tp_partner.menu_import_batches", leader)
+        self.assertIn("tp_partner.menu_import_unresolved", leader)
         self.assertNotIn("tp_partner.menu_roles", editor)
         self.assertIn("tp_partner.menu_roles", admin)
-        for names in (viewer, editor, admin):
+        for names in (viewer, editor, leader, admin):
             self.assertFalse({n for n in names if not n.startswith("tp_partner.") and n != "crm.crm_menu_root"}, names)
         menus = self.env["ir.ui.menu"].search([("id", "child_of", root.id)])._filter_visible_menus()
         models = {m.action.res_model for m in menus if m.action and m.action._name == "ir.actions.act_window"}

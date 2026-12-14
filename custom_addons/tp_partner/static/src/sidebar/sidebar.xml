@@ -49,7 +49,7 @@
                         t-att-aria-expanded="(this.state.drawer) ? 'true' : 'false'"
                         t-on-click="this.openDrawer">
                     <i class="oi" data-icon="menu" aria-hidden="true"/>
-                    <span>Menu Đối tác</span>
+                    <span>Menu CRM</span>
                 </button>
                 <span class="o_tp_partner_mobilebar_title" t-out="this.activeLabel()"/>
             </div>
@@ -63,12 +63,12 @@
                    }"
                    t-att-role="this.state.drawer ? 'dialog' : null"
                    t-att-aria-modal="this.state.drawer ? 'true' : null"
-                   aria-label="Điều hướng Khách hàng &amp; Đối tác"
+                   aria-label="Điều hướng CRM"
                    t-ref="this.panel"
                    t-on-keydown="this.onKeydown">
                 <div class="o_tp_partner_sb_head">
-                    <span class="o_tp_partner_sb_mark" aria-hidden="true">ĐT</span>
-                    <span class="o_tp_partner_sb_title">Khách hàng &amp; Đối tác</span>
+                    <span class="o_tp_partner_sb_mark" aria-hidden="true">CRM</span>
+                    <span class="o_tp_partner_sb_title">CRM</span>
                     <button t-if="this.state.drawer" type="button" class="o_tp_partner_sb_icon o_tp_partner_sb_close"
                             title="Đóng menu" aria-label="Đóng menu" t-on-click="this.closeDrawer">
                         <i class="oi" data-icon="close" aria-hidden="true"/>
@@ -87,7 +87,7 @@
 
                 <div t-if="!this.rail()" class="o_tp_partner_sb_search" role="search">
                     <i class="oi" data-icon="search" aria-hidden="true"/>
-                    <input type="text" placeholder="Tìm chức năng…" aria-label="Tìm chức năng Khách hàng &amp; Đối tác"
+                    <input type="text" placeholder="Tìm chức năng…" aria-label="Tìm chức năng CRM"
                            autocomplete="off" spellcheck="false"
                            t-att-value="this.state.query" t-ref="this.search"
                            t-on-input="this.onSearchInput"/>
@@ -97,7 +97,7 @@
                     </button>
                 </div>
 
-                <nav class="o_tp_partner_sb_nav" aria-label="Chức năng Khách hàng &amp; Đối tác">
+                <nav class="o_tp_partner_sb_nav" aria-label="Chức năng CRM">
                     <ul class="o_tp_partner_sb_list">
                         <t t-foreach="this.visible()" t-as="entry" t-key="entry.id">
                             <li t-if="entry.type === 'leaf'">

@@ -334,14 +334,14 @@ export const NAV_GROUPS = [
     },
     {
         key: "crm",
-        label: "Khách hàng & Đối tác",
-        tooltip: "Khách hàng & Đối tác — chủ đầu tư, tổng thầu, nhà thầu phụ, nhà cung cấp",
-        description: "Danh bạ khách hàng, đối tác và nhà thầu phụ của TPD Holding.",
+        label: "CRM",
+        tooltip: "CRM — Quản lý khách hàng, đối tác, nhà thầu phụ và chủ đầu tư",
+        description: "Quản lý khách hàng, đối tác và các bên hợp tác.",
         homeIcon: "contact",
         palette: "crm",
         kind: "app",
         menu: "crm.crm_menu_root",
-        aliases: "khach hang doi tac chu dau tu tong thau lien danh nha thau phu nha cung cap tu van crm partner",
+        aliases: "crm khach hang doi tac chu dau tu tong thau lien danh nha thau phu nha cung cap tu van partner danh ba",
     },
 ];
 

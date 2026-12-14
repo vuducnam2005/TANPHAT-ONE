@@ -86,7 +86,7 @@ body.o_tp_partner_shell {
         border-bottom: 1px solid rgba(255, 255, 255, 0.08);
     }
     .o_tp_partner_sb_mark {
-        flex: 0 0 32px;
+        flex: 0 0 36px;
         height: 32px;
         display: grid;
         place-items: center;
@@ -94,8 +94,8 @@ body.o_tp_partner_shell {
         background: $tp-pt-accent;
         color: $tp-pt-navy;
         font-weight: 700;
-        font-size: 12px;
-        letter-spacing: 0.04em;
+        font-size: 11px;
+        letter-spacing: 0.02em;
     }
     .o_tp_partner_sb_title {
         flex: 1 1 auto;

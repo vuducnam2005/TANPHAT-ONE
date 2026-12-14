@@ -6,27 +6,37 @@
         <field name="model">res.partner</field>
         <field name="priority">90</field>
         <field name="arch" type="xml">
-            <list string="Đối tác" js_class="tp_partner_list" class="tp_partner_table" delete="0" sample="0"
+            <list string="Danh bạ CRM" js_class="tp_partner_list" class="tp_partner_table" delete="0" sample="0"
                   decoration-muted="tp_cooperation_state == 'suspended'"
                   decoration-danger="tp_cooperation_state == 'blacklisted'">
-                <field name="tp_partner_code" string="Mã" width="90px"/>
-                <field name="ref" string="Mã nguồn" optional="hide"/>
-                <field name="name" string="Tên đối tác" width="260px"/>
+                <field name="tp_partner_code" string="Mã CRM" width="95px"/>
+                <field name="ref" string="Mã nguồn" optional="show" width="95px"/>
+                <field name="name" string="Tên" width="250px" class="tp_partner_wrap tp_partner_strong"/>
+                <field name="tp_entity_kind" string="Loại" widget="badge" optional="show"
+                       decoration-info="tp_entity_kind == 'company'"
+                       decoration-muted="tp_entity_kind == 'person'"/>
                 <field name="tp_partner_role_ids" widget="many2many_tags" options="{'color_field': 'color'}"/>
                 <field name="tp_specialty_ids" widget="many2many_tags" options="{'color_field': 'color'}" optional="show"/>
-                <field name="state_id" string="Tỉnh / thành" optional="show"/>
-                <field name="tp_region_state_ids" widget="many2many_tags" optional="hide"/>
-                <field name="tp_main_contact_id" optional="show"/>
+                <field name="tp_main_contact_id" string="Liên hệ chính" optional="show"/>
                 <field name="phone" string="Điện thoại" widget="phone" optional="show"/>
-                <field name="email" widget="email" optional="hide"/>
-                <field name="vat" string="Mã số thuế" optional="hide"/>
-                <field name="tp_cooperation_state" widget="badge"
+                <field name="state_id" string="Khu vực" optional="show"/>
+                <field name="tp_owner_user_id" string="Phụ trách" widget="many2one_avatar_user" optional="show"/>
+                <field name="tp_cooperation_state" string="Trạng thái" widget="badge"
                        decoration-success="tp_cooperation_state == 'active'"
                        decoration-info="tp_cooperation_state == 'potential'"
                        decoration-warning="tp_cooperation_state == 'suspended'"
                        decoration-danger="tp_cooperation_state == 'blacklisted'"/>
-                <field name="tp_owner_user_id" widget="many2one_avatar_user" optional="show"/>
-                <field name="tp_evaluation_score" optional="hide" groups="tp_partner.group_partner_editor"/>
+                <field name="email" widget="email" optional="hide"/>
+                <field name="website" widget="url" optional="hide"/>
+                <field name="vat" string="Mã số thuế" optional="hide"/>
+                <field name="tp_region_state_ids" widget="many2many_tags" optional="hide"/>
+                <field name="tp_profile_status" string="Tình trạng hồ sơ" widget="badge" optional="hide"
+                       decoration-success="tp_profile_status == 'complete'"
+                       decoration-warning="tp_profile_status == 'incomplete'"/>
+                <field name="tp_project_count" string="Số dự án" optional="hide" groups="tp_core.group_user"/>
+                <field name="tp_contract_count" string="Số hợp đồng" optional="hide" groups="tp_core.group_user"/>
+                <field name="tp_evaluation_display" string="Đánh giá" optional="hide" groups="tp_partner.group_partner_editor"/>
+                <field name="write_date" string="Cập nhật" optional="hide"/>
                 <field name="create_date" string="Ngày tạo" optional="hide"/>
             </list>
         </field>
@@ -37,24 +47,33 @@
         <field name="model">res.partner</field>
         <field name="priority">90</field>
         <field name="arch" type="xml">
-            <search string="Tìm đối tác">
-                <field name="name" string="Tên / mã / MST / SĐT"
-                       filter_domain="['|', '|', '|', '|', '|', ('name', 'ilike', self), ('tp_partner_code', 'ilike', self), ('ref', 'ilike', self), ('vat', 'ilike', self), ('phone', 'ilike', self), ('email', 'ilike', self)]"/>
+            <search string="Tìm hồ sơ CRM">
+                <field name="tp_search_query" string="Tên / Mã CRM / Mã nguồn / SĐT / MST"/>
                 <field name="tp_partner_role_ids"/>
+                <field name="is_company" string="Tổ chức"/>
                 <field name="tp_specialty_ids"/>
                 <field name="tp_region_state_ids"/>
                 <field name="tp_cooperation_state"/>
-                <field name="state_id" string="Tỉnh / thành"/>
+                <field name="state_id" string="Khu vực (Tỉnh / thành)"/>
                 <field name="tp_owner_user_id"/>
+                <field name="tp_is_missing_info"/>
                 <field name="category_id" string="Thẻ"/>
                 <filter name="q_mine" string="Tôi phụ trách" domain="[('tp_owner_user_id', '=', uid)]"/>
+                <filter name="q_missing_info" string="Thiếu thông tin" domain="[('tp_is_missing_info', '=', True)]"/>
+                <filter name="q_reconcile" string="Cần đối chiếu" domain="[('tp_has_pending_reconcile', '=', True)]"
+                        groups="tp_partner.group_partner_manager"/>
                 <separator/>
                 <filter name="q_active" string="Đang hợp tác" domain="[('tp_cooperation_state', '=', 'active')]"/>
                 <filter name="q_potential" string="Tiềm năng" domain="[('tp_cooperation_state', '=', 'potential')]"/>
                 <filter name="q_suspended" string="Tạm ngưng" domain="[('tp_cooperation_state', '=', 'suspended')]"/>
                 <filter name="q_blacklisted" string="Danh sách đen" domain="[('tp_cooperation_state', '=', 'blacklisted')]"/>
                 <separator/>
-                <filter name="role_customer" string="Khách hàng / CĐT" domain="[('tp_partner_role_ids.code', '=', 'customer')]"/>
+                <filter name="kind_company" string="Tổ chức / Pháp nhân" domain="[('is_company', '=', True)]"/>
+                <filter name="kind_person" string="Cá nhân" domain="[('is_company', '=', False)]"/>
+                <separator/>
+                <filter name="role_customer" string="Khách hàng" domain="[('tp_partner_role_ids.code', '=', 'customer')]"/>
+                <filter name="role_investor" string="Chủ đầu tư" domain="[('tp_partner_role_ids.code', '=', 'investor')]"/>
+                <filter name="role_partner_group" string="Đối tác" domain="[('tp_partner_role_ids.code', 'in', ['general_contractor', 'consortium', 'supplier', 'consultant'])]"/>
                 <filter name="role_general_contractor" string="Tổng thầu" domain="[('tp_partner_role_ids.code', '=', 'general_contractor')]"/>
                 <filter name="role_consortium" string="Liên danh" domain="[('tp_partner_role_ids.code', '=', 'consortium')]"/>
                 <filter name="role_subcontractor" string="Nhà thầu phụ" domain="[('tp_partner_role_ids.code', '=', 'subcontractor')]"/>
@@ -63,8 +82,9 @@
                 <separator/>
                 <filter name="inactive" string="Đã lưu trữ" domain="[('active', '=', False)]"/>
                 <group>
+                    <filter name="g_kind" string="Loại đối tượng" context="{'group_by': 'is_company'}"/>
                     <filter name="g_state" string="Trạng thái hợp tác" context="{'group_by': 'tp_cooperation_state'}"/>
-                    <filter name="g_province" string="Tỉnh / thành" context="{'group_by': 'state_id'}"/>
+                    <filter name="g_province" string="Khu vực (Tỉnh / thành)" context="{'group_by': 'state_id'}"/>
                     <filter name="g_owner" string="Người phụ trách" context="{'group_by': 'tp_owner_user_id'}"/>
                 </group>
             </search>
@@ -77,8 +97,13 @@
         <field name="model">res.partner</field>
         <field name="priority">90</field>
         <field name="arch" type="xml">
-            <form string="Hồ sơ đối tác" class="o_tp_partner_form tp_partner_form">
+            <form string="Hồ sơ CRM" class="o_tp_partner_form tp_partner_form">
                 <header>
+                    <button name="action_tp_partner_archive" type="object" string="Lưu trữ" class="btn-secondary"
+                            invisible="not active or not tp_can_edit_directory or not id"
+                            confirm="Lưu trữ sẽ ẩn hồ sơ khỏi danh sách hoạt động mà vẫn giữ nguyên lịch sử dự án/hợp đồng. Tiếp tục?"/>
+                    <button name="action_tp_partner_unarchive" type="object" string="Khôi phục" class="btn-primary"
+                            invisible="active or not tp_can_edit_directory or not id"/>
                     <field name="tp_cooperation_state" widget="statusbar" options="{'clickable': False}"/>
                 </header>
                 <sheet>
@@ -137,7 +162,7 @@
                         </div>
                     </div>
                     <notebook>
-                        <page string="Thông tin" name="info">
+                        <page string="Thông tin chung" name="info">
                             <group>
                                 <group string="Pháp nhân &amp; Định danh">
                                     <field name="vat" string="Mã số thuế" placeholder="VD: 0101234567"/>
@@ -145,6 +170,9 @@
                                     <field name="website" string="Website" widget="url" placeholder="https://"/>
                                     <field name="category_id" string="Thẻ" widget="many2many_tags"
                                            options="{'color_field': 'color', 'no_create': True}"/>
+                                    <field name="tp_profile_status" widget="badge"
+                                           decoration-success="tp_profile_status == 'complete'"
+                                           decoration-warning="tp_profile_status == 'incomplete'"/>
                                 </group>
                                 <group string="Hợp tác">
                                     <field name="tp_cooperation_state" string="Trạng thái" required="1"/>
@@ -160,7 +188,7 @@
                                     <field name="tp_project_count" string="Số dự án tham gia"/>
                                     <field name="tp_contract_count" string="Số hợp đồng"/>
                                     <field name="tp_subcontract_count" string="Số hồ sơ khoán" invisible="not tp_is_subcontractor"/>
-                                    <field name="tp_evaluation_score" string="Điểm đánh giá" groups="tp_partner.group_partner_editor"
+                                    <field name="tp_evaluation_display" string="Đánh giá" groups="tp_partner.group_partner_editor"
                                            invisible="not tp_is_subcontractor"/>
                                 </group>
                                 <group string="Địa chỉ">
@@ -180,7 +208,12 @@
                                     </field>
                                 </group>
                             </group>
-                            <field name="comment" placeholder="Ghi chú nội bộ về đối tác…"/>
+                            <group string="Ghi chú &amp; Thông tin nguồn">
+                                <field name="tp_source_projects" invisible="not tp_source_projects" readonly="1"/>
+                                <field name="tp_tax_note" groups="tp_partner.group_partner_editor"
+                                       placeholder="Ghi chú nội bộ về hóa đơn, thuế và đối soát…"/>
+                                <field name="comment" string="Ghi chú chung" placeholder="Ghi chú về khách hàng / đối tác…"/>
+                            </group>
                         </page>
                         <page string="Người liên hệ" name="contacts">
                             <field name="child_ids" context="{'default_parent_id': id, 'default_type': 'contact'}">
@@ -190,6 +223,26 @@
                                     <field name="function" string="Chức vụ"/>
                                     <field name="phone" string="Điện thoại" widget="phone"/>
                                     <field name="email" widget="email"/>
+                                    <field name="comment" string="Ghi chú" optional="show"/>
+                                </list>
+                            </field>
+                            <p class="text-muted small mb-0">Người liên hệ gắn trực tiếp với hồ sơ này và không tự động tạo tài khoản hay gửi lời mời hệ thống.</p>
+                        </page>
+                        <page string="Năng lực &amp; tài liệu" name="documents" groups="tp_partner.group_partner_editor">
+                            <group>
+                                <field name="tp_capability_summary" placeholder="Mô tả tóm tắt năng lực chuyên môn, nhân sự, thiết bị thực tế…"/>
+                            </group>
+                            <field name="tp_document_ids" context="{'default_partner_id': id}">
+                                <list editable="bottom" decoration-danger="expiry_state == 'expired'"
+                                      decoration-warning="expiry_state == 'expiring'">
+                                    <field name="doc_type" required="1"/>
+                                    <field name="number"/>
+                                    <field name="issue_date"/>
+                                    <field name="expiry_date"/>
+                                    <field name="expiry_state" widget="badge" decoration-danger="expiry_state == 'expired'"
+                                           decoration-warning="expiry_state == 'expiring'" decoration-success="expiry_state == 'valid'"/>
+                                    <field name="attachment" widget="binary"/>
+                                    <field name="attachment_name" column_invisible="1"/>
                                 </list>
                             </field>
                         </page>
@@ -202,7 +255,7 @@
                                     <field name="reason" string="Căn cứ" optional="show"/>
                                 </list>
                             </field>
-                            <p class="text-muted small mb-0">Lấy từ "Các bên tham gia" của dự án trong KH-KD; chỉ hiện dự án bạn được xem.</p>
+                            <p class="text-muted small mb-0">Chỉ hiển thị bản ghi dự án thật bạn được phép xem; ghi chú "Dự án tham khảo (từ nguồn)" ở tab Thông tin chung không tự tạo bản ghi dự án.</p>
                         </page>
                         <page string="Hợp đồng" name="contracts" groups="tp_core.group_user">
                             <group invisible="not tp_can_read_finance">
@@ -235,23 +288,11 @@
                             </field>
                             <p class="text-muted small mb-0">Lấy từ hồ sơ giao khoán loại "Thầu phụ" trong KH-KD; chỉ hiện dự án bạn được xem. Giá trị khoán xem ở KH-KD theo quyền tài chính.</p>
                         </page>
-                        <page string="Năng lực &amp; tài liệu" name="documents" groups="tp_partner.group_partner_editor">
-                            <field name="tp_document_ids" context="{'default_partner_id': id}">
-                                <list editable="bottom" decoration-danger="expiry_state == 'expired'"
-                                      decoration-warning="expiry_state == 'expiring'">
-                                    <field name="doc_type" required="1"/>
-                                    <field name="number"/>
-                                    <field name="issue_date"/>
-                                    <field name="expiry_date"/>
-                                    <field name="expiry_state" widget="badge" decoration-danger="expiry_state == 'expired'"
-                                           decoration-warning="expiry_state == 'expiring'" decoration-success="expiry_state == 'valid'"/>
-                                    <field name="attachment" widget="binary"/>
-                                    <field name="attachment_name" column_invisible="1"/>
-                                </list>
-                            </field>
-                        </page>
                         <page string="Đánh giá" name="evaluations" groups="tp_partner.group_partner_editor"
                               invisible="not tp_is_subcontractor">
+                            <group>
+                                <field name="tp_evaluation_display" string="Kết quả đánh giá hiện tại" readonly="1"/>
+                            </group>
                             <field name="tp_evaluation_ids" readonly="not tp_can_manage_directory"
                                    context="{'default_partner_id': id}">
                                 <list decoration-danger="score &lt; 3" decoration-success="score &gt;= 4">
@@ -266,6 +307,19 @@
                                 </list>
                             </field>
                             <p class="text-muted small mb-0">Điểm 1–5 theo chất lượng, tiến độ, an toàn, hợp tác. Chỉ lãnh đạo / quản trị thêm hoặc sửa đánh giá.</p>
+                        </page>
+                        <page string="Lịch sử nhập nguồn" name="import_history" groups="tp_partner.group_partner_manager">
+                            <field name="tp_import_line_ids" readonly="1">
+                                <list create="0" delete="0">
+                                    <field name="batch_id" string="Đợt nhập"/>
+                                    <field name="sheet_name" string="Sheet"/>
+                                    <field name="source_row" string="Dòng"/>
+                                    <field name="source_key" string="Mã nguồn"/>
+                                    <field name="action" widget="badge"/>
+                                    <field name="resolution_state" widget="badge" optional="show"/>
+                                    <field name="reason" string="Diễn giải"/>
+                                </list>
+                            </field>
                         </page>
                     </notebook>
                 </sheet>

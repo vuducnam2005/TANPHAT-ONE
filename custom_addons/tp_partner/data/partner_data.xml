@@ -11,8 +11,12 @@
     <!-- Q3 default roles. Codes are stable; names, colours and order are editable. -->
     <data noupdate="1">
         <record id="role_customer" model="tp.partner.role">
-            <field name="name">Khách hàng / Chủ đầu tư</field><field name="code">customer</field>
+            <field name="name">Khách hàng</field><field name="code">customer</field>
             <field name="color">4</field><field name="sequence">10</field>
+        </record>
+        <record id="role_investor" model="tp.partner.role">
+            <field name="name">Chủ đầu tư</field><field name="code">investor</field>
+            <field name="color">5</field><field name="sequence">15</field>
         </record>
         <record id="role_general_contractor" model="tp.partner.role">
             <field name="name">Tổng thầu</field><field name="code">general_contractor</field>
@@ -68,7 +72,7 @@
     </data>
 
     <record id="ir_cron_document_expiry_reminder" model="ir.cron">
-        <field name="name">Khách hàng &amp; Đối tác: nhắc hồ sơ năng lực sắp hết hạn</field>
+        <field name="name">CRM: nhắc hồ sơ năng lực sắp hết hạn</field>
         <field name="model_id" ref="model_tp_partner_document"/>
         <field name="state">code</field>
         <field name="code">model._cron_expiry_reminder()</field>

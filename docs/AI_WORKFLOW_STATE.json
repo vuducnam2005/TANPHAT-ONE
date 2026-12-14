@@ -1,13 +1,13 @@
 {
   "schema_version": 1,
   "scope_version": 1,
-  "updated_at": "2026-12-14T06:09:58.184461+00:00",
-  "last_change_id": "CHG-20261214-003",
-  "code_digest": "ba416e7c96d9a02e746a5284ce720c1badf150f0f686d526117b9ea7e9dbf20a",
-  "code_file_count": 1065,
+  "updated_at": "2026-12-14T07:12:58.333105+00:00",
+  "last_change_id": "CHG-20261214-005",
+  "code_digest": "3d64db9fc8b60a5d3aed924a8fbb7cab13e1beb5387f6c1db9a1f5667ac16acf",
+  "code_file_count": 1066,
   "documentation": {
-    "docs/PROJECT_STATUS.md": "71103cd31b669b7d4a67329c6ea964472fdbb9625940e670aa8cc2d9606bec04",
-    "docs/CHANGELOG.md": "2ea823a3030c9eb9f7c1111450d42a704d6d2fbc5a4ed7f5cea96a52e225c84d",
+    "docs/PROJECT_STATUS.md": "7a112d334ed47df47f1096ae3b88d5f2d9da46622eff3cec9daefaed4567e3cf",
+    "docs/CHANGELOG.md": "2aaffc398a8964049d0401c601faa138b4265da292e71e45502fa806f70bd042",
     "AGENTS.md": "eb518037e41db38cc7925b0ed2123f4539f36714bfd1f7a93fa1dd9a82b32124",
     "README_TANPHAT.md": "405fa341eb32b5cfa3d590f5ba8c68dc181026c7cfc2a851dbfd37fb27bc9bf2",
     "docs/AI_CHANGE_WORKFLOW.md": "4ddfe38288530a0998e9e298d567046a8365281eb59d3c5f0cb7573d3949992d",
@@ -20,11 +20,6 @@
     "docs/architecture/TP_PRODUCT_NAMING.md": "fee6aa742efdf781e2aa78ae3110630aac25b36e179b650dbe330e0577636e5c"
   },
   "reported_checks": [
-    "git diff --check PASS; ruff F,E9 PASS on new tooling (4 pre-existing in tp_request)",
-    "tp_tanphat_test: rename 236/objects 3345/metadata 95, postcheck clean, snapshot md5 equal, idempotent rerun",
-    "tp_tanphat_dev: baseline upgrade then rename 155, not_applicable 81, snapshot equal",
-    "rollback rehearsal reverse-apply -> baseline tests -> forward: md5 equal",
-    "Odoo tests 802: 18F+16E pre-existing/env (same on baseline 467ae756); auth_session 8/8, backup_restore 10/10, env_ops_guards 5/5",
-    "rebased on CRM-003: reverse -> upgrade 22 modules clean; /tp_partner,/tp_branding,/tp_web_home 100 tests, 5 pre-existing title + 1 CRM-003 test bug"
+    "DEV tp_tanphat_review: TestBrandUrls 15/15, tp_partner 35/35 (incl. TestPartnerImport 3/3), tp_web_home 18/18 -> 68/68 PASS; Playwright 1920/1366/768/390/360px 0px overflow 0 errors; S04.xlsm zero-write preview to_create=0 to_link=223"
   ]
 }

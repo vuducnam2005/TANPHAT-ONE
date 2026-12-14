@@ -17,11 +17,16 @@ from odoo.fields import Domain
 from odoo.tools.safe_eval import safe_eval
 
 from .partner_document import DOCUMENT_TYPES, EXPIRY_WARNING_DAYS
-from .partner_role import ROLE_CONSULTANT, ROLE_CUSTOMER, ROLE_SUBCONTRACTOR, ROLE_SUPPLIER
+from .partner_role import (
+    PARTNER_GROUP_ROLES,
+    ROLE_CUSTOMER,
+    ROLE_INVESTOR,
+    ROLE_SUBCONTRACTOR,
+)
 from .res_partner import COOPERATION_STATES, DIRECTORY_CONTEXT, directory_domain
 
 PERIODS = ("month", "quarter", "year", "custom")
-KPI_KEYS = ("active", "customer", "subcontractor", "supplier", "documents", "activities")
+KPI_KEYS = ("total", "customer", "partner", "subcontractor", "investor", "attention", "documents", "activities")
 SEGMENT_KINDS = ("role", "specialty", "province", "watch")
 TABLE_ROWS = 5
 RECENT_ROWS = 10
@@ -97,13 +102,15 @@ class PartnerDashboard(models.Model):
         limit = today + timedelta(days=EXPIRY_WARNING_DAYS)
         doc_scope = Domain("partner_id", "any", scope) & Domain("expiry_date", "!=", False)
         return {
-            "active": ("res.partner", scope & Domain("tp_cooperation_state", "=", "active")),
+            "total": ("res.partner", scope),
             "customer": ("res.partner", scope & Domain("tp_partner_role_ids.code", "=", ROLE_CUSTOMER)),
+            "partner": ("res.partner", scope & Domain("tp_partner_role_ids.code", "in", list(PARTNER_GROUP_ROLES))),
             "subcontractor": ("res.partner", scope & Domain("tp_partner_role_ids.code", "=", ROLE_SUBCONTRACTOR)),
-            "supplier": ("res.partner", scope & Domain("tp_partner_role_ids.code", "in", [ROLE_SUPPLIER, ROLE_CONSULTANT])),
+            "investor": ("res.partner", scope & Domain("tp_partner_role_ids.code", "=", ROLE_INVESTOR)),
+            "attention": ("res.partner", scope & Domain("tp_is_missing_info", "=", True)),
             "documents": ("tp.partner.document", doc_scope & Domain("expiry_date", "<=", limit)),
             "activities": ("mail.activity", Domain([
-                ("res_model", "=", "res.partner"), ("date_deadline", "<", today),
+                ("res_model", "=", "res.partner"), ("date_deadline", "<=", today),
                 ("res_id", "in", self.search(scope).ids),
             ])),
         }
@@ -135,21 +142,34 @@ class PartnerDashboard(models.Model):
                 return None
 
         cards = []
+        today = fields.Date.context_today(self)
+        unresolved_pending = 0
+        if manager and "tp.partner.import.line" in self.env:
+            unresolved_pending = self.env["tp.partner.import.line"].sudo().search_count([
+                ("batch_id.state", "=", "applied"),
+                ("action", "=", "unresolved"),
+                ("resolution_state", "=", "pending"),
+            ])
         for key in KPI_KEYS:
             if not self._tp_dash_can(key):
                 cards.append({"key": key, "access": False})
                 continue
             value = count(key)
             card = {"key": key, "access": value is not None, "value": value}
-            if key == "active" and value is not None:
+            if key == "total" and value is not None:
                 card["new_in_period"] = self.search_count(
                     scope & Domain("create_date", ">=", start_dt) & Domain("create_date", "<", end_dt))
+                card["active_count"] = self.search_count(scope & Domain("tp_cooperation_state", "=", "active"))
             if key == "subcontractor" and value is not None and editor:
                 card["avg_score"] = self._tp_dash_avg_score(domains["subcontractor"][1])
+            if key == "attention" and value is not None and manager:
+                card["unresolved_pending"] = unresolved_pending
             if key == "documents" and value is not None:
-                today = fields.Date.context_today(self)
                 card["expired"] = self.env["tp.partner.document"].search_count(
                     domains["documents"][1] & Domain("expiry_date", "<", today))
+            if key == "activities" and value is not None:
+                card["overdue"] = self.env["mail.activity"].search_count(
+                    domains["activities"][1] & Domain("date_deadline", "<", today))
             cards.append(card)
 
         total = self.search_count(directory_domain())
@@ -177,7 +197,9 @@ class PartnerDashboard(models.Model):
                 "provinces": self._tp_dash_provinces(scope),
             },
             "tables": {
+                "missing": self._tp_dash_missing_table(domains["attention"][1]),
                 "documents": self._tp_dash_documents_table(domains["documents"][1]) if editor else {"access": False},
+                "unresolved": self._tp_dash_unresolved_table() if manager else {"access": False},
                 "watch": self._tp_dash_watch_table(scope) if manager else {"access": False},
                 "top": self._tp_dash_top_table(scope, finance),
             },
@@ -255,7 +277,48 @@ class PartnerDashboard(models.Model):
             "none": self.search_count(scope & Domain("state_id", "=", False)),
         }
 
-    # ------------------------------------------------------------------ tables (P3)
+    # ------------------------------------------------------------------ tables (P3 / CRM-003)
+    @api.model
+    def _tp_dash_missing_table(self, domain):
+        partners = self.search(domain, order="write_date desc, id desc", limit=TABLE_ROWS)
+        rows = []
+        for p in partners:
+            gaps = []
+            if not (p.phone or "").strip() and not (p.email or "").strip() and not p.tp_main_contact_id:
+                gaps.append("Thiếu liên hệ")
+            if p.tp_is_subcontractor and not p.tp_specialty_ids:
+                gaps.append("Thiếu lĩnh vực")
+            rows.append({
+                "id": p.id,
+                "code": p.tp_partner_code or "",
+                "name": p.display_name,
+                "gap": ", ".join(gaps) or "Cần bổ sung",
+            })
+        return {"access": True, "total": self.search_count(domain), "rows": rows}
+
+    @api.model
+    def _tp_dash_unresolved_table(self):
+        if "tp.partner.import.line" not in self.env:
+            return {"access": True, "total": 0, "rows": []}
+        Line = self.env["tp.partner.import.line"].sudo()
+        domain = [("batch_id.state", "=", "applied"), ("action", "=", "unresolved"), ("resolution_state", "=", "pending")]
+        lines = Line.search(domain, order="id asc", limit=TABLE_ROWS)
+        return {
+            "access": True,
+            "total": Line.search_count(domain),
+            "rows": [
+                {
+                    "id": l.id,
+                    "batch_code": l.batch_id.batch_code,
+                    "source_key": l.source_key or "",
+                    "source_name": l.source_name or "",
+                    "sheet_name": l.sheet_name or "",
+                    "source_row": l.source_row or 0,
+                }
+                for l in lines
+            ],
+        }
+
     @api.model
     def _tp_dash_documents_table(self, domain):
         Doc = self.env["tp.partner.document"]
@@ -373,18 +436,25 @@ class PartnerDashboard(models.Model):
         # Each card opens the screen of its sidebar leaf (same filters, role chips and URL),
         # narrowed to exactly the domain that was counted.
         xmlid = {
-            "active": "tp_partner.action_partners",
+            "total": "tp_partner.action_partners",
             "customer": "tp_partner.action_partners_customer",
+            "partner": "tp_partner.action_partners_collaborators",
             "subcontractor": "tp_partner.action_partners_subcontractor",
-            "supplier": "tp_partner.action_partners_supplier",
+            "investor": "tp_partner.action_partners_investor",
+            "attention": "tp_partner.action_partners",
             "documents": "tp_partner.action_documents",
             "activities": "tp_partner.action_partner_activities",
         }[key]
         action = self.env["ir.actions.actions"]._for_xml_id(xmlid)
         labels = {
-            "active": "Đối tác đang hợp tác", "customer": "Khách hàng / Chủ đầu tư",
-            "subcontractor": "Nhà thầu phụ", "supplier": "Nhà cung cấp & Tư vấn",
-            "documents": "Hồ sơ năng lực sắp / đã hết hạn", "activities": "Việc cần làm quá hạn",
+            "total": "Tất cả hồ sơ CRM",
+            "customer": "Khách hàng",
+            "partner": "Đối tác",
+            "subcontractor": "Nhà thầu phụ",
+            "investor": "Chủ đầu tư",
+            "attention": "Hồ sơ cần bổ sung thông tin",
+            "documents": "Hồ sơ năng lực sắp / đã hết hạn",
+            "activities": "Việc cần làm đến hạn / quá hạn",
         }
         context = safe_eval(action.get("context") or "{}", {"uid": self.env.uid})
         for name in list(context):
@@ -441,8 +511,26 @@ class PartnerDashboard(models.Model):
         return action
 
     @api.model
+    def action_tp_partner_open_unresolved(self, line_id=None):
+        """Open the unresolved Excel reconciliation list (or one specific line) for managers."""
+        if not self._tp_is_manager():
+            raise AccessError(self.env._("Chỉ lãnh đạo hoặc quản trị được mở danh sách dòng đối chiếu."))
+        action = self.env["ir.actions.actions"]._for_xml_id("tp_partner.action_import_unresolved")
+        if line_id:
+            line = self.env["tp.partner.import.line"].browse(int(line_id)).exists()
+            if line:
+                form_id = self.env.ref("tp_partner.partner_import_line_form").id
+                action.update({
+                    "res_id": line.id,
+                    "view_mode": "form",
+                    "views": [[form_id, "form"]],
+                    "target": "current",
+                })
+        return action
+
+    @api.model
     def action_tp_partner_open_record(self, partner_id):
-        """Open one directory partner in the profile form (/app/doi-tac/<id>)."""
+        """Open one directory partner in the profile form (/app/crm/<id>)."""
         partner = self.browse(int(partner_id)).exists()
         if not partner or not partner.tp_in_directory:
             raise UserError(self.env._("Đối tác không còn trong danh bạ."))

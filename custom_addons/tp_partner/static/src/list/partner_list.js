@@ -1,4 +1,4 @@
-import { Component, proxy, useProps } from "@odoo/owl";
+import { Component, onWillDestroy, proxy, useProps } from "@odoo/owl";
 import { registry } from "@web/core/registry";
 import { user } from "@web/core/user";
 import { useBus, useService } from "@web/core/utils/hooks";
@@ -28,10 +28,16 @@ export class TpPartnerTableTools extends Component {
 
     setup() {
         PT_COLUMN_PREFIXES.add(this.columnPrefix);
+        this.alive = true;
+        onWillDestroy(() => {
+            this.alive = false;
+        });
         this.state = proxy({ busy: false, canExport: false });
         useBus(this.env.searchModel, "update", () => render(this));
         user.hasGroup("base.group_allow_export").then((allowed) => {
-            this.state.canExport = allowed;
+            if (this.alive) {
+                this.state.canExport = allowed;
+            }
         });
     }
     get controller() {
@@ -146,16 +152,27 @@ export class TpPartnerRoleHeader extends Component {
 
     setup() {
         this.orm = useService("orm");
+        this.alive = true;
+        this.seq = 0;
+        onWillDestroy(() => {
+            this.alive = false;
+        });
         this.state = proxy({ roles: null, failed: false });
         useBus(this.env.searchModel, "update", () => render(this));
         this.load();
     }
     async load() {
+        const seq = ++this.seq;
         try {
-            this.state.roles = await this.orm.call("res.partner", "get_tp_partner_role_counts", [this.props.controller.props.domain || []]);
-            this.state.failed = false;
+            const roles = await this.orm.call("res.partner", "get_tp_partner_role_counts", [this.props.controller.props.domain || []]);
+            if (this.alive && seq === this.seq) {
+                this.state.roles = roles;
+                this.state.failed = false;
+            }
         } catch {
-            this.state.failed = true;
+            if (this.alive && seq === this.seq) {
+                this.state.failed = true;
+            }
         }
     }
     filterItem(role) {

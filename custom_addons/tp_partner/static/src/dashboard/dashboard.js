@@ -7,14 +7,16 @@ import { session } from "@web/session";
 import { ptPrefs } from "../prefs";
 import { TpPartnerPrefs } from "../sidebar/sidebar";
 
-/** Display order and look of the six KPI cards (numbers and rights come from the server). */
+/** Display order and look of the eight CRM KPI cards (numbers and rights come from the server). */
 export const CARD_META = {
-    active: { label: "Đối tác đang hợp tác", icon: "handshake", tone: "blue" },
-    customer: { label: "Khách hàng / Chủ đầu tư", icon: "business", tone: "teal" },
+    total: { label: "Tổng hồ sơ", icon: "groups", tone: "blue" },
+    customer: { label: "Khách hàng", icon: "business", tone: "teal" },
+    partner: { label: "Đối tác", icon: "handshake", tone: "purple" },
     subcontractor: { label: "Nhà thầu phụ", icon: "factory", tone: "amber" },
-    supplier: { label: "Nhà cung cấp & Tư vấn", icon: "inventory_2", tone: "purple" },
+    investor: { label: "Chủ đầu tư", icon: "account_balance", tone: "indigo" },
+    attention: { label: "Cần bổ sung", icon: "fact_check", tone: "slate" },
     documents: { label: "Hồ sơ năng lực sắp hết hạn", icon: "description", tone: "orange" },
-    activities: { label: "Việc cần làm quá hạn", icon: "event_busy", tone: "red" },
+    activities: { label: "Việc đến hạn / quá hạn", icon: "event_busy", tone: "red" },
 };
 const PERIOD_LABELS = { month: "tháng này", quarter: "quý này", year: "năm nay", custom: "kỳ đã chọn" };
 export const PERIOD_OPTIONS = [
@@ -32,8 +34,6 @@ export function tagColor(index) {
     return TAG_COLORS[(Number(index) || 0) % TAG_COLORS.length];
 }
 const FEED_ICONS = { create: "person_add", state: "swap_horiz", evaluation: "star", document: "description" };
-const DONUT_GAP = 0.8;
-const DONUT_MIN = 2.5;
 const NUMBER = new Intl.NumberFormat("vi-VN");
 const SCORE = new Intl.NumberFormat("vi-VN", { minimumFractionDigits: 1, maximumFractionDigits: 2 });
 
@@ -184,28 +184,19 @@ export class TpPartnerDashboard extends Component {
         return value === null || value === undefined ? "—" : SCORE.format(value);
     }
     percent(value, total) {
-        return total ? `${Math.round((value * 100) / total)}%` : "0%";
+        if (!total || !value) {
+            return "0%";
+        }
+        const pct = Math.round((value * 100) / total);
+        return pct === 0 ? "<1%" : `${pct}%`;
     }
 
-    /** Visual arcs only (pathLength 100), as the KD Overview donut; legend shows exact counts. */
-    donut(parts) {
-        const live = parts.filter((p) => p.value > 0);
-        const total = live.reduce((sum, p) => sum + p.value, 0);
-        if (!total) {
-            return [];
+    /** Horizontal role bars: percentages are relative to unique directory total (roles can overlap). */
+    roleBarWidth(value, total) {
+        if (!total || !value) {
+            return "0%";
         }
-        const small = live.filter((p) => (p.value * 100) / total < DONUT_MIN);
-        const bigTotal = total - small.reduce((sum, p) => sum + p.value, 0);
-        const room = 100 - small.length * DONUT_MIN;
-        const gap = live.length > 1 ? DONUT_GAP : 0;
-        let start = 0;
-        return live.map((p) => {
-            const arc = small.includes(p) ? DONUT_MIN : (p.value * room) / (bigTotal || 1);
-            const len = Math.max(arc - gap, 0.4);
-            const slice = { ...p, dash: `${len.toFixed(3)} ${(100 - len).toFixed(3)}`, offset: (-start).toFixed(3) };
-            start += arc;
-            return slice;
-        });
+        return `${Math.min(100, Math.max((value * 100) / total, 2))}%`;
     }
 
     /** Stacked monthly columns: one segment per role, heights on a shared scale. */
@@ -239,6 +230,10 @@ export class TpPartnerDashboard extends Component {
 
     async openRecord(partnerId) {
         await this.runAction(() => this.orm.call("res.partner", "action_tp_partner_open_record", [partnerId]));
+    }
+
+    async openUnresolved(lineId = false) {
+        await this.runAction(() => this.orm.call("res.partner", "action_tp_partner_open_unresolved", [lineId || false]));
     }
 
     async openKpiKey(key) {
@@ -288,6 +283,9 @@ export class TpPartnerDashboard extends Component {
         if (card.key === "activities" && card.access) {
             return card.value ? "red" : "muted";
         }
+        if (card.key === "attention" && card.access) {
+            return card.value || card.unresolved_pending ? "orange" : "muted";
+        }
         return card.meta.tone;
     }
 
@@ -296,18 +294,30 @@ export class TpPartnerDashboard extends Component {
             return "Không có quyền";
         }
         switch (card.key) {
-            case "active":
-                return `+${card.new_in_period || 0} mới trong ${this.periodLabel}`;
+            case "total":
+                return `${this.fmt(card.active_count)} đang hợp tác · +${this.fmt(card.new_in_period)} mới (${this.periodLabel})`;
+            case "customer":
+                return "Bên đặt dịch vụ của TPD";
+            case "partner":
+                return "Tổng thầu, liên danh, NCC, tư vấn";
             case "subcontractor":
-                return card.avg_score ? `Điểm đánh giá TB ${this.score(card.avg_score)}/5` : "Theo vai trò Nhà thầu phụ";
+                if (this.state.data?.rights?.editor) {
+                    return card.avg_score ? `Điểm đánh giá TB ${this.score(card.avg_score)}/5` : "Chưa đánh giá";
+                }
+                return "Tổ chức & cá nhân thầu phụ";
+            case "investor":
+                return "Có thể đồng thời là Khách hàng";
+            case "attention":
+                if (card.unresolved_pending) {
+                    return `Thiếu thông tin · ${card.unresolved_pending} dòng chờ đối chiếu`;
+                }
+                return "Thiếu liên hệ hoặc lĩnh vực";
             case "documents":
                 return card.expired ? `${card.expired} hồ sơ đã quá hạn` : "Trong 30 ngày tới";
             case "activities":
-                return "Trên hồ sơ đối tác";
-            case "customer":
-                return "Theo vai trò Khách hàng / CĐT";
+                return card.overdue ? `${card.overdue} việc đã quá hạn` : "Đến hạn hôm nay / quá hạn";
             default:
-                return "Nhà cung cấp và đơn vị tư vấn";
+                return "";
         }
     }
 

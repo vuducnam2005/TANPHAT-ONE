@@ -146,5 +146,5 @@ Không chạy ghi thử hàng loạt trên production.
 |---|---|---|---|---|
 | Laptop `tp_tanphat_test` (18079) | 18.1 | 239 / 770 → 237 / 768 (−2 legacy; còn `tp_meeting_employee_rel` rác cục bộ) | rename 236, objects 3345, metadata 95; snapshot 6012 dòng trùng khớp; idempotent; diễn tập rollback đạt | CHG-20261214-003 |
 | Laptop `tp_tanphat_dev` (18069) | 18.1 | 164 / 663 → 155 / 651 (17 bảng do migration baseline DB-SLIM-001/ATT-PRUNE-001 xóa) | nâng baseline rồi rename 155, `not_applicable` 81; snapshot 3101 dòng trùng khớp | CHG-20261214-003 |
-| DEV/REVIEW `tp_tanphat_review` | 16.9 | 238 / 769 → xem biên nhận | preflight: rename 236, conflict 0 | CHG kế tiếp |
-| Production `tp_tanphat_dev` | 16.9 | 238 / 769 → xem biên nhận | preflight: rename 236, conflict 0 | CHG kế tiếp |
+| DEV/REVIEW `tp_tanphat_review` | 16.9 | 238 / 769 → 237 / 768 | rename 237 (gồm wizard CRM-003), objects 2212, metadata 95; snapshot 7845 dòng trùng khớp; ORM smoke 189 OK | CHG-20261214-004 |
+| Production `tp_tanphat_dev` (`rel-20261214-002 / a1fc6051`) | 16.9 | 238 / 769 → 236 / 767 | rename 236, `not_applicable` 1, objects 2203, metadata 95; snapshot 9546 dòng trùng khớp (trừ bảng phiên đăng nhập đang chạy); health 200 | CHG-20261214-004 |

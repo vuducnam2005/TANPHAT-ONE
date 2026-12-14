@@ -18,7 +18,7 @@ class TestPartnerDashboard(PartnerCommon):
     def setUpClass(cls):
         super().setUpClass()
         today = fields.Date.today()
-        cls.customer = cls._partner("PT Dash customer", roles=("customer",), user=cls.leader)
+        cls.customer = cls._partner("PT Dash customer", roles=("customer", "investor"), user=cls.leader)
         cls.customer.tp_cooperation_state = "active"
         cls.sub = cls._partner("PT Dash sub", roles=("subcontractor", "supplier"), user=cls.editor)
         cls.sub.tp_cooperation_state = "active"
@@ -45,18 +45,24 @@ class TestPartnerDashboard(PartnerCommon):
         cards = self.cards(self.leader, owner="all")
         Partner = self.env["res.partner"].with_user(self.leader)
         base = directory_domain()
-        self.assertEqual(cards["active"]["value"], Partner.search_count(base & Domain([("tp_cooperation_state", "=", "active")])))
+        self.assertEqual(cards["total"]["value"], Partner.search_count(base))
+        self.assertEqual(cards["total"]["active_count"], Partner.search_count(base & Domain([("tp_cooperation_state", "=", "active")])))
         self.assertEqual(cards["customer"]["value"], Partner.search_count(base & Domain([("tp_partner_role_ids.code", "=", "customer")])))
+        self.assertEqual(cards["partner"]["value"], Partner.search_count(
+            base & Domain([("tp_partner_role_ids.code", "in", ["general_contractor", "consortium", "supplier", "consultant"])])))
         self.assertEqual(cards["subcontractor"]["value"], Partner.search_count(base & Domain([("tp_partner_role_ids.code", "=", "subcontractor")])))
-        self.assertEqual(cards["supplier"]["value"], Partner.search_count(
-            base & Domain([("tp_partner_role_ids.code", "in", ["supplier", "consultant"])])))
+        self.assertEqual(cards["investor"]["value"], Partner.search_count(base & Domain([("tp_partner_role_ids.code", "=", "investor")])))
+        self.assertEqual(cards["attention"]["value"], Partner.search_count(base & Domain([("tp_is_missing_info", "=", True)])))
+        # Multi-role overlap: total unique records must NOT equal blind sum of role counts
+        role_sum = cards["customer"]["value"] + cards["partner"]["value"] + cards["subcontractor"]["value"] + cards["investor"]["value"]
+        self.assertGreater(role_sum, cards["total"]["value"])
         limit = fields.Date.today() + timedelta(days=30)
         docs = self.env["tp.partner.document"].search(
             [("expiry_date", "<=", limit), ("partner_id", "in", Partner.search(base).ids)])
         self.assertEqual(cards["documents"]["value"], len(docs))
         self.assertEqual(cards["documents"]["expired"], len(docs.filtered(lambda d: d.expiry_date < fields.Date.today())))
         self.assertGreaterEqual(cards["activities"]["value"], 1)
-        self.assertGreaterEqual(cards["active"]["new_in_period"], 2)
+        self.assertGreaterEqual(cards["total"]["new_in_period"], 3)
 
     def test_owner_rule(self):
         self.assertEqual(self.dash(self.leader)["owner_mode"], "all")
@@ -72,7 +78,7 @@ class TestPartnerDashboard(PartnerCommon):
     def test_filters(self):
         role = self.role["consultant"]
         cards = self.cards(self.leader, role_id=role.id)
-        self.assertEqual(cards["supplier"]["value"], self.env["res.partner"].search_count(
+        self.assertEqual(cards["partner"]["value"], self.env["res.partner"].search_count(
             directory_domain() & Domain([("tp_partner_role_ids", "in", role.ids)])))
         self.assertEqual(cards["customer"]["value"], 0)
         period = self.dash(self.leader, period="custom", date_from="2026-01-01", date_to="2026-03-31")["period"]
@@ -84,14 +90,17 @@ class TestPartnerDashboard(PartnerCommon):
     def test_viewer_payload_hides_restricted_cards(self):
         payload = self.dash(self.viewer)
         cards = {c["key"]: c for c in payload["cards"]}
-        for key in ("active", "customer", "subcontractor", "supplier"):
+        for key in ("total", "customer", "partner", "subcontractor", "investor", "attention"):
             self.assertTrue(cards[key]["access"], key)
             self.assertIsInstance(cards[key]["value"], int)
         for key in ("documents", "activities"):
             self.assertEqual(cards[key], {"key": key, "access": False})
+        self.assertEqual(payload["tables"]["documents"], {"access": False})
+        self.assertEqual(payload["tables"]["unresolved"], {"access": False})
+        self.assertEqual(payload["tables"]["watch"], {"access": False})
         self.assertEqual(payload["rights"], {"editor": False, "manager": False, "create": False, "finance": False})
         text = str(payload)
-        for secret in ("value_total", "contract_value", "evaluation", "score"):
+        for secret in ("value_total", "contract_value", "evaluation", "score", "tax_note"):
             self.assertNotIn(secret, text)
 
     def test_drilldown_opens_the_counted_domain(self):

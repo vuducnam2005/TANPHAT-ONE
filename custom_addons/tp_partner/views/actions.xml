@@ -3,14 +3,14 @@
     <!-- CRM-002: every directory action carries tp_partner_directory (records created there join the
          directory and get a DT-xxxx code) and the sidebar leaf hint tp_partner_leaf. -->
     <record id="action_dashboard" model="ir.actions.client">
-        <field name="name">Tổng quan Khách hàng &amp; Đối tác</field>
+        <field name="name">Tổng quan CRM</field>
         <field name="tag">tp_partner.dashboard</field>
         <field name="path">doi-tac</field>
         <field name="context">{'tp_partner_leaf': 'tp_partner.menu_overview'}</field>
     </record>
 
     <record id="action_partners" model="ir.actions.act_window">
-        <field name="name">Tất cả đối tác</field>
+        <field name="name">Tất cả hồ sơ</field>
         <field name="path">doi-tac-danh-ba</field>
         <field name="res_model">res.partner</field>
         <field name="view_mode">list,form</field>
@@ -21,13 +21,13 @@
             Command.create({'sequence': 1, 'view_mode': 'list', 'view_id': ref('partner_directory_list')}),
             Command.create({'sequence': 2, 'view_mode': 'form', 'view_id': ref('partner_directory_form')})]"/>
         <field name="help" type="html">
-            <p class="o_view_nocontent_smiling_face">Chưa có đối tác nào.</p>
-            <p>Bấm <b>Mới</b> để thêm đối tác; mã DT-xxxx được cấp khi lưu.</p>
+            <p class="o_view_nocontent_smiling_face">Chưa có hồ sơ CRM nào.</p>
+            <p>Bấm <b>Mới</b> để thêm khách hàng, đối tác, nhà thầu phụ hoặc chủ đầu tư; mã DT-xxxx được cấp khi lưu.</p>
         </field>
     </record>
 
     <record id="action_partners_customer" model="ir.actions.act_window">
-        <field name="name">Khách hàng / Chủ đầu tư</field>
+        <field name="name">Khách hàng</field>
         <field name="path">doi-tac-khach-hang</field>
         <field name="res_model">res.partner</field>
         <field name="view_mode">list,form</field>
@@ -38,8 +38,42 @@
             Command.create({'sequence': 1, 'view_mode': 'list', 'view_id': ref('partner_directory_list')}),
             Command.create({'sequence': 2, 'view_mode': 'form', 'view_id': ref('partner_directory_form')})]"/>
         <field name="help" type="html">
-            <p class="o_view_nocontent_smiling_face">Chưa có khách hàng / chủ đầu tư nào.</p>
-            <p>Bấm <b>Mới</b> để thêm đối tác; mã DT-xxxx được cấp khi lưu.</p>
+            <p class="o_view_nocontent_smiling_face">Chưa có khách hàng nào.</p>
+            <p>Bấm <b>Mới</b> để thêm khách hàng; mã DT-xxxx được cấp khi lưu.</p>
+        </field>
+    </record>
+
+    <record id="action_partners_collaborators" model="ir.actions.act_window">
+        <field name="name">Đối tác</field>
+        <field name="path">crm-doi-tac</field>
+        <field name="res_model">res.partner</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('tp_partner_code', '!=', False), ('parent_id', '=', False), ('tp_is_internal', '=', False), ('tp_partner_role_ids.code', 'in', ['general_contractor', 'consortium', 'supplier', 'consultant'])]</field>
+        <field name="context">{'tp_partner_directory': True, 'tp_filter_profile': 'partner_directory', 'tp_partner_leaf': 'tp_partner.menu_partners_collaborators', 'tp_partner_default_roles': ['general_contractor']}</field>
+        <field name="search_view_id" ref="partner_directory_search"/>
+        <field name="view_ids" eval="[Command.clear(),
+            Command.create({'sequence': 1, 'view_mode': 'list', 'view_id': ref('partner_directory_list')}),
+            Command.create({'sequence': 2, 'view_mode': 'form', 'view_id': ref('partner_directory_form')})]"/>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Chưa có đối tác hợp tác nào (tổng thầu, liên danh, nhà cung cấp, tư vấn).</p>
+            <p>Bấm <b>Mới</b> để thêm đối tác; một hồ sơ có thể mang nhiều vai trò mà không cần tạo trùng.</p>
+        </field>
+    </record>
+
+    <record id="action_partners_investor" model="ir.actions.act_window">
+        <field name="name">Chủ đầu tư</field>
+        <field name="path">crm-chu-dau-tu</field>
+        <field name="res_model">res.partner</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('tp_partner_code', '!=', False), ('parent_id', '=', False), ('tp_is_internal', '=', False), ('tp_partner_role_ids.code', '=', 'investor')]</field>
+        <field name="context">{'tp_partner_directory': True, 'tp_filter_profile': 'partner_directory', 'tp_partner_leaf': 'tp_partner.menu_partners_investor', 'tp_partner_default_roles': ['investor']}</field>
+        <field name="search_view_id" ref="partner_directory_search"/>
+        <field name="view_ids" eval="[Command.clear(),
+            Command.create({'sequence': 1, 'view_mode': 'list', 'view_id': ref('partner_directory_list')}),
+            Command.create({'sequence': 2, 'view_mode': 'form', 'view_id': ref('partner_directory_form')})]"/>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Chưa có chủ đầu tư nào.</p>
+            <p>Một chủ đầu tư có thể đồng thời giữ vai trò Khách hàng trên cùng một hồ sơ CRM.</p>
         </field>
     </record>
 
@@ -128,15 +162,48 @@
     </record>
 
     <record id="action_documents" model="ir.actions.act_window">
-        <field name="name">Hồ sơ năng lực sắp hết hạn</field>
+        <field name="name">Hồ sơ năng lực</field>
         <field name="path">doi-tac-ho-so-nang-luc</field>
         <field name="res_model">tp.partner.document</field>
         <field name="view_mode">list,form</field>
-        <field name="context">{'search_default_q_attention': 1, 'tp_filter_profile': 'partner_documents', 'tp_partner_leaf': 'tp_partner.menu_documents'}</field>
+        <field name="context">{'tp_filter_profile': 'partner_documents', 'tp_partner_leaf': 'tp_partner.menu_documents'}</field>
         <field name="search_view_id" ref="partner_document_search"/>
         <field name="help" type="html">
-            <p class="o_view_nocontent_smiling_face">Không có tài liệu năng lực nào sắp hết hạn.</p>
-            <p>Tài liệu được thêm ở tab <b>Năng lực &amp; tài liệu</b> của hồ sơ đối tác.</p>
+            <p class="o_view_nocontent_smiling_face">Chưa có tài liệu năng lực nào.</p>
+            <p>Tài liệu được thêm ở tab <b>Năng lực &amp; tài liệu</b> của hồ sơ CRM.</p>
+        </field>
+    </record>
+
+    <record id="action_import_batches" model="ir.actions.act_window">
+        <field name="name">Nhập Excel / Các đợt nhập</field>
+        <field name="path">crm-nhap-du-lieu</field>
+        <field name="res_model">tp.partner.import.batch</field>
+        <field name="view_mode">list,form</field>
+        <field name="context">{'tp_partner_leaf': 'tp_partner.menu_import_batches', 'create': False}</field>
+        <field name="search_view_id" ref="partner_import_batch_search"/>
+        <field name="view_ids" eval="[Command.clear(),
+            Command.create({'sequence': 1, 'view_mode': 'list', 'view_id': ref('partner_import_batch_list')}),
+            Command.create({'sequence': 2, 'view_mode': 'form', 'view_id': ref('partner_import_batch_form')})]"/>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Chưa có đợt nhập Excel nào.</p>
+            <p>Bấm <b>Nhập tệp Excel</b> để xem trước và nhập dữ liệu an toàn, có truy vết nguồn.</p>
+        </field>
+    </record>
+
+    <record id="action_import_unresolved" model="ir.actions.act_window">
+        <field name="name">Dòng cần đối chiếu</field>
+        <field name="path">crm-doi-chieu</field>
+        <field name="res_model">tp.partner.import.line</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('action', '=', 'unresolved')]</field>
+        <field name="context">{'search_default_q_pending': 1, 'tp_partner_leaf': 'tp_partner.menu_import_unresolved', 'create': False}</field>
+        <field name="search_view_id" ref="partner_import_line_search"/>
+        <field name="view_ids" eval="[Command.clear(),
+            Command.create({'sequence': 1, 'view_mode': 'list', 'view_id': ref('partner_import_line_list')}),
+            Command.create({'sequence': 2, 'view_mode': 'form', 'view_id': ref('partner_import_line_form')})]"/>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Không còn dòng nguồn nào đang chờ đối chiếu.</p>
+            <p>Mọi dòng trùng tên hoặc mơ hồ khi nhập Excel sẽ xuất hiện tại đây để lãnh đạo đối chiếu thủ công.</p>
         </field>
     </record>
 

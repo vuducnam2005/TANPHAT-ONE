@@ -8,22 +8,22 @@
 
             <header class="o_tp_pd_head">
                 <div class="o_tp_pd_heading">
-                    <h1>Tổng quan Khách hàng &amp; Đối tác</h1>
+                    <h1>CRM</h1>
                     <p class="o_tp_pd_sub">
-                        <t t-if="d">Cập nhật lúc <b t-out="d.updated_at"/> · trong phạm vi quyền của bạn</t>
-                        <t t-else="">Số liệu trong phạm vi quyền của bạn</t>
+                        Quản lý khách hàng, đối tác và các bên hợp tác
+                        <t t-if="d"> · cập nhật lúc <b t-out="d.updated_at"/></t>
                     </p>
                 </div>
-                <div class="o_tp_pd_toolbar" role="toolbar" aria-label="Thao tác Tổng quan">
+                <div class="o_tp_pd_toolbar" role="toolbar" aria-label="Thao tác Tổng quan CRM">
                     <div t-if="d and d.owner_mode and d.rights.manager" class="o_tp_partner_seg" role="radiogroup" aria-label="Người phụ trách">
                         <button type="button" role="radio" t-att-aria-checked="(d.owner_mode === 'me') ? 'true' : 'false'"
                                 t-att-class="{'is-on': d.owner_mode === 'me'}" t-on-click="() => this.setFilter('owner', 'me')">Tôi</button>
                         <button type="button" role="radio" t-att-aria-checked="(d.owner_mode === 'all') ? 'true' : 'false'"
                                 t-att-class="{'is-on': d.owner_mode === 'all'}" t-on-click="() => this.setFilter('owner', 'all')">Tất cả</button>
                     </div>
-                    <span t-elif="d and d.owner_mode === 'me'" class="o_tp_pd_scope">Đối tác tôi phụ trách</span>
+                    <span t-elif="d and d.owner_mode === 'me'" class="o_tp_pd_scope">Hồ sơ tôi phụ trách</span>
                     <button t-if="d and d.rights.create" type="button" class="btn btn-primary o_tp_pd_create" t-on-click="() => this.createPartner()">
-                        <i class="oi" data-icon="add" aria-hidden="true"/><span class="o_tp_pd_btn_text"> Thêm đối tác</span>
+                        <i class="oi" data-icon="add" aria-hidden="true"/><span class="o_tp_pd_btn_text"> Thêm hồ sơ</span>
                     </button>
                     <button type="button" class="btn btn-secondary o_tp_pd_refresh" t-on-click="() => this.reload()"
                             t-att-disabled="this.state.loading" title="Tải lại số liệu" aria-label="Làm mới">
@@ -151,41 +151,29 @@
                     <section class="o_tp_pd_card o_tp_pd_roles" aria-labelledby="tp_pd_roles_t">
                         <div class="o_tp_pd_card_head">
                             <div>
-                                <h2 id="tp_pd_roles_t">Cơ cấu theo vai trò</h2>
-                                <p>Bấm một vai trò để mở danh sách đúng phạm vi lọc.</p>
+                                <h2 id="tp_pd_roles_t">Phân bổ theo vai trò</h2>
+                                <p>Tổng hồ sơ duy nhất: <b t-out="this.fmt(d.charts.roles.total)"/>. Một hồ sơ có thể mang nhiều vai trò (không cộng dồn).</p>
                             </div>
                         </div>
                         <t t-set="rs" t-value="d.charts.roles"/>
-                        <p t-if="!rs.total" class="o_tp_pd_empty_line">Chưa có đối tác trong phạm vi lọc.</p>
-                        <div t-else="" class="o_tp_pd_donut_box">
-                            <div class="o_tp_pd_donut">
-                                <svg viewBox="0 0 42 42" role="img" t-att-aria-label="'Đối tác theo vai trò, tổng ' + rs.total">
-                                    <circle class="o_tp_pd_donut_track" cx="21" cy="21" r="16"/>
-                                    <circle t-foreach="this.donut(rs.parts)" t-as="sl" t-key="sl.id" class="o_tp_pd_slice"
-                                            cx="21" cy="21" r="16" pathLength="100" transform="rotate(-90 21 21)"
-                                            t-att-stroke="this.tagColor(sl.color)"
-                                            t-att-stroke-dasharray="sl.dash" t-att-stroke-dashoffset="sl.offset"
-                                            t-on-click="() => this.openSegment('role', sl.id)">
-                                        <title t-out="sl.label + ': ' + sl.value"/>
-                                    </circle>
-                                </svg>
-                                <div class="o_tp_pd_donut_center" aria-hidden="true">
-                                    <b t-out="this.fmt(rs.total)"/><span>đối tác</span>
-                                </div>
-                            </div>
-                            <ul class="o_tp_pd_dlegend" aria-label="Chú giải vai trò">
-                                <li t-foreach="rs.parts" t-as="pt" t-key="pt.id">
-                                    <button type="button" class="o_tp_pd_dleg" t-att-disabled="!pt.value"
-                                            t-att-aria-label="pt.label + ': ' + pt.value + ' đối tác — mở danh sách'"
-                                            t-on-click="() => this.openSegment('role', pt.id)">
-                                        <i t-att-style="'background:' + this.tagColor(pt.color)" aria-hidden="true"/>
-                                        <span class="o_tp_pd_dleg_label" t-out="pt.label"/>
-                                        <b t-out="this.fmt(pt.value)"/>
-                                        <small t-out="this.percent(pt.value, rs.total)"/>
-                                    </button>
-                                </li>
-                            </ul>
-                        </div>
+                        <p t-if="!rs.total" class="o_tp_pd_empty_line">Chưa có hồ sơ trong phạm vi lọc.</p>
+                        <ol t-else="" class="o_tp_pd_hbars o_tp_pd_role_bars" aria-label="Phân bổ theo vai trò">
+                            <li t-foreach="rs.parts" t-as="pt" t-key="pt.id">
+                                <button type="button" class="o_tp_pd_hbar o_tp_pd_role_hbar" t-att-disabled="!pt.value"
+                                        t-att-aria-label="pt.label + ': ' + pt.value + ' hồ sơ (' + this.percent(pt.value, rs.total) + ') — mở danh sách'"
+                                        t-on-click="() => this.openSegment('role', pt.id)">
+                                    <span class="o_tp_pd_hbar_label">
+                                        <i class="o_tp_pd_role_dot" t-att-style="'background:' + this.tagColor(pt.color)" aria-hidden="true"/>
+                                        <t t-out="pt.label"/>
+                                    </span>
+                                    <span class="o_tp_pd_hbar_track">
+                                        <i t-att-style="'width:' + this.roleBarWidth(pt.value, rs.total) + ';background:' + this.tagColor(pt.color)"/>
+                                    </span>
+                                    <b t-out="this.fmt(pt.value)"/>
+                                    <small class="o_tp_pd_pct" t-out="this.percent(pt.value, rs.total)"/>
+                                </button>
+                            </li>
+                        </ol>
                     </section>
                 </div>
 
@@ -242,8 +230,29 @@
                     </section>
                 </div>
 
-                <!-- Row 4: three short tables. -->
+                <!-- Row 4: actionable work queues (missing info, expiring docs, unresolved import rows). -->
                 <div class="o_tp_pd_row o_tp_pd_row_3">
+                    <section class="o_tp_pd_card o_tp_pd_table_card" aria-labelledby="tp_pd_missing_t">
+                        <div class="o_tp_pd_card_head">
+                            <h2 id="tp_pd_missing_t">Hồ sơ thiếu thông tin</h2>
+                            <button t-if="d.tables.missing and d.tables.missing.total" type="button" class="btn btn-link o_tp_pd_all"
+                                    t-on-click="() => this.openKpiKey('attention')">Xem tất cả (<t t-out="d.tables.missing.total"/>)</button>
+                        </div>
+                        <p t-if="!d.tables.missing or !d.tables.missing.rows.length" class="o_tp_pd_empty_line">Các hồ sơ trong phạm vi lọc đã đủ thông tin liên hệ và lĩnh vực cơ bản.</p>
+                        <div t-else="" class="o_tp_pd_table_wrap">
+                            <table class="o_tp_pd_table">
+                                <thead><tr><th scope="col">Mã</th><th scope="col">Hồ sơ</th><th scope="col">Cần bổ sung</th></tr></thead>
+                                <tbody>
+                                    <tr t-foreach="d.tables.missing.rows" t-as="r" t-key="r.id">
+                                        <td t-out="r.code"/>
+                                        <td><button type="button" class="btn btn-link o_tp_pd_link" t-on-click="() => this.openRecord(r.id)" t-out="r.name"/></td>
+                                        <td><span class="o_tp_pd_state" t-out="r.gap"/></td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </section>
+
                     <section class="o_tp_pd_card o_tp_pd_table_card" aria-labelledby="tp_pd_docs_t">
                         <div class="o_tp_pd_card_head">
                             <h2 id="tp_pd_docs_t">Hồ sơ năng lực sắp / đã hết hạn</h2>
@@ -268,6 +277,31 @@
                         </div>
                     </section>
 
+                    <section class="o_tp_pd_card o_tp_pd_table_card" aria-labelledby="tp_pd_unres_t">
+                        <div class="o_tp_pd_card_head">
+                            <h2 id="tp_pd_unres_t">Dòng nguồn chưa đối chiếu</h2>
+                            <button t-if="d.tables.unresolved.access and d.tables.unresolved.total" type="button" class="btn btn-link o_tp_pd_all"
+                                    t-on-click="() => this.openUnresolved()">Mở đối chiếu (<t t-out="d.tables.unresolved.total"/>)</button>
+                        </div>
+                        <p t-if="!d.tables.unresolved.access" class="o_tp_pd_locked"><i class="oi" data-icon="lock" aria-hidden="true"/> Không có quyền</p>
+                        <p t-elif="!d.tables.unresolved.rows.length" class="o_tp_pd_empty_line">Không có dòng nguồn Excel nào đang chờ đối chiếu.</p>
+                        <div t-else="" class="o_tp_pd_table_wrap">
+                            <table class="o_tp_pd_table">
+                                <thead><tr><th scope="col">Mã nguồn</th><th scope="col">Tên nguồn</th><th scope="col">Vị trí</th></tr></thead>
+                                <tbody>
+                                    <tr t-foreach="d.tables.unresolved.rows" t-as="r" t-key="r.id">
+                                        <td><button type="button" class="btn btn-link o_tp_pd_link" t-on-click="() => this.openUnresolved(r.id)" t-out="r.source_key"/></td>
+                                        <td t-out="r.source_name"/>
+                                        <td t-out="r.sheet_name + ' · dòng ' + r.source_row"/>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </section>
+                </div>
+
+                <!-- Row 4b: subcontractors to watch + top projects/contracts. -->
+                <div class="o_tp_pd_row">
                     <section class="o_tp_pd_card o_tp_pd_table_card" aria-labelledby="tp_pd_watch_t">
                         <div class="o_tp_pd_card_head">
                             <h2 id="tp_pd_watch_t">Nhà thầu phụ cần lưu ý</h2>

@@ -648,11 +648,11 @@ export const APP_LABELS = {
         aliases: "quan ly du an cong viec du an project nhiem vu task",
     },
     "crm.crm_menu_root": {
-        label: "Khách hàng & Đối tác",
-        hint: "Khách hàng, đối tác và nhà thầu phụ",
+        label: "CRM",
+        hint: "Quản lý khách hàng, đối tác và các bên hợp tác",
         order: 40,
         icon: "contact",
-        aliases: "khach hang doi tac chu dau tu tong thau lien danh nha thau phu nha cung cap tu van crm partner",
+        aliases: "crm khach hang doi tac chu dau tu tong thau lien danh nha thau phu nha cung cap tu van partner danh ba",
     },
     "contacts.menu_contacts": {
         label: "Danh bạ liên hệ",

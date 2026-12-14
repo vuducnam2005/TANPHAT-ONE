@@ -108,6 +108,7 @@ class TestBrandUrls(BaseCase):
             '/app/cham-cong',
             '/app/khkd',
             '/app/thiet-bi',
+            '/app/crm',
             '/app/doi-tac',
             '/app/de-nghi',
             '/app/bao-cao',
@@ -233,13 +234,21 @@ class TestBrandUrls(BaseCase):
         )
 
     def test_partner_record_urls_use_detail_base(self):
-        """CRM-002: partner records live at /app/doi-tac/<id> while /app/doi-tac is the dashboard."""
-        self.assertEqual(canonical_app_path('/app/doi-tac'), '/app/doi-tac')
-        self.assertEqual(canonical_app_path('/app/doi-tac/12'), '/app/doi-tac/12')
-        self.assertEqual(canonical_app_path('/app/doi-tac/new'), '/app/doi-tac/tao-moi')
-        self.assertEqual(canonical_app_path('/app/doi-tac/thau-phu/7'), '/app/doi-tac/7')
-        self.assertEqual(canonical_app_path('/app/doi-tac/ho-so-nang-luc/3'), '/app/doi-tac/ho-so-nang-luc/3')
-        self.assertEqual(canonical_app_path('/app/doi-tac-danh-ba'), '/app/doi-tac/danh-ba')
+        """CRM-003: partner records live at /app/crm/<id> while legacy /app/doi-tac/... bookmarks redirect cleanly."""
+        self.assertEqual(canonical_app_path('/app/crm'), '/app/crm')
+        self.assertEqual(canonical_app_path('/app/doi-tac'), '/app/crm')
+        self.assertEqual(canonical_app_path('/app/crm/12'), '/app/crm/12')
+        self.assertEqual(canonical_app_path('/app/doi-tac/12'), '/app/crm/12')
+        self.assertEqual(canonical_app_path('/app/crm/new'), '/app/crm/tao-moi')
+        self.assertEqual(canonical_app_path('/app/doi-tac/new'), '/app/crm/tao-moi')
+        self.assertEqual(canonical_app_path('/app/crm/nha-thau-phu/7'), '/app/crm/7')
+        self.assertEqual(canonical_app_path('/app/doi-tac/thau-phu/7'), '/app/crm/7')
+        self.assertEqual(canonical_app_path('/app/crm/chu-dau-tu/9'), '/app/crm/9')
+        self.assertEqual(canonical_app_path('/app/crm/doi-tac/5'), '/app/crm/5')
+        self.assertEqual(canonical_app_path('/app/doi-tac/ho-so-nang-luc/3'), '/app/crm/ho-so-nang-luc/3')
+        self.assertEqual(canonical_app_path('/app/doi-tac-danh-ba'), '/app/crm/tat-ca')
+        self.assertEqual(canonical_app_path('/app/doi-tac/nhap-du-lieu'), '/app/crm/nhap-du-lieu')
+        self.assertEqual(canonical_app_path('/app/doi-tac/doi-chieu'), '/app/crm/doi-chieu')
 
     def test_canonical_app_path(self):
         """Aliases (including legacy /app/nhan-su/cham-cong/...) canonicalize to business route URLs."""

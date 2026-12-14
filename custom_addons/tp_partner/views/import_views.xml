@@ -1,0 +1,280 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- ================================================================ import batches -->
+    <record id="partner_import_batch_list" model="ir.ui.view">
+        <field name="name">tp.partner.import.batch.list</field>
+        <field name="model">tp.partner.import.batch</field>
+        <field name="arch" type="xml">
+            <list string="Các đợt nhập Excel CRM" class="tp_partner_table" create="0" delete="0" sample="0">
+                <header>
+                    <button name="action_open_import_wizard" type="object" string="Nhập tệp Excel"
+                            class="btn-primary" display="always"/>
+                </header>
+                <field name="batch_code" string="Mã đợt nhập" class="tp_partner_strong"/>
+                <field name="source_filename" string="Tệp nguồn"/>
+                <field name="applied_at" string="Thời điểm nhập"/>
+                <field name="rows_read" string="Dòng đọc"/>
+                <field name="entities_unique" string="Thực thể"/>
+                <field name="created_count" string="Tạo mới"/>
+                <field name="linked_count" string="Liên kết"/>
+                <field name="updated_count" string="Bổ sung"/>
+                <field name="skipped_count" string="Nội bộ (bỏ qua)"/>
+                <field name="unresolved_count" string="Cần đối chiếu"/>
+                <field name="state" widget="badge"
+                       decoration-success="state == 'applied'"
+                       decoration-info="state == 'dry_run'"
+                       decoration-muted="state == 'rolled_back'"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="partner_import_batch_form" model="ir.ui.view">
+        <field name="name">tp.partner.import.batch.form</field>
+        <field name="model">tp.partner.import.batch</field>
+        <field name="arch" type="xml">
+            <form string="Chi tiết đợt nhập Excel CRM" class="tp_partner_form" create="0" edit="0" delete="0">
+                <header>
+                    <button name="action_open_import_wizard" type="object" string="Nhập tệp Excel mới"
+                            class="btn-primary"/>
+                    <button name="action_open_unresolved_lines" type="object" string="Mở dòng cần đối chiếu"
+                            class="btn-secondary" invisible="unresolved_count == 0"/>
+                    <button name="action_rollback_batch" type="object" string="Hoàn tác đợt nhập"
+                            class="btn-secondary" invisible="state != 'applied'"
+                            confirm="Hoàn tác sẽ gỡ các hồ sơ/liên hệ do đợt này tạo mới (chỉ những hồ sơ chưa phát sinh dự án/hợp đồng/tài liệu/đánh giá) và phục hồi các trường đã bổ sung. Bạn chắc chắn muốn tiếp tục?"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <div class="oe_title">
+                        <h1><field name="batch_code" readonly="1"/></h1>
+                    </div>
+                    <group>
+                        <group string="Nguồn tệp Excel">
+                            <field name="source_filename" readonly="1"/>
+                            <field name="source_sha256" readonly="1"/>
+                            <field name="source_size" readonly="1"/>
+                            <field name="sheet_names" readonly="1"/>
+                        </group>
+                        <group string="Kết quả tổng hợp">
+                            <field name="applied_at" readonly="1"/>
+                            <field name="rolled_back_at" readonly="1" invisible="not rolled_back_at"/>
+                            <field name="rows_read" readonly="1"/>
+                            <field name="entities_unique" readonly="1"/>
+                            <field name="created_count" readonly="1"/>
+                            <field name="linked_count" readonly="1"/>
+                            <field name="updated_count" readonly="1"/>
+                            <field name="skipped_count" readonly="1"/>
+                            <field name="unresolved_count" readonly="1"/>
+                            <field name="error_count" readonly="1"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Chi tiết truy vết dòng" name="lines">
+                            <field name="line_ids" readonly="1">
+                                <list decoration-warning="action == 'unresolved' and resolution_state == 'pending'"
+                                      decoration-danger="action == 'error'"
+                                      decoration-muted="action == 'skip_internal'">
+                                    <field name="sheet_name"/>
+                                    <field name="source_row"/>
+                                    <field name="source_key"/>
+                                    <field name="source_name"/>
+                                    <field name="action" widget="badge"
+                                           decoration-success="action in ('create', 'update')"
+                                           decoration-info="action == 'link'"
+                                           decoration-warning="action == 'unresolved'"
+                                           decoration-danger="action == 'error'"
+                                           decoration-muted="action == 'skip_internal'"/>
+                                    <field name="resolution_state" widget="badge" optional="show"/>
+                                    <field name="target_partner_id"/>
+                                    <field name="reason"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Biên nhận tổng hợp (JSON)" name="summary">
+                            <field name="summary_json" readonly="1"/>
+                        </page>
+                        <page string="Biên nhận hoàn tác" name="rollback" invisible="not rollback_summary_json">
+                            <field name="rollback_summary_json" readonly="1"/>
+                        </page>
+                    </notebook>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="partner_import_batch_search" model="ir.ui.view">
+        <field name="name">tp.partner.import.batch.search</field>
+        <field name="model">tp.partner.import.batch</field>
+        <field name="arch" type="xml">
+            <search string="Tìm đợt nhập CRM">
+                <field name="batch_code"/>
+                <field name="source_filename"/>
+                <field name="source_sha256"/>
+                <filter name="q_applied" string="Đã nhập" domain="[('state', '=', 'applied')]"/>
+                <filter name="q_rolled_back" string="Đã hoàn tác" domain="[('state', '=', 'rolled_back')]"/>
+                <filter name="q_has_unresolved" string="Có dòng cần đối chiếu" domain="[('unresolved_count', '>', 0)]"/>
+            </search>
+        </field>
+    </record>
+
+    <!-- ================================================================ unresolved reconciliation lines -->
+    <record id="partner_import_line_list" model="ir.ui.view">
+        <field name="name">tp.partner.import.line.list</field>
+        <field name="model">tp.partner.import.line</field>
+        <field name="arch" type="xml">
+            <list string="Dòng cần đối chiếu" class="tp_partner_table" create="0" delete="0" sample="0"
+                  decoration-warning="resolution_state == 'pending'"
+                  decoration-success="resolution_state in ('linked', 'created_separate')"
+                  decoration-muted="resolution_state in ('ignored', 'not_applicable')">
+                <field name="batch_id" string="Đợt nhập"/>
+                <field name="sheet_name" string="Sheet"/>
+                <field name="source_row" string="Dòng"/>
+                <field name="source_key" string="Mã nguồn" class="tp_partner_strong"/>
+                <field name="source_name" string="Tên nguồn" class="tp_partner_wrap"/>
+                <field name="reason" string="Lý do cần đối chiếu" class="tp_partner_wrap"/>
+                <field name="resolution_state" string="Trạng thái" widget="badge"
+                       decoration-warning="resolution_state == 'pending'"
+                       decoration-success="resolution_state in ('linked', 'created_separate')"
+                       decoration-muted="resolution_state in ('ignored', 'not_applicable')"/>
+                <field name="target_partner_id" string="Hồ sơ CRM đích" optional="show"/>
+                <field name="resolved_by_id" widget="many2one_avatar_user" optional="show"/>
+                <field name="resolved_at" optional="hide"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="partner_import_line_form" model="ir.ui.view">
+        <field name="name">tp.partner.import.line.form</field>
+        <field name="model">tp.partner.import.line</field>
+        <field name="arch" type="xml">
+            <form string="Đối chiếu dòng nguồn Excel" class="tp_partner_form" create="0" delete="0">
+                <header>
+                    <button name="action_resolve_link" type="object" string="Liên kết hồ sơ đã chọn"
+                            class="btn-primary"
+                            invisible="action != 'unresolved' or resolution_state != 'pending'"/>
+                    <button name="action_resolve_create_separate" type="object" string="Tạo hồ sơ CRM riêng"
+                            class="btn-secondary"
+                            invisible="action != 'unresolved' or resolution_state != 'pending'"
+                            confirm="Xác nhận tạo một hồ sơ đối tác riêng trong CRM từ dòng nguồn này?"/>
+                    <button name="action_resolve_ignore" type="object" string="Bỏ qua dòng này"
+                            class="btn-secondary"
+                            invisible="action != 'unresolved' or resolution_state != 'pending'"/>
+                    <field name="resolution_state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <field name="action" invisible="1"/>
+                    <div class="oe_title">
+                        <h1>
+                            <field name="source_key" readonly="1" class="me-2"/>
+                            <field name="source_name" readonly="1"/>
+                        </h1>
+                    </div>
+                    <group>
+                        <group string="Truy vết nguồn Excel">
+                            <field name="batch_id" readonly="1"/>
+                            <field name="source_filename" readonly="1"/>
+                            <field name="source_sha256" readonly="1"/>
+                            <field name="sheet_name" readonly="1"/>
+                            <field name="source_row" readonly="1"/>
+                            <field name="reason" readonly="1"/>
+                        </group>
+                        <group string="Xử lý đối chiếu">
+                            <field name="resolve_target_partner_id"
+                                   readonly="resolution_state != 'pending'"
+                                   options="{'no_create': True}"
+                                   placeholder="Chọn hồ sơ CRM có sẵn để liên kết…"/>
+                            <field name="resolution_note"
+                                   readonly="resolution_state != 'pending'"
+                                   placeholder="Ghi rõ căn cứ khi liên kết, tạo riêng hoặc bỏ qua dòng này…"/>
+                            <field name="target_partner_id" readonly="1"/>
+                            <field name="resolved_by_id" readonly="1"/>
+                            <field name="resolved_at" readonly="1"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Ứng viên hiện có (tham khảo)" name="candidates">
+                            <field name="candidate_partner_ids" readonly="1">
+                                <list create="0" delete="0">
+                                    <field name="tp_partner_code" string="Mã CRM"/>
+                                    <field name="ref" string="Mã nguồn"/>
+                                    <field name="name" string="Tên hồ sơ"/>
+                                    <field name="tp_entity_kind" string="Loại"/>
+                                    <field name="phone" string="Điện thoại"/>
+                                    <field name="tp_partner_role_ids" widget="many2many_tags" options="{'color_field': 'color'}"/>
+                                </list>
+                            </field>
+                            <p class="text-muted small mb-0">Danh sách chỉ để đối chiếu thủ công; hệ thống không tự động gộp hồ sơ trùng tên.</p>
+                        </page>
+                    </notebook>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="partner_import_line_search" model="ir.ui.view">
+        <field name="name">tp.partner.import.line.search</field>
+        <field name="model">tp.partner.import.line</field>
+        <field name="arch" type="xml">
+            <search string="Tìm dòng đối chiếu">
+                <field name="source_key"/>
+                <field name="source_name"/>
+                <field name="batch_id"/>
+                <filter name="q_pending" string="Chờ đối chiếu" domain="[('resolution_state', '=', 'pending')]"/>
+                <filter name="q_resolved" string="Đã xử lý" domain="[('resolution_state', 'in', ['linked', 'created_separate', 'ignored'])]"/>
+                <separator/>
+                <filter name="q_unresolved" string="Tất cả dòng cần đối chiếu" domain="[('action', '=', 'unresolved')]"/>
+            </search>
+        </field>
+    </record>
+
+    <!-- ================================================================ import wizard -->
+    <record id="partner_import_wizard_form" model="ir.ui.view">
+        <field name="name">tp.partner.import.wizard.form</field>
+        <field name="model">tp.partner.import.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Nhập danh bạ CRM từ Excel">
+                <field name="state" invisible="1"/>
+                <field name="already_imported" invisible="1"/>
+                <field name="applied_batch_id" invisible="1"/>
+                <group invisible="state != 'upload'">
+                    <field name="file_data" filename="file_name" required="1"/>
+                    <field name="file_name" invisible="1"/>
+                    <field name="batch_code" placeholder="VD: IMP-CRM-20261214-01 (để trống để tự sinh)"/>
+                </group>
+                <div class="alert alert-light border" role="status" invisible="state != 'upload'">
+                    <b>Nguyên tắc an toàn:</b> Đọc tệp chỉ đọc (không chạy macro, không làm mới liên kết ngoài), tự kiểm tra SHA-256 nếu tệp đã nhập trước đó, bảo vệ tuyệt đối nhân sự/tài khoản nội bộ và không gửi email hay lời mời portal.
+                </div>
+                <group invisible="state != 'preview'">
+                    <group string="Nhận diện tệp nguồn">
+                        <field name="file_name" readonly="1"/>
+                        <field name="source_sha256" readonly="1"/>
+                        <field name="sheet_count" readonly="1"/>
+                        <field name="sheet_names" readonly="1"/>
+                        <field name="existing_batch_id" readonly="1" invisible="not already_imported"/>
+                    </group>
+                    <group string="Dự kiến kết quả">
+                        <field name="rows_read" readonly="1"/>
+                        <field name="entities_unique" readonly="1"/>
+                        <field name="to_create" readonly="1"/>
+                        <field name="to_link" readonly="1"/>
+                        <field name="to_update" readonly="1"/>
+                        <field name="skipped_internal" readonly="1"/>
+                        <field name="unresolved_count" readonly="1"/>
+                        <field name="formula_issue_count" readonly="1"/>
+                    </group>
+                </group>
+                <field name="preview_html" readonly="1" nolabel="1" invisible="state != 'preview'"/>
+                <footer>
+                    <button name="action_preview" type="object" string="Kiểm tra &amp; Xem trước"
+                            class="btn-primary" invisible="state != 'upload'"/>
+                    <button name="action_open_existing_batch" type="object" string="Mở đợt nhập đã có"
+                            class="btn-primary" invisible="state != 'preview' or not already_imported"/>
+                    <button name="action_apply" type="object" string="Áp dụng nhập dữ liệu"
+                            class="btn-primary" invisible="state != 'preview' or already_imported"/>
+                    <button name="action_apply" type="object" string="Chạy đối chiếu / bổ sung lại"
+                            class="btn-secondary" invisible="state != 'preview' or not already_imported"/>
+                    <button string="Đóng" class="btn-secondary" special="cancel"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+</odoo>

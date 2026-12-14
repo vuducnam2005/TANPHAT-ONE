@@ -78,7 +78,7 @@
     </record>
 
     <record id="action_report_partners" model="ir.actions.act_window">
-        <field name="name">Báo cáo đối tác</field>
+        <field name="name">Báo cáo danh bạ CRM</field>
         <field name="path">doi-tac-bao-cao</field>
         <field name="res_model">res.partner</field>
         <field name="view_mode">pivot,graph,list</field>

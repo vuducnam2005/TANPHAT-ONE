@@ -24,7 +24,7 @@ class PartnerCommon(TpContractCommon):
             cls.env, login="pt_leader", groups="base.group_user,sales_team.group_sale_manager", company_id=company)
         cls.Role = cls.env["tp.partner.role"]
         cls.role = {code: cls.env.ref(f"tp_partner.role_{code}") for code in (
-            "customer", "general_contractor", "consortium", "subcontractor", "supplier", "consultant")}
+            "customer", "investor", "general_contractor", "consortium", "subcontractor", "supplier", "consultant")}
 
     @classmethod
     def _partner(cls, name, roles=("customer",), user=None, **vals):

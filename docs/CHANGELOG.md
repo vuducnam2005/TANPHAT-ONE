@@ -1,5 +1,34 @@
 # TPD Holding — Nhật ký thay đổi
 
+## CHG-20261214-005 — 2026-12-14 — CRM-003: tinh chỉnh Khách hàng & Đối tác thành CRM TPD Holding (DEV verified)
+
+- **Module nâng cấp (`tp_branding 20.0.2.12.0`, `tp_web_home 20.0.3.6.0`, `tp_partner 20.0.3.0.1` trên nền `DB-VN-RENAME-001`):**
+  - Đổi tên thống nhất thành **CRM** (*Quản lý khách hàng, đối tác và các bên hợp tác*) trên Trang chủ, App Switcher, header, sidebar, breadcrumb, tìm kiếm, mobile drawer và `APP_LABEL`/`_tp_partner_apply_labels()`; giữ đúng 4 KPI Trang chủ (không khôi phục thẻ Đối tác phía trên).
+  - Tách 4 nhóm nghiệp vụ trên cùng `res.partner` (đa vai trò M2M, không nhân bản): Khách hàng (`customer`, đổi nhãn từ *Khách hàng / Chủ đầu tư*), Đối tác (`general_contractor`/`consortium`/`supplier`/`consultant`), Nhà thầu phụ (`subcontractor`), Chủ đầu tư (vai trò mới `investor`, chỉ gán theo căn cứ `DATA-D8-CDT` hoặc `participation.role='investor'`).
+  - Chuẩn hóa sidebar 5 nhóm và 19 route `/app/crm/...` (kèm `/app/crm/nguoi-lien-he`, `/app/crm/nhap-du-lieu`, `/app/crm/doi-chieu`) với alias/redirect giữ toàn bộ bookmark `/app/doi-tac/...` và `/app/doi-tac/<id>`.
+  - Nâng cấp danh sách 11 cột chính + cột phụ, tìm tiếng Việt không dấu (`tp_search_folded`), bộ lọc `DEC-044` (`TP_TABLE_FILTER_INVENTORY.md`); hồ sơ chi tiết tách `tp_tax_note` (chỉ editor+) và `tp_source_projects` (chỉ đọc), chưa đánh giá hiện `"Chưa đánh giá"`; Tổng quan CRM 8 KPI bấm được + biểu đồ thanh ngang theo vai trò (`<1%`) + bảng việc cần xử lý; wizard nhập Excel 3 bước (sửa đọc `BinaryValue` của Odoo 20, khóa `pg_try_advisory_xact_lock`, nhận diện SHA-256) và màn hình **Dòng cần đối chiếu**; migration `20.0.3.0.0/post-migrate.py` idempotent.
+- **Kiểm thử DEV (`tp_tanphat_review`, `9b7da8e9`):** `/tp_branding:TestBrandUrls` **15/15**, `/tp_partner` **35/35**, `/tp_web_home` **18/18** (**68/68 PASS, 0 failed, 0 error**); Playwright `1920/1366/768/390/360px` (`0px` tràn ngang, `0` lỗi console/page, tìm không dấu, redirect/F5, RBAC viewer); đối soát dữ liệu giữ trọn `223` hồ sơ + `40` liên hệ (`0` trùng), `2` dòng chờ đối chiếu (`TQ-087`, `TQ-230`), zero-write preview trên `S04.xlsm` báo `to_create=0, to_link=223, to_update=0`. Chi tiết: [CRM_003_ACCEPTANCE.md](demo/CRM_003_ACCEPTANCE.md).
+
+## CHG-20261214-004 — 2026-12-14 — Biên nhận DB-VN-RENAME-001 trên DEV/REVIEW và Production `rel-20261214-002`
+
+- **DEV/REVIEW (`tp_tanphat_review`, PG16, `dev f30c1e62`):**
+  - Lần `deploy-dev` đầu dừng vì `LockNotAvailable` (lock timeout 15s): container test `docker compose run` của phiên CRM-003 giữ giao dịch mở. Nâng cấp rollback toàn bộ, dữ liệu không đổi; DEV ngừng khoảng 5 phút cho tới khi test đó kết thúc.
+  - Chạy lại: `renamed=237` (gồm wizard CRM-003), `objects=2212`, `metadata=95`, xóa 2 bảng legacy, 0 ERROR.
+  - Postcheck sạch. Snapshot 237 bảng / 7845 dòng, md5 trùng khớp. ORM smoke 189 model OK.
+  - `/web/health` 200 `dev-review`/`f30c1e62`; log ứng dụng 0 lỗi. Bảng `tp_`/public: 238/769 → 237/768.
+- **Production `rel-20261214-002 / a1fc6051`:**
+  - Căn cứ `USER-STANDING-20261208-TPD-AUTO`. Cây mã = `main` (`rel-20261214-001`) + DB-VN-RENAME-001, **không** kèm CRM-003 chưa phát hành. `tp_partner 20.0.2.0.1`.
+  - Backup trước nâng cấp `C:\TANPHAT-backups\prod-env\20261214T132301`: dump `11,075,591` B, TOC `17,679`, SHA `F1228795…2B107986`; filestore SHA `EFE51BAC…7CAE356E22`; tạm dừng `36.05` s.
+  - Image `tanphat-one-prod:rel-20261214-002`, archive SHA `0338EE6B…E746C436`. Nâng đúng 20 module, chỉ khởi động lại `tp-prod-odoo`.
+  - Kết quả: `renamed=236`, `not_applicable=1` (wizard CRM-003 chưa có), `objects=2203`, `metadata=95`, xóa 2 bảng legacy rỗng, 0 ERROR/CRITICAL.
+  - Postcheck sạch. Snapshot 236 bảng / 9546 dòng, md5 trùng khớp trừ bảng phiên đăng nhập đang hoạt động `tp_phien_dang_nhap_hieu_luc` (9 → 9 dòng; người dùng đăng nhập lại sau khi khởi động lại nên mốc thời gian đổi).
+  - ORM smoke chỉ đọc: 187/188 model khớp. `tp.request` ORM 19 vs bảng 42 = 23 yêu cầu trong thùng rác bị ẩn theo nghiệp vụ.
+  - `https://tpdholding.vn/web/health` 200 `X-TP-Env: production`, `X-TP-Release: a1fc6051`; `/web/login`, `/odoo` 302; log ứng dụng 0 lỗi.
+  - Bảng `tp_`/public: 238/769 → 236/767. DB `116.1 MB` → `118.2 MB` (asset bundle sinh lại; không chạy VACUUM FULL).
+- **Bảo vệ hạ tầng (đọc trước/sau):** VM `admin` `Running / Operating normally` (uptime liên tục `2.21:53` → `2.23:19`); `Enti` PID `12388`, `ServerWatchdog` PID `7696`, task `TPD-ENTI-Autostart` Running, `Cloudflared` Running; `tp-9router` và `retail_ai_*` healthy; 9router laptop phản hồi. Không reboot, không đổi mạng. C: trống `20.0 GB` → `19.1 GB`.
+- **Rollback:** xem mục 7 của [TP_DB_VN_RENAME_001.md](architecture/TP_DB_VN_RENAME_001.md). Dữ liệu sinh sau release dùng `db_vn_rename_cli.py reverse-apply` (đã diễn tập), rồi chạy image `rel-20261214-001`. Restore backup `20261214T132301` chỉ dùng khi chưa có dữ liệu mới.
+- Thêm `scripts/db_vn_rename/orm_smoke.py` (smoke ORM chỉ đọc).
+
 ## CHG-20261214-003 — 2026-12-14 — DB-VN-RENAME-001: đổi tên bảng `tp_` sang tiếng Việt không dấu (code + laptop)
 
 - Đổi tên thật 236 bảng (`ALTER TABLE … RENAME`, không phải view): 153 model, 35 transient (`tp_tam_*`), 47 quan hệ (`tp_lk_*`), 1 bảng raw (`tp_user_active_session` → `tp_phien_dang_nhap_hieu_luc`).

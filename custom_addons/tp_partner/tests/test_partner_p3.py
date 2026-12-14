@@ -93,15 +93,17 @@ class TestPartnerP3(PartnerCommon):
             self.assertNotIn("avg_score", row)
         self.assertEqual(data["tables"]["watch"], {"access": False})
         self.assertEqual(data["tables"]["documents"], {"access": False})
+        self.assertEqual(data["tables"]["unresolved"], {"access": False})
         self.assertFalse(data["tables"]["top"]["finance"])
         for row in data["tables"]["top"]["rows"]:
             self.assertNotIn("value", row)
         self.assertFalse({e["kind"] for e in data["recent"]} & {"evaluation", "document"})
-        # An editor (KH-KD) sees scores and documents but not the leaders' watch table.
+        # An editor (KH-KD) sees scores and documents but not the leaders' watch / unresolved tables.
         editor = self.dash(self.editor)
         self.assertTrue(editor["charts"]["specialties"]["rated"])
         self.assertTrue(editor["tables"]["documents"]["access"])
         self.assertEqual(editor["tables"]["watch"], {"access": False})
+        self.assertEqual(editor["tables"]["unresolved"], {"access": False})
 
     def test_contract_value_only_with_financial_grant(self):
         self._participation(self.project_a, self.client, "investor")

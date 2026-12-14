@@ -28,6 +28,7 @@ import {
 const GROUP_ICONS = {
     "tp_partner.menu_group_directory": "contact_page",
     "tp_partner.menu_group_follow": "task_alt",
+    "tp_partner.menu_group_import": "upload_file",
     "tp_partner.menu_group_reports": "bar_chart",
     "tp_partner.menu_group_config": "tune",
 };
@@ -264,7 +265,7 @@ export class TpPartnerSidebar extends Component {
     }
 
     activeLabel() {
-        return this.leaves().find((l) => l.id === this.state.active)?.name || "Khách hàng & Đối tác";
+        return this.leaves().find((l) => l.id === this.state.active)?.name || "CRM";
     }
 
     href(leaf) {
@@ -280,11 +281,16 @@ export class TpPartnerSidebar extends Component {
         if (this.state.query.trim()) {
             return true;
         }
-        return ptPrefs.groups !== null && ptPrefs.groups.includes(group.key);
+        if (ptPrefs.groups === null) {
+            return group.key === "tp_partner.menu_group_directory";
+        }
+        return ptPrefs.groups.includes(group.key);
     }
 
     toggleGroup(group) {
-        const open = new Set(ptPrefs.groups === null ? [] : ptPrefs.groups);
+        const open = new Set(
+            ptPrefs.groups === null ? ["tp_partner.menu_group_directory"] : ptPrefs.groups
+        );
         if (open.has(group.key)) {
             open.delete(group.key);
         } else {

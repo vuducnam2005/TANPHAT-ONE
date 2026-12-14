@@ -12,6 +12,8 @@
     --pd-teal: #2a9d8f;
     --pd-amber: #b7791f;
     --pd-purple: #6d4fa3;
+    --pd-indigo: #4353a8;
+    --pd-slate: #475569;
     --pd-orange: #c2620c;
     --pd-red: #a12a35;
     --pd-gap: 14px;
@@ -125,10 +127,10 @@ body.o_tp_partner_compact .o_tp_partner_dash {
     color: #7a3e06;
 }
 
-// ------------------------------------------------------------------ KPI cards (6 → 3 → 2 → 1)
+// ------------------------------------------------------------------ KPI cards (4x2 → 2x4 → 1)
 .o_tp_pd_kpis {
     display: grid;
-    grid-template-columns: repeat(6, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 12px;
 }
 .o_tp_pd_kpi {
@@ -153,6 +155,8 @@ body.o_tp_partner_compact .o_tp_partner_dash {
     &[data-tone="teal"] { --pd-c: var(--pd-teal); }
     &[data-tone="amber"] { --pd-c: var(--pd-amber); }
     &[data-tone="purple"] { --pd-c: var(--pd-purple); }
+    &[data-tone="indigo"] { --pd-c: var(--pd-indigo); }
+    &[data-tone="slate"] { --pd-c: var(--pd-slate); }
     &[data-tone="orange"] { --pd-c: var(--pd-orange); }
     &[data-tone="red"] { --pd-c: var(--pd-red); }
     &[data-tone="muted"] { --pd-c: #8a9bb0; }
@@ -196,6 +200,8 @@ body.o_tp_partner_compact .o_tp_partner_dash {
 .o_tp_pd_kpi[data-tone="teal"] .o_tp_pd_kpi_value,
 .o_tp_pd_kpi[data-tone="amber"] .o_tp_pd_kpi_value,
 .o_tp_pd_kpi[data-tone="purple"] .o_tp_pd_kpi_value,
+.o_tp_pd_kpi[data-tone="indigo"] .o_tp_pd_kpi_value,
+.o_tp_pd_kpi[data-tone="slate"] .o_tp_pd_kpi_value,
 .o_tp_pd_kpi[data-tone="muted"] .o_tp_pd_kpi_value {
     color: var(--pd-ink);
 }
@@ -676,9 +682,34 @@ body.o_tp_partner_compact .o_tp_partner_dash {
     overflow-wrap: anywhere;
 }
 
+.o_tp_pd_role_hbar {
+    .o_tp_pd_hbar_label {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+    }
+    &:disabled {
+        opacity: 0.55;
+        cursor: default;
+    }
+}
+.o_tp_pd_role_dot {
+    flex: 0 0 auto;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+}
+.o_tp_pd_pct {
+    color: var(--pd-muted);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+    min-width: 34px;
+}
+
 @media (max-width: 1200px) {
     .o_tp_pd_kpis {
-        grid-template-columns: repeat(3, minmax(0, 1fr));
+        grid-template-columns: repeat(2, minmax(0, 1fr));
     }
     .o_tp_pd_row_3 {
         grid-template-columns: repeat(2, minmax(0, 1fr));

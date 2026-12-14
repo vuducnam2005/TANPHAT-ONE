@@ -8,6 +8,8 @@ tp.contract and tp.allocation with the current user's rights; nothing is typed b
 """
 from collections import defaultdict
 from decimal import Decimal
+import re
+import unicodedata
 
 from odoo import api, fields, models
 from odoo.exceptions import AccessError, UserError, ValidationError
@@ -17,6 +19,7 @@ from .partner_role import (
     ROLE_CONSORTIUM,
     ROLE_CUSTOMER,
     ROLE_GENERAL_CONTRACTOR,
+    ROLE_INVESTOR,
     ROLE_SUBCONTRACTOR,
 )
 
@@ -26,9 +29,17 @@ COOPERATION_STATES = [
     ("suspended", "Tạm ngưng"),
     ("blacklisted", "Ngừng hợp tác (danh sách đen)"),
 ]
+ENTITY_KINDS = [
+    ("company", "Tổ chức"),
+    ("person", "Cá nhân"),
+]
+PROFILE_STATUSES = [
+    ("complete", "Đủ thông tin cơ bản"),
+    ("incomplete", "Cần bổ sung"),
+]
 # Fields only leaders / admins may change (Q1).
 MANAGER_FIELDS = frozenset({"tp_blacklist_reason"})
-APP_LABEL = "Khách hàng & Đối tác"
+APP_LABEL = "CRM"
 # Context key set by every directory action: records created there join the directory.
 DIRECTORY_CONTEXT = "tp_partner_directory"
 
@@ -38,13 +49,22 @@ CONTRACT_ROLE = {
     "subcontractor": ROLE_SUBCONTRACTOR,
 }
 PARTICIPATION_ROLE = {
-    "investor": ROLE_CUSTOMER,
+    "investor": ROLE_INVESTOR,
     "inviter": ROLE_CUSTOMER,
     "counterparty": ROLE_GENERAL_CONTRACTOR,
     "consortium_lead": ROLE_CONSORTIUM,
     "consortium_member": ROLE_CONSORTIUM,
     "subcontractor": ROLE_SUBCONTRACTOR,
 }
+
+
+def _fold_search_text(value):
+    """Fold Vietnamese text into diacritic-free lowercase for accent-insensitive search."""
+    if not value:
+        return ""
+    cleaned = re.sub(r"\s+", " ", str(value).strip()).casefold().replace("đ", "d")
+    decomposed = unicodedata.normalize("NFD", cleaned)
+    return "".join(ch for ch in decomposed if unicodedata.category(ch) != "Mn")
 
 
 def directory_domain():
@@ -60,7 +80,35 @@ def contact_domain():
 class ResPartner(models.Model):
     _inherit = "res.partner"
 
-    tp_partner_code = fields.Char("Mã đối tác", readonly=True, copy=False, index=True)
+    tp_partner_code = fields.Char("Mã CRM", readonly=True, copy=False, index=True)
+    tp_entity_kind = fields.Selection(
+        ENTITY_KINDS, string="Loại đối tượng", compute="_compute_tp_entity_kind",
+    )
+    tp_search_folded = fields.Char(
+        "Từ khóa không dấu", compute="_compute_tp_search_folded", store=True, index=True, readonly=True,
+    )
+    tp_search_query = fields.Char(
+        "Tìm nhanh CRM", compute="_compute_tp_search_query", search="_search_tp_search_query", store=False,
+    )
+    tp_is_missing_info = fields.Boolean(
+        "Thiếu thông tin", compute="_compute_tp_profile_quality", store=True, index=True,
+        help="Thiếu kênh liên hệ cơ bản (điện thoại, email, liên hệ chính) hoặc nhà thầu phụ chưa gắn lĩnh vực.",
+    )
+    tp_profile_status = fields.Selection(
+        PROFILE_STATUSES, string="Tình trạng hồ sơ", compute="_compute_tp_profile_status",
+    )
+    tp_capability_summary = fields.Text(
+        "Mô tả năng lực", groups="tp_partner.group_partner_editor",
+        help="Tóm tắt năng lực chuyên môn thực tế của đơn vị/cá nhân.",
+    )
+    tp_source_projects = fields.Text(
+        "Dự án tham khảo (từ nguồn)", readonly=True,
+        help="Ghi chú dự án đã tham gia đọc từ file Excel nguồn; chỉ để tham khảo, không tự tạo dự án/hợp đồng.",
+    )
+    tp_tax_note = fields.Text(
+        "Ghi chú hóa đơn / thuế", groups="tp_partner.group_partner_editor",
+        help="Ghi chú nội bộ về hóa đơn, thuế và đối soát; chỉ người có quyền biên tập/quản lý mới xem được.",
+    )
     tp_partner_role_ids = fields.Many2many(
         "tp.partner.role", "tp_lk_doi_tac_vai_tro", "partner_id", "role_id", string="Vai trò",
         help="Một đối tác có thể giữ nhiều vai trò (Q2).",
@@ -116,6 +164,17 @@ class ResPartner(models.Model):
     tp_evaluation_count = fields.Integer(
         "Số lần đánh giá", compute="_compute_tp_evaluation", store=True, groups="tp_partner.group_partner_editor",
     )
+    tp_evaluation_display = fields.Char(
+        "Kết quả đánh giá", compute="_compute_tp_evaluation_display", groups="tp_partner.group_partner_editor",
+    )
+    tp_import_line_ids = fields.One2many(
+        "tp.partner.import.line", "target_partner_id", string="Lịch sử nhập nguồn",
+        groups="tp_partner.group_partner_manager",
+    )
+    tp_has_pending_reconcile = fields.Boolean(
+        "Cần đối chiếu nguồn", compute="_compute_tp_has_pending_reconcile",
+        search="_search_tp_has_pending_reconcile", groups="tp_partner.group_partner_manager",
+    )
     tp_subcontract_count = fields.Integer("Số hồ sơ khoán", compute="_compute_tp_relations", compute_sudo=False)
     tp_project_count = fields.Integer("Số dự án", compute="_compute_tp_relations", compute_sudo=False)
     tp_contract_count = fields.Integer("Số hợp đồng", compute="_compute_tp_relations", compute_sudo=False)
@@ -158,6 +217,110 @@ class ResPartner(models.Model):
         ids = list(self._tp_internal_partner_ids())
         positive = (operator == "in") == (True in value)
         return Domain("id", "in", ids) if positive else Domain("id", "not in", ids)
+
+    @api.depends("is_company")
+    def _compute_tp_entity_kind(self):
+        for partner in self:
+            partner.tp_entity_kind = "company" if partner.is_company else "person"
+
+    @api.depends("name", "tp_partner_code", "ref", "phone", "tp_main_contact_id.name")
+    def _compute_tp_search_folded(self):
+        for partner in self:
+            parts = [
+                partner.name,
+                partner.tp_partner_code,
+                partner.ref,
+                partner.phone,
+                partner.tp_main_contact_id.name if partner.tp_main_contact_id else "",
+            ]
+            partner.tp_search_folded = _fold_search_text(" ".join(p for p in parts if p))
+
+    def _compute_tp_search_query(self):
+        for partner in self:
+            partner.tp_search_query = ""
+
+    @api.model
+    def _search_tp_search_query(self, operator, value):
+        raw = (value or "").strip() if isinstance(value, str) else ""
+        if not raw:
+            return Domain.TRUE
+        folded = _fold_search_text(raw)
+        negate = operator in ("not ilike", "not like", "!=", "not in")
+        op = "ilike"
+        domain = (
+            Domain("name", op, raw)
+            | Domain("tp_partner_code", op, raw)
+            | Domain("ref", op, raw)
+            | Domain("phone", op, raw)
+            | Domain("email", op, raw)
+            | Domain("vat", op, raw)
+        )
+        if folded:
+            domain |= Domain("tp_search_folded", op, folded)
+        return ~domain if negate else domain
+
+    @api.depends(
+        "tp_in_directory", "phone", "email", "tp_main_contact_id",
+        "tp_partner_role_ids.code", "tp_specialty_ids",
+    )
+    def _compute_tp_profile_quality(self):
+        for partner in self:
+            if not partner.tp_in_directory:
+                partner.tp_is_missing_info = False
+                continue
+            has_contact = bool((partner.phone or "").strip() or (partner.email or "").strip() or partner.tp_main_contact_id)
+            is_sub = ROLE_SUBCONTRACTOR in partner.tp_partner_role_ids.mapped("code")
+            missing_specialty = is_sub and not partner.tp_specialty_ids
+            partner.tp_is_missing_info = (not has_contact) or missing_specialty
+
+    @api.depends("tp_is_missing_info")
+    def _compute_tp_profile_status(self):
+        for partner in self:
+            partner.tp_profile_status = "incomplete" if partner.tp_is_missing_info else "complete"
+
+    @api.depends("tp_evaluation_count", "tp_evaluation_score")
+    def _compute_tp_evaluation_display(self):
+        for partner in self:
+            if not partner.tp_evaluation_count:
+                partner.tp_evaluation_display = "Chưa đánh giá"
+            else:
+                score_txt = f"{partner.tp_evaluation_score:.2f}".replace(".", ",")
+                partner.tp_evaluation_display = f"{score_txt} / 5 ({partner.tp_evaluation_count} lượt)"
+
+    def _compute_tp_has_pending_reconcile(self):
+        pending_ids = set()
+        if self.ids and "tp.partner.import.line" in self.env and self._tp_is_manager():
+            lines = self.env["tp.partner.import.line"].sudo().search([
+                ("action", "=", "unresolved"),
+                ("resolution_state", "=", "pending"),
+                ("target_partner_id", "in", self.ids),
+            ])
+            pending_ids = set(lines.mapped("target_partner_id").ids)
+        for partner in self:
+            partner.tp_has_pending_reconcile = partner.id in pending_ids
+
+    @api.model
+    def _search_tp_has_pending_reconcile(self, operator, value):
+        if not self._tp_is_manager() or "tp.partner.import.line" not in self.env:
+            return Domain.FALSE
+        if operator in ("in", "not in"):
+            vals = value if isinstance(value, (list, tuple, set)) else [value]
+            positive = (operator == "in") == (True in vals)
+        elif operator in ("=", "!="):
+            positive = (operator == "=") == bool(value)
+        else:
+            return NotImplemented
+        lines = self.env["tp.partner.import.line"].sudo().search([
+            ("action", "=", "unresolved"),
+            ("resolution_state", "=", "pending"),
+        ])
+        ids = set(lines.mapped("target_partner_id").ids)
+        pending_names = {_fold_search_text(l.source_name) for l in lines if l.source_name}
+        if pending_names:
+            for p in self.sudo().search(directory_domain()):
+                if _fold_search_text(p.name) in pending_names:
+                    ids.add(p.id)
+        return Domain("id", "in", sorted(ids)) if positive else Domain("id", "not in", sorted(ids))
 
     @api.depends("tp_partner_role_ids")
     def _compute_tp_is_subcontractor(self):
@@ -392,6 +555,11 @@ class ResPartner(models.Model):
     def action_tp_partner_archive(self):
         self.check_access("write")
         self.action_archive()
+        return True
+
+    def action_tp_partner_unarchive(self):
+        self.check_access("write")
+        self.action_unarchive()
         return True
 
     # ------------------------------------------------------------------ install / migration

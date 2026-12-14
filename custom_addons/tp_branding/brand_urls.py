@@ -102,9 +102,10 @@ def canonical_app_path(path):
         if len(parts) >= 2 and (parts[-1].isdigit() or parts[-1] in ('new', 'tao-moi')):
             base_path = APP_PATH + '/' + '/'.join(parts[:-1])
             suffix = '/tao-moi' if parts[-1] in ('new', 'tao-moi') else '/' + parts[-1]
-            # CRM-002: /app/doi-tac/<id> is a record URL even though /app/doi-tac is a dashboard.
-            if get_route_by_detail_base(base_path):
-                return base_path + suffix
+            # CRM-003: /app/crm/<id> (and legacy /app/doi-tac/<id>) is a record URL even though /app/crm is a dashboard.
+            detail_route = get_route_by_detail_base(base_path)
+            if detail_route:
+                return detail_route['detail_base'] + suffix
             base_route = get_route_by_url(base_path)
             if base_route and base_route.get('has_detail'):
                 return (base_route.get('detail_base') or base_route['url']) + suffix

@@ -1,5 +1,29 @@
 # TPD Holding — Trạng thái dự án
 
+**CHG-20261214-005 — CRM-003 tinh chỉnh ứng dụng Khách hàng & Đối tác thành CRM TPD Holding — IMPLEMENTED & VERIFIED ON DEV (`9b7da8e9`).**
+
+- **Phạm vi & phiên bản (trên nền `DB-VN-RENAME-001`, giữ nguyên tên bảng tiếng Việt `tp_vai_tro_doi_tac`, `tp_dot_nhap_doi_tac`, `tp_dong_nhap_doi_tac`, `tp_tam_nhap_doi_tac`, `tp_lk_doi_tac_vai_tro`):** `tp_branding 20.0.2.12.0`, `tp_web_home 20.0.3.6.0`, `tp_partner 20.0.3.0.1`.
+  - **Đổi tên thống nhất thành CRM:** Trang chủ (1 thẻ `CRM` duy nhất, không khôi phục thẻ KPI Đối tác phía trên), App Switcher, header, sidebar (`CRM`), breadcrumb, tìm kiếm, mobile drawer, `APP_LABEL` và `_tp_partner_apply_labels()`.
+  - **4 nhóm nghiệp vụ trên cùng `res.partner` (đa vai trò M2M, không nhân bản hồ sơ):** Khách hàng (`customer`, đổi nhãn từ *Khách hàng / Chủ đầu tư*), Đối tác (bộ lọc vai trò hợp tác `general_contractor`/`consortium`/`supplier`/`consultant`, không lộ nội bộ), Nhà thầu phụ (`subcontractor`, tổ chức & cá nhân độc lập), Chủ đầu tư (vai trò mới `investor`, tách rõ khỏi Khách hàng nhưng cho phép đồng thời mang cả hai vai trò trên 1 hồ sơ có căn cứ).
+  - **Điều hướng & Route chuẩn `/app/crm/...`:** sidebar đúng 5 nhóm (`Tổng quan`, `Danh bạ` 6 mục gồm `Người liên hệ`, `Theo dõi`, `Nhập dữ liệu`, `Báo cáo`, `Cấu hình`) với alias/redirect giữ nguyên toàn bộ bookmark cũ `/app/doi-tac/...` & `/app/doi-tac/<id>`.
+  - **Danh sách, Hồ sơ chi tiết, Tổng quan & Importer:** 11 cột chính + cột phụ bật/tắt, tìm tiếng Việt không dấu (`tp_search_folded`), bộ lọc chuẩn `DEC-044` (đã cập nhật `TP_TABLE_FILTER_INVENTORY.md`); tách ghi chú hóa đơn/thuế nhạy cảm sang `tp_tax_note` (chỉ editor+) và dự án tham chiếu nguồn sang `tp_source_projects` (chỉ đọc), chưa đánh giá hiện `"Chưa đánh giá"`; Tổng quan CRM 8 thẻ KPI bấm được + biểu đồ thanh ngang theo vai trò (thay Donut, hiển thị `<1%`) + bảng việc cần xử lý; wizard nhập Excel 3 bước (sửa chuẩn `BinaryValue` của Odoo 20, khóa `pg_try_advisory_xact_lock`, nhận diện SHA-256 đã nhập) + màn hình **Dòng cần đối chiếu** (`/app/crm/doi-chieu`).
+- **Kiểm thử DEV/REVIEW (`tp_tanphat_review`, `9b7da8e9`):**
+  - Odoo tests: `/tp_branding:TestBrandUrls` **15/15 PASS**, `/tp_partner` (`TestPartnerDirectory`, `TestPartnerDashboard`, `TestPartnerP2`, `TestPartnerP3`, `TestPartnerImport`) **35/35 PASS**, `/tp_web_home` (`TestHomeDashboard`, `TestHomeMenu`) **18/18 PASS** — tổng **68/68 PASS, 0 failed, 0 error(s)** (đã sửa lỗi `BinaryValue` của wizard và `role="status"` trên alert view).
+  - Đối soát dữ liệu DEV sau migration `20.0.3.0.0`: giữ nguyên **223** hồ sơ (`81` tổ chức + `142` cá nhân) + **40** người liên hệ (`0` trùng), `DT-0001 Ban Quản lý dự án Mỹ Thuận` (`DATA-D8-CDT`) có `customer,investor` trên 1 hồ sơ, di chuyển `67` ghi chú thuế sang `tp_tax_note`, `214` dòng dự án sang `tp_source_projects`, `223/223` chỉ mục không dấu, còn đúng `2` dòng chờ đối chiếu (`TQ-087`, `TQ-230`). Zero-write preview đúng file `S04.xlsm` (`SHA-256 b09872dd...`): nhận diện batch cũ, `to_create=0`, `to_link=223`, `to_update=0`, `skipped_internal=13`, `unresolved=2`, `errors=0`.
+  - Playwright E2E trên DEV (`1920/1366/768/390/360px`): `0px` tràn ngang, `0` lỗi console/page, tìm không dấu `"My Thuan"`, redirect `/app/doi-tac` + F5, drawer mobile, RBAC tài khoản chỉ xem đạt 100%. Xem [CRM_003_ACCEPTANCE.md](demo/CRM_003_ACCEPTANCE.md).
+- **Next:** Chốt bản phát hành sạch `rel-20261214-003` trên `main` (đứng trên `a1fc6051` DB-VN-RENAME-001), backup tự động và phát hành lên Production `https://tpdholding.vn`, đối soát MD5 dữ liệu & trạng thái VPS.
+
+**CHG-20261214-004 — DB-VN-RENAME-001 DEPLOYED: DEV/REVIEW `f30c1e62` + Production `rel-20261214-002 / a1fc6051`.**
+
+- Production: 236 bảng đổi tên, 0 lỗi, đối soát trùng khớp, health 200 `a1fc6051`. Backup `C:\TANPHAT-backups\prod-env\20261214T132301`.
+- DEV/REVIEW: 237 bảng (gồm wizard CRM-003), đối soát trùng khớp.
+- Laptop: `tp_tanphat_test` + `tp_tanphat_dev` đã migrate (CHG-20261214-003).
+- Biên nhận đầy đủ ở CHANGELOG.
+- **Next / lưu ý:**
+  - CRM-003 (`490cede9`) đang ở DEV nhưng chưa lên Production. Khi phát hành, phải dùng SHA chứa `f30c1e62` (wizard map sẵn `tp_tam_nhap_doi_tac`).
+  - Test `test_preview_apply_idempotency_guards_and_rollback` của CRM-003 đang lỗi: gán `bytes` cho trường Binary.
+  - Không phát hành SHA cũ hơn lên DB đã đổi tên.
+
 **CHG-20261214-003 — DB-VN-RENAME-001 đổi tên 236 bảng `tp_` sang tiếng Việt không dấu — IMPLEMENTED & TESTED trên laptop (`tp_tanphat_test`, `tp_tanphat_dev`).**
 
 - Thiết kế, ánh xạ, gộp/xóa/giữ, rollback: [TP_DB_VN_RENAME_001.md](architecture/TP_DB_VN_RENAME_001.md) và [phụ lục ánh xạ](architecture/TP_DB_VN_RENAME_001_MAPPING.md).
@@ -764,7 +788,7 @@ Xem [nghiệm thu](demo/ANN_ADMIN_003_ACCEPTANCE.md) và [runbook](../ops/runboo
 - **Kho Thiết bị, Yêu cầu Phê duyệt, Văn phòng Số, Công cụ Cá nhân & Bảo mật Admin (`A06` + `A07`: `tp_equipment 20.0.1.7.5`, `tp_request 20.0.2.0.3`, `tp_digital_office 20.0.1.0.3`, `tp_personal_tools 20.0.2.0.3`, `tp_admin_delegation 20.0.2.3.1`):** Đặt `mode="primary"` + `priority="5"` trên `equipment_form`/`category_form` và backfill UUID `tp_qr_token`; chặn xóa đính kèm chéo bản ghi trong `tp_request.delete_attachment`, đồng bộ tệp minh chứng hai chiều giữa Giải trình công ↔ Yêu cầu phê duyệt, hỗ trợ chọn người nhận `'users'`/`'department_members'` tại Quản trị Request và gỡ sạch 3 toast `danger`; bổ sung record rules đối tượng nhận `tp.announcement`, `savepoint()` idempotent khi xác nhận đọc, khóa sửa đầu việc biên bản họp đã ban hành và chuẩn múi giờ `ZoneInfo`; sửa lỗi bus/Store trên `tp_personal_tools` Discuss; mở rộng `DEC-062` (`guards.py`) chặn Admin ủy quyền sửa chéo tài khoản ngân hàng, hợp đồng, học vấn, kỹ năng của Admin khác (kể cả qua lệnh O2M/M2M), bảo vệ khóa bí mật ENTI trong `ProtectedConfig` và sửa dứt điểm `TestFullAdminEquipmentScope`.
 - **Kiểm chứng Toàn diện (`tp_tanphat_test` / 18079):** Kiểm tra tĩnh toàn bộ 20 addons đạt **`360` `.py`, `171` `.xml`, `143` `.js`, `54` `.scss`, `114` file `ruff` (`0` lỗi)**, `git diff --check` `rc=0`; nâng cấp `-u` 20 module trên `tp_tanphat_test` đạt **`rc=0, error_lines=0`**; chạy bộ test tự động Odoo đạt **497/497 PASS (`0 failed, 0 errors`)** trên 16 suite (`tp_hr_attendance` 157, `tp_contract` 81, `tp_admin_delegation` 68, `tp_branding` 34, `tp_web_home` 26, `tp_web_login` 22, `tp_request` 19, `tp_personal_tools` 15, `tp_equipment` 13, `tp_hr_bank` 12, `tp_hr_workspace` 12, `tp_enterprise_governance` 9, `tp_crm_project_bridge` 9, `tp_i18n_vi` 8, `tp_digital_office` 6, `tp_enterprise_ops` 6 — sửa xanh cả 3 test cũ từng đỏ trên `HEAD`); Playwright Live Chromium E2E trên 5 độ phân giải (`1440×900`, `1280×800`, `1024×768`, `390×844`, `360×800`) đạt **`25/25 PASS`, `pageErrorsCount: 0`** với 23 ảnh bằng chứng tại `.local/ui-system-audit/20261127T210000_ICT/evidence/after_test_18079/`. Next: commit/push đúng phạm vi lên `origin/main` và thực thi `.local/ui-system-audit/20261127T210000_ICT/deploy_to_server_pc.py` ngay khi kết nối mạng LAN/VPN tới `server-pc` (`192.168.1.73:22`) thông suốt, sau đó chạy hồi quy trình duyệt công khai trên `https://tpone.tadic.vn`.
 
-Last change: `CHG-20261214-003`
+Last change: `CHG-20261214-005`
 
 ## Lịch sử
 
