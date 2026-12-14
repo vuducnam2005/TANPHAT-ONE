@@ -113,6 +113,7 @@ class EmployeeRole(models.Model):
 
 class RoleWizard(models.TransientModel):
     _name = 'tp.hr.role.wizard'
+    _table = 'tp_tam_vai_tro_nhan_vien'
     _description = 'Thay đổi vai trò nghiệp vụ nhân viên'
 
     employee_id = fields.Many2one('hr.employee', required=True, readonly=True, string='Nhân viên')
@@ -226,8 +227,8 @@ class RoleWizard(models.TransientModel):
             self.env.cr.execute('SELECT id FROM res_users WHERE id=%s FOR UPDATE', [employee.user_id.id])
         # Serialize provisioning against separate grant/group writers while verifying the snapshot.
         if self.change_kind == 'role':
-            self.env.cr.execute('LOCK TABLE tp_kd_department_role, tp_project_assignment, tp_project_grant, '
-                                'tp_kd_grant, res_groups_users_rel, res_groups_implied_rel IN SHARE ROW EXCLUSIVE MODE')
+            self.env.cr.execute('LOCK TABLE tp_trach_nhiem_phong_kinh_doanh, tp_phan_cong_du_an, tp_quyen_du_an, '
+                                'tp_quyen_kinh_doanh, res_groups_users_rel, res_groups_implied_rel IN SHARE ROW EXCLUSIVE MODE')
         else:
             self.env.cr.execute('SELECT id FROM hr_version WHERE id=%s FOR UPDATE', [employee.current_version_id.id])
         self.env.invalidate_all()

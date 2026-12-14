@@ -122,6 +122,7 @@ class Project(models.Model):
 
 class TaskCommand(models.TransientModel):
     _name = "tp.task.command"
+    _table = "tp_tam_cap_nhat_cong_viec"
     _description = "Thao tác WBS, giao việc, tiến độ theo capability riêng"
     project_id = fields.Many2one("project.project", required=True, readonly=True)
     task_id = fields.Many2one("project.task", readonly=True)
@@ -376,6 +377,7 @@ class TaskCommand(models.TransientModel):
 
 class TaskUpdate(models.Model):
     _name = "tp.task.update"
+    _table = "tp_lich_su_cong_viec"
     _description = "Lịch sử thực hiện công việc append-only"
     _order = "id desc"
     project_id = fields.Many2one("project.project", required=True, ondelete="restrict")

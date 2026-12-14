@@ -9,6 +9,7 @@ from odoo.fields import Domain
 
 class DepartmentRole(models.Model):
     _name = 'tp.kd.department.role'
+    _table = 'tp_trach_nhiem_phong_kinh_doanh'
     _description = 'KH-KD Department Head Responsibility'
     _check_company_auto = True
 
@@ -136,6 +137,7 @@ class DepartmentRole(models.Model):
 
 class DepartmentRoleEvent(models.Model):
     _name = 'tp.kd.department.role.event'
+    _table = 'tp_lich_su_trach_nhiem_phong_kinh_doanh'
     _description = 'Department Responsibility Provisioning History'
     _order = 'id'
 

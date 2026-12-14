@@ -14,6 +14,7 @@ from odoo.exceptions import ValidationError
 
 class TpPersonalOperationLog(models.Model):
     _name = "tp.personal.operation.log"
+    _table = "tp_nhat_ky_chong_lap_cong_cu_ca_nhan"
     _description = "Nhật ký chống lặp thao tác Công cụ cá nhân"
     _order = "id desc"
 

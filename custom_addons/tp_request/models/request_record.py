@@ -270,6 +270,7 @@ def _parse_clock_to_float(val):
 
 class TpRequest(models.Model):
     _name = 'tp.request'
+    _table = 'tp_yeu_cau'
     _description = 'Hồ sơ Yêu cầu phê duyệt'
     _inherit = ['mail.thread', 'mail.activity.mixin']
     _order = 'submitted_at desc, id desc'
@@ -307,13 +308,13 @@ class TpRequest(models.Model):
     needed_date = fields.Date(string='Ngày cần đáp ứng')
     project_id = fields.Many2one('project.project', string='Dự án liên quan', ondelete='set null', index=True)
     follower_user_ids = fields.Many2many(
-        'res.users', 'tp_request_follower_rel', 'request_id', 'user_id',
+        'res.users', 'tp_lk_yeu_cau_nguoi_theo_doi', 'request_id', 'user_id',
         string='Người theo dõi', domain=[('share', '=', False), ('active', '=', True)],
     )
     follower_meta_json = fields.Text(string='Nguồn người theo dõi (JSON)', readonly=True, copy=False)
     forward_depth = fields.Integer(string='Số lần chuyển tiếp phiên bản hiện tại', default=0, readonly=True, copy=False)
     attachment_ids = fields.Many2many(
-        'ir.attachment', 'tp_request_attachment_rel', 'request_id', 'attachment_id',
+        'ir.attachment', 'tp_lk_yeu_cau_tep', 'request_id', 'attachment_id',
         string='Tệp đính kèm', copy=False,
     )
 
@@ -336,16 +337,16 @@ class TpRequest(models.Model):
                                       ondelete='set null')
     current_step_name = fields.Char(related='current_step_id.name', store=True, string='Tên bước hiện tại')
     current_approver_ids = fields.Many2many(
-        'res.users', 'tp_request_cur_approver_rel', 'request_id', 'user_id',
+        'res.users', 'tp_lk_yeu_cau_nguoi_duyet_hien_tai', 'request_id', 'user_id',
         string='Người đang đến lượt duyệt', readonly=True, copy=False,
     )
     all_approver_ids = fields.Many2many(
-        'res.users', 'tp_request_all_approver_rel', 'request_id', 'user_id',
+        'res.users', 'tp_lk_yeu_cau_tat_ca_nguoi_duyet', 'request_id', 'user_id',
         string='Tất cả người trong tuyến duyệt', readonly=True, copy=False,
     )
     # REQ-ROUTE-001: admin level of the management route = only the admins chosen for this request.
     selected_admin_ids = fields.Many2many(
-        'res.users', 'tp_request_selected_admin_rel', 'request_id', 'user_id',
+        'res.users', 'tp_lk_yeu_cau_quan_tri_duoc_chon', 'request_id', 'user_id',
         string='Admin được chọn xử lý', readonly=True, copy=False,
     )
     escalated_by_id = fields.Many2one('res.users', string='Người chuyển lên admin', readonly=True, copy=False,
@@ -354,7 +355,7 @@ class TpRequest(models.Model):
                                         index=True)
     routing_alert_at = fields.Datetime(string='Đã cảnh báo mất người xử lý lúc', readonly=True, copy=False)
     executor_user_ids = fields.Many2many(
-        'res.users', 'tp_request_executor_rel', 'request_id', 'user_id',
+        'res.users', 'tp_lk_yeu_cau_nguoi_thuc_hien', 'request_id', 'user_id',
         string='Người được phép thực hiện', readonly=True, copy=False,
     )
     assigned_executor_id = fields.Many2one('res.users', string='Người nhận thực hiện', readonly=True, copy=False,
@@ -395,7 +396,7 @@ class TpRequest(models.Model):
                                              readonly=True, copy=False, ondelete='restrict')
     old_equipment_condition = fields.Selection(OLD_EQUIP_CONDITIONS, string='Tình trạng máy cũ khi thu hồi',
                                                readonly=True, copy=False)
-    equipment_move_ids = fields.Many2many('tp.equipment.move', 'tp_request_equip_move_rel', 'request_id', 'move_id',
+    equipment_move_ids = fields.Many2many('tp.equipment.move', 'tp_lk_yeu_cau_phieu_ban_giao_thiet_bi', 'request_id', 'move_id',
                                           string='Phiếu bàn giao / thu hồi liên kết', readonly=True, copy=False)
     equipment_repair_id = fields.Many2one('maintenance.request', string='Phiếu sửa chữa liên kết',
                                           readonly=True, copy=False, ondelete='set null')
@@ -6205,6 +6206,7 @@ class TpRequest(models.Model):
 
 class TpRequestStep(models.Model):
     _name = 'tp.request.step'
+    _table = 'tp_buoc_duyet_yeu_cau'
     _description = 'Bước duyệt thực tế của hồ sơ đề nghị'
     _order = 'request_id, request_version, sequence, id'
 
@@ -6215,7 +6217,7 @@ class TpRequestStep(models.Model):
     approver_rule = fields.Selection(APPROVER_RULES, string='Quy tắc', readonly=True)
     approval_policy = fields.Selection(APPROVAL_POLICIES, string='Cơ chế duyệt', default='any_one', readonly=True)
     eligible_user_ids = fields.Many2many(
-        'res.users', 'tp_req_inst_step_user_rel', 'step_id', 'user_id',
+        'res.users', 'tp_lk_buoc_duyet_yeu_cau_nguoi_duyet', 'step_id', 'user_id',
         string='Người được phép duyệt', readonly=True,
     )
     state = fields.Selection(STEP_STATES, string='Trạng thái bước', default='waiting', required=True, readonly=True, index=True)
@@ -6251,6 +6253,7 @@ class TpRequestStep(models.Model):
 
 class TpRequestStepDecision(models.Model):
     _name = 'tp.request.step.decision'
+    _table = 'tp_quyet_dinh_buoc_duyet'
     _description = 'Quyết định từng người trên bước duyệt'
     _order = 'step_id, id'
 
@@ -6346,6 +6349,7 @@ class TpRequestAttachmentGuard(models.Model):
 
 class TpRequestBookmark(models.Model):
     _name = 'tp.request.bookmark'
+    _table = 'tp_danh_dau_yeu_cau'
     _description = 'Đánh dấu hồ sơ cá nhân'
     _order = 'id desc'
 

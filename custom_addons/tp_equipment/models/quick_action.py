@@ -403,16 +403,17 @@ class MaintenanceEquipment(models.Model):
 
 class TpEquipmentQuickAction(models.TransientModel):
     _name = "tp.equipment.quick.action"
+    _table = "tp_tam_thao_tac_nhanh_thiet_bi"
     _description = "Gán / đổi / trả thiết bị"
 
     mode = fields.Selection(MODES, "Thao tác", required=True, default="assign")
     employee_id = fields.Many2one("hr.employee", "Người sử dụng", ondelete="cascade",
                                   domain=lambda self: [("company_id", "in", self.env.companies.ids)])
     assign_equipment_ids = fields.Many2many(
-        "maintenance.equipment", "tp_eq_quick_assign_rel", "wizard_id", "equipment_id", "Thiết bị trong kho",
+        "maintenance.equipment", "tp_lk_tam_thao_tac_nhanh_gan_thiet_bi", "wizard_id", "equipment_id", "Thiết bị trong kho",
         domain=lambda self: free_domain(self.env))
     return_equipment_ids = fields.Many2many(
-        "maintenance.equipment", "tp_eq_quick_return_rel", "wizard_id", "equipment_id", "Thiết bị trả về kho")
+        "maintenance.equipment", "tp_lk_tam_thao_tac_nhanh_tra_thiet_bi", "wizard_id", "equipment_id", "Thiết bị trả về kho")
     old_equipment_id = fields.Many2one("maintenance.equipment", "Máy đang dùng", ondelete="cascade")
     new_equipment_id = fields.Many2one("maintenance.equipment", "Máy mới trong kho", ondelete="cascade",
                                        domain=lambda self: free_domain(self.env))

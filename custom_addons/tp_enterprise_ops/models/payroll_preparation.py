@@ -27,6 +27,7 @@ def _check_payroll_access(env, company=None):
 
 class TpPayrollPolicy(models.Model):
     _name = 'tp.payroll.policy'
+    _table = 'tp_quy_che_luong'
     _description = 'Quy chế & Tham số Tính lương (Chờ phê duyệt chính thức)'
     _order = 'id desc'
 
@@ -52,6 +53,7 @@ class TpPayrollPolicy(models.Model):
 
 class TpPayrollInputSheet(models.Model):
     _name = 'tp.payroll.input.sheet'
+    _table = 'tp_bang_dau_vao_luong'
     _description = 'Bảng đối soát dữ liệu đầu vào tiền lương theo kỳ (chưa giả lập công thức lương)'
     _order = 'period_month desc, id desc'
 
@@ -236,6 +238,7 @@ class TpPayrollInputSheet(models.Model):
 
 class TpPayrollInputLine(models.Model):
     _name = 'tp.payroll.input.line'
+    _table = 'tp_dong_dau_vao_luong'
     _description = 'Dòng đối soát đầu vào tiền lương từng nhân viên'
     _order = 'id asc'
 

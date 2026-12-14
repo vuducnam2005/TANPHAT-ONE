@@ -49,6 +49,7 @@ class TpAttendanceDayLeaveBridge(models.Model):
 class TpFieldCheckin(models.Model):
     """Prepared schema for optional Field GPS/Selfie check-in (strictly disabled until company policy enables it)."""
     _name = 'tp.field.checkin'
+    _table = 'tp_cham_cong_hien_truong'
     _description = 'Chấm công hiện trường GPS/Selfie (chờ kích hoạt theo quy chế)'
     _order = 'checkin_at desc, id desc'
 

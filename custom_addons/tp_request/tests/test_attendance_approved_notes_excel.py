@@ -153,8 +153,8 @@ class TestAttendanceApprovedNotesExcel(TransactionCase):
         used = set()
         cls.env.cr.execute(
             "SELECT tp_employee_code FROM hr_employee WHERE tp_employee_code IS NOT NULL "
-            "UNION SELECT employee_code FROM tp_hr_employee_audit WHERE employee_code IS NOT NULL "
-            "UNION SELECT new_code FROM tp_hr_employee_audit WHERE new_code IS NOT NULL",
+            "UNION SELECT employee_code FROM tp_nhat_ky_ho_so_nhan_vien WHERE employee_code IS NOT NULL "
+            "UNION SELECT new_code FROM tp_nhat_ky_ho_so_nhan_vien WHERE new_code IS NOT NULL",
         )
         for (code,) in cls.env.cr.fetchall():
             used.add(code)
@@ -690,8 +690,8 @@ class TestAttendanceApprovedNotesHttp(HttpCase):
         used = set()
         self.env.cr.execute(
             "SELECT tp_employee_code FROM hr_employee WHERE tp_employee_code IS NOT NULL "
-            "UNION SELECT employee_code FROM tp_hr_employee_audit WHERE employee_code IS NOT NULL "
-            "UNION SELECT new_code FROM tp_hr_employee_audit WHERE new_code IS NOT NULL",
+            "UNION SELECT employee_code FROM tp_nhat_ky_ho_so_nhan_vien WHERE employee_code IS NOT NULL "
+            "UNION SELECT new_code FROM tp_nhat_ky_ho_so_nhan_vien WHERE new_code IS NOT NULL",
         )
         for (c,) in self.env.cr.fetchall():
             used.add(c)

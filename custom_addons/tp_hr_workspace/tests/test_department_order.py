@@ -16,8 +16,8 @@ from odoo.tests import HttpCase, TransactionCase, tagged
 def _pick_free_codes(env, count):
     env.cr.execute(
         "SELECT tp_employee_code FROM hr_employee WHERE tp_employee_code IS NOT NULL "
-        "UNION SELECT employee_code FROM tp_hr_employee_audit WHERE employee_code IS NOT NULL "
-        "UNION SELECT new_code FROM tp_hr_employee_audit WHERE new_code IS NOT NULL",
+        "UNION SELECT employee_code FROM tp_nhat_ky_ho_so_nhan_vien WHERE employee_code IS NOT NULL "
+        "UNION SELECT new_code FROM tp_nhat_ky_ho_so_nhan_vien WHERE new_code IS NOT NULL",
     )
     used = {row[0] for row in env.cr.fetchall()}
     codes = [f'TP{n:03d}' for n in range(720, 999) if f'TP{n:03d}' not in used][:count]

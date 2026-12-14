@@ -7,6 +7,7 @@ EMPLOYMENT_KINDS = [('short_term', 'Ngắn hạn'), ('long_term', 'Dài hạn'),
 
 class HrContractDocument(models.Model):
     _name = 'tp.hr.contract.document'
+    _table = 'tp_hop_dong_nhan_su'
     _description = 'Hồ sơ hợp đồng nhân sự'
     _inherit = ['mail.thread']
     _check_company_auto = True

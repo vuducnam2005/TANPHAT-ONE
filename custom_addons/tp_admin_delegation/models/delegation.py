@@ -155,14 +155,14 @@ class DelegationUser(models.Model):
             if not company.ids:
                 return ''
             self.env.cr.execute(
-                "SELECT COALESCE(admin_level, 'admin') FROM tp_admin_delegation "
+                "SELECT COALESCE(admin_level, 'admin') FROM tp_uy_quyen_quan_tri "
                 "WHERE user_id=%s AND company_id IN %s AND state='active' "
                 "ORDER BY CASE WHEN COALESCE(admin_level, 'admin')='system_admin' THEN 0 ELSE 1 END, id DESC LIMIT 1",
                 [self.id, tuple(company.ids)],
             )
         else:
             self.env.cr.execute(
-                "SELECT COALESCE(admin_level, 'admin') FROM tp_admin_delegation "
+                "SELECT COALESCE(admin_level, 'admin') FROM tp_uy_quyen_quan_tri "
                 "WHERE user_id=%s AND state='active' "
                 "ORDER BY CASE WHEN COALESCE(admin_level, 'admin')='system_admin' THEN 0 ELSE 1 END, id DESC LIMIT 1",
                 [self.id],
@@ -175,7 +175,7 @@ class DelegationUser(models.Model):
         self.ensure_one()
         if lock and not self.env.cr.readonly:
             self._tp_admin_lock()
-        sql = "SELECT 1 FROM tp_admin_delegation WHERE user_id=%s AND state='active'"
+        sql = "SELECT 1 FROM tp_uy_quyen_quan_tri WHERE user_id=%s AND state='active'"
         params = [self.id]
         if company is not None:
             if not company.ids:
@@ -272,7 +272,7 @@ class DelegationUser(models.Model):
                 [self.id],
             )
         self.env.cr.execute(
-            'SELECT id FROM tp_admin_delegation WHERE user_id=%s ORDER BY id FOR SHARE',
+            'SELECT id FROM tp_uy_quyen_quan_tri WHERE user_id=%s ORDER BY id FOR SHARE',
             [self.id],
         )
         self.env.cr.execute('SELECT id FROM res_users WHERE id=%s FOR SHARE', [self.id])
@@ -341,6 +341,7 @@ class DelegationUser(models.Model):
 
 class AdminDelegation(models.Model):
     _name = 'tp.admin.delegation'
+    _table = 'tp_uy_quyen_quan_tri'
     _description = 'Sổ cấp và thu hồi quyền quản trị toàn hệ thống'
     _order = 'id desc'
 
@@ -441,7 +442,7 @@ class AdminDelegation(models.Model):
             [tuple(sorted({actor.id, user.id}))],
         )
         self.env.cr.execute(
-            'SELECT id FROM tp_admin_delegation WHERE user_id=%s ORDER BY id FOR UPDATE',
+            'SELECT id FROM tp_uy_quyen_quan_tri WHERE user_id=%s ORDER BY id FOR UPDATE',
             [user.id],
         )
         actor.invalidate_recordset()
@@ -664,7 +665,7 @@ class AdminDelegation(models.Model):
 
         # 0. Backfill NULL admin_level rows on historical ledger entries strictly as 'admin' (never auto-promote).
         self.env.cr.execute(
-            "UPDATE tp_admin_delegation SET admin_level = 'admin' WHERE admin_level IS NULL OR btrim(admin_level) = ''",
+            "UPDATE tp_uy_quyen_quan_tri SET admin_level = 'admin' WHERE admin_level IS NULL OR btrim(admin_level) = ''",
         )
         self.invalidate_model()
 
@@ -675,7 +676,7 @@ class AdminDelegation(models.Model):
             if ref and ref._name == 'res.users':
                 non_human |= ref.sudo()
 
-        self.env.cr.execute('SELECT DISTINCT user_id FROM tp_admin_delegation')
+        self.env.cr.execute('SELECT DISTINCT user_id FROM tp_uy_quyen_quan_tri')
         ever_delegated_uids = {row[0] for row in self.env.cr.fetchall()}
 
         # 1. Seed group_original_admin + group_supreme_admin ONLY on base.user_admin and pre-existing
@@ -781,6 +782,7 @@ class AdminDelegation(models.Model):
 
 class AdminDelegationHistory(models.Model):
     _name = 'tp.admin.delegation.history'
+    _table = 'tp_lich_su_uy_quyen_quan_tri'
     _description = 'Lịch sử cấp, chuyển cấp và thu hồi quyền quản trị'
     _order = 'changed_at desc, id desc'
 
@@ -927,6 +929,7 @@ class AdminEmployee(models.Model):
 
 class AdminDelegationWizard(models.TransientModel):
     _name = 'tp.admin.delegation.wizard'
+    _table = 'tp_tam_uy_quyen_quan_tri'
     _description = 'Cấp, thay đổi cấp hoặc thu hồi quyền quản trị'
 
     employee_id = fields.Many2one('hr.employee', required=True, readonly=True, string='Nhân viên liên kết')

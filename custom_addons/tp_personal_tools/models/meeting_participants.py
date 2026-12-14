@@ -94,7 +94,7 @@ class CalendarEventMeetingParticipants(models.Model):
 
     tp_invited_employee_ids = fields.Many2many(
         "hr.employee",
-        "tp_calendar_event_invited_employee_rel",
+        "tp_lk_lich_nhan_vien_duoc_moi",
         "event_id",
         "employee_id",
         string="Nhân sự được mời họp",

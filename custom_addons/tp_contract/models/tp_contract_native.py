@@ -222,6 +222,7 @@ class NativeMixin(models.AbstractModel):
 
 class NativeDraft(models.TransientModel):
     _name = 'tp.contract.native.draft'
+    _table = 'tp_tam_soan_hop_dong'
     _inherit = 'tp.contract.native.mixin'
     _description = 'Create or edit contract draft'
 
@@ -301,6 +302,7 @@ class NativeDraft(models.TransientModel):
 
 class NativeAmendment(models.TransientModel):
     _name = 'tp.contract.native.amendment'
+    _table = 'tp_tam_phu_luc_hop_dong'
     _inherit = 'tp.contract.native.mixin'
     _description = 'Create draft amendment'
 
@@ -314,6 +316,7 @@ class NativeAmendment(models.TransientModel):
 
 class NativeSubmit(models.TransientModel):
     _name = 'tp.contract.native.submit'
+    _table = 'tp_tam_trinh_hop_dong'
     _inherit = 'tp.contract.native.mixin'
     _description = 'Submit contract for review'
 
@@ -346,6 +349,7 @@ class NativeSubmit(models.TransientModel):
 
 class NativeReturn(models.TransientModel):
     _name = 'tp.contract.native.return'
+    _table = 'tp_tam_tra_lai_hop_dong'
     _inherit = 'tp.contract.native.mixin'
     _description = 'Return contract for revision'
 
@@ -403,6 +407,7 @@ class NativeReturn(models.TransientModel):
 
 class NativeRework(models.TransientModel):
     _name = 'tp.contract.native.rework'
+    _table = 'tp_tam_lam_lai_hop_dong'
     _inherit = 'tp.contract.native.mixin'
     _description = 'Begin contract rework'
 
@@ -429,6 +434,7 @@ class NativeChildMixin(models.AbstractModel):
 
 class NativeDraftLine(models.TransientModel):
     _name = 'tp.contract.native.draft.line'
+    _table = 'tp_tam_dong_soan_hop_dong'
     _inherit = 'tp.contract.native.child.mixin'
     _description = 'Draft scope metadata input'
     _order = 'id'
@@ -457,6 +463,7 @@ class NativeDraftLine(models.TransientModel):
 
 class NativeAmountInput(models.TransientModel):
     _name = 'tp.contract.native.amount.input'
+    _table = 'tp_tam_nhap_gia_tri_hop_dong'
     _inherit = 'tp.contract.native.child.mixin'
     _description = 'New financial input, never a baseline copy'
 
@@ -476,6 +483,7 @@ class NativeAmountInput(models.TransientModel):
 
 class NativeReturnIssue(models.TransientModel):
     _name = 'tp.contract.native.return.issue'
+    _table = 'tp_tam_van_de_tra_lai_hop_dong'
     _inherit = 'tp.contract.native.child.mixin'
     _description = 'Return review issue input'
 

@@ -121,6 +121,7 @@ def _neutral(key, value):
 
 class AttendanceCorrection(models.Model):
     _name = 'tp.hr.attendance.correction'
+    _table = 'tp_dieu_chinh_cham_cong'
     _description = 'Đề nghị điều chỉnh công'
     _order = 'id desc'
     _check_company_auto = True
@@ -162,9 +163,9 @@ class AttendanceCorrection(models.Model):
     reviewed_at = fields.Datetime('Xử lý lúc', readonly=True, copy=False)
     review_note = fields.Text('Ý kiến người xử lý', readonly=True, copy=False)
     direct_manager_user_id = fields.Many2one('res.users', 'Quản lý trực tiếp', readonly=True, index=True, copy=False)
-    reviewer_user_ids = fields.Many2many('res.users', 'tp_hr_att_correction_reviewer_rel', 'correction_id', 'user_id',
+    reviewer_user_ids = fields.Many2many('res.users', 'tp_lk_dieu_chinh_cham_cong_nguoi_duyet', 'correction_id', 'user_id',
                                          'Người nhận duyệt', readonly=True, copy=False)
-    all_reviewer_user_ids = fields.Many2many('res.users', 'tp_hr_att_correction_all_reviewer_rel', 'correction_id', 'user_id',
+    all_reviewer_user_ids = fields.Many2many('res.users', 'tp_lk_dieu_chinh_cham_cong_tat_ca_nguoi_duyet', 'correction_id', 'user_id',
                                              'Lịch sử người nhận duyệt', readonly=True, copy=False)
     invalidated_by_id = fields.Many2one('res.users', 'Người vô hiệu lực', readonly=True, copy=False)
     invalidated_at = fields.Datetime('Vô hiệu lực lúc', readonly=True, copy=False)
@@ -290,7 +291,7 @@ class AttendanceCorrection(models.Model):
 
     def _tp_lock_rows(self):
         if self.ids:
-            self.env.cr.execute('SELECT id FROM tp_hr_attendance_correction WHERE id IN %s FOR UPDATE', [tuple(self.ids)])
+            self.env.cr.execute('SELECT id FROM tp_dieu_chinh_cham_cong WHERE id IN %s FOR UPDATE', [tuple(self.ids)])
         self.invalidate_recordset()
 
     def _tp_check_owner(self):
@@ -1323,6 +1324,7 @@ class AttendanceCorrection(models.Model):
 
 class AttendanceWithdrawWizard(models.TransientModel):
     _name = 'tp.hr.attendance.withdraw.wizard'
+    _table = 'tp_tam_thu_hoi_dieu_chinh_cham_cong'
     _description = 'Thu hồi đề nghị điều chỉnh công'
 
     correction_id = fields.Many2one('tp.hr.attendance.correction', 'Phiếu', required=True, readonly=True, ondelete='cascade')
@@ -1340,6 +1342,7 @@ class AttendanceWithdrawWizard(models.TransientModel):
 
 class AttendanceReviewWizard(models.TransientModel):
     _name = 'tp.hr.attendance.review.wizard'
+    _table = 'tp_tam_duyet_dieu_chinh_cham_cong'
     _description = 'Duyệt / trả đề nghị điều chỉnh công'
 
     correction_id = fields.Many2one('tp.hr.attendance.correction', 'Phiếu', required=True, readonly=True, ondelete='cascade')

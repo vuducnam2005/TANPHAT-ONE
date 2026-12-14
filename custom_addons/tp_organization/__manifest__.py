@@ -1,7 +1,7 @@
 {
     'name': 'TPD Holding Organization',
     'author': 'Tan Phat JSC',
-    'version': '20.0.2.6.0',
+    'version': '20.0.2.6.1',
     'license': 'LGPL-3',
     'depends': ['tp_core', 'hr', 'bus'],
     'external_dependencies': {'python': ['openpyxl']},

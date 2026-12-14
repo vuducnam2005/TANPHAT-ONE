@@ -163,6 +163,7 @@ class TpAnnouncement(models.Model):
     """Thông báo nội bộ có phạm vi kiểm quyền chặt, snapshot người nhận, phiên bản và thu hồi."""
 
     _name = 'tp.announcement'
+    _table = 'tp_thong_bao'
     _description = 'Thông báo nội bộ'
     _order = 'published_at desc, id desc'
 
@@ -183,11 +184,11 @@ class TpAnnouncement(models.Model):
     )
     audience_scope = fields.Selection(SCOPE_OPTIONS, string='Phạm vi nhận', default='users', required=True)
     target_user_ids = fields.Many2many(
-        'res.users', 'tp_announcement_target_user_rel', 'announcement_id', 'user_id',
+        'res.users', 'tp_lk_thong_bao_nguoi_dung_nhan', 'announcement_id', 'user_id',
         string='Người nhận cụ thể',
     )
     target_department_ids = fields.Many2many(
-        'hr.department', 'tp_announcement_target_dept_rel', 'announcement_id', 'department_id',
+        'hr.department', 'tp_lk_thong_bao_phong_ban_nhan', 'announcement_id', 'department_id',
         string='Phòng ban nhận',
     )
     include_child_depts = fields.Boolean(string='Bao gồm phòng ban trực thuộc', default=False)
@@ -197,7 +198,7 @@ class TpAnnouncement(models.Model):
     ack_deadline = fields.Datetime(string='Hạn xác nhận')
     effective_date = fields.Date(string='Ngày hiệu lực', default=fields.Date.context_today)
     attachment_ids = fields.Many2many(
-        'ir.attachment', 'tp_announcement_attachment_rel', 'announcement_id', 'attachment_id',
+        'ir.attachment', 'tp_lk_thong_bao_tep', 'announcement_id', 'attachment_id',
         string='Tài liệu đính kèm',
     )
     state = fields.Selection(STATE_OPTIONS, string='Trạng thái', default='draft', required=True, index=True)
@@ -567,7 +568,7 @@ class TpAnnouncement(models.Model):
         self.ensure_one()
         user = self.env.user
         rec = self.sudo()
-        self.env.cr.execute('SELECT id FROM tp_announcement WHERE id = %s FOR UPDATE', [rec.id])
+        self.env.cr.execute('SELECT id FROM tp_thong_bao WHERE id = %s FOR UPDATE', [rec.id])
         rec.invalidate_recordset(['state', 'attachment_ids'])
         key = (upload_key or '').strip()[:64]
         Att = self.env['ir.attachment'].sudo()
@@ -1148,7 +1149,7 @@ class TpAnnouncement(models.Model):
             rec = self.sudo().browse(ann_id).exists()
             if not rec or rec.company_id != company:
                 raise UserError(_('Không tìm thấy thông báo.'))
-            self.env.cr.execute('SELECT id FROM tp_announcement WHERE id = %s FOR UPDATE', [rec.id])
+            self.env.cr.execute('SELECT id FROM tp_thong_bao WHERE id = %s FOR UPDATE', [rec.id])
             if rec.state != 'draft':
                 raise UserError(_('Thông báo đã phát hành hoặc đã thu hồi; hãy dùng Cập nhật phiên bản mới.'))
             if not rec._tp_can_manage(user=user, lock=True):
@@ -1258,7 +1259,7 @@ class TpAnnouncement(models.Model):
     def action_publish(self, publish_token=None, expected_signature=None, confirm_drift=False, expected_attachment_ids=None):
         self.ensure_one()
         rec_su = self.sudo()
-        self.env.cr.execute('SELECT id FROM tp_announcement WHERE id = %s FOR UPDATE', [rec_su.id])
+        self.env.cr.execute('SELECT id FROM tp_thong_bao WHERE id = %s FOR UPDATE', [rec_su.id])
 
         user = self.env.user
         company = rec_su.company_id
@@ -1369,7 +1370,7 @@ class TpAnnouncement(models.Model):
     def action_revise_published(self, vals=None, major_reack=False, reason=''):
         self.ensure_one()
         rec_su = self.sudo()
-        self.env.cr.execute('SELECT id FROM tp_announcement WHERE id = %s FOR UPDATE', [rec_su.id])
+        self.env.cr.execute('SELECT id FROM tp_thong_bao WHERE id = %s FOR UPDATE', [rec_su.id])
 
         user = self.env.user
         clean_reason = (reason or '').strip()
@@ -1512,7 +1513,7 @@ class TpAnnouncement(models.Model):
     def action_revoke(self, reason=''):
         self.ensure_one()
         rec_su = self.sudo()
-        self.env.cr.execute('SELECT id FROM tp_announcement WHERE id = %s FOR UPDATE', [rec_su.id])
+        self.env.cr.execute('SELECT id FROM tp_thong_bao WHERE id = %s FOR UPDATE', [rec_su.id])
 
         user = self.env.user
         clean_reason = (reason or '').strip()
@@ -1555,7 +1556,7 @@ class TpAnnouncement(models.Model):
             raise UserError(_('Không tìm thấy thông báo.'))
         if rec.state != 'draft':
             raise UserError(_('Chỉ bản nháp mới được gỡ trực tiếp tài liệu đính kèm.'))
-        self.env.cr.execute('SELECT id FROM tp_announcement WHERE id = %s FOR UPDATE', [rec.id])
+        self.env.cr.execute('SELECT id FROM tp_thong_bao WHERE id = %s FOR UPDATE', [rec.id])
         if not rec._tp_can_manage(user=self.env.user, lock=True):
             raise AccessError(_('Bạn không có quyền chỉnh sửa tài liệu của bản nháp này.'))
         att = rec._tp_live_attachments().filtered(lambda a: a.id == int(att_id or 0))
@@ -1589,7 +1590,7 @@ class TpAnnouncement(models.Model):
         """
         self.ensure_one()
         rec_su = self.sudo()
-        self.env.cr.execute('SELECT id FROM tp_announcement WHERE id = %s FOR UPDATE', [rec_su.id])
+        self.env.cr.execute('SELECT id FROM tp_thong_bao WHERE id = %s FOR UPDATE', [rec_su.id])
         rec_su.invalidate_recordset()
         user = self.env.user
         if not rec_su._tp_is_sysadmin(user, lock=True):
@@ -1700,7 +1701,7 @@ class TpAnnouncement(models.Model):
         if not rrow:
             return {'ok': True, 'recipient': False, 'seen_version': 0}
 
-        self.env.cr.execute('SELECT id FROM tp_announcement_recipient WHERE id = %s FOR UPDATE', [rrow.id])
+        self.env.cr.execute('SELECT id FROM tp_nguoi_nhan_thong_bao WHERE id = %s FOR UPDATE', [rrow.id])
         now = fields.Datetime.now()
         changed = rrow.seen_version < rec.version
         vals = {'last_seen_at': now}
@@ -1740,7 +1741,7 @@ class TpAnnouncement(models.Model):
         if not rrow:
             raise AccessError(_('Bạn không nằm trong danh sách người nhận cần xác nhận thông báo này.'))
 
-        self.env.cr.execute('SELECT id FROM tp_announcement_recipient WHERE id = %s FOR UPDATE', [rrow.id])
+        self.env.cr.execute('SELECT id FROM tp_nguoi_nhan_thong_bao WHERE id = %s FOR UPDATE', [rrow.id])
         token = (ack_token or '').strip() or uuid.uuid4().hex
         Ack = self.env['tp.announcement.ack'].sudo()
 
@@ -2542,6 +2543,7 @@ class TpAnnouncementRecipient(models.Model):
     """Snapshot danh sách người nhận tại thời điểm phát hành."""
 
     _name = 'tp.announcement.recipient'
+    _table = 'tp_nguoi_nhan_thong_bao'
     _description = 'Người nhận thông báo (Snapshot)'
     _order = 'id asc'
 
@@ -2587,6 +2589,7 @@ class TpAnnouncementAck(models.Model):
     """Lịch sử xác nhận đã đọc theo từng phiên bản (bất biến)."""
 
     _name = 'tp.announcement.ack'
+    _table = 'tp_xac_nhan_doc_thong_bao'
     _description = 'Xác nhận đã đọc thông báo theo phiên bản'
     _order = 'acked_at desc, id desc'
 
@@ -2628,6 +2631,7 @@ class TpAnnouncementVersion(models.Model):
     """Bản chụp bất biến từng phiên bản nội dung & tài liệu của thông báo."""
 
     _name = 'tp.announcement.version'
+    _table = 'tp_phien_ban_thong_bao'
     _description = 'Phiên bản thông báo nội bộ'
     _order = 'version desc, id desc'
 
@@ -2647,7 +2651,7 @@ class TpAnnouncementVersion(models.Model):
     is_legacy_snapshot = fields.Boolean(default=False)
     attachment_meta_json = fields.Text()
     attachment_ids = fields.Many2many(
-        'ir.attachment', 'tp_announcement_version_att_rel', 'version_id', 'attachment_id',
+        'ir.attachment', 'tp_lk_phien_ban_thong_bao_tep', 'version_id', 'attachment_id',
         string='Tệp đính kèm phiên bản',
     )
 
@@ -2677,6 +2681,7 @@ class TpAnnouncementHistory(models.Model):
     """Nhật ký phát hành, cập nhật, thu hồi, can thiệp, tiếp quản và sổ cấp quyền (bất biến)."""
 
     _name = 'tp.announcement.history'
+    _table = 'tp_lich_su_thong_bao'
     _description = 'Lịch sử thao tác thông báo'
     _order = 'id desc'
 

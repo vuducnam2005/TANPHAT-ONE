@@ -25,6 +25,7 @@ EXPIRY_STATES = [
 
 class PartnerDocument(models.Model):
     _name = "tp.partner.document"
+    _table = "tp_tai_lieu_nang_luc_doi_tac"
     _description = "Tài liệu năng lực của đối tác"
     _order = "expiry_date asc nulls last, id desc"
     _rec_name = "display_label"

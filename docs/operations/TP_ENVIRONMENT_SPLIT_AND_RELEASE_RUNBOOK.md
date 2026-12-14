@@ -127,7 +127,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File C:\Projects\TANPHAT-ONE\scri
    Chuyển `tp-prod-odoo` tức thì về image `tanphat-one-prod:<tag_truoc_do>` đã lưu sẵn trên máy chủ.
 4. **Khôi phục Database & Filestore Production (chỉ khi thật sự cần thiết):**
    - **Không tự ý chạy restore đè lên Production nếu sau thời điểm backup đã có nhân viên phát sinh dữ liệu mới.**
-   - Quy trình bắt buộc: (a) dừng `tp-prod-odoo` để ngắt ghi; (b) chụp backup trạng thái hiện tại trước; (c) đối soát các bản ghi phát sinh sau mốc backup (`tp_hr_attendance_day`, `tp_request`, `tp_announcement`, ...); (d) sau khi có quyết định phê duyệt rõ ràng, chạy `rollback -Target prod -Mode data -FromBackup "<thu_muc_backup>" -ConfirmDataLoss "<ly_do_duoc_duyet>"`.
+   - Quy trình bắt buộc: (a) dừng `tp-prod-odoo` để ngắt ghi; (b) chụp backup trạng thái hiện tại trước; (c) đối soát các bản ghi phát sinh sau mốc backup (`tp_cham_cong_ngay`, `tp_yeu_cau`, `tp_thong_bao`, ... — tên vật lý sau DB-VN-RENAME-001, xem `docs/architecture/TP_DB_VN_RENAME_001_MAPPING.md`; backup trước `tp_core 20.0.1.1.0` vẫn dùng tên cũ `tp_hr_attendance_day`, `tp_request`, `tp_announcement`); (d) sau khi có quyết định phê duyệt rõ ràng, chạy `rollback -Target prod -Mode data -FromBackup "<thu_muc_backup>" -ConfirmDataLoss "<ly_do_duoc_duyet>"`.
 
 ---
 

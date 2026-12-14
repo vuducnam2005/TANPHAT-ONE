@@ -75,6 +75,7 @@ def record_employee_login_audit(env, employee, user, old_login, new_login):
 
 class TpHrAccountWizard(models.TransientModel):
     _name = 'tp.hr.account.wizard'
+    _table = 'tp_tam_tai_khoan_nhan_vien'
     _description = 'Tài khoản cá nhân của nhân viên'
 
     employee_id = fields.Many2one('hr.employee', required=True, readonly=True, string='Nhân viên')

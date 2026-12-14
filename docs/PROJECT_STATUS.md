@@ -1,5 +1,28 @@
 # TPD Holding — Trạng thái dự án
 
+**CHG-20261214-003 — DB-VN-RENAME-001 đổi tên 236 bảng `tp_` sang tiếng Việt không dấu — IMPLEMENTED & TESTED trên laptop (`tp_tanphat_test`, `tp_tanphat_dev`).**
+
+- Thiết kế, ánh xạ, gộp/xóa/giữ, rollback: [TP_DB_VN_RENAME_001.md](architecture/TP_DB_VN_RENAME_001.md) và [phụ lục ánh xạ](architecture/TP_DB_VN_RENAME_001_MAPPING.md).
+- Migration `tp_core 20.0.1.1.0` cùng một bộ cho laptop và server. Preflight chỉ đọc trên Production và DEV: `rename=236`, `conflict=0`, baseline đạt, không có SQL ngoài nào tham chiếu tên cũ.
+- Laptop đã migrate và đối soát trùng khớp (test: 236 bảng / 6012 dòng; dev: 155 bảng / 3101 dòng). Rollback đã diễn tập. Chi tiết kiểm thử ở CHANGELOG.
+- Đã rebase lên CRM-003 (`490cede9`, chưa phát hành): map v2 thêm wizard nhập CRM. Production chỉ phát hành `main` + DB-VN-RENAME-001, không kèm CRM-003.
+- **Cảnh báo phát hành song song:** từ release này, mọi image Production phải chứa commit DB-VN-RENAME-001. Phát hành một SHA cũ hơn lên DB đã đổi tên sẽ làm mã cũ không thấy bảng. Lúc đó phải rollback theo mục 7 của tài liệu thiết kế.
+- **Next:** deploy DEV/REVIEW (`-Modules` 20 module), phát hành Production (backup tự động), biên nhận.
+
+**CHG-20261214-002 — Biên nhận Production `rel-20261214-001 / ba539675` & Nhập dữ liệu Khách hàng/Đối tác thật (`PROD-S04-20261214-01`).**
+
+- **Production `rel-20261214-001 / ba539675`** (trùng cây mã DEV `e1225938`):
+  - **Backup trước nâng cấp:** `C:\TANPHAT-backups\prod-env\20261214T104556` (`dump_bytes=10,974,659`, `toc_lines=17,610`, dump SHA-256 `4AD8F09C…403AF83ED`, filestore SHA-256 `34767C02…6D12A72`).
+  - **Image & nâng cấp 6 module:** `tanphat-one-prod:rel-20261214-001` (`4.52 GB`, giảm từ `4.53 GB` nhờ loại `tests/` khỏi `Dockerfile.prod.dockerignore`); nâng `tp_branding 20.0.2.11.0`, `tp_web_home 20.0.3.5.0`, `tp_partner 20.0.2.0.0`, `tp_hr_workspace 20.0.1.32.5`, `tp_hr_attendance 20.0.5.2.3`, `tp_enterprise_ops 20.0.1.2.3`.
+  - **Kiểm công khai & warm bundle:** `https://tpdholding.vn/web/health` `200` (`X-TP-Env: production`, `X-TP-Release: ba539675`); `/web/assets/28731b0/web.assets_web.min.css` `200` (`2,238,615` bytes, chứa `#1766c0`, `o_tp_partner_hero`, `o_cp_searchview`); `/web/assets/25aa2be/web.assets_web.min.js` `200` (`10,826,332` bytes); log `tp-prod-odoo` 30 phút gần nhất `0 ERROR/CRITICAL`.
+  - **Nhập dữ liệu thật từ Excel 13 sheet (`DA Temp.xlsm` / `S04.xlsm`, `381,570` B, SHA-256 `b09872dd439f199e5f80818d6f91e79d54966728c93b10792a50d126bd173db7`):**
+    - Đợt `PROD-S04-20261214-01` (`applied`): đọc `255` dòng (`DATA: 18`, `DanhBa_ThauPhu: 237`), `223` thực thể duy nhất (`created=223`: `81` tổ chức + `142` cá nhân; `1` Khách hàng/Chủ đầu tư + `222` Nhà thầu phụ; `40` người liên hệ con gắn đúng tổ chức), `skipped_internal=13` (`NB-01..NB-13`), `unresolved=2` (`TQ-087` dòng 102 & `TQ-230` dòng 241 — `Phạm Chí Thành` cách ly chờ đối chiếu), `errors=0`.
+    - Kiểm chứng idempotency đợt `PROD-S04-20261214-02` (`applied`): `created=0`, `linked=223`, `updated=0`, `contacts_created=0`, `0` trùng lặp.
+    - Kiểm SQL chỉ đọc sau nhập: `res_partner` `130 -> 393` (`+223` đối tác + `+40` liên hệ con), `0` đối tác nội bộ bị gắn mã, `mail_mail` giữ nguyên `439` (`0` email gửi ra), `tp_partner_document = 0` (không tạo hồ sơ năng lực giả).
+  - **Bảo vệ hạ tầng (đọc trước/sau):** VM Hyper-V `admin` `Running / Operating normally` (`6 GiB`, `2` vCPU, Uptime `2.20:40:03`), `Enti` (`PID 12388`), `ServerWatchdog` (`PID 7696`), `cloudflared` (`3368/4148`), `TPD-ENTI-Autostart` (`Running`), `tp-9router` (`Up 2 days healthy`), local `9router` (`localhost:20128` HTTP `307`).
+  - **Rollback:** ứng dụng về `rel-20261212-006` (`tp_env_ctl.ps1 rollback -Target prod -Mode app -ToRelease rel-20261212-006`); hoàn tác dữ liệu đợt nhập bằng `tp_partner_import.py --mode rollback --batch-code PROD-S04-20261214-01` (hoặc backup `C:\TANPHAT-backups\prod-env\20261214T104556`). Căn cứ ủy quyền: `USER-STANDING-20261208-TPD-AUTO`.
+- **Next:** Người dùng xác nhận 2 dòng đối chiếu thủ công `Phạm Chí Thành` (`TQ-087` và `TQ-230`) nếu muốn bổ sung sau; kiểm tra giao diện thực tế bằng tài khoản thật trên `https://tpdholding.vn`.
+
 **CHG-20261214-001 — Hoàn thiện giao diện native TPD, gỡ thẻ Đối tác phía trên, importer Excel 13 sheet & dọn source IMPLEMENTED on `dev`.**
 
 - **4 hạng mục hoàn tất trong một đợt gọn (6 module: `tp_branding 20.0.2.11.0`, `tp_web_home 20.0.3.5.0`, `tp_partner 20.0.2.0.0`, `tp_hr_workspace 20.0.1.32.5`, `tp_hr_attendance 20.0.5.2.3`, `tp_enterprise_ops 20.0.1.2.3`):**
@@ -741,7 +764,7 @@ Xem [nghiệm thu](demo/ANN_ADMIN_003_ACCEPTANCE.md) và [runbook](../ops/runboo
 - **Kho Thiết bị, Yêu cầu Phê duyệt, Văn phòng Số, Công cụ Cá nhân & Bảo mật Admin (`A06` + `A07`: `tp_equipment 20.0.1.7.5`, `tp_request 20.0.2.0.3`, `tp_digital_office 20.0.1.0.3`, `tp_personal_tools 20.0.2.0.3`, `tp_admin_delegation 20.0.2.3.1`):** Đặt `mode="primary"` + `priority="5"` trên `equipment_form`/`category_form` và backfill UUID `tp_qr_token`; chặn xóa đính kèm chéo bản ghi trong `tp_request.delete_attachment`, đồng bộ tệp minh chứng hai chiều giữa Giải trình công ↔ Yêu cầu phê duyệt, hỗ trợ chọn người nhận `'users'`/`'department_members'` tại Quản trị Request và gỡ sạch 3 toast `danger`; bổ sung record rules đối tượng nhận `tp.announcement`, `savepoint()` idempotent khi xác nhận đọc, khóa sửa đầu việc biên bản họp đã ban hành và chuẩn múi giờ `ZoneInfo`; sửa lỗi bus/Store trên `tp_personal_tools` Discuss; mở rộng `DEC-062` (`guards.py`) chặn Admin ủy quyền sửa chéo tài khoản ngân hàng, hợp đồng, học vấn, kỹ năng của Admin khác (kể cả qua lệnh O2M/M2M), bảo vệ khóa bí mật ENTI trong `ProtectedConfig` và sửa dứt điểm `TestFullAdminEquipmentScope`.
 - **Kiểm chứng Toàn diện (`tp_tanphat_test` / 18079):** Kiểm tra tĩnh toàn bộ 20 addons đạt **`360` `.py`, `171` `.xml`, `143` `.js`, `54` `.scss`, `114` file `ruff` (`0` lỗi)**, `git diff --check` `rc=0`; nâng cấp `-u` 20 module trên `tp_tanphat_test` đạt **`rc=0, error_lines=0`**; chạy bộ test tự động Odoo đạt **497/497 PASS (`0 failed, 0 errors`)** trên 16 suite (`tp_hr_attendance` 157, `tp_contract` 81, `tp_admin_delegation` 68, `tp_branding` 34, `tp_web_home` 26, `tp_web_login` 22, `tp_request` 19, `tp_personal_tools` 15, `tp_equipment` 13, `tp_hr_bank` 12, `tp_hr_workspace` 12, `tp_enterprise_governance` 9, `tp_crm_project_bridge` 9, `tp_i18n_vi` 8, `tp_digital_office` 6, `tp_enterprise_ops` 6 — sửa xanh cả 3 test cũ từng đỏ trên `HEAD`); Playwright Live Chromium E2E trên 5 độ phân giải (`1440×900`, `1280×800`, `1024×768`, `390×844`, `360×800`) đạt **`25/25 PASS`, `pageErrorsCount: 0`** với 23 ảnh bằng chứng tại `.local/ui-system-audit/20261127T210000_ICT/evidence/after_test_18079/`. Next: commit/push đúng phạm vi lên `origin/main` và thực thi `.local/ui-system-audit/20261127T210000_ICT/deploy_to_server_pc.py` ngay khi kết nối mạng LAN/VPN tới `server-pc` (`192.168.1.73:22`) thông suốt, sau đó chạy hồi quy trình duyệt công khai trên `https://tpone.tadic.vn`.
 
-Last change: `CHG-20261214-001`
+Last change: `CHG-20261214-003`
 
 ## Lịch sử
 

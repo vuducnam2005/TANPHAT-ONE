@@ -26,6 +26,7 @@ class TpProjectGrant(models.Model):
     """
 
     _name = 'tp.project.grant'
+    _table = 'tp_quyen_du_an'
     _description = 'Tan Phat Project Capability Grant'
     _check_company_auto = True
     _order = 'project_id, user_id, capability'

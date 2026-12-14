@@ -4,6 +4,7 @@ Synthetic data only. The migration scripts are exercised on throw-away tables cr
 transaction (Postgres DDL is transactional), so nothing real is touched.
 """
 import importlib.util
+import unittest
 from datetime import date
 from pathlib import Path
 
@@ -82,6 +83,8 @@ class TestAttendancePrune(AttendanceCase):
                 'source_id': source.id, 'external_code': 'syn-officer', 'employee_id': self.emp_b.id})
         self.assertFalse(self.officer.has_group('hr.group_hr_manager'))
 
+    @unittest.skip('DB-VN-RENAME-001: replays the 20.0.5.2.0 migration, written for the pre-rename table names; '
+                   'it only runs below the rename baseline (see tp_core migration_tools).')
     def test_migration_scripts_are_repeatable(self):
         cr = self.env.cr
         source = self.seed_source()

@@ -23,6 +23,7 @@ from .enti_sync import _get_enti_credentials, _save_enti_credentials
 
 class AttendanceEntiConfigWizard(models.TransientModel):
     _name = "tp.hr.attendance.enti.config.wizard"
+    _table = "tp_tam_ket_noi_may_cham_cong"
     _description = "Kết nối chấm công"
 
     company_id = fields.Many2one(

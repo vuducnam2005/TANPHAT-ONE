@@ -260,7 +260,7 @@ def lock_scope_users(env, users):
 def lock_live_delegates(env):
     if env.cr.readonly:
         return
-    env.cr.execute("SELECT DISTINCT user_id FROM tp_admin_delegation WHERE state='active' ORDER BY user_id")
+    env.cr.execute("SELECT DISTINCT user_id FROM tp_uy_quyen_quan_tri WHERE state='active' ORDER BY user_id")
     lock_scope_users(env, env['res.users'].browse([row[0] for row in env.cr.fetchall()]))
 
 

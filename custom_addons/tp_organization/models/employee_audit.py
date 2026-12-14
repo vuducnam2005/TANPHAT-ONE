@@ -16,6 +16,7 @@ class TpHrEmployeeAudit(models.Model):
     """
 
     _name = 'tp.hr.employee.audit'
+    _table = 'tp_nhat_ky_ho_so_nhan_vien'
     _description = 'Nhật ký xóa hồ sơ và sửa mã nhân viên'
     _order = 'id desc'
     _rec_name = 'employee_name'

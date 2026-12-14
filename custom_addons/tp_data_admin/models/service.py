@@ -227,7 +227,7 @@ class DataAdminService(models.AbstractModel):
         # Serialize concurrent admins on the same rows, and attendance with the automatic sync.
         adapter.lock(records)
         if entries:
-            self.env.cr.execute('SELECT id FROM tp_data_trash WHERE id IN %s FOR UPDATE NOWAIT', [tuple(entries.ids)])
+            self.env.cr.execute('SELECT id FROM tp_thung_rac_du_lieu WHERE id IN %s FOR UPDATE NOWAIT', [tuple(entries.ids)])
             entries.invalidate_recordset()
         if expected_digest and expected_digest != self._tp_digest(adapter, records, entries, operation):
             raise UserError(self.env._('Dữ liệu đã thay đổi sau khi bạn xem trước (có thể người khác vừa thao tác); '
@@ -359,6 +359,7 @@ class DataAdminService(models.AbstractModel):
 
 class DataAdminWizard(models.TransientModel):
     _name = 'tp.data.admin.wizard'
+    _table = 'tp_tam_quan_tri_du_lieu'
     _description = 'Xem trước và xác nhận thao tác quản trị dữ liệu'
 
     operation = fields.Selection(list(OPERATION_LABELS.items()), 'Thao tác', required=True, readonly=True)

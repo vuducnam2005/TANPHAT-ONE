@@ -23,6 +23,7 @@ def _tp_code(source):
 
 class HrImportBatch(models.Model):
     _name = 'tp.hr.import.batch'
+    _table = 'tp_dot_nhap_nhan_su'
     _description = 'TP HR roster import'
     _order = 'id desc'
     _check_company_auto = True
@@ -74,7 +75,7 @@ class HrImportBatch(models.Model):
 
     def _lock(self):
         self.ensure_one()
-        self.env.cr.execute('SELECT id FROM tp_hr_import_batch WHERE id=%s FOR UPDATE', [self.id])
+        self.env.cr.execute('SELECT id FROM tp_dot_nhap_nhan_su WHERE id=%s FOR UPDATE', [self.id])
         self.invalidate_recordset()
         self.env.cr.execute('SELECT pg_advisory_xact_lock(%s, %s)', [761101, self.company_id.id])
 
@@ -205,6 +206,7 @@ class HrImportBatch(models.Model):
 
 class HrImportLine(models.Model):
     _name = 'tp.hr.import.line'
+    _table = 'tp_dong_nhap_nhan_su'
     _description = 'TP HR roster preview row'
     _check_company_auto = True
 

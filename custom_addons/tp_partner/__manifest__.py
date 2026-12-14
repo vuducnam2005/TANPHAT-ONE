@@ -1,7 +1,7 @@
 {
     "name": "TPD Holding — Khách hàng & Đối tác",
     "summary": "Danh bạ khách hàng, đối tác, nhà thầu phụ: vai trò, lĩnh vực, hồ sơ năng lực, đánh giá, hồ sơ 360 và tổng quan (CRM-002)",
-    "version": "20.0.2.0.0",
+    "version": "20.0.2.0.1",
     "license": "LGPL-3",
     "author": "Tan Phat JSC",
     "category": "Sales/CRM",

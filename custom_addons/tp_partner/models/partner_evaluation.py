@@ -21,6 +21,7 @@ class PartnerEvaluation(models.Model):
     """
 
     _name = "tp.partner.evaluation"
+    _table = "tp_danh_gia_nha_thau_phu"
     _description = "Đánh giá nhà thầu phụ"
     _order = "date desc, id desc"
     _rec_name = "partner_id"

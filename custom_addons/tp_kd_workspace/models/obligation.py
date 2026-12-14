@@ -5,6 +5,7 @@ from .workspace import open_records
 
 class Obligation(models.Model):
     _name = "tp.obligation"
+    _table = "tp_nghia_vu_ho_so"
     _inherit = "tp.kd.review.document"
     _description = "Checklist nghĩa vụ và hồ sơ còn thiếu"
     _kd_domain = "obligation"
@@ -74,6 +75,7 @@ class Obligation(models.Model):
 
 class ObligationEvent(models.Model):
     _name = "tp.obligation.event"
+    _table = "tp_lich_su_nghia_vu_ho_so"
     _inherit = "tp.kd.event.mixin"
     _description = "Lịch sử checklist nghĩa vụ"
     record_id = fields.Many2one("tp.obligation", required=True, ondelete="restrict")

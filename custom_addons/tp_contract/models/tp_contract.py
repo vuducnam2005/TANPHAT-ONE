@@ -25,6 +25,7 @@ class TpContract(models.Model):
     """External legal contract metadata. Amounts live in protected financial models."""
 
     _name = 'tp.contract'
+    _table = 'tp_hop_dong'
     _description = 'Tan Phat Contract'
     _check_company_auto = True
     _order = 'code, id'

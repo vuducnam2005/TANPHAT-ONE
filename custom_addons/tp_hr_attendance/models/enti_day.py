@@ -76,6 +76,7 @@ def _parse_time_str(time_val, work_date, tz_name=DEFAULT_TZ):
 
 class AttendanceEntiDay(models.Model):
     _name = "tp.hr.attendance.enti.day"
+    _table = "tp_du_lieu_may_cham_cong_ngay"
     _description = "Dữ liệu chấm công theo ngày từ máy chấm công"
     _order = "work_date desc, id desc"
     _check_company_auto = True

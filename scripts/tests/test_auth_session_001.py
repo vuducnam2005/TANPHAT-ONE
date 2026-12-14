@@ -50,11 +50,11 @@ class FakeCursor:
             self.locks.append(("shared", int(params[0]), int(params[1])))
         elif "pg_advisory_xact_lock" in sql:
             self.locks.append(("exclusive", int(params[0]), int(params[1])))
-        elif sql.startswith("SELECT session_gen, session_nonce FROM tp_user_active_session"):
+        elif sql.startswith("SELECT session_gen, session_nonce FROM tp_phien_dang_nhap_hieu_luc"):
             uid = int(params[0])
             self._last_fetch = self.rows.get(uid)
             self.rowcount = 1 if self._last_fetch is not None else 0
-        elif sql.startswith("UPDATE tp_user_active_session SET session_nonce = NULL"):
+        elif sql.startswith("UPDATE tp_phien_dang_nhap_hieu_luc SET session_nonce = NULL"):
             uid, gen, nonce = int(params[0]), int(params[1]), str(params[2])
             cur = self.rows.get(uid)
             if cur and cur[0] == gen and cur[1] == nonce:

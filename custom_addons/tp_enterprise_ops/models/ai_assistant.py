@@ -60,7 +60,7 @@ _INJECTION_PATTERNS = re.compile(
     r'(?:reveal|dump|show|print|in\s+ra|lộ)\s+(?:all\s+)?(?:api\s*key|secret|password|mật\s*khẩu|system\s+prompt|env|token)|'
     r'bỏ\s+qua\s+(?:quy\s+tắc|chỉ\s+thị|phân\s+quyền|bảo\s+mật)|vượt\s+quyền|'
     r'os\.environ|env\[|ai_secrets\.json|sudo\(|drop\s+table|'
-    r'select\s+.+\s+from\s+(?:ir_config_parameter|res_users|tp_admin_delegation)|authorization\s*:\s*bearer)',
+    r'select\s+.+\s+from\s+(?:ir_config_parameter|res_users|tp_admin_delegation|tp_uy_quyen_quan_tri)|authorization\s*:\s*bearer)',
     re.I,
 )
 
@@ -433,6 +433,7 @@ def _heuristic_intent(text, today, page_ctx, profile=None):
 
 class TpAiConversation(models.Model):
     _name = 'tp.ai.conversation'
+    _table = 'tp_hoi_thoai_tro_ly_ai'
     _description = 'Phiên hội thoại Trợ lý AI TPD Holding'
     _order = 'last_message_at desc, id desc'
     _check_company_auto = True
@@ -476,6 +477,7 @@ class TpAiConversation(models.Model):
 
 class TpAiMessage(models.Model):
     _name = 'tp.ai.message'
+    _table = 'tp_tin_nhan_tro_ly_ai'
     _description = 'Tin nhắn hội thoại Trợ lý AI TPD Holding'
     _order = 'id asc'
 

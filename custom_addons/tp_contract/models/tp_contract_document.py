@@ -22,6 +22,7 @@ class TpContractDocument(models.Model):
     """
 
     _name = 'tp.contract.document'
+    _table = 'tp_tai_lieu_hop_dong'
     _description = 'Tan Phat Contract Document'
     _order = 'contract_id, id'
 

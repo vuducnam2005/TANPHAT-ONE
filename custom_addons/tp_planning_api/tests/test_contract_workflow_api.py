@@ -352,7 +352,7 @@ class TestContractWorkflowApi(HttpCase, TpContractWorkflowCommon):
         }))
         self.env.flush_all()
         self.env.cr.execute(
-            'UPDATE tp_contract_submission SET reviewer_id = %s WHERE id = %s',
+            'UPDATE tp_lan_trinh_hop_dong SET reviewer_id = %s WHERE id = %s',
             (dual.id, legacy_submission['submission_id']),
         )
         self.env.flush_all()

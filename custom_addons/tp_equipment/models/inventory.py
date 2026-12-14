@@ -47,6 +47,7 @@ ACTUAL_STATE = [item for item in TECH_STATE if item[0] != "unverified"]
 
 class TpEquipmentInventory(models.Model):
     _name = "tp.equipment.inventory"
+    _table = "tp_kiem_ke_thiet_bi"
     _description = "Kỳ kiểm kê thiết bị"
     _inherit = ["tp.equipment.secure.mixin"]
     _order = "date desc, id desc"
@@ -59,9 +60,9 @@ class TpEquipmentInventory(models.Model):
                                      readonly=True)
     team_text = fields.Char("Người kiểm kê (thực tế)", help="Thông tin nghiệp vụ; không cấp quyền Kho thiết bị.")
     scope = fields.Selection(SCOPES, "Phạm vi", required=True, default="all", tracking=True)
-    location_ids = fields.Many2many("tp.equipment.location", string="Vị trí / kho")
-    department_ids = fields.Many2many("hr.department", string="Phòng ban")
-    category_ids = fields.Many2many("maintenance.equipment.category", string="Phân loại")
+    location_ids = fields.Many2many("tp.equipment.location", string="Vị trí / kho", relation="tp_lk_kiem_ke_thiet_bi_vi_tri", column1="tp_equipment_inventory_id", column2="tp_equipment_location_id")
+    department_ids = fields.Many2many("hr.department", string="Phòng ban", relation="hr_department_tp_equipment_inventory_rel", column1="tp_equipment_inventory_id", column2="hr_department_id")
+    category_ids = fields.Many2many("maintenance.equipment.category", string="Phân loại", relation="maintenance_equipment_category_tp_equipment_inventory_rel", column1="tp_equipment_inventory_id", column2="maintenance_equipment_category_id")
     include_components = fields.Boolean("Gồm linh kiện / phụ kiện quản lý riêng", default=True)
     state = fields.Selection(INVENTORY_STATES, "Trạng thái", default="draft", required=True, readonly=True,
                              copy=False, tracking=True, index=True)
@@ -339,6 +340,7 @@ class TpEquipmentInventory(models.Model):
 
 class TpEquipmentInventoryLine(models.Model):
     _name = "tp.equipment.inventory.line"
+    _table = "tp_dong_kiem_ke_thiet_bi"
     _description = "Dòng kiểm kê thiết bị"
     _order = "inventory_id, is_extra, equipment_code, id"
 
@@ -630,11 +632,12 @@ class TpEquipmentInventoryLine(models.Model):
 
 class TpEquipmentInventoryAdjust(models.TransientModel):
     _name = "tp.equipment.inventory.adjust"
+    _table = "tp_tam_dieu_chinh_kiem_ke_thiet_bi"
     _description = "Điều chỉnh hồ sơ sau kiểm kê"
 
     inventory_id = fields.Many2one("tp.equipment.inventory", "Kỳ kiểm kê", required=True, readonly=True)
     line_ids = fields.Many2many("tp.equipment.inventory.line", string="Chênh lệch điều chỉnh",
-                                domain="[('inventory_id', '=', inventory_id)]")
+                                domain="[('inventory_id', '=', inventory_id)]", relation="tp_lk_tam_dieu_chinh_kiem_ke_thiet_bi_dong", column1="tp_equipment_inventory_adjust_id", column2="tp_equipment_inventory_line_id")
     reason = fields.Text("Lý do điều chỉnh", required=True,
                          help="Ví dụ: đã xác minh lại với người giữ, chuyển chỗ không lập phiếu…")
     preview_html = fields.Html("Xem trước", compute="_compute_preview", sanitize=False)

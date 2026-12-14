@@ -6,6 +6,7 @@ from .workspace import child_context, kd_leaf, open_records
 
 class Production(models.Model):
     _name = "tp.production"
+    _table = "tp_san_luong"
     _inherit = "tp.kd.review.document"
     _description = "Hồ sơ sản lượng theo kỳ"
     _kd_domain = "production"
@@ -109,6 +110,7 @@ class Production(models.Model):
 
 class ProductionAmount(models.Model):
     _name = "tp.production.amount"
+    _table = "tp_gia_tri_san_luong"
     _inherit = "tp.kd.amount.mixin"
     _description = "ProductionAmount"
     record_id = fields.Many2one("tp.production", required=True, ondelete="cascade")
@@ -122,6 +124,7 @@ class ProductionAmount(models.Model):
 
 class ProductionEvent(models.Model):
     _name = "tp.production.event"
+    _table = "tp_lich_su_san_luong"
     _inherit = "tp.kd.event.mixin"
     _description = "ProductionEvent"
     record_id = fields.Many2one("tp.production", required=True, ondelete="restrict")
@@ -132,6 +135,7 @@ class ProductionEvent(models.Model):
 
 class ProductionEventAmount(models.Model):
     _name = "tp.production.event.amount"
+    _table = "tp_gia_tri_lich_su_san_luong"
     _inherit = "tp.kd.amount.mixin"
     _description = "ProductionEventAmount"
     event_id = fields.Many2one(

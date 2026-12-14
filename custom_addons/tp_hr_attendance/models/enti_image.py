@@ -292,6 +292,7 @@ def _raw_image_bytes(val):
 
 class AttendanceEntiEmployeeImage(models.Model):
     _name = "tp.hr.attendance.enti.employee.image"
+    _table = "tp_anh_nhan_vien_may_cham_cong"
     _description = "Đồng bộ ảnh hồ sơ nhân viên"
     _order = "state asc, ten_nv asc, id asc"
     _check_company_auto = True

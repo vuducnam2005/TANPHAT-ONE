@@ -37,6 +37,7 @@ def head_event(env, operation, reason, before, after, *, project=None, lead=None
 
 class HeadEvent(models.Model):
     _name = 'tp.kd.head.event'
+    _table = 'tp_lich_su_dieu_hanh_phong_kinh_doanh'
     _description = 'Department management immutable journal'
     _order = 'id desc'
     project_id = fields.Many2one('project.project', ondelete='restrict')
@@ -78,6 +79,7 @@ class HeadEvent(models.Model):
 
 class HeadCommand(models.TransientModel):
     _name = 'tp.kd.head.command'
+    _table = 'tp_tam_dieu_hanh_phong_kinh_doanh'
     _description = 'Scoped department management command'
     operation = fields.Selection([('project_create', 'Tạo dự án KH-KD'),
         ('project_assign', 'Phân công chủ trì dự án'), ('lead_assign', 'Phân công hồ sơ dự án'),
@@ -190,7 +192,7 @@ class HeadCommand(models.TransientModel):
         if not (self.reason or '').strip():
             raise UserError(self.env._('Cần căn cứ / lý do.'))
         # A wizard cannot be double-confirmed concurrently into two new records.
-        self.env.cr.execute(SQL('SELECT id FROM tp_kd_head_command WHERE id=%s FOR UPDATE', self.id))
+        self.env.cr.execute(SQL('SELECT id FROM tp_tam_dieu_hanh_phong_kinh_doanh WHERE id=%s FOR UPDATE', self.id))
         self.invalidate_recordset()
         if not role._is_head(company=self.company_id, department=self.department_id):
             raise AccessError(self.env._('Vai trò HEAD đã hết hiệu lực.'))
@@ -644,7 +646,7 @@ class BidPackage(models.Model):
                 raise AccessError(self.env._('Phiên bản cập nhật gói do máy chủ quản lý.'))
             self.env.flush_all()
             for record in self.sorted('id'):
-                self.env.cr.execute(SQL('SELECT id FROM tp_bid_package WHERE id=%s FOR UPDATE', record.id))
+                self.env.cr.execute(SQL('SELECT id FROM tp_goi_thau WHERE id=%s FOR UPDATE', record.id))
                 record.invalidate_recordset()
                 super(BidPackage, record).write(vals)
                 super(BidPackage, record.sudo()).write({'version': record.version + 1})
@@ -653,7 +655,7 @@ class BidPackage(models.Model):
         values = dict(vals)
         version = values.pop('version', None)
         reason = (values.pop('intervention_reason', '') or '').strip()
-        self.env.cr.execute(SQL('SELECT id FROM tp_bid_package WHERE id=%s FOR UPDATE', self.id))
+        self.env.cr.execute(SQL('SELECT id FROM tp_goi_thau WHERE id=%s FOR UPDATE', self.id))
         self.invalidate_recordset()
         if not self.project_id._tp_head_allowed():
             raise AccessError(self.env._('Quyền HEAD đã thay đổi. Tải lại trước khi cập nhật.'))

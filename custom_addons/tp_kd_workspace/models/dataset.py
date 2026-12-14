@@ -4,6 +4,7 @@ from odoo.exceptions import AccessError, ValidationError
 
 class Dataset(models.Model):
     _name = "tp.kd.dataset"
+    _table = "tp_bo_du_lieu_mau_kinh_doanh"
     _description = "Synthetic dataset provenance; technical operators only"
     name = fields.Char(required=True, readonly=True)
     database = fields.Char(required=True, readonly=True)
@@ -27,6 +28,7 @@ class Dataset(models.Model):
 
 class DatasetEntry(models.Model):
     _name = "tp.kd.dataset.entry"
+    _table = "tp_ban_ghi_du_lieu_mau_kinh_doanh"
     _description = "Durable ownership registry; no business record deletion bypass"
     dataset_id = fields.Many2one("tp.kd.dataset", required=True, ondelete="restrict")
     key = fields.Char(required=True, readonly=True)

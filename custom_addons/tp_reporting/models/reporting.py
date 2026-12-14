@@ -53,6 +53,7 @@ class ReportUsers(models.Model):
 
 class Assignment(models.Model):
     _name = 'tp.report.assignment'
+    _table = 'tp_phan_quyen_bao_cao'
     _description = 'Phân quyền báo cáo có phạm vi'
     name = fields.Char(required=True)
     user_id = fields.Many2one('res.users', required=True)
@@ -270,6 +271,7 @@ class WorkflowMixin(models.AbstractModel):
 
 class Plan(models.Model):
     _name = 'tp.report.plan'
+    _table = 'tp_ke_hoach_bao_cao'
     _inherit = 'tp.report.workflow.mixin'
     _description = 'Mục tiêu và kế hoạch'
     _order = 'date_start desc, id desc'
@@ -387,6 +389,7 @@ class Plan(models.Model):
 
 class Document(models.Model):
     _name = 'tp.report.document'
+    _table = 'tp_ho_so_bao_cao'
     _inherit = 'tp.report.workflow.mixin'
     _description = 'Hồ sơ báo cáo'
     _order = 'date_start desc, id desc'
@@ -396,7 +399,7 @@ class Document(models.Model):
     line_ids = fields.One2many('tp.report.line', 'document_id')
     snapshot_ids = fields.One2many('tp.report.snapshot', 'document_id')
     current_snapshot_id = fields.Many2one('tp.report.snapshot', readonly=True, ondelete='restrict')
-    dependency_ids = fields.Many2many('tp.report.snapshot', 'tp_report_document_dependency_rel', 'document_id', 'snapshot_id', readonly=True)
+    dependency_ids = fields.Many2many('tp.report.snapshot', 'tp_lk_ho_so_bao_cao_phu_thuoc', 'document_id', 'snapshot_id', readonly=True)
     obligation_ids = fields.One2many('tp.report.obligation', 'document_id')
     value_ids = fields.One2many('tp.report.value', 'document_id', groups='tp_reporting.group_reporting_finance')
     summary = fields.Text()
@@ -467,7 +470,7 @@ class Document(models.Model):
         self._internal_write({'current_snapshot_id': snapshot.id})
         # Finance remains in a separately secured immutable relation, never general payload.
         # Freeze only the relation, without reading restricted finance data.
-        self.env.cr.execute('INSERT INTO tp_report_value_snapshot_rel (value_id,snapshot_id) SELECT id,%s FROM tp_report_value WHERE document_id=%s ON CONFLICT DO NOTHING', [snapshot.id, self.id])
+        self.env.cr.execute('INSERT INTO tp_lk_gia_tri_tai_chinh_bao_cao_phien_ban (value_id,snapshot_id) SELECT id,%s FROM tp_gia_tri_tai_chinh_bao_cao WHERE document_id=%s ON CONFLICT DO NOTHING', [snapshot.id, self.id])
         self.env['tp.report.value'].invalidate_model(['snapshot_ids'])
         return snapshot
 
@@ -543,6 +546,7 @@ class Document(models.Model):
 
 class Line(models.Model):
     _name = 'tp.report.line'
+    _table = 'tp_dong_ket_qua_bao_cao'
     _description = 'Dòng kết quả báo cáo'
     _inherit = 'tp.report.scope.mixin'
     document_id = fields.Many2one('tp.report.document', required=True, ondelete='cascade', index=True)
@@ -563,7 +567,7 @@ class Line(models.Model):
     result = fields.Text()
     cause = fields.Text()
     next_action = fields.Text()
-    evidence_ids = fields.Many2many('ir.attachment', 'tp_report_line_attachment_rel')
+    evidence_ids = fields.Many2many('ir.attachment', 'tp_lk_dong_ket_qua_bao_cao_minh_chung', column1='tp_report_line_id', column2='ir_attachment_id')
     _fact_unique = models.Constraint('UNIQUE(document_id,contribution_key,work_date,unit)', 'Dòng nguồn bị trùng trong báo cáo.')
 
     def _fact(self):
@@ -580,7 +584,7 @@ class Line(models.Model):
         documents = self.mapped('document_id')
         documents.check_access('write')
         if documents and self.env.context.get('tp_reporting_draft_batch') is not _INTERNAL:
-            self.env.cr.execute('SELECT id FROM tp_report_document WHERE id=ANY(%s) ORDER BY id FOR UPDATE', [documents.ids])
+            self.env.cr.execute('SELECT id FROM tp_ho_so_bao_cao WHERE id=ANY(%s) ORDER BY id FOR UPDATE', [documents.ids])
             documents.invalidate_recordset()
         for rec in self:
             doc = rec.document_id
@@ -656,6 +660,7 @@ class Line(models.Model):
 
 class Snapshot(models.Model):
     _name = 'tp.report.snapshot'
+    _table = 'tp_phien_ban_bao_cao'
     _inherit = 'tp.report.scope.mixin'
     _description = 'Phiên bản báo cáo bất biến'
     name = fields.Char(required=True)
@@ -663,7 +668,7 @@ class Snapshot(models.Model):
     version = fields.Integer(required=True)
     kind = fields.Selection([('submitted', 'Đã gửi'), ('finalized', 'Đã chốt')], required=True)
     payload = fields.Text(required=True)
-    dependency_ids = fields.Many2many('tp.report.snapshot', 'tp_report_snapshot_dependency_rel', 'snapshot_id', 'dependency_id')
+    dependency_ids = fields.Many2many('tp.report.snapshot', 'tp_lk_phien_ban_bao_cao_phu_thuoc', 'snapshot_id', 'dependency_id')
     _version_unique = models.Constraint('UNIQUE(document_id,version)', 'Phiên bản đã tồn tại.')
 
     @api.model_create_multi
@@ -681,6 +686,7 @@ class Snapshot(models.Model):
 
 class Event(models.Model):
     _name = 'tp.report.event'
+    _table = 'tp_lich_su_bao_cao'
     _inherit = 'tp.report.scope.mixin'
     _description = 'Lịch sử báo cáo'
     _order = 'id desc'
@@ -711,6 +717,7 @@ class Event(models.Model):
 
 class Template(models.Model):
     _name = 'tp.report.template'
+    _table = 'tp_mau_bao_cao'
     _description = 'Mẫu báo cáo'
     name = fields.Char(required=True)
     code = fields.Char(required=True, index=True)
@@ -724,6 +731,7 @@ class Template(models.Model):
 
 class Section(models.Model):
     _name = 'tp.report.section'
+    _table = 'tp_phan_mau_bao_cao'
     _description = 'Phần mẫu báo cáo'
     _order = 'sequence,id'
     name = fields.Char(required=True)
@@ -736,6 +744,7 @@ class Section(models.Model):
 
 class Obligation(models.Model):
     _name = 'tp.report.obligation'
+    _table = 'tp_nghia_vu_nop_bao_cao'
     _inherit = 'tp.report.scope.mixin'
     _description = 'Nghĩa vụ nộp báo cáo'
     name = fields.Char(required=True)
@@ -754,7 +763,7 @@ class Obligation(models.Model):
         self.check_access('read')
         if not self:
             return set()
-        self.env.cr.execute('SELECT o.id FROM tp_report_obligation o JOIN tp_report_document d ON d.id=o.document_id WHERE o.id=ANY(%s) AND d.current_snapshot_id IS NOT NULL', [self.ids])
+        self.env.cr.execute('SELECT o.id FROM tp_nghia_vu_nop_bao_cao o JOIN tp_ho_so_bao_cao d ON d.id=o.document_id WHERE o.id=ANY(%s) AND d.current_snapshot_id IS NOT NULL', [self.ids])
         return {row[0] for row in self.env.cr.fetchall()}
 
     def _has_submission(self):
@@ -807,7 +816,7 @@ class Obligation(models.Model):
         if self.owner_id != self.env.user:
             raise AccessError(_('Chỉ tạo báo cáo của mình.'))
         self.check_access('read')
-        self.env.cr.execute('SELECT id FROM tp_report_obligation WHERE id=%s FOR UPDATE', [self.id])
+        self.env.cr.execute('SELECT id FROM tp_nghia_vu_nop_bao_cao WHERE id=%s FOR UPDATE', [self.id])
         self.invalidate_recordset()
         if self.document_id:
             report = self.document_id
@@ -830,6 +839,7 @@ class Obligation(models.Model):
 
 class Schedule(models.Model):
     _name = 'tp.report.schedule'
+    _table = 'tp_lich_bao_cao'
     _description = 'Lịch báo cáo — cấu hình kỹ thuật'
     name = fields.Char(required=True)
     company_id = fields.Many2one('res.company', required=True, default=lambda self: self.env.company)
@@ -841,7 +851,7 @@ class Schedule(models.Model):
     reminders_enabled = fields.Boolean(default=False)
     date_start = fields.Date()
     date_end = fields.Date()
-    user_ids = fields.Many2many('res.users')
+    user_ids = fields.Many2many('res.users', relation='res_users_tp_report_schedule_rel', column1='tp_report_schedule_id', column2='res_users_id')
 
     def action_remind(self):
         for rec in self:
@@ -869,6 +879,7 @@ class Schedule(models.Model):
 
 class Metric(models.Model):
     _name = 'tp.report.metric'
+    _table = 'tp_chi_tieu_tai_chinh_bao_cao'
     _description = 'Chỉ tiêu tài chính — định nghĩa riêng'
     name = fields.Char(required=True)
     code = fields.Char(required=True)
@@ -882,7 +893,7 @@ class Metric(models.Model):
 
     def write(self, vals):
         for rec in self:
-            self.env.cr.execute('SELECT 1 FROM tp_report_value v JOIN tp_report_value_snapshot_rel r ON r.value_id=v.id WHERE v.metric_id=%s LIMIT 1', [rec.id])
+            self.env.cr.execute('SELECT 1 FROM tp_gia_tri_tai_chinh_bao_cao v JOIN tp_lk_gia_tri_tai_chinh_bao_cao_phien_ban r ON r.value_id=v.id WHERE v.metric_id=%s LIMIT 1', [rec.id])
             if self.env.cr.fetchone():
                 raise AccessError(_('Định nghĩa đã dùng trong snapshot bất biến; tạo mã chỉ tiêu mới.'))
         return super().write(vals)
@@ -890,6 +901,7 @@ class Metric(models.Model):
 
 class Value(models.Model):
     _name = 'tp.report.value'
+    _table = 'tp_gia_tri_tai_chinh_bao_cao'
     _inherit = 'tp.report.scope.mixin'
     _description = 'Giá trị tài chính có nguồn — quyền tách biệt'
     name = fields.Char(required=True)
@@ -907,8 +919,8 @@ class Value(models.Model):
     provider_id = fields.Many2one('res.users', required=True, default=lambda self: self.env.user)
     confirmer_id = fields.Many2one('res.users', readonly=True)
     coverage_key = fields.Char(required=True)
-    snapshot_ids = fields.Many2many('tp.report.snapshot', 'tp_report_value_snapshot_rel', 'value_id', 'snapshot_id', readonly=True)
-    evidence_ids = fields.Many2many('ir.attachment', 'tp_report_value_attachment_rel')
+    snapshot_ids = fields.Many2many('tp.report.snapshot', 'tp_lk_gia_tri_tai_chinh_bao_cao_phien_ban', 'value_id', 'snapshot_id', readonly=True)
+    evidence_ids = fields.Many2many('ir.attachment', 'tp_lk_gia_tri_tai_chinh_bao_cao_minh_chung', column1='tp_report_value_id', column2='ir_attachment_id')
     _value_unique = models.Constraint('UNIQUE(document_id,metric_id,coverage_key,currency_id,tax_basis)', 'Nguồn chỉ tiêu chồng lấn; cần đối chiếu.')
 
     @api.model_create_multi
@@ -943,7 +955,7 @@ class Value(models.Model):
         for rec in self:
             rec.check_access('write')
             rec._require('finance_confirm')
-            self.env.cr.execute('SELECT state FROM tp_report_document WHERE id=%s FOR UPDATE', [rec.document_id.id])
+            self.env.cr.execute('SELECT state FROM tp_ho_so_bao_cao WHERE id=%s FOR UPDATE', [rec.document_id.id])
             state = self.env.cr.fetchone()[0]
             if rec.snapshot_ids or state not in ('draft', 'returned'):
                 raise AccessError(_('Không xác nhận lại nguồn đã gửi.'))
@@ -956,8 +968,8 @@ class Value(models.Model):
                 raise ValidationError(_('Minh chứng tài chính phải riêng tư và thuộc đúng báo cáo/giá trị.'))
             if rec.currency_id != rec.metric_id.currency_id or rec.tax_basis != rec.metric_id.tax_basis:
                 raise ValidationError(_('Đơn vị tiền/cơ sở thuế không khớp định nghĩa.'))
-            self.env.cr.execute('SELECT id FROM tp_report_metric WHERE id=%s FOR UPDATE', [rec.metric_id.id])
-            self.env.cr.execute('''SELECT 1 FROM tp_report_value v JOIN tp_report_document d ON d.id=v.document_id JOIN tp_report_document current_doc ON current_doc.id=%s WHERE v.id!=%s AND v.status='confirmed' AND v.company_id=%s AND v.metric_id=%s AND v.coverage_key=%s AND d.date_start<=current_doc.date_end AND d.date_end>=current_doc.date_start LIMIT 1''', [rec.document_id.id, rec.id, rec.company_id.id, rec.metric_id.id, rec.coverage_key])
+            self.env.cr.execute('SELECT id FROM tp_chi_tieu_tai_chinh_bao_cao WHERE id=%s FOR UPDATE', [rec.metric_id.id])
+            self.env.cr.execute('''SELECT 1 FROM tp_gia_tri_tai_chinh_bao_cao v JOIN tp_ho_so_bao_cao d ON d.id=v.document_id JOIN tp_ho_so_bao_cao current_doc ON current_doc.id=%s WHERE v.id!=%s AND v.status='confirmed' AND v.company_id=%s AND v.metric_id=%s AND v.coverage_key=%s AND d.date_start<=current_doc.date_end AND d.date_end>=current_doc.date_start LIMIT 1''', [rec.document_id.id, rec.id, rec.company_id.id, rec.metric_id.id, rec.coverage_key])
             if self.env.cr.fetchone():
                 raise ValidationError(_('Nguồn bao phủ đã được xác nhận ở báo cáo giao kỳ; cần đối chiếu nguồn.'))
             if rec.status != 'pending':
@@ -968,6 +980,7 @@ class Value(models.Model):
 
 class Directive(models.Model):
     _name = 'tp.report.directive'
+    _table = 'tp_chi_dao_bao_cao'
     _inherit = 'tp.report.scope.mixin'
     _description = 'Chỉ đạo và việc cần xử lý'
     name = fields.Char(required=True)
@@ -1017,7 +1030,7 @@ class Directive(models.Model):
         if not self.project_id:
             raise ValidationError(_('Chọn dự án hoặc theo dõi chỉ đạo ngay tại đây.'))
         self.project_id.check_access('read')
-        self.env.cr.execute('SELECT id FROM tp_report_directive WHERE id=%s FOR UPDATE', [self.id])
+        self.env.cr.execute('SELECT id FROM tp_chi_dao_bao_cao WHERE id=%s FOR UPDATE', [self.id])
         self.invalidate_recordset()
         if not self.task_id:
             task = self.env['project.task'].create({'name': self.name, 'project_id': self.project_id.id, 'user_ids': [fields.Command.set(self.owner_id.ids)], 'description': self.description})
@@ -1027,6 +1040,7 @@ class Directive(models.Model):
 
 class ReportReason(models.TransientModel):
     _name = 'tp.report.reason'
+    _table = 'tp_tam_ly_do_tra_lai_bao_cao'
     _description = 'Lý do trả lại/điều chỉnh'
     resource_model = fields.Selection([('tp.report.plan', 'Kế hoạch'), ('tp.report.document', 'Báo cáo')], required=True)
     resource_id = fields.Integer(required=True)
@@ -1090,7 +1104,7 @@ class PlanPersonal(models.Model):
     _inherit = 'tp.report.plan'
     expected_output = fields.Text()
     work_deadline = fields.Date()
-    collaborator_ids = fields.Many2many('res.users', 'tp_report_plan_collaborator_rel')
+    collaborator_ids = fields.Many2many('res.users', 'tp_lk_ke_hoach_bao_cao_nguoi_phoi_hop', column1='tp_report_plan_id', column2='res_users_id')
     work_status = fields.Selection(WORK_STATUS, default='todo', required=True)
     proposed = fields.Boolean(default=False, readonly=True)
 
@@ -1148,7 +1162,7 @@ class DocumentPersonal(models.Model):
         if self.owner_id != self.env.user or self.state not in ('draft', 'returned') or self.company_id not in self.env.companies:
             raise AccessError(_('Chỉ người lập chọn người rà trong bản nháp.'))
         today = fields.Date.context_today(self)
-        self.env.cr.execute('''SELECT DISTINCT u.id,p.name FROM tp_report_assignment a JOIN res_users u ON u.id=a.user_id JOIN res_partner p ON p.id=u.partner_id JOIN res_company_users_rel c ON c.user_id=u.id AND c.cid=a.company_id WHERE a.capability='review' AND a.active=true AND u.active=true AND u.id!=%s AND a.company_id=%s AND a.date_start<=%s AND (a.date_end IS NULL OR a.date_end>=%s) AND (a.department_id IS NULL OR a.department_id=%s) AND (a.subject_id IS NULL OR a.subject_id=%s) AND a.level IN ('all',%s) ORDER BY p.name,u.id''', [self.owner_id.id, self.company_id.id, today, today, self.department_id.id or None, self.owner_id.id, self.level])
+        self.env.cr.execute('''SELECT DISTINCT u.id,p.name FROM tp_phan_quyen_bao_cao a JOIN res_users u ON u.id=a.user_id JOIN res_partner p ON p.id=u.partner_id JOIN res_company_users_rel c ON c.user_id=u.id AND c.cid=a.company_id WHERE a.capability='review' AND a.active=true AND u.active=true AND u.id!=%s AND a.company_id=%s AND a.date_start<=%s AND (a.date_end IS NULL OR a.date_end>=%s) AND (a.department_id IS NULL OR a.department_id=%s) AND (a.subject_id IS NULL OR a.subject_id=%s) AND a.level IN ('all',%s) ORDER BY p.name,u.id''', [self.owner_id.id, self.company_id.id, today, today, self.department_id.id or None, self.owner_id.id, self.level])
         return [{'id': row[0], 'display_name': row[1]} for row in self.env.cr.fetchall()]
 
     def action_preview(self):
@@ -1161,7 +1175,7 @@ class DocumentPersonal(models.Model):
         if not self.reviewer_id or self.reviewer_id == self.owner_id:
             return False
         # Authorization lookup returns existence only, not another user's assignment data.
-        self.env.cr.execute('''SELECT 1 FROM tp_report_assignment WHERE user_id=%s AND capability='review' AND active=true AND company_id=%s AND date_start<=%s AND (date_end IS NULL OR date_end>=%s) AND (department_id IS NULL OR department_id=%s) AND (subject_id IS NULL OR subject_id=%s) AND level IN ('all',%s) AND EXISTS (SELECT 1 FROM res_users WHERE id=user_id AND active=true) LIMIT 1''', [self.reviewer_id.id, self.company_id.id, fields.Date.context_today(self), fields.Date.context_today(self), self.department_id.id or None, self.owner_id.id, self.level])
+        self.env.cr.execute('''SELECT 1 FROM tp_phan_quyen_bao_cao WHERE user_id=%s AND capability='review' AND active=true AND company_id=%s AND date_start<=%s AND (date_end IS NULL OR date_end>=%s) AND (department_id IS NULL OR department_id=%s) AND (subject_id IS NULL OR subject_id=%s) AND level IN ('all',%s) AND EXISTS (SELECT 1 FROM res_users WHERE id=user_id AND active=true) LIMIT 1''', [self.reviewer_id.id, self.company_id.id, fields.Date.context_today(self), fields.Date.context_today(self), self.department_id.id or None, self.owner_id.id, self.level])
         valid = bool(self.env.cr.fetchone())
         self.env.cr.execute('SELECT 1 FROM res_company_users_rel WHERE user_id=%s AND cid=%s', [self.reviewer_id.id, self.company_id.id])
         return valid and bool(self.env.cr.fetchone())
@@ -1197,7 +1211,7 @@ class LinePersonal(models.Model):
     _inherit = 'tp.report.line'
     expected_output = fields.Text()
     work_deadline = fields.Date()
-    collaborator_ids = fields.Many2many('res.users', 'tp_report_line_collaborator_rel')
+    collaborator_ids = fields.Many2many('res.users', 'tp_lk_dong_ket_qua_bao_cao_nguoi_phoi_hop', column1='tp_report_line_id', column2='res_users_id')
     work_status = fields.Selection(WORK_STATUS, default='todo', required=True)
     deviation_reason = fields.Text()
     stable_key = fields.Char(required=True, default=lambda self: uuid.uuid4().hex)
@@ -1221,6 +1235,7 @@ class LinePersonal(models.Model):
 
 class Review(models.Model):
     _name = 'tp.report.review'
+    _table = 'tp_nhan_xet_bao_cao'
     _rec_name = 'comment'
     _inherit = 'tp.report.scope.mixin'
     _description = 'Nhận xét, phản hồi và đính chính bất biến'
@@ -1337,7 +1352,7 @@ class DirectiveCommands(models.Model):
     request_hash = fields.Char(readonly=True)
     issuer_id = fields.Many2one('res.users', readonly=True)
     result = fields.Text()
-    evidence_ids = fields.Many2many('ir.attachment', 'tp_report_directive_attachment_rel')
+    evidence_ids = fields.Many2many('ir.attachment', 'tp_lk_chi_dao_bao_cao_minh_chung', column1='tp_report_directive_id', column2='ir_attachment_id')
     history = fields.Json(readonly=True)
     history_html = fields.Html(compute='_compute_history_html')
 
@@ -1388,7 +1403,7 @@ class DirectiveCommands(models.Model):
     def _directive_command(self, target, expected_version=None, request_key=None):
         self.ensure_one()
         self.check_access('write')
-        self.env.cr.execute('SELECT id FROM tp_report_directive WHERE id=%s FOR UPDATE', [self.id])
+        self.env.cr.execute('SELECT id FROM tp_chi_dao_bao_cao WHERE id=%s FOR UPDATE', [self.id])
         self.invalidate_recordset()
         if self.owner_id != self.env.user:
             raise AccessError(_('Chỉ người nhận xử lý chỉ đạo.'))
@@ -1425,7 +1440,7 @@ class DirectiveCommands(models.Model):
             if not self.env.su and expected is None:
                 raise UserError(_('Thiếu phiên bản chỉ đạo. Mở lại biểu mẫu.'))
             for rec in self:
-                self.env.cr.execute('SELECT id FROM tp_report_directive WHERE id=%s FOR UPDATE', [rec.id])
+                self.env.cr.execute('SELECT id FROM tp_chi_dao_bao_cao WHERE id=%s FOR UPDATE', [rec.id])
                 rec.invalidate_recordset()
                 if expected is not None and rec.version != expected:
                     raise UserError(_('Chỉ đạo đã thay đổi.'))

@@ -163,6 +163,7 @@ def _as_int(val, default, low, high):
 
 class TpAiAuditLog(models.Model):
     _name = 'tp.ai.audit.log'
+    _table = 'tp_nhat_ky_tro_ly_ai'
     _description = 'Nhật ký chẩn đoán kỹ thuật Trợ lý AI (Chỉ Admin gốc)'
     _order = 'id desc'
     _check_company_auto = True
@@ -200,6 +201,7 @@ class TpAiAuditLog(models.Model):
 
 class TpAiUsageCounter(models.Model):
     _name = 'tp.ai.usage.counter'
+    _table = 'tp_dem_su_dung_tro_ly_ai'
     _description = 'Bộ đếm giới hạn tần suất sử dụng Trợ lý AI'
     _order = 'bucket_date desc, id desc'
 
@@ -241,7 +243,7 @@ class TpAiUsageCounter(models.Model):
                     ('bucket_date', '=', today),
                 ], limit=1)
         if rec and not self.env.cr.readonly:
-            self.env.cr.execute('SELECT id FROM tp_ai_usage_counter WHERE id = %s FOR UPDATE', [rec.id])
+            self.env.cr.execute('SELECT id FROM tp_dem_su_dung_tro_ly_ai WHERE id = %s FOR UPDATE', [rec.id])
             rec.invalidate_recordset()
         window_start = rec.window_started_at or now
         if (now - window_start).total_seconds() >= 60:

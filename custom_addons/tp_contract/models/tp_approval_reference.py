@@ -12,6 +12,7 @@ class TpApprovalReference(models.Model):
     """
 
     _name = 'tp.approval.reference'
+    _table = 'tp_tham_chieu_phe_duyet'
     _description = 'Tan Phat BASE Approval Reference'
     _order = 'revision_id, recorded_at, id'
 
@@ -111,6 +112,7 @@ class TpApprovalReferenceAmount(models.Model):
     """Protected approved amount declared on a BASE reference."""
 
     _name = 'tp.approval.reference.amount'
+    _table = 'tp_gia_tri_tham_chieu_phe_duyet'
     _description = 'Tan Phat BASE Approved Amount'
     _order = 'reference_id'
 

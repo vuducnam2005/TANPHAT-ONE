@@ -8,6 +8,7 @@ from .workspace import open_records
 
 class Credential(models.Model):
     _name = "tp.credential"
+    _table = "tp_ho_so_nang_luc"
     _inherit = "tp.kd.review.document"
     _description = "Hồ sơ năng lực và chứng chỉ tổng hợp"
     _kd_domain = "credential"
@@ -107,6 +108,7 @@ class Credential(models.Model):
 
 class CredentialEvent(models.Model):
     _name = "tp.credential.event"
+    _table = "tp_lich_su_ho_so_nang_luc"
     _inherit = "tp.kd.event.mixin"
     _description = "Lịch sử hồ sơ năng lực"
     record_id = fields.Many2one("tp.credential", required=True, ondelete="restrict")
@@ -118,7 +120,7 @@ class Opportunity(models.Model):
     _inherit = "crm.lead"
     kd_credential_link_ids = fields.Many2many(
         "tp.credential",
-        "tp_crm_credential_rel",
+        "tp_lk_co_hoi_ho_so_nang_luc",
         "lead_id",
         "credential_id",
         groups="base.group_system",

@@ -23,8 +23,8 @@ class TestCrmPipelineScope(TransactionCase):
         # Explicit unused codes: the allocator issues max+1 and long-lived test databases reach TP999.
         cls.env.cr.execute("""SELECT n FROM generate_series(1, 999) n WHERE 'TP' || lpad(n::text, 3, '0') NOT IN (
             SELECT tp_employee_code FROM hr_employee WHERE tp_employee_code IS NOT NULL
-            UNION SELECT employee_code FROM tp_hr_employee_audit WHERE employee_code IS NOT NULL
-            UNION SELECT new_code FROM tp_hr_employee_audit WHERE new_code IS NOT NULL) ORDER BY n LIMIT 3""")
+            UNION SELECT employee_code FROM tp_nhat_ky_ho_so_nhan_vien WHERE employee_code IS NOT NULL
+            UNION SELECT new_code FROM tp_nhat_ky_ho_so_nhan_vien WHERE new_code IS NOT NULL) ORDER BY n LIMIT 3""")
         codes = ['TP%03d' % row[0] for row in cls.env.cr.fetchall()]
         for user, code in zip((cls.alice, cls.bob, cls.head), codes):
             cls.env['hr.employee'].create({'name': user.name, 'user_id': user.id, 'company_id': company.id,

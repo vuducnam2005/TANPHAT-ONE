@@ -58,6 +58,7 @@ def _require_dossier_released(env):
 
 class TpProjectDossier(models.Model):
     _name = 'tp.project.dossier'
+    _table = 'tp_ho_so_giao_nop_du_an'
     _description = 'Hồ sơ giao nộp Dự án theo Giai đoạn & Phiên bản'
     _inherit = ['mail.thread']
     _order = 'id desc'
@@ -162,7 +163,7 @@ class TpProjectDossier(models.Model):
         self.ensure_one()
         self._tp_check_dossier_write_access()
         _require_dossier_released(self.env)
-        self.env.cr.execute('SELECT id FROM tp_project_dossier WHERE id = %s FOR UPDATE', [self.id])
+        self.env.cr.execute('SELECT id FROM tp_ho_so_giao_nop_du_an WHERE id = %s FOR UPDATE', [self.id])
         self.invalidate_recordset(['current_version_no', 'state'])
         if self.state in ('issued', 'superseded'):
             raise UserError(_('Hồ sơ đã phát hành chính thức hoặc đã thay thế nên không thể tải chèn phiên bản mới.'))
@@ -196,7 +197,7 @@ class TpProjectDossier(models.Model):
         self.ensure_one()
         self._tp_check_dossier_write_access()
         _require_dossier_released(self.env)
-        self.env.cr.execute('SELECT id FROM tp_project_dossier WHERE id = %s FOR UPDATE', [self.id])
+        self.env.cr.execute('SELECT id FROM tp_ho_so_giao_nop_du_an WHERE id = %s FOR UPDATE', [self.id])
         self.invalidate_recordset(['current_version_no', 'state'])
         if self.state != 'draft':
             raise UserError(_('Chỉ hồ sơ ở trạng thái Nháp mới trình kiểm tra nội bộ.'))
@@ -209,7 +210,7 @@ class TpProjectDossier(models.Model):
         self.ensure_one()
         self.project_id._tp_check_pm_or_admin()
         _require_dossier_released(self.env)
-        self.env.cr.execute('SELECT id FROM tp_project_dossier WHERE id = %s FOR UPDATE', [self.id])
+        self.env.cr.execute('SELECT id FROM tp_ho_so_giao_nop_du_an WHERE id = %s FOR UPDATE', [self.id])
         self.invalidate_recordset(['current_version_no', 'state'])
         if self.state != 'in_review':
             raise UserError(_('Chỉ hồ sơ Đang kiểm tra nội bộ mới phê duyệt kỹ thuật.'))
@@ -222,7 +223,7 @@ class TpProjectDossier(models.Model):
         self.ensure_one()
         self.project_id._tp_check_pm_or_admin()
         _require_dossier_released(self.env)
-        self.env.cr.execute('SELECT id FROM tp_project_dossier WHERE id = %s FOR UPDATE', [self.id])
+        self.env.cr.execute('SELECT id FROM tp_ho_so_giao_nop_du_an WHERE id = %s FOR UPDATE', [self.id])
         self.invalidate_recordset(['current_version_no', 'state'])
         if self.state not in ('in_review', 'approved'):
             raise UserError(_('Chỉ hồ sơ đang kiểm tra nội bộ hoặc đã duyệt kỹ thuật mới trả về Nháp để chỉnh sửa.'))
@@ -233,7 +234,7 @@ class TpProjectDossier(models.Model):
         self.ensure_one()
         self.project_id._tp_check_pm_or_admin()
         _require_dossier_released(self.env)
-        self.env.cr.execute('SELECT id FROM tp_project_dossier WHERE id = %s FOR UPDATE', [self.id])
+        self.env.cr.execute('SELECT id FROM tp_ho_so_giao_nop_du_an WHERE id = %s FOR UPDATE', [self.id])
         self.invalidate_recordset(['current_version_no', 'state'])
         if self.state in ('issued', 'superseded'):
             raise UserError(_('Hồ sơ này đã được phát hành chính thức hoặc đã thay thế.'))
@@ -357,6 +358,7 @@ class TpProjectDossier(models.Model):
 
 class TpProjectDossierVersion(models.Model):
     _name = 'tp.project.dossier.version'
+    _table = 'tp_phien_ban_ho_so_giao_nop_du_an'
     _description = 'Phiên bản tệp Hồ sơ dự án'
     _order = 'version_no desc, id desc'
 
@@ -381,6 +383,7 @@ class TpProjectDossierVersion(models.Model):
 class TpNasFolderJob(models.Model):
     """Idempotent NAS Folder Provisioning Job keyed strictly by project_id (Mandatory Case #10)."""
     _name = 'tp.nas.folder.job'
+    _table = 'tp_tac_vu_thu_muc_nas'
     _description = 'Tác vụ khởi tạo cây thư mục NAS theo Mã dự án cố định'
     _order = 'id desc'
 

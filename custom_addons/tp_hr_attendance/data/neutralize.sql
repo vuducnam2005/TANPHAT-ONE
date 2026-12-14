@@ -1,5 +1,5 @@
 -- Neutralize live ENTI attendance & employee photo sync in non-production databases
-UPDATE tp_hr_attendance_source
+UPDATE tp_nguon_cham_cong
    SET live_enabled = false,
        state = 'paused',
        credential_ref = NULL;

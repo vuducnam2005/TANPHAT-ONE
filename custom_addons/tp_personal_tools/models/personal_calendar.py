@@ -300,7 +300,7 @@ class PersonalCalendarEvent(models.Model):
         """Lock the rooms (`FOR UPDATE`, ascending id) and bump their row version.
 
         Must be called BEFORE inserting/updating `calendar_event` rows so PostgreSQL never
-        takes a foreign-key `FOR KEY SHARE` lock on `tp_meeting_room` first and deadlocks
+        takes a foreign-key `FOR KEY SHARE` lock on `tp_phong_hop` first and deadlocks
         when two transactions simultaneously upgrade `FOR KEY SHARE` -> `FOR UPDATE`.
 
         Fresh data after the lock (OFFICE-ROOM-002): Odoo runs every request in REPEATABLE READ,
@@ -314,10 +314,10 @@ class PersonalCalendarEvent(models.Model):
         clean_ids = sorted({int(r) for r in (room_ids or []) if r})
         for rid in clean_ids:
             self.env.cr.execute(
-                SQL("SELECT id FROM tp_meeting_room WHERE id = %s FOR UPDATE", rid)
+                SQL("SELECT id FROM tp_phong_hop WHERE id = %s FOR UPDATE", rid)
             )
             self.env.cr.execute(
-                SQL("UPDATE tp_meeting_room SET write_date = write_date WHERE id = %s", rid),
+                SQL("UPDATE tp_phong_hop SET write_date = write_date WHERE id = %s", rid),
             )
 
     @api.model
@@ -384,7 +384,7 @@ class PersonalCalendarEvent(models.Model):
         return hit._tp_room_conflict_payload(self.env) if hit else None
 
     def _tp_lock_and_check_room_conflicts(self):
-        """Serialize room bookings via PostgreSQL `FOR UPDATE` on `tp_meeting_room` + fresh snapshot read.
+        """Serialize room bookings via PostgreSQL `FOR UPDATE` on `tp_phong_hop` + fresh snapshot read.
 
         Guarantees:
         1. Two simultaneous transactions booking the same room for overlapping times

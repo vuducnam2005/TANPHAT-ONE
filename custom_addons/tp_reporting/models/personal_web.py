@@ -211,7 +211,7 @@ class ReviewWeb(models.Model):
 
 class ReasonLines(models.TransientModel):
     _inherit = 'tp.report.reason'
-    line_ids = fields.Many2many('tp.report.line', string='Đầu việc cần bổ sung')
+    line_ids = fields.Many2many('tp.report.line', string='Đầu việc cần bổ sung', relation='tp_lk_tam_ly_do_tra_lai_bao_cao_dong', column1='tp_report_reason_id', column2='tp_report_line_id')
 
     def action_apply(self):
         self.ensure_one()

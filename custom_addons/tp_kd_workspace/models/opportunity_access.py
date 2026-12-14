@@ -302,6 +302,7 @@ def crm_file_domain(model):
 
 class OpportunityMoneyEdit(models.TransientModel):
     _name = 'tp.kd.opportunity.money'
+    _table = 'tp_tam_gia_tri_co_hoi_kinh_doanh'
     _description = 'Sửa giá trị hồ sơ dự án dự kiến theo quyền hiện hành'
     lead_id = fields.Many2one('crm.lead', required=True, readonly=True, ondelete='cascade')
     currency_id = fields.Many2one(related='lead_id.company_currency')

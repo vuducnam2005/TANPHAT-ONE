@@ -640,6 +640,7 @@ class ResourceIdentity(models.Model):
 
 class IdentityWizard(models.TransientModel):
     _name = 'tp.hr.identity.wizard'
+    _table = 'tp_tam_doi_chieu_danh_tinh_nhan_vien'
     _description = 'Đối chiếu danh tính tài khoản nhân viên'
 
     employee_id = fields.Many2one('hr.employee', required=True, readonly=True, string='Hồ sơ nhân viên')

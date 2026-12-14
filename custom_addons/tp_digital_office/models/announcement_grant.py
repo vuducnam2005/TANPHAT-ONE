@@ -269,7 +269,7 @@ def effective_publish_authority(env, user, company=None, lock=False):
     if lock:
         env.cr.execute(
             """
-            SELECT id FROM tp_announcement_grant
+            SELECT id FROM tp_quyen_phat_thong_bao
             WHERE user_id = %s AND company_id = %s AND COALESCE(revoked, false) = false
             FOR SHARE
             """,
@@ -362,6 +362,7 @@ class TpAnnouncementGrant(models.Model):
     """Bảng cấp và thu hồi quyền phát thông báo nội bộ theo phạm vi & thời hạn."""
 
     _name = 'tp.announcement.grant'
+    _table = 'tp_quyen_phat_thong_bao'
     _description = 'Quyền phát thông báo nội bộ'
     _order = 'id desc'
 
@@ -380,7 +381,7 @@ class TpAnnouncementGrant(models.Model):
     allow_company = fields.Boolean(string='Phạm vi Toàn công ty', default=False)
     limit_by_department = fields.Boolean(string='Giới hạn theo phòng ban được chọn', default=True)
     department_ids = fields.Many2many(
-        'hr.department', 'tp_announcement_grant_dept_rel', 'grant_id', 'department_id',
+        'hr.department', 'tp_lk_quyen_phat_thong_bao_phong_ban', 'grant_id', 'department_id',
         string='Phòng ban được phép gửi',
     )
     date_start = fields.Datetime(string='Hiệu lực từ', required=True, default=fields.Datetime.now)
@@ -711,7 +712,7 @@ class TpAnnouncementGrant(models.Model):
             rec = Grant.browse(grant_id).exists()
             if not rec or rec.company_id != company:
                 raise UserError(_('Không tìm thấy bản ghi cấp quyền.'))
-            self.env.cr.execute('SELECT id FROM tp_announcement_grant WHERE id = %s FOR UPDATE', [rec.id])
+            self.env.cr.execute('SELECT id FROM tp_quyen_phat_thong_bao WHERE id = %s FOR UPDATE', [rec.id])
             rec.invalidate_recordset()
             if rec.revoked:
                 raise UserError(_('Không thể chỉnh sửa bản cấp quyền đã bị thu hồi; hãy tạo cấp quyền mới.'))
@@ -763,7 +764,7 @@ class TpAnnouncementGrant(models.Model):
         rec = self.env['tp.announcement.grant'].sudo().browse(int(grant_id or 0)).exists()
         if not rec or rec.company_id != company:
             raise UserError(_('Không tìm thấy bản ghi cấp quyền cần gia hạn.'))
-        self.env.cr.execute('SELECT id FROM tp_announcement_grant WHERE id = %s FOR UPDATE', [rec.id])
+        self.env.cr.execute('SELECT id FROM tp_quyen_phat_thong_bao WHERE id = %s FOR UPDATE', [rec.id])
         rec.invalidate_recordset()
         if rec.revoked:
             raise UserError(_('Quyền đã bị thu hồi; hãy cấp quyền mới thay vì gia hạn.'))
@@ -825,7 +826,7 @@ class TpAnnouncementGrant(models.Model):
         if not rec or rec.company_id != company:
             raise UserError(_('Không tìm thấy bản ghi cấp quyền cần thu hồi.'))
 
-        self.env.cr.execute('SELECT id FROM tp_announcement_grant WHERE id = %s FOR UPDATE', [rec.id])
+        self.env.cr.execute('SELECT id FROM tp_quyen_phat_thong_bao WHERE id = %s FOR UPDATE', [rec.id])
         self._assert_admin_actor(target_user=rec.user_id, lock=True)
         if rec.revoked:
             raise UserError(_('Quyền phát thông báo này đã được thu hồi trước đó.'))

@@ -35,6 +35,7 @@ def _require_minutes_released(env):
 
 class TpMeetingMinute(models.Model):
     _name = 'tp.meeting.minute'
+    _table = 'tp_bien_ban_hop'
     _description = 'Biên bản họp TPD Holding'
     _inherit = ['mail.thread']
     _order = 'meeting_date desc, id desc'
@@ -50,7 +51,7 @@ class TpMeetingMinute(models.Model):
         default=lambda s: s.env.user, index=True,
     )
     attendee_user_ids = fields.Many2many(
-        'res.users', 'tp_meeting_minute_attendee_rel', 'minute_id', 'user_id',
+        'res.users', 'tp_lk_bien_ban_hop_nguoi_tham_du', 'minute_id', 'user_id',
         string='Thành phần tham dự',
     )
     project_id = fields.Many2one('project.project', string='Dự án liên quan', ondelete='set null', index=True)
@@ -59,7 +60,7 @@ class TpMeetingMinute(models.Model):
     conclusion_content = fields.Text(string='Kết luận chính thức')
     action_item_ids = fields.One2many('tp.meeting.action.item', 'minute_id', string='Đầu việc kết luận', copy=False)
     attachment_ids = fields.Many2many(
-        'ir.attachment', 'tp_meeting_minute_attachment_rel', 'minute_id', 'attachment_id',
+        'ir.attachment', 'tp_lk_bien_ban_hop_tep', 'minute_id', 'attachment_id',
         string='Tệp đính kèm',
     )
     state = fields.Selection(MINUTE_STATES, default='draft', required=True, index=True, tracking=True)
@@ -155,7 +156,7 @@ class TpMeetingMinute(models.Model):
         _require_minutes_released(self.env)
         for rec in self:
             rec.check_access('read')
-            self.env.cr.execute('SELECT id FROM tp_meeting_minute WHERE id = %s FOR UPDATE', [rec.id])
+            self.env.cr.execute('SELECT id FROM tp_bien_ban_hop WHERE id = %s FOR UPDATE', [rec.id])
             rec.invalidate_recordset(['state', 'version'])
             if not rec._tp_can_manage():
                 raise AccessError(_('Chỉ Chủ trì, Thư ký, Trưởng phòng chủ trì hoặc Admin mới được phát hành biên bản.'))
@@ -207,7 +208,7 @@ class TpMeetingMinute(models.Model):
         _require_minutes_released(self.env)
         self.ensure_one()
         self.check_access('read')
-        self.env.cr.execute('SELECT id FROM tp_meeting_minute WHERE id = %s FOR UPDATE', [self.id])
+        self.env.cr.execute('SELECT id FROM tp_bien_ban_hop WHERE id = %s FOR UPDATE', [self.id])
         if not self._tp_can_manage():
             raise AccessError(_('Bạn không có quyền hiệu chỉnh biên bản họp này.'))
         if self.state != 'issued':
@@ -498,6 +499,7 @@ class TpMeetingMinute(models.Model):
 
 class TpMeetingActionItem(models.Model):
     _name = 'tp.meeting.action.item'
+    _table = 'tp_dau_viec_bien_ban_hop'
     _description = 'Đầu việc kết luận từ Biên bản họp'
     _order = 'sequence, id'
 

@@ -30,6 +30,7 @@ RECEIPT_STATES = [("draft", "Nháp"), ("done", "Đã nhập kho"), ("cancel", "�
 
 class TpEquipmentReceipt(models.Model):
     _name = "tp.equipment.receipt"
+    _table = "tp_phieu_nhap_thiet_bi"
     _description = "Phiếu nhập thiết bị"
     _inherit = ["tp.equipment.secure.mixin"]
     _order = "date desc, id desc"
@@ -104,7 +105,7 @@ class TpEquipmentReceipt(models.Model):
     def _tp_lock(self):
         try:
             with self.env.cr.savepoint(flush=False):
-                self.env.cr.execute(SQL("SELECT id FROM tp_equipment_receipt WHERE id IN %s FOR UPDATE NOWAIT",
+                self.env.cr.execute(SQL("SELECT id FROM tp_phieu_nhap_thiet_bi WHERE id IN %s FOR UPDATE NOWAIT",
                                         tuple(self.ids)))
         except pg_errors.LockNotAvailable:
             raise UserError(_("Phiếu nhập đang được xử lý ở thao tác khác. Thử lại sau ít giây.")) from None
@@ -204,6 +205,7 @@ class TpEquipmentReceipt(models.Model):
 
 class TpEquipmentReceiptLine(models.Model):
     _name = "tp.equipment.receipt.line"
+    _table = "tp_dong_phieu_nhap_thiet_bi"
     _description = "Dòng phiếu nhập thiết bị"
     _order = "receipt_id, sequence, id"
 

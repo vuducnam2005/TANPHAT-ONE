@@ -111,6 +111,7 @@ class DocumentCompletion(models.Model):
 
 class SectionContent(models.Model):
     _name = 'tp.report.section.content'
+    _table = 'tp_noi_dung_phan_mau_bao_cao'
     _description = 'Nội dung từng phần mẫu báo cáo'
     _rec_name = 'section_id'
     _order = 'sequence,id'
@@ -212,6 +213,7 @@ class PlanCompletion(models.Model):
 
 class CopyPlan(models.TransientModel):
     _name = 'tp.report.copy.plan'
+    _table = 'tp_tam_sao_chep_co_cau_bao_cao'
     _description = 'Sao chép cơ cấu sang kỳ mới'
 
     source_id = fields.Many2one('tp.report.plan', required=True, readonly=True)
@@ -233,7 +235,7 @@ class CopyPlan(models.TransientModel):
     def action_copy(self):
         self.ensure_one()
         self.check_access('write')
-        self.env.cr.execute('SELECT id FROM tp_report_copy_plan WHERE id=%s FOR UPDATE', [self.id])
+        self.env.cr.execute('SELECT id FROM tp_tam_sao_chep_co_cau_bao_cao WHERE id=%s FOR UPDATE', [self.id])
         self.invalidate_recordset()
         if self.result_id:
             self.result_id.check_access('read')
@@ -331,6 +333,7 @@ class LineCompletion(models.Model):
 
 class CarryWork(models.TransientModel):
     _name = 'tp.report.carry.work'
+    _table = 'tp_tam_chuyen_viec_ton_bao_cao'
     _description = 'Chuyển đầu việc tồn sang kỳ sau'
 
     line_id = fields.Many2one('tp.report.line', required=True, readonly=True)

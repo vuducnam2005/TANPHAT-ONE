@@ -6,6 +6,7 @@ from .workspace import open_records
 
 class Allocation(models.Model):
     _name = "tp.allocation"
+    _table = "tp_giao_khoan"
     _inherit = "tp.kd.review.document"
     _description = "Hồ sơ giao khoán"
     _kd_domain = "allocation"
@@ -134,6 +135,7 @@ class Allocation(models.Model):
 
 class AllocationAmount(models.Model):
     _name = "tp.allocation.amount"
+    _table = "tp_gia_tri_giao_khoan"
     _inherit = "tp.kd.amount.mixin"
     _description = "Giá trị hồ sơ khoán có quyền riêng"
     record_id = fields.Many2one("tp.allocation", required=True, ondelete="cascade")
@@ -147,6 +149,7 @@ class AllocationAmount(models.Model):
 
 class AllocationEvent(models.Model):
     _name = "tp.allocation.event"
+    _table = "tp_lich_su_giao_khoan"
     _inherit = "tp.kd.event.mixin"
     _description = "Lịch sử giao khoán bất biến"
     record_id = fields.Many2one("tp.allocation", required=True, ondelete="restrict")
@@ -157,6 +160,7 @@ class AllocationEvent(models.Model):
 
 class AllocationEventAmount(models.Model):
     _name = "tp.allocation.event.amount"
+    _table = "tp_gia_tri_lich_su_giao_khoan"
     _inherit = "tp.kd.amount.mixin"
     _description = "Giá trị bất biến tại lần trình khoán"
     event_id = fields.Many2one(

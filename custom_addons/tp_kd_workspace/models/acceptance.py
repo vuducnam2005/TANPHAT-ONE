@@ -6,6 +6,7 @@ from .workspace import child_context, kd_leaf, open_records
 
 class Acceptance(models.Model):
     _name = "tp.acceptance"
+    _table = "tp_nghiem_thu"
     _inherit = "tp.kd.review.document"
     _description = "Hồ sơ đợt nghiệm thu nội bộ"
     _kd_domain = "acceptance"
@@ -118,6 +119,7 @@ class Acceptance(models.Model):
 
 class AcceptanceAmount(models.Model):
     _name = "tp.acceptance.amount"
+    _table = "tp_gia_tri_nghiem_thu"
     _inherit = "tp.kd.amount.mixin"
     _description = "AcceptanceAmount"
     record_id = fields.Many2one("tp.acceptance", required=True, ondelete="cascade")
@@ -131,6 +133,7 @@ class AcceptanceAmount(models.Model):
 
 class AcceptanceEvent(models.Model):
     _name = "tp.acceptance.event"
+    _table = "tp_lich_su_nghiem_thu"
     _inherit = "tp.kd.event.mixin"
     _description = "AcceptanceEvent"
     record_id = fields.Many2one("tp.acceptance", required=True, ondelete="restrict")
@@ -141,6 +144,7 @@ class AcceptanceEvent(models.Model):
 
 class AcceptanceEventAmount(models.Model):
     _name = "tp.acceptance.event.amount"
+    _table = "tp_gia_tri_lich_su_nghiem_thu"
     _inherit = "tp.kd.amount.mixin"
     _description = "AcceptanceEventAmount"
     event_id = fields.Many2one(

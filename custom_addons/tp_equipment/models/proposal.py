@@ -112,6 +112,7 @@ EDITABLE_REVIEW = ("draft", "returned")
 
 class TpEquipmentProposal(models.Model):
     _name = "tp.equipment.proposal"
+    _table = "tp_de_xuat_thiet_bi"
     _description = "Đề xuất mua sắm / sửa chữa thiết bị"
     _inherit = ["tp.equipment.secure.mixin"]
     _order = "date desc, id desc"
@@ -151,7 +152,7 @@ class TpEquipmentProposal(models.Model):
     approval_note = fields.Text("Ghi chú kết quả duyệt", readonly=True, copy=False)
     approval_recorded_by_id = fields.Many2one("res.users", "Người ghi nhận kết quả", readonly=True, copy=False)
     approval_recorded_date = fields.Datetime("Thời điểm ghi nhận", readonly=True, copy=False)
-    approval_attachment_ids = fields.Many2many("ir.attachment", "tp_equipment_proposal_approval_rel", "proposal_id",
+    approval_attachment_ids = fields.Many2many("ir.attachment", "tp_lk_de_xuat_thiet_bi_tep_duyet", "proposal_id",
                                                "attachment_id", "Tệp căn cứ duyệt", readonly=True, copy=False)
 
     line_ids = fields.One2many("tp.equipment.proposal.line", "proposal_id", "Dòng đề xuất", copy=True)
@@ -237,7 +238,7 @@ class TpEquipmentProposal(models.Model):
             return
         if any(record.company_id not in self.env.companies for record in self):
             raise UserError(_('Công ty ngoài phạm vi được phép.'))
-        self.env.cr.execute(SQL("SELECT id FROM tp_equipment_proposal WHERE id IN %s ORDER BY id FOR UPDATE", tuple(self.ids)))
+        self.env.cr.execute(SQL("SELECT id FROM tp_de_xuat_thiet_bi WHERE id IN %s ORDER BY id FOR UPDATE", tuple(self.ids)))
         self.invalidate_recordset()
         self.line_ids._tp_lock()
 
@@ -402,6 +403,7 @@ class TpEquipmentProposal(models.Model):
 
 class TpEquipmentProposalLine(models.Model):
     _name = "tp.equipment.proposal.line"
+    _table = "tp_dong_de_xuat_thiet_bi"
     _description = "Dòng đề xuất thiết bị"
     _order = "proposal_id, sequence, id"
 
@@ -600,7 +602,7 @@ class TpEquipmentProposalLine(models.Model):
             return
         try:
             with self.env.cr.savepoint(flush=False):
-                self.env.cr.execute(SQL("SELECT id FROM tp_equipment_proposal_line WHERE id IN %s FOR UPDATE NOWAIT",
+                self.env.cr.execute(SQL("SELECT id FROM tp_dong_de_xuat_thiet_bi WHERE id IN %s FOR UPDATE NOWAIT",
                                         tuple(self.ids)))
         except pg_errors.LockNotAvailable:
             raise UserError(_("Dòng đề xuất đang được xử lý ở thao tác khác. Thử lại sau ít giây.")) from None
@@ -717,6 +719,7 @@ class TpEquipmentProposalLine(models.Model):
 
 class TpEquipmentProposalReview(models.Model):
     _name = "tp.equipment.proposal.review"
+    _table = "tp_nhat_ky_ra_soat_de_xuat_thiet_bi"
     _description = "Nhật ký rà soát đề xuất"
     _order = "date desc, id desc"
 
@@ -746,6 +749,7 @@ class TpEquipmentProposalReview(models.Model):
 
 class TpEquipmentProposalApproval(models.TransientModel):
     _name = "tp.equipment.proposal.approval"
+    _table = "tp_tam_duyet_de_xuat_thiet_bi"
     _description = "Ghi nhận kết quả duyệt đề xuất"
 
     proposal_id = fields.Many2one("tp.equipment.proposal", "Đề xuất", required=True, readonly=True)
@@ -757,9 +761,9 @@ class TpEquipmentProposalApproval(models.TransientModel):
     approver_text = fields.Char("Người duyệt (theo căn cứ)", required=True)
     approval_check = fields.Selection(APPROVAL_CHECK, "Mức kiểm chứng", required=True)
     approval_note = fields.Text("Ghi chú")
-    attachment_ids = fields.Many2many("ir.attachment", string="Tệp căn cứ")
+    attachment_ids = fields.Many2many("ir.attachment", string="Tệp căn cứ", relation="ir_attachment_tp_equipment_proposal_approval_rel", column1="tp_equipment_proposal_approval_id", column2="ir_attachment_id")
     line_ids = fields.Many2many("tp.equipment.proposal.line", string="Dòng được duyệt",
-                                domain="[('proposal_id', '=', proposal_id)]")
+                                domain="[('proposal_id', '=', proposal_id)]", relation="tp_lk_tam_duyet_de_xuat_thiet_bi_dong", column1="tp_equipment_proposal_approval_id", column2="tp_equipment_proposal_line_id")
 
     def action_confirm(self):
         check_admin(self.env)

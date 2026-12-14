@@ -347,7 +347,7 @@ def verify_original_runtime(folder, snapshot):
     values = read_json(ROOT / '.local/dev-secrets.json')
     with closing(connect(SOURCE_DB, 'tp_dev_admin', values['pg_admin'], 55432)) as connection:
         current = table_inventory(connection)
-    for name in ('project_project', 'tp_project_assignment', 'tp_work_item', 'hr_department', 'ir_attachment'):
+    for name in ('project_project', 'tp_phan_cong_du_an', 'tp_danh_muc_cong_viec', 'hr_department', 'ir_attachment'):
         require(current[name] == snapshot['tables'][name], f'Original business rowset changed: {name}')
     for name in ('odoo.conf', 'dev-secrets.json'):
         require(digest(ROOT / '.local' / name) == digest(folder / 'private' / name), 'Original configuration changed.')

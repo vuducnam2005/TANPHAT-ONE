@@ -1,13 +1,13 @@
 {
   "schema_version": 1,
   "scope_version": 1,
-  "updated_at": "2026-12-14T03:35:08.973319+00:00",
-  "last_change_id": "CHG-20261214-001",
-  "code_digest": "ea2d2cff6e6828035ec5114b1c51f6a8385880a4d7ceb5d0cd3e8610e0ad7320",
-  "code_file_count": 1050,
+  "updated_at": "2026-12-14T06:09:58.184461+00:00",
+  "last_change_id": "CHG-20261214-003",
+  "code_digest": "ba416e7c96d9a02e746a5284ce720c1badf150f0f686d526117b9ea7e9dbf20a",
+  "code_file_count": 1065,
   "documentation": {
-    "docs/PROJECT_STATUS.md": "33565136939c97dd5b8d9d4acf5271a502f032394b0dc615ad86327e531d9822",
-    "docs/CHANGELOG.md": "4732238d3410eebd988cff9dc0ace1b532cc6b89519a84c541f74b6b11471dff",
+    "docs/PROJECT_STATUS.md": "71103cd31b669b7d4a67329c6ea964472fdbb9625940e670aa8cc2d9606bec04",
+    "docs/CHANGELOG.md": "2ea823a3030c9eb9f7c1111450d42a704d6d2fbc5a4ed7f5cea96a52e225c84d",
     "AGENTS.md": "eb518037e41db38cc7925b0ed2123f4539f36714bfd1f7a93fa1dd9a82b32124",
     "README_TANPHAT.md": "405fa341eb32b5cfa3d590f5ba8c68dc181026c7cfc2a851dbfd37fb27bc9bf2",
     "docs/AI_CHANGE_WORKFLOW.md": "4ddfe38288530a0998e9e298d567046a8365281eb59d3c5f0cb7573d3949992d",
@@ -15,11 +15,16 @@
     "docs/DECISIONS.md": "8321958709ce78b96f25ffc119d24816184695fde9d3d60125fdc073eadd357d",
     "docs/HANDOFF_TEMPLATE.md": "c7f2182efec0f0f66ac133dc7926f619b5935db5ba65d477b88830a3b2346471",
     "docs/architecture/TP_BUSINESS_WORKFLOW.md": "4988a5387362411a5b4c667082b9875709a353dc2eb5fd4b7df0a0ffedb328f8",
-    "docs/architecture/TP_DATABASE_DESIGN.md": "a5f098aa502f1cac3e0e9465c692c6cfed643dce869753eecea3b4d0ed99526a",
+    "docs/architecture/TP_DATABASE_DESIGN.md": "1ccacd370dd63a2522c49c01075e991b3cf947c02c3d226ec8a9a456230175d1",
     "docs/architecture/TP_PLATFORM_SOURCE_STRUCTURE.md": "1bd18e3e95e1fd2080e7ae81924f09e3c76258ee9422e4ebcde5518ee4e29bcf",
     "docs/architecture/TP_PRODUCT_NAMING.md": "fee6aa742efdf781e2aa78ae3110630aac25b36e179b650dbe330e0577636e5c"
   },
   "reported_checks": [
-    "upgrade 6 mods exit=0; /tp_partner 42/42 PASS; /tp_web_home 27/27 PASS; 10 unit tests PASS; CLI S04.xlsm preview/apply/apply(0 dup)/rollback PASS; Playwright 52 screens + 5 viewports purple=0 hOv=0 err=0"
+    "git diff --check PASS; ruff F,E9 PASS on new tooling (4 pre-existing in tp_request)",
+    "tp_tanphat_test: rename 236/objects 3345/metadata 95, postcheck clean, snapshot md5 equal, idempotent rerun",
+    "tp_tanphat_dev: baseline upgrade then rename 155, not_applicable 81, snapshot equal",
+    "rollback rehearsal reverse-apply -> baseline tests -> forward: md5 equal",
+    "Odoo tests 802: 18F+16E pre-existing/env (same on baseline 467ae756); auth_session 8/8, backup_restore 10/10, env_ops_guards 5/5",
+    "rebased on CRM-003: reverse -> upgrade 22 modules clean; /tp_partner,/tp_branding,/tp_web_home 100 tests, 5 pre-existing title + 1 CRM-003 test bug"
   ]
 }

@@ -10,6 +10,7 @@ class PartnerSpecialty(models.Model):
     """
 
     _name = "tp.partner.specialty"
+    _table = "tp_linh_vuc_doi_tac"
     _description = "Lĩnh vực chuyên môn của đối tác"
     _order = "sequence, id"
 

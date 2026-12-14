@@ -44,6 +44,7 @@ def _require_governance_released(env):
 
 class TpFinancialSummaryEntry(models.Model):
     _name = 'tp.financial.summary.entry'
+    _table = 'tp_chi_tieu_tai_chinh_quan_tri'
     _description = 'Chỉ tiêu Tài chính Quản trị có nguồn chứng minh (11 khái niệm tách biệt)'
     _order = 'period_label desc, id desc'
 

@@ -427,6 +427,7 @@ class Project(models.Model):
 
 class Participation(models.Model):
     _name = "tp.project.participation"
+    _table = "tp_ben_tham_gia_du_an"
     _description = "Các bên tham gia dự án theo vai trò"
     _check_company_auto = True
     _rec_name = "partner_id"
@@ -556,6 +557,7 @@ class Participation(models.Model):
 
 class BidPackage(models.Model):
     _name = "tp.bid.package"
+    _table = "tp_goi_thau"
     _description = "Gói thầu thuộc dự án"
     _check_company_auto = True
     _order = "deadline, id desc"
@@ -804,6 +806,7 @@ class BidPackage(models.Model):
 
 class PackageAmount(models.Model):
     _name = "tp.bid.package.amount"
+    _table = "tp_gia_tri_goi_thau"
     _description = "Giá gói, giá chào và phần việc công ty tách biệt"
     _check_company_auto = True
     package_id = fields.Many2one(
@@ -948,7 +951,7 @@ class PackageAmount(models.Model):
             )
             self.env.cr.execute(
                 SQL(
-                    "SELECT id FROM tp_bid_package_amount WHERE id=%s FOR UPDATE",
+                    "SELECT id FROM tp_gia_tri_goi_thau WHERE id=%s FOR UPDATE",
                     r.id,
                 ),
             )
@@ -982,6 +985,7 @@ class PackageAmount(models.Model):
 
 class ProjectUpdate(models.Model):
     _name = "tp.project.update"
+    _table = "tp_nhat_ky_du_an"
     _description = "Nhật ký quản trị dự án append-only"
     _order = "id desc"
     project_id = fields.Many2one("project.project", required=True, ondelete="restrict")
@@ -1031,6 +1035,7 @@ class ProjectUpdate(models.Model):
 
 class ProjectCommand(models.TransientModel):
     _name = "tp.project.command"
+    _table = "tp_tam_cap_nhat_du_an"
     _description = "Cập nhật dự án theo capability"
     project_id = fields.Many2one("project.project", required=True, readonly=True)
     package_id = fields.Many2one("tp.bid.package", readonly=True)

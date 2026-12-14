@@ -26,6 +26,7 @@ RESULTS = [('ok', 'Thành công'), ('noop', 'Đã xử lý trước đó (thử 
 
 class DataTrash(models.Model):
     _name = 'tp.data.trash'
+    _table = 'tp_thung_rac_du_lieu'
     _description = 'Thùng rác dữ liệu nghiệp vụ'
     _order = 'deleted_at desc, id desc'
     _rec_name = 'display_label'
@@ -131,6 +132,7 @@ class DataTrash(models.Model):
 
 class DataAdminLog(models.Model):
     _name = 'tp.data.admin.log'
+    _table = 'tp_nhat_ky_quan_tri_du_lieu'
     _description = 'Nhật ký quản trị dữ liệu (bất biến)'
     _order = 'id desc'
 
@@ -191,7 +193,7 @@ class DataAdminLog(models.Model):
         try:
             with self.env.registry.cursor() as cr:
                 cr.execute(
-                    """INSERT INTO tp_data_admin_log
+                    """INSERT INTO tp_nhat_ky_quan_tri_du_lieu
                        (acted_at, actor_id, actor_tier, operation, res_model, res_ids, record_count, company_id,
                         reason, result, message, operation_key, create_uid, create_date, write_uid, write_date)
                        VALUES (now() at time zone 'UTC', %s, %s, %s, %s, %s, %s, %s, %s, 'error', %s, %s, %s,

@@ -114,6 +114,7 @@ def open_records(env, model, domain, name, context=None):
 
 class KdGrant(models.Model):
     _name = "tp.kd.grant"
+    _table = "tp_quyen_kinh_doanh"
     _description = "KD synthetic-scope capability; Q2 not authorized for real users"
     _check_company_auto = True
 
@@ -505,6 +506,7 @@ class Opportunity(models.Model):
 
 class Overview(models.TransientModel):
     _name = "tp.kd.overview"
+    _table = "tp_tam_tong_quan_kinh_doanh"
     _description = "Tổng quan Kế hoạch Kinh doanh"
 
     name = fields.Char(default="Tổng quan KH-KD", readonly=True)

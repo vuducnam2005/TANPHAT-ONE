@@ -55,7 +55,7 @@ class TestAuditCleanup(DelegationCase):
         self.assertEqual(row.hidden_by_id, self.admin)
         self.assertFalse(self.env['tp.hr.employee.audit'].search([('id', '=', row.id)]))
         self.assertIn(row, self.env['tp.hr.employee.audit']._tp_removed_identities(self.company.id, ['998']))
-        self.env.cr.execute('SELECT employee_code FROM tp_hr_employee_audit WHERE id=%s', [row.id])
+        self.env.cr.execute('SELECT employee_code FROM tp_nhat_ky_ho_so_nhan_vien WHERE id=%s', [row.id])
         self.assertEqual(self.env.cr.fetchone()[0], 'TP998')
 
     def test_delegated_admin_allowed_and_revoke_blocks_confirmation(self):

@@ -88,9 +88,10 @@ class AuditCleanup(models.Model):
 
 class AuditCleanupWizard(models.TransientModel):
     _name = 'tp.hr.audit.cleanup'
+    _table = 'tp_tam_xoa_nhat_ky_nhan_su'
     _description = 'Xác nhận xóa nhật ký khỏi danh sách'
 
-    audit_ids = fields.Many2many('tp.hr.employee.audit', readonly=True)
+    audit_ids = fields.Many2many('tp.hr.employee.audit', readonly=True, relation='tp_lk_tam_xoa_nhat_ky_nhan_su_nhat_ky', column1='tp_hr_audit_cleanup_id', column2='tp_hr_employee_audit_id')
     count = fields.Integer(compute='_compute_count', string='Số dòng đã chọn')
     password = fields.Char(store=False, string='Mật khẩu của bạn')
 

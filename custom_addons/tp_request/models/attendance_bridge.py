@@ -166,7 +166,7 @@ class AttendanceCorrectionBridge(models.Model):
                 vals['all_approver_ids'] = [Command.set(reviewers.ids)]
                 req = Request.create(vals)
                 self.env.cr.execute(
-                    'UPDATE tp_hr_attendance_correction SET tp_request_id=%s WHERE id=%s',
+                    'UPDATE tp_dieu_chinh_cham_cong SET tp_request_id=%s WHERE id=%s',
                     [req.id, corr.id],
                 )
                 corr.invalidate_recordset(['tp_request_id'])

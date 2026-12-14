@@ -51,6 +51,7 @@ def _require_recruitment_released(env):
 
 class TpRecruitmentRequisition(models.Model):
     _name = 'tp.recruitment.requisition'
+    _table = 'tp_de_xuat_tuyen_dung'
     _description = 'Đề xuất nhu cầu tuyển dụng phòng ban'
     _inherit = ['mail.thread']
     _order = 'id desc'
@@ -310,6 +311,7 @@ class HrApplicantEnterprise(models.Model):
 
 class TpApplicantEvaluation(models.Model):
     _name = 'tp.applicant.evaluation'
+    _table = 'tp_danh_gia_ung_vien'
     _description = 'Phiếu đánh giá phỏng vấn ứng viên (bảo mật nội bộ tuyển dụng)'
     _order = 'create_date desc, id desc'
 

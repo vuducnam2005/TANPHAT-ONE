@@ -795,6 +795,7 @@ class MaintenanceEquipmentCategory(models.Model):
 
 class TpEquipmentLocation(models.Model):
     _name = "tp.equipment.location"
+    _table = "tp_vi_tri_thiet_bi"
     _description = "Vị trí đặt thiết bị"
     _inherit = ["tp.equipment.secure.mixin"]
     _order = "sequence, name"
@@ -822,6 +823,7 @@ class TpEquipmentLocation(models.Model):
 
 class TpEquipmentSoftware(models.Model):
     _name = "tp.equipment.software"
+    _table = "tp_phan_mem_thiet_bi"
     _description = "Phần mềm trên thiết bị"
     _order = "equipment_id, kind, id"
 
@@ -851,6 +853,7 @@ class TpEquipmentSoftware(models.Model):
 
 class TpEquipmentMeter(models.Model):
     _name = "tp.equipment.meter"
+    _table = "tp_chi_so_thiet_bi"
     _description = "Chỉ số đếm thiết bị"
     _order = "date desc, id desc"
 

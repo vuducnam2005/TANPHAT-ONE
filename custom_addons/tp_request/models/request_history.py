@@ -29,6 +29,7 @@ TYPE_HISTORY_ACTIONS = [
 
 class TpRequestHistory(models.Model):
     _name = 'tp.request.history'
+    _table = 'tp_lich_su_yeu_cau'
     _description = 'Lịch sử bất biến của hồ sơ đề nghị'
     _order = 'created_at desc, id desc'
 
@@ -73,6 +74,7 @@ class TpRequestHistory(models.Model):
 
 class TpRequestHistoryChange(models.Model):
     _name = 'tp.request.history.change'
+    _table = 'tp_chi_tiet_lich_su_yeu_cau'
     _description = 'Chi tiết thay đổi từng trường dữ liệu của đề nghị'
     _order = 'history_id, id'
 
@@ -111,6 +113,7 @@ class TpRequestHistoryChange(models.Model):
 
 class TpRequestVersion(models.Model):
     _name = 'tp.request.version'
+    _table = 'tp_phien_ban_yeu_cau'
     _description = 'Bản chụp phiên bản bất biến của hồ sơ đề nghị'
     _order = 'version_number desc, submission_cycle desc, id desc'
 
@@ -148,6 +151,7 @@ class TpRequestVersion(models.Model):
 
 class TpRequestTypeHistory(models.Model):
     _name = 'tp.request.type.history'
+    _table = 'tp_lich_su_loai_yeu_cau'
     _description = 'Lịch sử thay đổi cấu hình mẫu yêu cầu phê duyệt'
     _order = 'created_at desc, id desc'
 

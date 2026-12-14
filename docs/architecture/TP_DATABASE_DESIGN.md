@@ -1,5 +1,7 @@
 # Thiết kế database nền TANPHAT ONE
 
+> **Tên bảng vật lý (DB-VN-RENAME-001, `tp_core 20.0.1.1.0`):** sơ đồ dưới đây dùng tên khái niệm/tên model. Bảng PostgreSQL thực tế của các model `tp.*` đã đổi sang tiếng Việt không dấu (ví dụ `tp_work_item` → `tp_danh_muc_cong_viec`, `tp_project_assignment` → `tp_phan_cong_du_an`, `tp_contract` → `tp_hop_dong`); tên model `_name`, XML ID, route và API giữ nguyên. Ánh xạ đầy đủ: [TP_DB_VN_RENAME_001_MAPPING.md](TP_DB_VN_RENAME_001_MAPPING.md), thiết kế: [TP_DB_VN_RENAME_001.md](TP_DB_VN_RENAME_001.md).
+
 Ngày 28/10/2026. Phân biệt phần đã triển khai nền với mô hình nghiệp vụ sẽ bổ sung sau.
 
 **Chính sách local 10/11/2026 — DEC-037:** giữ `tp_tanphat_dev` (18069) và

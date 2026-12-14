@@ -4,6 +4,7 @@ from odoo.exceptions import AccessError, UserError, ValidationError
 
 class CrmConvertProject(models.TransientModel):
     _name = 'tp.crm.convert.project'
+    _table = 'tp_tam_chuyen_co_hoi_thanh_du_an'
     _description = 'Chuyển cơ hội thành dự án'
 
     lead_id = fields.Many2one('crm.lead', required=True, readonly=True, ondelete='cascade')

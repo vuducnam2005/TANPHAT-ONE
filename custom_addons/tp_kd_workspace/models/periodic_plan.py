@@ -9,6 +9,7 @@ from .workspace import open_records
 
 class PeriodicPlan(models.Model):
     _name = "tp.periodic.plan"
+    _table = "tp_ke_hoach_dinh_ky"
     _inherit = "tp.kd.review.document"
     _description = "Kế hoạch tháng quý năm"
     _kd_domain = "plan"
@@ -151,6 +152,7 @@ class PeriodicPlanAmount(models.Model):
             )
 
     _name = "tp.periodic.plan.amount"
+    _table = "tp_gia_tri_ke_hoach_dinh_ky"
     _inherit = "tp.kd.amount.mixin"
     _description = "PeriodicPlanAmount"
     record_id = fields.Many2one("tp.periodic.plan", required=True, ondelete="cascade")
@@ -164,6 +166,7 @@ class PeriodicPlanAmount(models.Model):
 
 class PeriodicPlanEvent(models.Model):
     _name = "tp.periodic.plan.event"
+    _table = "tp_lich_su_ke_hoach_dinh_ky"
     _inherit = "tp.kd.event.mixin"
     _description = "PeriodicPlanEvent"
     record_id = fields.Many2one("tp.periodic.plan", required=True, ondelete="restrict")
@@ -182,6 +185,7 @@ class PeriodicPlanEventAmount(models.Model):
         string="Chỉ tiêu",
     )
     _name = "tp.periodic.plan.event.amount"
+    _table = "tp_gia_tri_lich_su_ke_hoach_dinh_ky"
     _inherit = "tp.kd.amount.mixin"
     _description = "PeriodicPlanEventAmount"
     event_id = fields.Many2one(

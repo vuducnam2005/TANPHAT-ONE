@@ -33,6 +33,7 @@ DELEGATION_STATES = [
 
 class TpRequestDelegation(models.Model):
     _name = 'tp.request.delegation'
+    _table = 'tp_uy_quyen_phe_duyet'
     _description = 'Ủy quyền phê duyệt tạm thời'
     _order = 'date_from desc, id desc'
     _check_company_auto = True
@@ -47,11 +48,11 @@ class TpRequestDelegation(models.Model):
                                   required=True, default='all_permitted')
     category_keys_json = fields.Text(string='Nhóm danh mục áp dụng (JSON)')
     type_ids = fields.Many2many(
-        'tp.request.type', 'tp_req_delegation_type_rel', 'delegation_id', 'type_id',
+        'tp.request.type', 'tp_lk_uy_quyen_phe_duyet_loai_yeu_cau', 'delegation_id', 'type_id',
         string='Loại đề nghị áp dụng',
     )
     department_ids = fields.Many2many(
-        'hr.department', 'tp_req_delegation_dept_rel', 'delegation_id', 'department_id',
+        'hr.department', 'tp_lk_uy_quyen_phe_duyet_phong_ban', 'delegation_id', 'department_id',
         string='Phòng ban áp dụng (tùy chọn)',
     )
     date_from = fields.Datetime(string='Hiệu lực từ', required=True, index=True)

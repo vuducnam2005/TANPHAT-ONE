@@ -267,7 +267,7 @@ class TestContractWorkflow(TpContractWorkflowCommon):
         contract, revision, submission = self._submitted()
         # Simulate a historical self-assignment, bypassing immutable fields only in this fixture.
         self.env.flush_all()
-        self.env.cr.execute('UPDATE tp_contract_submission SET reviewer_id = %s WHERE id = %s', (self.editor.id, submission.id))
+        self.env.cr.execute('UPDATE tp_lan_trinh_hop_dong SET reviewer_id = %s WHERE id = %s', (self.editor.id, submission.id))
         submission.invalidate_recordset(['reviewer_id'])
         workflow = self.env['tp.contract.workflow'].with_user(self.editor)
         financial = self.env['tp.contract.submission.amount'].sudo().search([('submission_id', '=', submission.id)])

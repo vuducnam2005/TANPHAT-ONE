@@ -485,8 +485,8 @@ class TestEntiSyncFake(AttendanceCase):
         before = figures()
         # The profile and its stored copies as they were before the upgrade (former TP1nnnn form).
         self.env.cr.execute('UPDATE hr_employee SET tp_employee_code=%s WHERE id=%s', ['TP10991', self.emp_a.id])
-        self.env.cr.execute('UPDATE tp_hr_attendance_day SET employee_code=%s WHERE employee_id=%s', ['TP10991', self.emp_a.id])
-        self.env.cr.execute('UPDATE tp_hr_attendance_correction SET employee_code=%s WHERE id=%s', ['TP10991', request.id])
+        self.env.cr.execute('UPDATE tp_cham_cong_ngay SET employee_code=%s WHERE employee_id=%s', ['TP10991', self.emp_a.id])
+        self.env.cr.execute('UPDATE tp_dieu_chinh_cham_cong SET employee_code=%s WHERE id=%s', ['TP10991', request.id])
         self.env.invalidate_all()
         # The upgrade path (tp_organization conversion; the attendance override refreshes the copies).
         result = self.env['hr.employee']._tp_code_format_apply('Synthetic format conversion', self.emp_a | self.emp_b)

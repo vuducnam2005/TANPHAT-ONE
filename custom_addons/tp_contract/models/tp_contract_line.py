@@ -12,6 +12,7 @@ class TpContractLine(models.Model):
     """Scope line of one revision snapshot. It carries no money fields."""
 
     _name = 'tp.contract.line'
+    _table = 'tp_dong_hop_dong'
     _description = 'Tan Phat Contract Scope Line'
     _check_company_auto = True
     _order = 'revision_id, sequence, id'
@@ -72,6 +73,7 @@ class TpContractLineAmount(models.Model):
     """Protected amount of a scope line, readable only with a project financial.read grant."""
 
     _name = 'tp.contract.line.amount'
+    _table = 'tp_gia_tri_dong_hop_dong'
     _description = 'Tan Phat Contract Line Amount'
     _order = 'line_id'
 

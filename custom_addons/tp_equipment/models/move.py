@@ -87,6 +87,7 @@ TITLES = {
 
 class TpEquipmentMove(models.Model):
     _name = "tp.equipment.move"
+    _table = "tp_phieu_ban_giao_thiet_bi"
     _description = "Phiếu bàn giao / thu hồi thiết bị"
     _inherit = ["tp.equipment.secure.mixin"]
     _order = "date desc, id desc"
@@ -710,6 +711,7 @@ class TpEquipmentMove(models.Model):
 
 class TpEquipmentMoveLine(models.Model):
     _name = "tp.equipment.move.line"
+    _table = "tp_dong_phieu_ban_giao_thiet_bi"
     _description = "Dòng phiếu bàn giao thiết bị"
     _order = "move_id desc, id"
 
@@ -814,6 +816,7 @@ class TpEquipmentMoveLine(models.Model):
 
 class TpEquipmentMoveReverse(models.TransientModel):
     _name = "tp.equipment.move.reverse"
+    _table = "tp_tam_dao_phieu_thiet_bi"
     _description = "Đảo phiếu thiết bị"
 
     move_id = fields.Many2one("tp.equipment.move", "Phiếu cần đảo", required=True, readonly=True)

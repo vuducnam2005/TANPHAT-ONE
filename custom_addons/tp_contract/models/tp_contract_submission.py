@@ -17,6 +17,7 @@ class TpContractSubmission(models.Model):
     """
 
     _name = 'tp.contract.submission'
+    _table = 'tp_lan_trinh_hop_dong'
     _description = 'Tan Phat Contract Review Submission'
     _order = 'revision_id, sequence'
 
@@ -89,6 +90,7 @@ class TpContractSubmissionAmount(models.Model):
     """Financial part of a submission snapshot, readable only with financial.read."""
 
     _name = 'tp.contract.submission.amount'
+    _table = 'tp_gia_tri_lan_trinh_hop_dong'
     _description = 'Tan Phat Contract Submission Amounts'
 
     submission_id = fields.Many2one('tp.contract.submission', required=True, ondelete='restrict', index=True)

@@ -15,6 +15,7 @@ REASON_MODELS = (
 
 class TpEquipmentReasonWizard(models.TransientModel):
     _name = "tp.equipment.reason.wizard"
+    _table = "tp_tam_ly_do_thiet_bi"
     _description = "Kho thiết bị — nhập lý do"
 
     res_model = fields.Char(required=True, readonly=True)

@@ -4,6 +4,7 @@ from odoo.exceptions import ValidationError
 
 class TpProjectAssignment(models.Model):
     _name = 'tp.project.assignment'
+    _table = 'tp_phan_cong_du_an'
     _description = 'Tan Phat Project Assignment'
     _check_company_auto = True
 

@@ -70,6 +70,7 @@ def instance_rule_label(rule):
 
 class TpRequestType(models.Model):
     _name = 'tp.request.type'
+    _table = 'tp_loai_yeu_cau'
     _description = 'Loại đề nghị & cấu hình quy trình'
     _order = 'sequence, id'
 
@@ -96,10 +97,10 @@ class TpRequestType(models.Model):
     field_ids = fields.One2many('tp.request.type.field', 'type_id', string='Trường dữ liệu mở rộng', copy=True)
     submitter_scope = fields.Selection(SUBMITTER_SCOPES, string='Đối tượng được gửi', required=True, default='all_internal')
     allowed_department_ids = fields.Many2many(
-        'hr.department', 'tp_req_type_dept_rel', 'type_id', 'department_id', string='Phòng ban được phép gửi',
+        'hr.department', 'tp_lk_loai_yeu_cau_phong_ban', 'type_id', 'department_id', string='Phòng ban được phép gửi',
     )
     allowed_user_ids = fields.Many2many(
-        'res.users', 'tp_req_type_user_rel', 'type_id', 'user_id', string='Người dùng được phép gửi',
+        'res.users', 'tp_lk_loai_yeu_cau_nguoi_dung', 'type_id', 'user_id', string='Người dùng được phép gửi',
         domain=[('share', '=', False), ('active', '=', True)],
     )
 
@@ -116,7 +117,7 @@ class TpRequestType(models.Model):
     require_note_on_approve = fields.Boolean(string='Bắt buộc ý kiến khi chấp thuận', default=False)
     require_note_on_forward = fields.Boolean(string='Bắt buộc ý kiến khi chuyển tiếp', default=False)
     default_follower_user_ids = fields.Many2many(
-        'res.users', 'tp_req_type_def_follower_rel', 'type_id', 'user_id',
+        'res.users', 'tp_lk_loai_yeu_cau_nguoi_theo_doi', 'type_id', 'user_id',
         string='Người theo dõi mặc định', domain=[('share', '=', False), ('active', '=', True)],
     )
     follower_rule_ids = fields.One2many(
@@ -133,7 +134,7 @@ class TpRequestType(models.Model):
     requires_execution = fields.Boolean(string='Có bước thực hiện sau duyệt', default=False)
     executor_mode = fields.Selection(EXECUTOR_MODES, string='Cách xác định người thực hiện', required=True, default='none')
     executor_user_ids = fields.Many2many(
-        'res.users', 'tp_req_type_exec_user_rel', 'type_id', 'user_id', string='Người thực hiện cụ thể',
+        'res.users', 'tp_lk_loai_yeu_cau_nguoi_thuc_hien', 'type_id', 'user_id', string='Người thực hiện cụ thể',
         domain=[('share', '=', False), ('active', '=', True)],
     )
     executor_department_id = fields.Many2one('hr.department', string='Bộ phận thực hiện', ondelete='set null')
@@ -1012,6 +1013,7 @@ class TpRequestType(models.Model):
 
 class TpRequestTypeStep(models.Model):
     _name = 'tp.request.type.step'
+    _table = 'tp_buoc_duyet_loai_yeu_cau'
     _description = 'Bước duyệt trong loại đề nghị'
     _order = 'type_id, sequence, id'
 
@@ -1027,7 +1029,7 @@ class TpRequestTypeStep(models.Model):
                 raise ValidationError(_('Quy tắc “%s” chỉ do hệ thống tạo khi định tuyến hồ sơ, không cấu hình trên loại đề nghị.',
                                         dict(APPROVER_RULES).get(rec.approver_rule, rec.approver_rule)))
     approver_user_ids = fields.Many2many(
-        'res.users', 'tp_req_step_user_rel', 'step_id', 'user_id', string='Người duyệt cụ thể',
+        'res.users', 'tp_lk_buoc_duyet_loai_yeu_cau_nguoi_duyet', 'step_id', 'user_id', string='Người duyệt cụ thể',
         domain=[('share', '=', False), ('active', '=', True)],
     )
     approval_policy = fields.Selection(APPROVAL_POLICIES, string='Cơ chế duyệt nhiều người', required=True, default='any_one')
@@ -1138,6 +1140,7 @@ class TpRequestTypeStep(models.Model):
 
 class TpRequestTypeField(models.Model):
     _name = 'tp.request.type.field'
+    _table = 'tp_truong_loai_yeu_cau'
     _description = 'Trường dữ liệu động của loại đề nghị'
     _order = 'type_id, sequence, id'
 
@@ -1236,6 +1239,7 @@ class TpRequestTypeField(models.Model):
 
 class TpRequestTypeFavorite(models.Model):
     _name = 'tp.request.type.favorite'
+    _table = 'tp_loai_yeu_cau_ghim'
     _description = 'Mẫu đề nghị ghim cá nhân'
     _order = 'sequence, id'
 
@@ -1283,6 +1287,7 @@ class TpRequestTypeFavorite(models.Model):
 
 class TpRequestTypeFollowerRule(models.Model):
     _name = 'tp.request.type.follower.rule'
+    _table = 'tp_quy_tac_theo_doi_loai_yeu_cau'
     _description = 'Luật người theo dõi mặc định theo phòng ban'
     _order = 'type_id, sequence, id'
 
@@ -1290,7 +1295,7 @@ class TpRequestTypeFollowerRule(models.Model):
     sequence = fields.Integer(string='Thứ tự', default=10)
     department_id = fields.Many2one('hr.department', string='Phòng ban người gửi', required=True, ondelete='cascade')
     user_ids = fields.Many2many(
-        'res.users', 'tp_req_type_follower_rule_user_rel', 'rule_id', 'user_id',
+        'res.users', 'tp_lk_quy_tac_theo_doi_loai_yeu_cau_nguoi_dung', 'rule_id', 'user_id',
         string='Người theo dõi tự động', domain=[('share', '=', False), ('active', '=', True)],
     )
 

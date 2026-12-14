@@ -25,6 +25,7 @@ COMMERCIAL = {
 
 class ProjectPerspective(models.TransientModel):
     _name = "tp.project.perspective"
+    _table = "tp_tam_tong_quan_du_an"
     _description = "Tổng quan thực hiện và quản trị dự án"
 
     @api.model

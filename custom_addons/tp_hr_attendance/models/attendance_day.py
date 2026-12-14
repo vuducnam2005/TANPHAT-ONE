@@ -31,6 +31,7 @@ def _clock(value):
 
 class AttendanceSession(models.Model):
     _name = 'tp.hr.attendance.session'
+    _table = 'tp_phien_cham_cong'
     _description = 'Phiên vào - ra'
     _order = 'check_in desc'
     _check_company_auto = True
@@ -80,6 +81,7 @@ class AttendanceSession(models.Model):
 
 class AttendanceDay(models.Model):
     _name = 'tp.hr.attendance.day'
+    _table = 'tp_cham_cong_ngay'
     _description = 'Ngày công'
     _order = 'work_date desc, employee_code, id'
     _check_company_auto = True

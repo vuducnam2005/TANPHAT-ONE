@@ -27,21 +27,21 @@ DELEGATED_NOTE = ('Quản trị được ủy quyền: số thực hiện chỉ 
 
 # Lines and signed payload facts must point at open plans/projects/tasks.
 UNTRACED_SOURCE_SQL = '''
-    SELECT l.document_id FROM tp_report_line l
+    SELECT l.document_id FROM tp_dong_ket_qua_bao_cao l
      WHERE l.document_id = ANY(%(docs)s) AND (
            (l.plan_id IS NOT NULL AND NOT (l.plan_id = ANY(%(plans)s)))
         OR (l.project_id IS NOT NULL AND NOT (l.project_id = ANY(%(projects)s)))
         OR (l.task_id IS NOT NULL AND NOT EXISTS (
                 SELECT 1 FROM project_task t WHERE t.id = l.task_id AND t.project_id = ANY(%(projects)s))))
     UNION
-    SELECT s.document_id FROM tp_report_snapshot s
-      JOIN tp_report_document d ON d.id = s.document_id
+    SELECT s.document_id FROM tp_phien_ban_bao_cao s
+      JOIN tp_ho_so_bao_cao d ON d.id = s.document_id
      WHERE s.document_id = ANY(%(docs)s) AND (
            (s.payload::jsonb ->> 'company_id') IS DISTINCT FROM d.company_id::text
         OR (s.payload::jsonb ->> 'department_id') IS DISTINCT FROM d.department_id::text
         OR (s.payload::jsonb ->> 'owner_id') IS DISTINCT FROM d.owner_id::text)
     UNION
-    SELECT s.document_id FROM tp_report_snapshot s
+    SELECT s.document_id FROM tp_phien_ban_bao_cao s
      CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(s.payload::jsonb -> 'lines') = 'array'
                                                   THEN s.payload::jsonb -> 'lines' ELSE '[]'::jsonb END) f
      WHERE s.document_id = ANY(%(docs)s) AND (
@@ -53,26 +53,26 @@ UNTRACED_SOURCE_SQL = '''
 '''
 # (document, source document) edges; a NULL source means the origin cannot be traced.
 SOURCE_EDGE_SQL = '''
-    SELECT l.document_id, o.document_id FROM tp_report_line l
-      LEFT JOIN tp_report_line o ON o.id = l.origin_line_id
+    SELECT l.document_id, o.document_id FROM tp_dong_ket_qua_bao_cao l
+      LEFT JOIN tp_dong_ket_qua_bao_cao o ON o.id = l.origin_line_id
      WHERE l.document_id = ANY(%(docs)s) AND (l.origin_line_id IS NOT NULL OR l.rollup_source IS TRUE)
     UNION
-    SELECT r.document_id, s.document_id FROM tp_report_document_dependency_rel r
-      LEFT JOIN tp_report_snapshot s ON s.id = r.snapshot_id
+    SELECT r.document_id, s.document_id FROM tp_lk_ho_so_bao_cao_phu_thuoc r
+      LEFT JOIN tp_phien_ban_bao_cao s ON s.id = r.snapshot_id
      WHERE r.document_id = ANY(%(docs)s)
     UNION
-    SELECT s.document_id, dep.document_id FROM tp_report_snapshot s
+    SELECT s.document_id, dep.document_id FROM tp_phien_ban_bao_cao s
      CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(s.payload::jsonb -> 'dependencies') = 'array'
                                                   THEN s.payload::jsonb -> 'dependencies' ELSE '[]'::jsonb END) f
-      LEFT JOIN tp_report_snapshot dep ON dep.id = CASE WHEN jsonb_typeof(f -> 'id') = 'number'
+      LEFT JOIN tp_phien_ban_bao_cao dep ON dep.id = CASE WHEN jsonb_typeof(f -> 'id') = 'number'
                                                         THEN (f ->> 'id')::int END
      WHERE s.document_id = ANY(%(docs)s)
 '''
 PLAN_TREE_SQL = '''
     WITH RECURSIVE tree(id, root) AS (
-        SELECT id, id FROM tp_report_plan WHERE parent_id IS NULL AND company_id = ANY(%s)
+        SELECT id, id FROM tp_ke_hoach_bao_cao WHERE parent_id IS NULL AND company_id = ANY(%s)
         UNION
-        SELECT p.id, t.root FROM tp_report_plan p JOIN tree t ON p.parent_id = t.id
+        SELECT p.id, t.root FROM tp_ke_hoach_bao_cao p JOIN tree t ON p.parent_id = t.id
     ) SELECT id, root FROM tree
 '''
 

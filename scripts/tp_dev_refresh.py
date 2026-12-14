@@ -115,13 +115,17 @@ def run_dev_sanitization_in_odoo(
 
     # 2. Wipe copied active web sessions, origin-bound passkeys, API keys & outbound mail queue
     always_clear_tables = (
-        'tp_user_active_session',
+        'tp_phien_dang_nhap_hieu_luc',
+        'tp_user_active_session',  # before DB-VN-RENAME-001
         'auth_passkey_key',
         'res_users_apikeys',
         'mail_mail',
     )
     extra_anon_tables = (
-        'tp_ai_message',
+        'tp_tin_nhan_tro_ly_ai',
+        'tp_hoi_thoai_tro_ly_ai',
+        'tp_nhat_ky_tro_ly_ai',
+        'tp_ai_message',  # before DB-VN-RENAME-001
         'tp_ai_conversation',
         'tp_ai_audit_log',
     )
@@ -148,8 +152,9 @@ def run_dev_sanitization_in_odoo(
     if _table_exists(cr, 'ir_act_server') and 'webhook_url' in _table_columns(cr, 'ir_act_server'):
         cr.execute("UPDATE ir_act_server SET webhook_url = 'http://127.0.0.1:9/disabled-dev-webhook' WHERE webhook_url IS NOT NULL")
 
-    if _table_exists(cr, 'tp_hr_attendance_source'):
-        cr.execute("UPDATE tp_hr_attendance_source SET live_enabled = false, state = 'paused', credential_ref = NULL")
+    for source_table in ('tp_nguon_cham_cong', 'tp_hr_attendance_source'):  # new, pre-DB-VN-RENAME-001
+        if _table_exists(cr, source_table):
+            cr.execute(f"UPDATE {source_table} SET live_enabled = false, state = 'paused', credential_ref = NULL")
 
     cr.execute(
         """
@@ -179,12 +184,14 @@ def run_dev_sanitization_in_odoo(
     company_partner_ids = set(
         r[0] for r in (cr.execute('SELECT partner_id FROM res_company WHERE partner_id IS NOT NULL') or cr.fetchall())
     )
-    if _table_exists(cr, 'tp_hr_attendance_enti_employee_image'):
-        cr.execute('DELETE FROM tp_hr_attendance_enti_employee_image')
-    if _table_exists(cr, 'tp_hr_contract_document'):
-        if _table_exists(cr, 'hr_version') and 'tp_contract_document_id' in _table_columns(cr, 'hr_version'):
-            cr.execute('UPDATE hr_version SET tp_contract_document_id = NULL WHERE tp_contract_document_id IS NOT NULL')
-        cr.execute('DELETE FROM tp_hr_contract_document')
+    for image_table in ('tp_anh_nhan_vien_may_cham_cong', 'tp_hr_attendance_enti_employee_image'):
+        if _table_exists(cr, image_table):
+            cr.execute(f'DELETE FROM {image_table}')
+    for contract_table in ('tp_hop_dong_nhan_su', 'tp_hr_contract_document'):  # new, pre-DB-VN-RENAME-001
+        if _table_exists(cr, contract_table):
+            if _table_exists(cr, 'hr_version') and 'tp_contract_document_id' in _table_columns(cr, 'hr_version'):
+                cr.execute('UPDATE hr_version SET tp_contract_document_id = NULL WHERE tp_contract_document_id IS NOT NULL')
+            cr.execute(f'DELETE FROM {contract_table}')
 
     cr.execute(
         """

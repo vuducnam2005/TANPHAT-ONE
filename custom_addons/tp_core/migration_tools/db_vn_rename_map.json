@@ -1,0 +1,1758 @@
+{
+ "id": "DB-VN-RENAME-001",
+ "map_version": 2,
+ "baseline_ref": "467ae756247cc5edcee30b96dd9a25aac0d2e8a3",
+ "baseline_versions": {
+  "tp_admin_delegation": "20.0.3.1.0",
+  "tp_api": "20.0.1.2.1",
+  "tp_branding": "20.0.2.11.0",
+  "tp_contract": "20.0.1.3.1",
+  "tp_core": "20.0.1.0.2",
+  "tp_crm_project_bridge": "20.0.1.4.0",
+  "tp_dashboard_privacy": "20.0.1.1.0",
+  "tp_data_admin": "20.0.1.3.0",
+  "tp_digital_office": "20.0.2.4.1",
+  "tp_enterprise_governance": "20.0.1.0.5",
+  "tp_enterprise_ops": "20.0.1.2.3",
+  "tp_equipment": "20.0.1.7.8",
+  "tp_hr_attendance": "20.0.5.2.3",
+  "tp_hr_bank": "20.0.1.1.2",
+  "tp_hr_workspace": "20.0.1.32.5",
+  "tp_i18n_vi": "20.0.1.1.4",
+  "tp_kd_workspace": "20.0.1.12.1",
+  "tp_organization": "20.0.2.6.0",
+  "tp_partner": "20.0.2.0.0",
+  "tp_personal_tools": "20.0.2.4.3",
+  "tp_planning_api": "20.0.1.1.1",
+  "tp_project": "20.0.1.1.2",
+  "tp_reporting": "20.0.1.2.0",
+  "tp_request": "20.0.2.9.4",
+  "tp_timesheet_scope": "20.0.1.0.0",
+  "tp_web_home": "20.0.3.5.0",
+  "tp_web_login": "20.0.2.4.3"
+ },
+ "tables": [
+  {
+   "old": "tp_acceptance",
+   "new": "tp_nghiem_thu",
+   "kind": "model",
+   "model": "tp.acceptance",
+   "module": "tp_kd_workspace"
+  },
+  {
+   "old": "tp_acceptance_amount",
+   "new": "tp_gia_tri_nghiem_thu",
+   "kind": "model",
+   "model": "tp.acceptance.amount",
+   "module": "tp_kd_workspace"
+  },
+  {
+   "old": "tp_acceptance_event",
+   "new": "tp_lich_su_nghiem_thu",
+   "kind": "model",
+   "model": "tp.acceptance.event",
+   "module": "tp_kd_workspace"
+  },
+  {
+   "old": "tp_acceptance_event_amount",
+   "new": "tp_gia_tri_lich_su_nghiem_thu",
+   "kind": "model",
+   "model": "tp.acceptance.event.amount",
+   "module": "tp_kd_workspace"
+  },
+  {
+   "old": "tp_admin_delegation",
+   "new": "tp_uy_quyen_quan_tri",
+   "kind": "model",
+   "model": "tp.admin.delegation",
+   "module": "tp_admin_delegation"
+  },
+  {
+   "old": "tp_admin_delegation_history",
+   "new": "tp_lich_su_uy_quyen_quan_tri",
+   "kind": "model",
+   "model": "tp.admin.delegation.history",
+   "module": "tp_admin_delegation"
+  },
+  {
+   "old": "tp_admin_delegation_wizard",
+   "new": "tp_tam_uy_quyen_quan_tri",
+   "kind": "transient",
+   "model": "tp.admin.delegation.wizard",
+   "module": "tp_admin_delegation"
+  },
+  {
+   "old": "tp_ai_audit_log",
+   "new": "tp_nhat_ky_tro_ly_ai",
+   "kind": "model",
+   "model": "tp.ai.audit.log",
+   "module": "tp_enterprise_ops"
+  },
+  {
+   "old": "tp_ai_conversation",
+   "new": "tp_hoi_thoai_tro_ly_ai",
+   "kind": "model",
+   "model": "tp.ai.conversation",
+   "module": "tp_enterprise_ops"
+  },
+  {
+   "old": "tp_ai_knowledge_chunk",
+   "new": "tp_muc_kien_thuc_tro_ly_ai",
+   "kind": "model",
+   "model": "tp.ai.knowledge.chunk",
+   "module": "tp_enterprise_ops"
+  },
+  {
+   "old": "tp_ai_knowledge_doc",
+   "new": "tp_tai_lieu_kien_thuc_tro_ly_ai",
+   "kind": "model",
+   "model": "tp.ai.knowledge.doc",
+   "module": "tp_enterprise_ops"
+  },
+  {
+   "old": "tp_ai_message",
+   "new": "tp_tin_nhan_tro_ly_ai",
+   "kind": "model",
+   "model": "tp.ai.message",
+   "module": "tp_enterprise_ops"
+  },
+  {
+   "old": "tp_ai_usage_counter",
+   "new": "tp_dem_su_dung_tro_ly_ai",
+   "kind": "model",
+   "model": "tp.ai.usage.counter",
+   "module": "tp_enterprise_ops"
+  },
+  {
+   "old": "tp_allocation",
+   "new": "tp_giao_khoan",
+   "kind": "model",
+   "model": "tp.allocation",
+   "module": "tp_kd_workspace"
+  },
+  {
+   "old": "tp_allocation_amount",
+   "new": "tp_gia_tri_giao_khoan",
+   "kind": "model",
+   "model": "tp.allocation.amount",
+   "module": "tp_kd_workspace"
+  },
+  {
+   "old": "tp_allocation_event",
+   "new": "tp_lich_su_giao_khoan",
+   "kind": "model",
+   "model": "tp.allocation.event",
+   "module": "tp_kd_workspace"
+  },
+  {
+   "old": "tp_allocation_event_amount",
+   "new": "tp_gia_tri_lich_su_giao_khoan",
+   "kind": "model",
+   "model": "tp.allocation.event.amount",
+   "module": "tp_kd_workspace"
+  },
+  {
+   "old": "tp_announcement",
+   "new": "tp_thong_bao",
+   "kind": "model",
+   "model": "tp.announcement",
+   "module": "tp_digital_office"
+  },
+  {
+   "old": "tp_announcement_ack",
+   "new": "tp_xac_nhan_doc_thong_bao",
+   "kind": "model",
+   "model": "tp.announcement.ack",
+   "module": "tp_digital_office"
+  },
+  {
+   "old": "tp_announcement_grant",
+   "new": "tp_quyen_phat_thong_bao",
+   "kind": "model",
+   "model": "tp.announcement.grant",
+   "module": "tp_digital_office"
+  },
+  {
+   "old": "tp_announcement_history",
+   "new": "tp_lich_su_thong_bao",
+   "kind": "model",
+   "model": "tp.announcement.history",
+   "module": "tp_digital_office"
+  },
+  {
+   "old": "tp_announcement_recipient",
+   "new": "tp_nguoi_nhan_thong_bao",
+   "kind": "model",
+   "model": "tp.announcement.recipient",
+   "module": "tp_digital_office"
+  },
+  {
+   "old": "tp_announcement_version",
+   "new": "tp_phien_ban_thong_bao",
+   "kind": "model",
+   "model": "tp.announcement.version",
+   "module": "tp_digital_office"
+  },
+  {
+   "old": "tp_applicant_evaluation",
+   "new": "tp_danh_gia_ung_vien",
+   "kind": "model",
+   "model": "tp.applicant.evaluation",
+   "module": "tp_enterprise_ops"
+  },
+  {
+   "old": "tp_approval_reference",
+   "new": "tp_tham_chieu_phe_duyet",
+   "kind": "model",
+   "model": "tp.approval.reference",
+   "module": "tp_contract"
+  },
+  {
+   "old": "tp_approval_reference_amount",
+   "new": "tp_gia_tri_tham_chieu_phe_duyet",
+   "kind": "model",
+   "model": "tp.approval.reference.amount",
+   "module": "tp_contract"
+  },
+  {
+   "old": "tp_bank",
+   "new": "tp_ngan_hang",
+   "kind": "model",
+   "model": "tp.bank",
+   "module": "tp_hr_bank"
+  },
+  {
+   "old": "tp_bid_package",
+   "new": "tp_goi_thau",
+   "kind": "model",
+   "model": "tp.bid.package",
+   "module": "tp_kd_workspace"
+  },
+  {
+   "old": "tp_bid_package_amount",
+   "new": "tp_gia_tri_goi_thau",
+   "kind": "model",
+   "model": "tp.bid.package.amount",
+   "module": "tp_kd_workspace"
+  },
+  {
+   "old": "tp_contract",
+   "new": "tp_hop_dong",
+   "kind": "model",
+   "model": "tp.contract",
+   "module": "tp_contract"
+  },
+  {
+   "old": "tp_contract_audit",
+   "new": "tp_nhat_ky_hop_dong",
+   "kind": "model",
+   "model": "tp.contract.audit",
+   "module": "tp_contract"
+  },
+  {
+   "old": "tp_contract_audit_amount",
+   "new": "tp_gia_tri_nhat_ky_hop_dong",
+   "kind": "model",
+   "model": "tp.contract.audit.amount",
+   "module": "tp_contract"
+  },
+  {
+   "old": "tp_contract_document",
+   "new": "tp_tai_lieu_hop_dong",
+   "kind": "model",
+   "model": "tp.contract.document",
+   "module": "tp_contract"
+  },
+  {
+   "old": "tp_contract_idempotency",
+   "new": "tp_khoa_chong_lap_hop_dong",
+   "kind": "model",
+   "model": "tp.contract.idempotency",
+   "module": "tp_contract"
+  },
+  {
+   "old": "tp_contract_line",
+   "new": "tp_dong_hop_dong",
+   "kind": "model",
+   "model": "tp.contract.line",
+   "module": "tp_contract"
+  },
+  {
+   "old": "tp_contract_line_amount",
+   "new": "tp_gia_tri_dong_hop_dong",
+   "kind": "model",
+   "model": "tp.contract.line.amount",
+   "module": "tp_contract"
+  },
+  {
+   "old": "tp_contract_native_amendment",
+   "new": "tp_tam_phu_luc_hop_dong",
+   "kind": "transient",
+   "model": "tp.contract.native.amendment",
+   "module": "tp_contract"
+  },
+  {
+   "old": "tp_contract_native_amount_input",
+   "new": "tp_tam_nhap_gia_tri_hop_dong",
+   "kind": "transient",
+   "model": "tp.contract.native.amount.input",
+   "module": "tp_contract"
+  },
+  {
+   "old": "tp_contract_native_draft",
+   "new": "tp_tam_soan_hop_dong",
+   "kind": "transient",
+   "model": "tp.contract.native.draft",
+   "module": "tp_contract"
+  },
+  {
+   "old": "tp_contract_native_draft_line",
+   "new": "tp_tam_dong_soan_hop_dong",
+   "kind": "transient",
+   "model": "tp.contract.native.draft.line",
+   "module": "tp_contract"
+  },
+  {
+   "old": "tp_contract_native_return",
+   "new": "tp_tam_tra_lai_hop_dong",
+   "kind": "transient",
+   "model": "tp.contract.native.return",
+   "module": "tp_contract"
+  },
+  {
+   "old": "tp_contract_native_return_issue",
+   "new": "tp_tam_van_de_tra_lai_hop_dong",
+   "kind": "transient",
+   "model": "tp.contract.native.return.issue",
+   "module": "tp_contract"
+  },
+  {
+   "old": "tp_contract_native_rework",
+   "new": "tp_tam_lam_lai_hop_dong",
+   "kind": "transient",
+   "model": "tp.contract.native.rework",
+   "module": "tp_contract"
+  },
+  {
+   "old": "tp_contract_native_submit",
+   "new": "tp_tam_trinh_hop_dong",
+   "kind": "transient",
+   "model": "tp.contract.native.submit",
+   "module": "tp_contract"
+  },
+  {
+   "old": "tp_contract_outbox",
+   "new": "tp_hang_doi_thong_bao_hop_dong",
+   "kind": "model",
+   "model": "tp.contract.outbox",
+   "module": "tp_contract"
+  },
+  {
+   "old": "tp_contract_revision",
+   "new": "tp_phien_ban_hop_dong",
+   "kind": "model",
+   "model": "tp.contract.revision",
+   "module": "tp_contract"
+  },
+  {
+   "old": "tp_contract_submission",
+   "new": "tp_lan_trinh_hop_dong",
+   "kind": "model",
+   "model": "tp.contract.submission",
+   "module": "tp_contract"
+  },
+  {
+   "old": "tp_contract_submission_amount",
+   "new": "tp_gia_tri_lan_trinh_hop_dong",
+   "kind": "model",
+   "model": "tp.contract.submission.amount",
+   "module": "tp_contract"
+  },
+  {
+   "old": "tp_credential",
+   "new": "tp_ho_so_nang_luc",
+   "kind": "model",
+   "model": "tp.credential",
+   "module": "tp_kd_workspace"
+  },
+  {
+   "old": "tp_credential_event",
+   "new": "tp_lich_su_ho_so_nang_luc",
+   "kind": "model",
+   "model": "tp.credential.event",
+   "module": "tp_kd_workspace"
+  },
+  {
+   "old": "tp_crm_convert_project",
+   "new": "tp_tam_chuyen_co_hoi_thanh_du_an",
+   "kind": "transient",
+   "model": "tp.crm.convert.project",
+   "module": "tp_crm_project_bridge"
+  },
+  {
+   "old": "tp_crm_service_type",
+   "new": "tp_loai_dich_vu",
+   "kind": "model",
+   "model": "tp.crm.service.type",
+   "module": "tp_crm_project_bridge"
+  },
+  {
+   "old": "tp_data_admin_log",
+   "new": "tp_nhat_ky_quan_tri_du_lieu",
+   "kind": "model",
+   "model": "tp.data.admin.log",
+   "module": "tp_data_admin"
+  },
+  {
+   "old": "tp_data_admin_wizard",
+   "new": "tp_tam_quan_tri_du_lieu",
+   "kind": "transient",
+   "model": "tp.data.admin.wizard",
+   "module": "tp_data_admin"
+  },
+  {
+   "old": "tp_data_trash",
+   "new": "tp_thung_rac_du_lieu",
+   "kind": "model",
+   "model": "tp.data.trash",
+   "module": "tp_data_admin"
+  },
+  {
+   "old": "tp_equipment_import_alias",
+   "new": "tp_ten_nguon_thiet_bi_da_xac_nhan",
+   "kind": "model",
+   "model": "tp.equipment.import.alias",
+   "module": "tp_equipment"
+  },
+  {
+   "old": "tp_equipment_import_batch",
+   "new": "tp_dot_doi_chieu_nguon_thiet_bi",
+   "kind": "model",
+   "model": "tp.equipment.import.batch",
+   "module": "tp_equipment"
+  },
+  {
+   "old": "tp_equipment_import_column",
+   "new": "tp_anh_xa_cot_nguon_thiet_bi",
+   "kind": "model",
+   "model": "tp.equipment.import.column",
+   "module": "tp_equipment"
+  },
+  {
+   "old": "tp_equipment_import_line",
+   "new": "tp_dong_doi_chieu_nguon_thiet_bi",
+   "kind": "model",
+   "model": "tp.equipment.import.line",
+   "module": "tp_equipment"
+  },
+  {
+   "old": "tp_equipment_inventory",
+   "new": "tp_kiem_ke_thiet_bi",
+   "kind": "model",
+   "model": "tp.equipment.inventory",
+   "module": "tp_equipment"
+  },
+  {
+   "old": "tp_equipment_inventory_adjust",
+   "new": "tp_tam_dieu_chinh_kiem_ke_thiet_bi",
+   "kind": "transient",
+   "model": "tp.equipment.inventory.adjust",
+   "module": "tp_equipment"
+  },
+  {
+   "old": "tp_equipment_inventory_line",
+   "new": "tp_dong_kiem_ke_thiet_bi",
+   "kind": "model",
+   "model": "tp.equipment.inventory.line",
+   "module": "tp_equipment"
+  },
+  {
+   "old": "tp_equipment_location",
+   "new": "tp_vi_tri_thiet_bi",
+   "kind": "model",
+   "model": "tp.equipment.location",
+   "module": "tp_equipment"
+  },
+  {
+   "old": "tp_equipment_meter",
+   "new": "tp_chi_so_thiet_bi",
+   "kind": "model",
+   "model": "tp.equipment.meter",
+   "module": "tp_equipment"
+  },
+  {
+   "old": "tp_equipment_move",
+   "new": "tp_phieu_ban_giao_thiet_bi",
+   "kind": "model",
+   "model": "tp.equipment.move",
+   "module": "tp_equipment"
+  },
+  {
+   "old": "tp_equipment_move_line",
+   "new": "tp_dong_phieu_ban_giao_thiet_bi",
+   "kind": "model",
+   "model": "tp.equipment.move.line",
+   "module": "tp_equipment"
+  },
+  {
+   "old": "tp_equipment_move_reverse",
+   "new": "tp_tam_dao_phieu_thiet_bi",
+   "kind": "transient",
+   "model": "tp.equipment.move.reverse",
+   "module": "tp_equipment"
+  },
+  {
+   "old": "tp_equipment_proposal",
+   "new": "tp_de_xuat_thiet_bi",
+   "kind": "model",
+   "model": "tp.equipment.proposal",
+   "module": "tp_equipment"
+  },
+  {
+   "old": "tp_equipment_proposal_approval",
+   "new": "tp_tam_duyet_de_xuat_thiet_bi",
+   "kind": "transient",
+   "model": "tp.equipment.proposal.approval",
+   "module": "tp_equipment"
+  },
+  {
+   "old": "tp_equipment_proposal_line",
+   "new": "tp_dong_de_xuat_thiet_bi",
+   "kind": "model",
+   "model": "tp.equipment.proposal.line",
+   "module": "tp_equipment"
+  },
+  {
+   "old": "tp_equipment_proposal_review",
+   "new": "tp_nhat_ky_ra_soat_de_xuat_thiet_bi",
+   "kind": "model",
+   "model": "tp.equipment.proposal.review",
+   "module": "tp_equipment"
+  },
+  {
+   "old": "tp_equipment_quick_action",
+   "new": "tp_tam_thao_tac_nhanh_thiet_bi",
+   "kind": "transient",
+   "model": "tp.equipment.quick.action",
+   "module": "tp_equipment"
+  },
+  {
+   "old": "tp_equipment_reason_wizard",
+   "new": "tp_tam_ly_do_thiet_bi",
+   "kind": "transient",
+   "model": "tp.equipment.reason.wizard",
+   "module": "tp_equipment"
+  },
+  {
+   "old": "tp_equipment_receipt",
+   "new": "tp_phieu_nhap_thiet_bi",
+   "kind": "model",
+   "model": "tp.equipment.receipt",
+   "module": "tp_equipment"
+  },
+  {
+   "old": "tp_equipment_receipt_line",
+   "new": "tp_dong_phieu_nhap_thiet_bi",
+   "kind": "model",
+   "model": "tp.equipment.receipt.line",
+   "module": "tp_equipment"
+  },
+  {
+   "old": "tp_equipment_software",
+   "new": "tp_phan_mem_thiet_bi",
+   "kind": "model",
+   "model": "tp.equipment.software",
+   "module": "tp_equipment"
+  },
+  {
+   "old": "tp_field_checkin",
+   "new": "tp_cham_cong_hien_truong",
+   "kind": "model",
+   "model": "tp.field.checkin",
+   "module": "tp_enterprise_ops"
+  },
+  {
+   "old": "tp_financial_summary_entry",
+   "new": "tp_chi_tieu_tai_chinh_quan_tri",
+   "kind": "model",
+   "model": "tp.financial.summary.entry",
+   "module": "tp_enterprise_governance"
+  },
+  {
+   "old": "tp_hr_account_wizard",
+   "new": "tp_tam_tai_khoan_nhan_vien",
+   "kind": "transient",
+   "model": "tp.hr.account.wizard",
+   "module": "tp_hr_workspace"
+  },
+  {
+   "old": "tp_hr_attendance_correction",
+   "new": "tp_dieu_chinh_cham_cong",
+   "kind": "model",
+   "model": "tp.hr.attendance.correction",
+   "module": "tp_hr_attendance"
+  },
+  {
+   "old": "tp_hr_attendance_day",
+   "new": "tp_cham_cong_ngay",
+   "kind": "model",
+   "model": "tp.hr.attendance.day",
+   "module": "tp_hr_attendance"
+  },
+  {
+   "old": "tp_hr_attendance_enti_config_wizard",
+   "new": "tp_tam_ket_noi_may_cham_cong",
+   "kind": "transient",
+   "model": "tp.hr.attendance.enti.config.wizard",
+   "module": "tp_hr_attendance"
+  },
+  {
+   "old": "tp_hr_attendance_enti_day",
+   "new": "tp_du_lieu_may_cham_cong_ngay",
+   "kind": "model",
+   "model": "tp.hr.attendance.enti.day",
+   "module": "tp_hr_attendance"
+  },
+  {
+   "old": "tp_hr_attendance_enti_employee_image",
+   "new": "tp_anh_nhan_vien_may_cham_cong",
+   "kind": "model",
+   "model": "tp.hr.attendance.enti.employee.image",
+   "module": "tp_hr_attendance"
+  },
+  {
+   "old": "tp_hr_attendance_event",
+   "new": "tp_su_kien_cham_cong_tho",
+   "kind": "model",
+   "model": "tp.hr.attendance.event",
+   "module": "tp_hr_attendance"
+  },
+  {
+   "old": "tp_hr_attendance_review_wizard",
+   "new": "tp_tam_duyet_dieu_chinh_cham_cong",
+   "kind": "transient",
+   "model": "tp.hr.attendance.review.wizard",
+   "module": "tp_hr_attendance"
+  },
+  {
+   "old": "tp_hr_attendance_rule",
+   "new": "tp_quy_tac_cham_cong",
+   "kind": "model",
+   "model": "tp.hr.attendance.rule",
+   "module": "tp_hr_attendance"
+  },
+  {
+   "old": "tp_hr_attendance_session",
+   "new": "tp_phien_cham_cong",
+   "kind": "model",
+   "model": "tp.hr.attendance.session",
+   "module": "tp_hr_attendance"
+  },
+  {
+   "old": "tp_hr_attendance_source",
+   "new": "tp_nguon_cham_cong",
+   "kind": "model",
+   "model": "tp.hr.attendance.source",
+   "module": "tp_hr_attendance"
+  },
+  {
+   "old": "tp_hr_attendance_source_code",
+   "new": "tp_ma_nhan_vien_nguon_cham_cong",
+   "kind": "model",
+   "model": "tp.hr.attendance.source.code",
+   "module": "tp_hr_attendance"
+  },
+  {
+   "old": "tp_hr_attendance_withdraw_wizard",
+   "new": "tp_tam_thu_hoi_dieu_chinh_cham_cong",
+   "kind": "transient",
+   "model": "tp.hr.attendance.withdraw.wizard",
+   "module": "tp_hr_attendance"
+  },
+  {
+   "old": "tp_hr_audit_cleanup",
+   "new": "tp_tam_xoa_nhat_ky_nhan_su",
+   "kind": "transient",
+   "model": "tp.hr.audit.cleanup",
+   "module": "tp_hr_workspace"
+  },
+  {
+   "old": "tp_hr_contract_document",
+   "new": "tp_hop_dong_nhan_su",
+   "kind": "model",
+   "model": "tp.hr.contract.document",
+   "module": "tp_hr_workspace"
+  },
+  {
+   "old": "tp_hr_delegated_profile_wizard",
+   "new": "tp_tam_cap_nhat_ho_so_ngoai_phong",
+   "kind": "transient",
+   "model": "tp.hr.delegated.profile.wizard",
+   "module": "tp_admin_delegation"
+  },
+  {
+   "old": "tp_hr_employee_audit",
+   "new": "tp_nhat_ky_ho_so_nhan_vien",
+   "kind": "model",
+   "model": "tp.hr.employee.audit",
+   "module": "tp_organization"
+  },
+  {
+   "old": "tp_hr_identity_wizard",
+   "new": "tp_tam_doi_chieu_danh_tinh_nhan_vien",
+   "kind": "transient",
+   "model": "tp.hr.identity.wizard",
+   "module": "tp_hr_workspace"
+  },
+  {
+   "old": "tp_hr_import_batch",
+   "new": "tp_dot_nhap_nhan_su",
+   "kind": "model",
+   "model": "tp.hr.import.batch",
+   "module": "tp_organization"
+  },
+  {
+   "old": "tp_hr_import_line",
+   "new": "tp_dong_nhap_nhan_su",
+   "kind": "model",
+   "model": "tp.hr.import.line",
+   "module": "tp_organization"
+  },
+  {
+   "old": "tp_hr_role_wizard",
+   "new": "tp_tam_vai_tro_nhan_vien",
+   "kind": "transient",
+   "model": "tp.hr.role.wizard",
+   "module": "tp_hr_workspace"
+  },
+  {
+   "old": "tp_kd_dataset",
+   "new": "tp_bo_du_lieu_mau_kinh_doanh",
+   "kind": "model",
+   "model": "tp.kd.dataset",
+   "module": "tp_kd_workspace"
+  },
+  {
+   "old": "tp_kd_dataset_entry",
+   "new": "tp_ban_ghi_du_lieu_mau_kinh_doanh",
+   "kind": "model",
+   "model": "tp.kd.dataset.entry",
+   "module": "tp_kd_workspace"
+  },
+  {
+   "old": "tp_kd_department_role",
+   "new": "tp_trach_nhiem_phong_kinh_doanh",
+   "kind": "model",
+   "model": "tp.kd.department.role",
+   "module": "tp_project"
+  },
+  {
+   "old": "tp_kd_department_role_event",
+   "new": "tp_lich_su_trach_nhiem_phong_kinh_doanh",
+   "kind": "model",
+   "model": "tp.kd.department.role.event",
+   "module": "tp_project"
+  },
+  {
+   "old": "tp_kd_document",
+   "new": "tp_ho_so_kinh_doanh",
+   "kind": "model",
+   "model": "tp.kd.document",
+   "module": "tp_kd_workspace"
+  },
+  {
+   "old": "tp_kd_grant",
+   "new": "tp_quyen_kinh_doanh",
+   "kind": "model",
+   "model": "tp.kd.grant",
+   "module": "tp_kd_workspace"
+  },
+  {
+   "old": "tp_kd_head_command",
+   "new": "tp_tam_dieu_hanh_phong_kinh_doanh",
+   "kind": "transient",
+   "model": "tp.kd.head.command",
+   "module": "tp_kd_workspace"
+  },
+  {
+   "old": "tp_kd_head_event",
+   "new": "tp_lich_su_dieu_hanh_phong_kinh_doanh",
+   "kind": "model",
+   "model": "tp.kd.head.event",
+   "module": "tp_kd_workspace"
+  },
+  {
+   "old": "tp_kd_opportunity_money",
+   "new": "tp_tam_gia_tri_co_hoi_kinh_doanh",
+   "kind": "transient",
+   "model": "tp.kd.opportunity.money",
+   "module": "tp_kd_workspace"
+  },
+  {
+   "old": "tp_kd_overview",
+   "new": "tp_tam_tong_quan_kinh_doanh",
+   "kind": "transient",
+   "model": "tp.kd.overview",
+   "module": "tp_kd_workspace"
+  },
+  {
+   "old": "tp_kd_report_center",
+   "new": "tp_tam_bao_cao_kinh_doanh",
+   "kind": "transient",
+   "model": "tp.kd.report.center",
+   "module": "tp_kd_workspace"
+  },
+  {
+   "old": "tp_kd_transition",
+   "new": "tp_tam_chuyen_trang_thai_kinh_doanh",
+   "kind": "transient",
+   "model": "tp.kd.transition",
+   "module": "tp_kd_workspace"
+  },
+  {
+   "old": "tp_meeting_action_item",
+   "new": "tp_dau_viec_bien_ban_hop",
+   "kind": "model",
+   "model": "tp.meeting.action.item",
+   "module": "tp_digital_office"
+  },
+  {
+   "old": "tp_meeting_minute",
+   "new": "tp_bien_ban_hop",
+   "kind": "model",
+   "model": "tp.meeting.minute",
+   "module": "tp_digital_office"
+  },
+  {
+   "old": "tp_meeting_room",
+   "new": "tp_phong_hop",
+   "kind": "model",
+   "model": "tp.meeting.room",
+   "module": "tp_personal_tools"
+  },
+  {
+   "old": "tp_nas_folder_job",
+   "new": "tp_tac_vu_thu_muc_nas",
+   "kind": "model",
+   "model": "tp.nas.folder.job",
+   "module": "tp_enterprise_governance"
+  },
+  {
+   "old": "tp_obligation",
+   "new": "tp_nghia_vu_ho_so",
+   "kind": "model",
+   "model": "tp.obligation",
+   "module": "tp_kd_workspace"
+  },
+  {
+   "old": "tp_obligation_event",
+   "new": "tp_lich_su_nghia_vu_ho_so",
+   "kind": "model",
+   "model": "tp.obligation.event",
+   "module": "tp_kd_workspace"
+  },
+  {
+   "old": "tp_partner_document",
+   "new": "tp_tai_lieu_nang_luc_doi_tac",
+   "kind": "model",
+   "model": "tp.partner.document",
+   "module": "tp_partner"
+  },
+  {
+   "old": "tp_partner_evaluation",
+   "new": "tp_danh_gia_nha_thau_phu",
+   "kind": "model",
+   "model": "tp.partner.evaluation",
+   "module": "tp_partner"
+  },
+  {
+   "old": "tp_partner_import_batch",
+   "new": "tp_dot_nhap_doi_tac",
+   "kind": "model",
+   "model": "tp.partner.import.batch",
+   "module": "tp_partner"
+  },
+  {
+   "old": "tp_partner_import_line",
+   "new": "tp_dong_nhap_doi_tac",
+   "kind": "model",
+   "model": "tp.partner.import.line",
+   "module": "tp_partner"
+  },
+  {
+   "old": "tp_partner_import_wizard",
+   "new": "tp_tam_nhap_doi_tac",
+   "kind": "transient",
+   "model": "tp.partner.import.wizard",
+   "module": "tp_partner"
+  },
+  {
+   "old": "tp_partner_role",
+   "new": "tp_vai_tro_doi_tac",
+   "kind": "model",
+   "model": "tp.partner.role",
+   "module": "tp_partner"
+  },
+  {
+   "old": "tp_partner_specialty",
+   "new": "tp_linh_vuc_doi_tac",
+   "kind": "model",
+   "model": "tp.partner.specialty",
+   "module": "tp_partner"
+  },
+  {
+   "old": "tp_payment_request",
+   "new": "tp_de_nghi_thanh_toan",
+   "kind": "model",
+   "model": "tp.payment.request",
+   "module": "tp_kd_workspace"
+  },
+  {
+   "old": "tp_payment_request_amount",
+   "new": "tp_gia_tri_de_nghi_thanh_toan",
+   "kind": "model",
+   "model": "tp.payment.request.amount",
+   "module": "tp_kd_workspace"
+  },
+  {
+   "old": "tp_payment_request_event",
+   "new": "tp_lich_su_de_nghi_thanh_toan",
+   "kind": "model",
+   "model": "tp.payment.request.event",
+   "module": "tp_kd_workspace"
+  },
+  {
+   "old": "tp_payment_request_event_amount",
+   "new": "tp_gia_tri_lich_su_de_nghi_thanh_toan",
+   "kind": "model",
+   "model": "tp.payment.request.event.amount",
+   "module": "tp_kd_workspace"
+  },
+  {
+   "old": "tp_payroll_input_line",
+   "new": "tp_dong_dau_vao_luong",
+   "kind": "model",
+   "model": "tp.payroll.input.line",
+   "module": "tp_enterprise_ops"
+  },
+  {
+   "old": "tp_payroll_input_sheet",
+   "new": "tp_bang_dau_vao_luong",
+   "kind": "model",
+   "model": "tp.payroll.input.sheet",
+   "module": "tp_enterprise_ops"
+  },
+  {
+   "old": "tp_payroll_policy",
+   "new": "tp_quy_che_luong",
+   "kind": "model",
+   "model": "tp.payroll.policy",
+   "module": "tp_enterprise_ops"
+  },
+  {
+   "old": "tp_periodic_plan",
+   "new": "tp_ke_hoach_dinh_ky",
+   "kind": "model",
+   "model": "tp.periodic.plan",
+   "module": "tp_kd_workspace"
+  },
+  {
+   "old": "tp_periodic_plan_amount",
+   "new": "tp_gia_tri_ke_hoach_dinh_ky",
+   "kind": "model",
+   "model": "tp.periodic.plan.amount",
+   "module": "tp_kd_workspace"
+  },
+  {
+   "old": "tp_periodic_plan_event",
+   "new": "tp_lich_su_ke_hoach_dinh_ky",
+   "kind": "model",
+   "model": "tp.periodic.plan.event",
+   "module": "tp_kd_workspace"
+  },
+  {
+   "old": "tp_periodic_plan_event_amount",
+   "new": "tp_gia_tri_lich_su_ke_hoach_dinh_ky",
+   "kind": "model",
+   "model": "tp.periodic.plan.event.amount",
+   "module": "tp_kd_workspace"
+  },
+  {
+   "old": "tp_personal_operation_log",
+   "new": "tp_nhat_ky_chong_lap_cong_cu_ca_nhan",
+   "kind": "model",
+   "model": "tp.personal.operation.log",
+   "module": "tp_personal_tools"
+  },
+  {
+   "old": "tp_production",
+   "new": "tp_san_luong",
+   "kind": "model",
+   "model": "tp.production",
+   "module": "tp_kd_workspace"
+  },
+  {
+   "old": "tp_production_amount",
+   "new": "tp_gia_tri_san_luong",
+   "kind": "model",
+   "model": "tp.production.amount",
+   "module": "tp_kd_workspace"
+  },
+  {
+   "old": "tp_production_event",
+   "new": "tp_lich_su_san_luong",
+   "kind": "model",
+   "model": "tp.production.event",
+   "module": "tp_kd_workspace"
+  },
+  {
+   "old": "tp_production_event_amount",
+   "new": "tp_gia_tri_lich_su_san_luong",
+   "kind": "model",
+   "model": "tp.production.event.amount",
+   "module": "tp_kd_workspace"
+  },
+  {
+   "old": "tp_project_assignment",
+   "new": "tp_phan_cong_du_an",
+   "kind": "model",
+   "model": "tp.project.assignment",
+   "module": "tp_project"
+  },
+  {
+   "old": "tp_project_baseline",
+   "new": "tp_ban_chup_ke_hoach_du_an",
+   "kind": "model",
+   "model": "tp.project.baseline",
+   "module": "tp_enterprise_governance"
+  },
+  {
+   "old": "tp_project_command",
+   "new": "tp_tam_cap_nhat_du_an",
+   "kind": "transient",
+   "model": "tp.project.command",
+   "module": "tp_kd_workspace"
+  },
+  {
+   "old": "tp_project_dossier",
+   "new": "tp_ho_so_giao_nop_du_an",
+   "kind": "model",
+   "model": "tp.project.dossier",
+   "module": "tp_enterprise_governance"
+  },
+  {
+   "old": "tp_project_dossier_version",
+   "new": "tp_phien_ban_ho_so_giao_nop_du_an",
+   "kind": "model",
+   "model": "tp.project.dossier.version",
+   "module": "tp_enterprise_governance"
+  },
+  {
+   "old": "tp_project_grant",
+   "new": "tp_quyen_du_an",
+   "kind": "model",
+   "model": "tp.project.grant",
+   "module": "tp_project"
+  },
+  {
+   "old": "tp_project_milestone_log",
+   "new": "tp_nhat_ky_moc_tien_do_du_an",
+   "kind": "model",
+   "model": "tp.project.milestone.log",
+   "module": "tp_enterprise_governance"
+  },
+  {
+   "old": "tp_project_participation",
+   "new": "tp_ben_tham_gia_du_an",
+   "kind": "model",
+   "model": "tp.project.participation",
+   "module": "tp_kd_workspace"
+  },
+  {
+   "old": "tp_project_perspective",
+   "new": "tp_tam_tong_quan_du_an",
+   "kind": "transient",
+   "model": "tp.project.perspective",
+   "module": "tp_kd_workspace"
+  },
+  {
+   "old": "tp_project_update",
+   "new": "tp_nhat_ky_du_an",
+   "kind": "model",
+   "model": "tp.project.update",
+   "module": "tp_kd_workspace"
+  },
+  {
+   "old": "tp_recruitment_requisition",
+   "new": "tp_de_xuat_tuyen_dung",
+   "kind": "model",
+   "model": "tp.recruitment.requisition",
+   "module": "tp_enterprise_ops"
+  },
+  {
+   "old": "tp_report_assignment",
+   "new": "tp_phan_quyen_bao_cao",
+   "kind": "model",
+   "model": "tp.report.assignment",
+   "module": "tp_reporting"
+  },
+  {
+   "old": "tp_report_carry_work",
+   "new": "tp_tam_chuyen_viec_ton_bao_cao",
+   "kind": "transient",
+   "model": "tp.report.carry.work",
+   "module": "tp_reporting"
+  },
+  {
+   "old": "tp_report_copy_plan",
+   "new": "tp_tam_sao_chep_co_cau_bao_cao",
+   "kind": "transient",
+   "model": "tp.report.copy.plan",
+   "module": "tp_reporting"
+  },
+  {
+   "old": "tp_report_directive",
+   "new": "tp_chi_dao_bao_cao",
+   "kind": "model",
+   "model": "tp.report.directive",
+   "module": "tp_reporting"
+  },
+  {
+   "old": "tp_report_document",
+   "new": "tp_ho_so_bao_cao",
+   "kind": "model",
+   "model": "tp.report.document",
+   "module": "tp_reporting"
+  },
+  {
+   "old": "tp_report_event",
+   "new": "tp_lich_su_bao_cao",
+   "kind": "model",
+   "model": "tp.report.event",
+   "module": "tp_reporting"
+  },
+  {
+   "old": "tp_report_line",
+   "new": "tp_dong_ket_qua_bao_cao",
+   "kind": "model",
+   "model": "tp.report.line",
+   "module": "tp_reporting"
+  },
+  {
+   "old": "tp_report_metric",
+   "new": "tp_chi_tieu_tai_chinh_bao_cao",
+   "kind": "model",
+   "model": "tp.report.metric",
+   "module": "tp_reporting"
+  },
+  {
+   "old": "tp_report_obligation",
+   "new": "tp_nghia_vu_nop_bao_cao",
+   "kind": "model",
+   "model": "tp.report.obligation",
+   "module": "tp_reporting"
+  },
+  {
+   "old": "tp_report_plan",
+   "new": "tp_ke_hoach_bao_cao",
+   "kind": "model",
+   "model": "tp.report.plan",
+   "module": "tp_reporting"
+  },
+  {
+   "old": "tp_report_priority",
+   "new": "tp_muc_uu_tien_bao_cao",
+   "kind": "model",
+   "model": "tp.report.priority",
+   "module": "tp_reporting"
+  },
+  {
+   "old": "tp_report_rating",
+   "new": "tp_muc_danh_gia_bao_cao",
+   "kind": "model",
+   "model": "tp.report.rating",
+   "module": "tp_reporting"
+  },
+  {
+   "old": "tp_report_reason",
+   "new": "tp_tam_ly_do_tra_lai_bao_cao",
+   "kind": "transient",
+   "model": "tp.report.reason",
+   "module": "tp_reporting"
+  },
+  {
+   "old": "tp_report_review",
+   "new": "tp_nhan_xet_bao_cao",
+   "kind": "model",
+   "model": "tp.report.review",
+   "module": "tp_reporting"
+  },
+  {
+   "old": "tp_report_schedule",
+   "new": "tp_lich_bao_cao",
+   "kind": "model",
+   "model": "tp.report.schedule",
+   "module": "tp_reporting"
+  },
+  {
+   "old": "tp_report_section",
+   "new": "tp_phan_mau_bao_cao",
+   "kind": "model",
+   "model": "tp.report.section",
+   "module": "tp_reporting"
+  },
+  {
+   "old": "tp_report_section_content",
+   "new": "tp_noi_dung_phan_mau_bao_cao",
+   "kind": "model",
+   "model": "tp.report.section.content",
+   "module": "tp_reporting"
+  },
+  {
+   "old": "tp_report_snapshot",
+   "new": "tp_phien_ban_bao_cao",
+   "kind": "model",
+   "model": "tp.report.snapshot",
+   "module": "tp_reporting"
+  },
+  {
+   "old": "tp_report_template",
+   "new": "tp_mau_bao_cao",
+   "kind": "model",
+   "model": "tp.report.template",
+   "module": "tp_reporting"
+  },
+  {
+   "old": "tp_report_value",
+   "new": "tp_gia_tri_tai_chinh_bao_cao",
+   "kind": "model",
+   "model": "tp.report.value",
+   "module": "tp_reporting"
+  },
+  {
+   "old": "tp_request",
+   "new": "tp_yeu_cau",
+   "kind": "model",
+   "model": "tp.request",
+   "module": "tp_request"
+  },
+  {
+   "old": "tp_request_bookmark",
+   "new": "tp_danh_dau_yeu_cau",
+   "kind": "model",
+   "model": "tp.request.bookmark",
+   "module": "tp_request"
+  },
+  {
+   "old": "tp_request_delegation",
+   "new": "tp_uy_quyen_phe_duyet",
+   "kind": "model",
+   "model": "tp.request.delegation",
+   "module": "tp_request"
+  },
+  {
+   "old": "tp_request_history",
+   "new": "tp_lich_su_yeu_cau",
+   "kind": "model",
+   "model": "tp.request.history",
+   "module": "tp_request"
+  },
+  {
+   "old": "tp_request_history_change",
+   "new": "tp_chi_tiet_lich_su_yeu_cau",
+   "kind": "model",
+   "model": "tp.request.history.change",
+   "module": "tp_request"
+  },
+  {
+   "old": "tp_request_step",
+   "new": "tp_buoc_duyet_yeu_cau",
+   "kind": "model",
+   "model": "tp.request.step",
+   "module": "tp_request"
+  },
+  {
+   "old": "tp_request_step_decision",
+   "new": "tp_quyet_dinh_buoc_duyet",
+   "kind": "model",
+   "model": "tp.request.step.decision",
+   "module": "tp_request"
+  },
+  {
+   "old": "tp_request_step_field_value",
+   "new": "tp_gia_tri_truong_buoc_duyet",
+   "kind": "model",
+   "model": "tp.request.step.field.value",
+   "module": "tp_request"
+  },
+  {
+   "old": "tp_request_type",
+   "new": "tp_loai_yeu_cau",
+   "kind": "model",
+   "model": "tp.request.type",
+   "module": "tp_request"
+  },
+  {
+   "old": "tp_request_type_favorite",
+   "new": "tp_loai_yeu_cau_ghim",
+   "kind": "model",
+   "model": "tp.request.type.favorite",
+   "module": "tp_request"
+  },
+  {
+   "old": "tp_request_type_field",
+   "new": "tp_truong_loai_yeu_cau",
+   "kind": "model",
+   "model": "tp.request.type.field",
+   "module": "tp_request"
+  },
+  {
+   "old": "tp_request_type_follower_rule",
+   "new": "tp_quy_tac_theo_doi_loai_yeu_cau",
+   "kind": "model",
+   "model": "tp.request.type.follower.rule",
+   "module": "tp_request"
+  },
+  {
+   "old": "tp_request_type_history",
+   "new": "tp_lich_su_loai_yeu_cau",
+   "kind": "model",
+   "model": "tp.request.type.history",
+   "module": "tp_request"
+  },
+  {
+   "old": "tp_request_type_step",
+   "new": "tp_buoc_duyet_loai_yeu_cau",
+   "kind": "model",
+   "model": "tp.request.type.step",
+   "module": "tp_request"
+  },
+  {
+   "old": "tp_request_version",
+   "new": "tp_phien_ban_yeu_cau",
+   "kind": "model",
+   "model": "tp.request.version",
+   "module": "tp_request"
+  },
+  {
+   "old": "tp_task_command",
+   "new": "tp_tam_cap_nhat_cong_viec",
+   "kind": "transient",
+   "model": "tp.task.command",
+   "module": "tp_kd_workspace"
+  },
+  {
+   "old": "tp_task_update",
+   "new": "tp_lich_su_cong_viec",
+   "kind": "model",
+   "model": "tp.task.update",
+   "module": "tp_kd_workspace"
+  },
+  {
+   "old": "tp_work_item",
+   "new": "tp_danh_muc_cong_viec",
+   "kind": "model",
+   "model": "tp.work.item",
+   "module": "tp_core"
+  },
+  {
+   "old": "tp_announcement_attachment_rel",
+   "new": "tp_lk_thong_bao_tep",
+   "kind": "relation",
+   "model": "tp.announcement",
+   "field": "attachment_ids",
+   "module": "tp_digital_office"
+  },
+  {
+   "old": "tp_announcement_grant_dept_rel",
+   "new": "tp_lk_quyen_phat_thong_bao_phong_ban",
+   "kind": "relation",
+   "model": "tp.announcement.grant",
+   "field": "department_ids",
+   "module": "tp_digital_office"
+  },
+  {
+   "old": "tp_announcement_target_dept_rel",
+   "new": "tp_lk_thong_bao_phong_ban_nhan",
+   "kind": "relation",
+   "model": "tp.announcement",
+   "field": "target_department_ids",
+   "module": "tp_digital_office"
+  },
+  {
+   "old": "tp_announcement_target_user_rel",
+   "new": "tp_lk_thong_bao_nguoi_dung_nhan",
+   "kind": "relation",
+   "model": "tp.announcement",
+   "field": "target_user_ids",
+   "module": "tp_digital_office"
+  },
+  {
+   "old": "tp_announcement_version_att_rel",
+   "new": "tp_lk_phien_ban_thong_bao_tep",
+   "kind": "relation",
+   "model": "tp.announcement.version",
+   "field": "attachment_ids",
+   "module": "tp_digital_office"
+  },
+  {
+   "old": "tp_calendar_event_invited_employee_rel",
+   "new": "tp_lk_lich_nhan_vien_duoc_moi",
+   "kind": "relation",
+   "model": "calendar.event",
+   "field": "tp_invited_employee_ids",
+   "module": "tp_personal_tools"
+  },
+  {
+   "old": "tp_crm_credential_rel",
+   "new": "tp_lk_co_hoi_ho_so_nang_luc",
+   "kind": "relation",
+   "model": "crm.lead",
+   "field": "kd_credential_link_ids",
+   "module": "tp_kd_workspace"
+  },
+  {
+   "old": "tp_eq_quick_assign_rel",
+   "new": "tp_lk_tam_thao_tac_nhanh_gan_thiet_bi",
+   "kind": "relation",
+   "model": "tp.equipment.quick.action",
+   "field": "assign_equipment_ids",
+   "module": "tp_equipment"
+  },
+  {
+   "old": "tp_eq_quick_return_rel",
+   "new": "tp_lk_tam_thao_tac_nhanh_tra_thiet_bi",
+   "kind": "relation",
+   "model": "tp.equipment.quick.action",
+   "field": "return_equipment_ids",
+   "module": "tp_equipment"
+  },
+  {
+   "old": "tp_equipment_inventory_adjust_tp_equipment_inventory_line_rel",
+   "new": "tp_lk_tam_dieu_chinh_kiem_ke_thiet_bi_dong",
+   "kind": "relation",
+   "model": "tp.equipment.inventory.adjust",
+   "field": "line_ids",
+   "module": "tp_equipment"
+  },
+  {
+   "old": "tp_equipment_inventory_tp_equipment_location_rel",
+   "new": "tp_lk_kiem_ke_thiet_bi_vi_tri",
+   "kind": "relation",
+   "model": "tp.equipment.inventory",
+   "field": "location_ids",
+   "module": "tp_equipment"
+  },
+  {
+   "old": "tp_equipment_proposal_approval_rel",
+   "new": "tp_lk_de_xuat_thiet_bi_tep_duyet",
+   "kind": "relation",
+   "model": "tp.equipment.proposal",
+   "field": "approval_attachment_ids",
+   "module": "tp_equipment"
+  },
+  {
+   "old": "tp_equipment_proposal_approval_tp_equipment_proposal_line_rel",
+   "new": "tp_lk_tam_duyet_de_xuat_thiet_bi_dong",
+   "kind": "relation",
+   "model": "tp.equipment.proposal.approval",
+   "field": "line_ids",
+   "module": "tp_equipment"
+  },
+  {
+   "old": "tp_hr_att_correction_all_reviewer_rel",
+   "new": "tp_lk_dieu_chinh_cham_cong_tat_ca_nguoi_duyet",
+   "kind": "relation",
+   "model": "tp.hr.attendance.correction",
+   "field": "all_reviewer_user_ids",
+   "module": "tp_hr_attendance"
+  },
+  {
+   "old": "tp_hr_att_correction_reviewer_rel",
+   "new": "tp_lk_dieu_chinh_cham_cong_nguoi_duyet",
+   "kind": "relation",
+   "model": "tp.hr.attendance.correction",
+   "field": "reviewer_user_ids",
+   "module": "tp_hr_attendance"
+  },
+  {
+   "old": "tp_hr_audit_cleanup_tp_hr_employee_audit_rel",
+   "new": "tp_lk_tam_xoa_nhat_ky_nhan_su_nhat_ky",
+   "kind": "relation",
+   "model": "tp.hr.audit.cleanup",
+   "field": "audit_ids",
+   "module": "tp_hr_workspace"
+  },
+  {
+   "old": "tp_meeting_minute_attachment_rel",
+   "new": "tp_lk_bien_ban_hop_tep",
+   "kind": "relation",
+   "model": "tp.meeting.minute",
+   "field": "attachment_ids",
+   "module": "tp_digital_office"
+  },
+  {
+   "old": "tp_meeting_minute_attendee_rel",
+   "new": "tp_lk_bien_ban_hop_nguoi_tham_du",
+   "kind": "relation",
+   "model": "tp.meeting.minute",
+   "field": "attendee_user_ids",
+   "module": "tp_digital_office"
+  },
+  {
+   "old": "tp_partner_region_state_rel",
+   "new": "tp_lk_doi_tac_tinh_thanh",
+   "kind": "relation",
+   "model": "res.partner",
+   "field": "tp_region_state_ids",
+   "module": "tp_partner"
+  },
+  {
+   "old": "tp_partner_role_rel",
+   "new": "tp_lk_doi_tac_vai_tro",
+   "kind": "relation",
+   "model": "res.partner",
+   "field": "tp_partner_role_ids",
+   "module": "tp_partner"
+  },
+  {
+   "old": "tp_partner_specialty_rel",
+   "new": "tp_lk_doi_tac_linh_vuc",
+   "kind": "relation",
+   "model": "res.partner",
+   "field": "tp_specialty_ids",
+   "module": "tp_partner"
+  },
+  {
+   "old": "tp_report_directive_attachment_rel",
+   "new": "tp_lk_chi_dao_bao_cao_minh_chung",
+   "kind": "relation",
+   "model": "tp.report.directive",
+   "field": "evidence_ids",
+   "module": "tp_reporting"
+  },
+  {
+   "old": "tp_report_document_dependency_rel",
+   "new": "tp_lk_ho_so_bao_cao_phu_thuoc",
+   "kind": "relation",
+   "model": "tp.report.document",
+   "field": "dependency_ids",
+   "module": "tp_reporting"
+  },
+  {
+   "old": "tp_report_line_attachment_rel",
+   "new": "tp_lk_dong_ket_qua_bao_cao_minh_chung",
+   "kind": "relation",
+   "model": "tp.report.line",
+   "field": "evidence_ids",
+   "module": "tp_reporting"
+  },
+  {
+   "old": "tp_report_line_collaborator_rel",
+   "new": "tp_lk_dong_ket_qua_bao_cao_nguoi_phoi_hop",
+   "kind": "relation",
+   "model": "tp.report.line",
+   "field": "collaborator_ids",
+   "module": "tp_reporting"
+  },
+  {
+   "old": "tp_report_line_tp_report_reason_rel",
+   "new": "tp_lk_tam_ly_do_tra_lai_bao_cao_dong",
+   "kind": "relation",
+   "model": "tp.report.reason",
+   "field": "line_ids",
+   "module": "tp_reporting"
+  },
+  {
+   "old": "tp_report_plan_collaborator_rel",
+   "new": "tp_lk_ke_hoach_bao_cao_nguoi_phoi_hop",
+   "kind": "relation",
+   "model": "tp.report.plan",
+   "field": "collaborator_ids",
+   "module": "tp_reporting"
+  },
+  {
+   "old": "tp_report_snapshot_dependency_rel",
+   "new": "tp_lk_phien_ban_bao_cao_phu_thuoc",
+   "kind": "relation",
+   "model": "tp.report.snapshot",
+   "field": "dependency_ids",
+   "module": "tp_reporting"
+  },
+  {
+   "old": "tp_report_value_attachment_rel",
+   "new": "tp_lk_gia_tri_tai_chinh_bao_cao_minh_chung",
+   "kind": "relation",
+   "model": "tp.report.value",
+   "field": "evidence_ids",
+   "module": "tp_reporting"
+  },
+  {
+   "old": "tp_report_value_snapshot_rel",
+   "new": "tp_lk_gia_tri_tai_chinh_bao_cao_phien_ban",
+   "kind": "relation",
+   "model": "tp.report.value",
+   "field": "snapshot_ids",
+   "module": "tp_reporting"
+  },
+  {
+   "old": "tp_req_delegation_dept_rel",
+   "new": "tp_lk_uy_quyen_phe_duyet_phong_ban",
+   "kind": "relation",
+   "model": "tp.request.delegation",
+   "field": "department_ids",
+   "module": "tp_request"
+  },
+  {
+   "old": "tp_req_delegation_type_rel",
+   "new": "tp_lk_uy_quyen_phe_duyet_loai_yeu_cau",
+   "kind": "relation",
+   "model": "tp.request.delegation",
+   "field": "type_ids",
+   "module": "tp_request"
+  },
+  {
+   "old": "tp_req_inst_step_user_rel",
+   "new": "tp_lk_buoc_duyet_yeu_cau_nguoi_duyet",
+   "kind": "relation",
+   "model": "tp.request.step",
+   "field": "eligible_user_ids",
+   "module": "tp_request"
+  },
+  {
+   "old": "tp_req_step_user_rel",
+   "new": "tp_lk_buoc_duyet_loai_yeu_cau_nguoi_duyet",
+   "kind": "relation",
+   "model": "tp.request.type.step",
+   "field": "approver_user_ids",
+   "module": "tp_request"
+  },
+  {
+   "old": "tp_req_type_def_follower_rel",
+   "new": "tp_lk_loai_yeu_cau_nguoi_theo_doi",
+   "kind": "relation",
+   "model": "tp.request.type",
+   "field": "default_follower_user_ids",
+   "module": "tp_request"
+  },
+  {
+   "old": "tp_req_type_dept_rel",
+   "new": "tp_lk_loai_yeu_cau_phong_ban",
+   "kind": "relation",
+   "model": "tp.request.type",
+   "field": "allowed_department_ids",
+   "module": "tp_request"
+  },
+  {
+   "old": "tp_req_type_exec_user_rel",
+   "new": "tp_lk_loai_yeu_cau_nguoi_thuc_hien",
+   "kind": "relation",
+   "model": "tp.request.type",
+   "field": "executor_user_ids",
+   "module": "tp_request"
+  },
+  {
+   "old": "tp_req_type_follower_rule_user_rel",
+   "new": "tp_lk_quy_tac_theo_doi_loai_yeu_cau_nguoi_dung",
+   "kind": "relation",
+   "model": "tp.request.type.follower.rule",
+   "field": "user_ids",
+   "module": "tp_request"
+  },
+  {
+   "old": "tp_req_type_user_rel",
+   "new": "tp_lk_loai_yeu_cau_nguoi_dung",
+   "kind": "relation",
+   "model": "tp.request.type",
+   "field": "allowed_user_ids",
+   "module": "tp_request"
+  },
+  {
+   "old": "tp_request_all_approver_rel",
+   "new": "tp_lk_yeu_cau_tat_ca_nguoi_duyet",
+   "kind": "relation",
+   "model": "tp.request",
+   "field": "all_approver_ids",
+   "module": "tp_request"
+  },
+  {
+   "old": "tp_request_attachment_rel",
+   "new": "tp_lk_yeu_cau_tep",
+   "kind": "relation",
+   "model": "tp.request",
+   "field": "attachment_ids",
+   "module": "tp_request"
+  },
+  {
+   "old": "tp_request_cur_approver_rel",
+   "new": "tp_lk_yeu_cau_nguoi_duyet_hien_tai",
+   "kind": "relation",
+   "model": "tp.request",
+   "field": "current_approver_ids",
+   "module": "tp_request"
+  },
+  {
+   "old": "tp_request_equip_move_rel",
+   "new": "tp_lk_yeu_cau_phieu_ban_giao_thiet_bi",
+   "kind": "relation",
+   "model": "tp.request",
+   "field": "equipment_move_ids",
+   "module": "tp_request"
+  },
+  {
+   "old": "tp_request_executor_rel",
+   "new": "tp_lk_yeu_cau_nguoi_thuc_hien",
+   "kind": "relation",
+   "model": "tp.request",
+   "field": "executor_user_ids",
+   "module": "tp_request"
+  },
+  {
+   "old": "tp_request_follower_rel",
+   "new": "tp_lk_yeu_cau_nguoi_theo_doi",
+   "kind": "relation",
+   "model": "tp.request",
+   "field": "follower_user_ids",
+   "module": "tp_request"
+  },
+  {
+   "old": "tp_request_selected_admin_rel",
+   "new": "tp_lk_yeu_cau_quan_tri_duoc_chon",
+   "kind": "relation",
+   "model": "tp.request",
+   "field": "selected_admin_ids",
+   "module": "tp_request"
+  },
+  {
+   "old": "tp_task_cpm_dep_rel",
+   "new": "tp_lk_cong_viec_phu_thuoc",
+   "kind": "relation",
+   "model": "project.task",
+   "field": "tp_predecessor_ids",
+   "module": "tp_enterprise_governance"
+  },
+  {
+   "old": "tp_user_active_session",
+   "new": "tp_phien_dang_nhap_hieu_luc",
+   "kind": "raw",
+   "module": "tp_web_login"
+  }
+ ],
+ "legacy_drop": [
+  {
+   "name": "tp_announcement_dept_rel",
+   "module": "tp_digital_office"
+  },
+  {
+   "name": "tp_announcement_user_rel",
+   "module": "tp_digital_office"
+  }
+ ],
+ "kept_non_tp_relations": [
+  "hr_department_tp_equipment_inventory_rel",
+  "hr_department_tp_hr_attendance_rule_rel",
+  "ir_attachment_tp_equipment_proposal_approval_rel",
+  "maintenance_equipment_category_tp_equipment_inventory_rel",
+  "res_users_tp_report_schedule_rel"
+ ]
+}

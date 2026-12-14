@@ -6,6 +6,7 @@ from .workspace import child_context, kd_leaf, open_records
 
 class PaymentRequest(models.Model):
     _name = "tp.payment.request"
+    _table = "tp_de_nghi_thanh_toan"
     _inherit = "tp.kd.review.document"
     _description = "Đề nghị thanh toán và đối chiếu"
     _kd_domain = "payment"
@@ -137,6 +138,7 @@ class PaymentRequest(models.Model):
 
 class PaymentRequestAmount(models.Model):
     _name = "tp.payment.request.amount"
+    _table = "tp_gia_tri_de_nghi_thanh_toan"
     _inherit = "tp.kd.amount.mixin"
     _description = "PaymentRequestAmount"
     record_id = fields.Many2one("tp.payment.request", required=True, ondelete="cascade")
@@ -150,6 +152,7 @@ class PaymentRequestAmount(models.Model):
 
 class PaymentRequestEvent(models.Model):
     _name = "tp.payment.request.event"
+    _table = "tp_lich_su_de_nghi_thanh_toan"
     _inherit = "tp.kd.event.mixin"
     _description = "PaymentRequestEvent"
     record_id = fields.Many2one(
@@ -164,6 +167,7 @@ class PaymentRequestEvent(models.Model):
 
 class PaymentRequestEventAmount(models.Model):
     _name = "tp.payment.request.event.amount"
+    _table = "tp_gia_tri_lich_su_de_nghi_thanh_toan"
     _inherit = "tp.kd.amount.mixin"
     _description = "PaymentRequestEventAmount"
     event_id = fields.Many2one(

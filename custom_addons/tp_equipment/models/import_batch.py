@@ -89,6 +89,7 @@ DISPOSITIONS = [('header', 'Tiêu đề cột'), ('section', 'Phân đoạn / d�
 
 class EquipmentImportBatch(models.Model):
     _name = 'tp.equipment.import.batch'
+    _table = 'tp_dot_doi_chieu_nguon_thiet_bi'
     _description = 'Nhập và đối chiếu nguồn thiết bị'
     _inherit = ['tp.equipment.secure.mixin']
     _order = 'id desc'
@@ -173,7 +174,7 @@ class EquipmentImportBatch(models.Model):
         self.ensure_one()
         if self.company_id not in self.env.companies:
             raise UserError(_('Công ty ngoài phạm vi được phép.'))
-        self.env.cr.execute(SQL('SELECT id FROM tp_equipment_import_batch WHERE id = %s FOR UPDATE', self.id))
+        self.env.cr.execute(SQL('SELECT id FROM tp_dot_doi_chieu_nguon_thiet_bi WHERE id = %s FOR UPDATE', self.id))
         self.invalidate_recordset()
 
     def _preview_bytes(self, encoded):
@@ -388,6 +389,7 @@ class EquipmentImportBatch(models.Model):
 
 class EquipmentImportColumn(models.Model):
     _name = 'tp.equipment.import.column'
+    _table = 'tp_anh_xa_cot_nguon_thiet_bi'
     _description = 'Ánh xạ cột nguồn thiết bị'
     _order = 'sheet_name, column_number'
 
@@ -419,6 +421,7 @@ class EquipmentImportColumn(models.Model):
 
 class EquipmentImportLine(models.Model):
     _name = 'tp.equipment.import.line'
+    _table = 'tp_dong_doi_chieu_nguon_thiet_bi'
     _description = 'Dòng đối chiếu nguồn thiết bị'
     _order = 'sheet_name, row_number, id'
 
@@ -630,6 +633,7 @@ class EquipmentImportLine(models.Model):
 
 class EquipmentImportAlias(models.Model):
     _name = 'tp.equipment.import.alias'
+    _table = 'tp_ten_nguon_thiet_bi_da_xac_nhan'
     _description = 'Tên nguồn đã xác nhận theo ID'
 
     source_text = fields.Char('Tên theo nguồn', required=True)

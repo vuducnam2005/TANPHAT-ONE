@@ -223,7 +223,7 @@ class AttendanceSourceEnti(models.Model):
     # ------------------------------------------------------------------ locking / client
     def _lock_enti_sync(self):
         self.ensure_one()
-        self.env.cr.execute("SELECT id FROM tp_hr_attendance_source WHERE id=%s FOR UPDATE", [self.id])
+        self.env.cr.execute("SELECT id FROM tp_nguon_cham_cong WHERE id=%s FOR UPDATE", [self.id])
         self.invalidate_recordset()
         self.env.cr.execute("SELECT pg_advisory_xact_lock(%s, %s)", [ADVISORY_KEY_ENTI, self.id])
 
@@ -233,7 +233,7 @@ class AttendanceSourceEnti(models.Model):
         self.env.cr.execute("SELECT pg_try_advisory_xact_lock(%s, %s)", [ADVISORY_KEY_ENTI, self.id])
         if not self.env.cr.fetchone()[0]:
             return False
-        self.env.cr.execute("SELECT id FROM tp_hr_attendance_source WHERE id=%s FOR UPDATE", [self.id])
+        self.env.cr.execute("SELECT id FROM tp_nguon_cham_cong WHERE id=%s FOR UPDATE", [self.id])
         self.invalidate_recordset()
         return True
 

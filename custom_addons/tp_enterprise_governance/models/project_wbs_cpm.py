@@ -366,11 +366,11 @@ class ProjectTaskWbsCpm(models.Model):
     tp_progress_pct = fields.Float(string='Tiến độ hoàn thành (%)', default=0.0)
 
     tp_predecessor_ids = fields.Many2many(
-        'project.task', 'tp_task_cpm_dep_rel', 'task_id', 'predecessor_id',
+        'project.task', 'tp_lk_cong_viec_phu_thuoc', 'task_id', 'predecessor_id',
         string='Hạng mục tiền nhiệm (DAG)',
     )
     tp_successor_ids = fields.Many2many(
-        'project.task', 'tp_task_cpm_dep_rel', 'predecessor_id', 'task_id',
+        'project.task', 'tp_lk_cong_viec_phu_thuoc', 'predecessor_id', 'task_id',
         string='Hạng mục kế tiếp',
     )
     tp_es_days = fields.Float(string='ES (ngày)', readonly=True, default=0.0)
@@ -426,6 +426,7 @@ class ProjectTaskWbsCpm(models.Model):
 
 class TpProjectBaseline(models.Model):
     _name = 'tp.project.baseline'
+    _table = 'tp_ban_chup_ke_hoach_du_an'
     _description = 'Snapshot Baseline Kế hoạch & Đường găng Dự án'
     _order = 'version desc, id desc'
 
@@ -441,6 +442,7 @@ class TpProjectBaseline(models.Model):
 
 class TpProjectMilestoneLog(models.Model):
     _name = 'tp.project.milestone.log'
+    _table = 'tp_nhat_ky_moc_tien_do_du_an'
     _description = 'Nhật ký điều chỉnh mốc tiến độ dự án'
     _order = 'create_date desc, id desc'
 

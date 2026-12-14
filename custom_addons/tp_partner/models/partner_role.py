@@ -14,6 +14,7 @@ DEFAULT_ROLE_CODES = (ROLE_CUSTOMER, ROLE_GENERAL_CONTRACTOR, ROLE_CONSORTIUM,
 
 class PartnerRole(models.Model):
     _name = "tp.partner.role"
+    _table = "tp_vai_tro_doi_tac"
     _description = "Vai trò đối tác"
     _order = "sequence, id"
 

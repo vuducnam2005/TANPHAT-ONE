@@ -82,6 +82,7 @@ class DeviceAdapter:
 
 class AttendanceSource(models.Model):
     _name = 'tp.hr.attendance.source'
+    _table = 'tp_nguon_cham_cong'
     _description = 'Nguồn dữ liệu chấm công (API máy)'
     _order = 'company_id, name'
     _check_company_auto = True
@@ -258,7 +259,7 @@ class AttendanceSource(models.Model):
 
     def _lock(self):
         self.ensure_one()
-        self.env.cr.execute('SELECT id FROM tp_hr_attendance_source WHERE id=%s FOR UPDATE', [self.id])
+        self.env.cr.execute('SELECT id FROM tp_nguon_cham_cong WHERE id=%s FOR UPDATE', [self.id])
         self.invalidate_recordset()
         self.env.cr.execute('SELECT pg_advisory_xact_lock(%s, %s)', [ADVISORY_KEY, self.id])
 
@@ -439,7 +440,7 @@ class AttendanceSource(models.Model):
         self.env['tp.hr.attendance.enti.day'].flush_model(['company_id', 'employee_id', 'source_id', 'key_nv', 'work_date'])
         self.env.cr.execute("""
             SELECT d.source_id, d.key_nv, COUNT(*), MAX(d.work_date)
-              FROM tp_hr_attendance_enti_day d
+              FROM tp_du_lieu_may_cham_cong_ngay d
              WHERE d.company_id = %s AND d.employee_id IS NULL
           GROUP BY d.source_id, d.key_nv
           ORDER BY MAX(d.work_date) DESC, d.key_nv
@@ -590,6 +591,7 @@ class AttendanceSource(models.Model):
 
 class AttendanceSourceCode(models.Model):
     _name = 'tp.hr.attendance.source.code'
+    _table = 'tp_ma_nhan_vien_nguon_cham_cong'
     _description = 'Mã nhân viên trên nguồn API'
     _order = 'source_id, external_code'
     _check_company_auto = True
@@ -638,6 +640,7 @@ class AttendanceSourceCode(models.Model):
 
 class AttendanceEvent(models.Model):
     _name = 'tp.hr.attendance.event'
+    _table = 'tp_su_kien_cham_cong_tho'
     _description = 'Sự kiện chấm công thô (API máy)'
     _order = 'timestamp desc, id desc'
     _check_company_auto = True

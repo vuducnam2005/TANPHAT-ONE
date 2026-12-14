@@ -67,9 +67,14 @@ def compute_session_bus_channel(env, uid: int, gen: int) -> str:
 
 
 def ensure_active_session_table(cr) -> None:
+    # DB-VN-RENAME-001: the table was tp_user_active_session before tp_core 20.0.1.1.0; keep its rows.
+    cr.execute("SELECT to_regclass('tp_user_active_session') IS NOT NULL, to_regclass('tp_phien_dang_nhap_hieu_luc') IS NOT NULL")
+    old_exists, new_exists = cr.fetchone()
+    if old_exists and not new_exists:
+        cr.execute('ALTER TABLE tp_user_active_session RENAME TO tp_phien_dang_nhap_hieu_luc')
     cr.execute(
         """
-        CREATE TABLE IF NOT EXISTS tp_user_active_session (
+        CREATE TABLE IF NOT EXISTS tp_phien_dang_nhap_hieu_luc (
             user_id INTEGER PRIMARY KEY REFERENCES res_users(id) ON DELETE CASCADE,
             session_gen BIGINT NOT NULL DEFAULT 0,
             session_nonce VARCHAR(86),
@@ -113,7 +118,7 @@ def verify_session_winner_in_cr(
     # so a new login cannot commit between this check and the business commit.
     with winner_cursor_factory() if winner_cursor_factory else contextlib.nullcontext(cr) as winner_cr:
         winner_cr.execute(
-            'SELECT session_gen, session_nonce FROM tp_user_active_session WHERE user_id = %s',
+            'SELECT session_gen, session_nonce FROM tp_phien_dang_nhap_hieu_luc WHERE user_id = %s',
             [int(uid)],
         )
         row = winner_cr.fetchone()
@@ -144,7 +149,7 @@ def compare_and_clear_winner_in_cr(cr, uid: int, sess_gen, sess_nonce) -> bool:
     cr.execute('SELECT pg_advisory_xact_lock(%s, %s)', [AUTH_SESSION_LOCK_NS, int(uid)])
     cr.execute(
         """
-        UPDATE tp_user_active_session
+        UPDATE tp_phien_dang_nhap_hieu_luc
            SET session_nonce = NULL,
                updated_at = (now() AT TIME ZONE 'utc')
          WHERE user_id = %s
@@ -192,7 +197,7 @@ class ResUsersSingleSession(models.Model):
             compare_and_clear_winner_in_cr(self.env.cr, prev_sess_uid, prev_sess_gen, prev_sess_nonce)
 
         self.env.cr.execute(
-            'SELECT session_gen, session_nonce FROM tp_user_active_session WHERE user_id = %s FOR UPDATE',
+            'SELECT session_gen, session_nonce FROM tp_phien_dang_nhap_hieu_luc WHERE user_id = %s FOR UPDATE',
             [uid],
         )
         row = self.env.cr.fetchone()
@@ -217,10 +222,10 @@ class ResUsersSingleSession(models.Model):
         new_nonce = secrets.token_urlsafe(32)
         self.env.cr.execute(
             """
-            INSERT INTO tp_user_active_session (user_id, session_gen, session_nonce, updated_at)
+            INSERT INTO tp_phien_dang_nhap_hieu_luc (user_id, session_gen, session_nonce, updated_at)
             VALUES (%s, 1, %s, (now() AT TIME ZONE 'utc'))
             ON CONFLICT (user_id) DO UPDATE
-               SET session_gen = tp_user_active_session.session_gen + 1,
+               SET session_gen = tp_phien_dang_nhap_hieu_luc.session_gen + 1,
                    session_nonce = EXCLUDED.session_nonce,
                    updated_at = (now() AT TIME ZONE 'utc')
             RETURNING session_gen

@@ -539,6 +539,7 @@ def parse_khkd_workbook(filepath):
 
 class PartnerImportBatch(models.Model):
     _name = "tp.partner.import.batch"
+    _table = "tp_dot_nhap_doi_tac"
     _description = "Đợt nhập danh bạ Khách hàng & Đối tác từ Excel"
     _order = "create_date desc, id desc"
 
@@ -1177,6 +1178,7 @@ class PartnerImportBatch(models.Model):
 
 class PartnerImportLine(models.Model):
     _name = "tp.partner.import.line"
+    _table = "tp_dong_nhap_doi_tac"
     _description = "Dòng truy vết nhập danh bạ đối tác"
     _order = "id asc"
 

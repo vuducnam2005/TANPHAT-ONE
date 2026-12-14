@@ -1,5 +1,53 @@
 # TPD Holding — Nhật ký thay đổi
 
+## CHG-20261214-003 — 2026-12-14 — DB-VN-RENAME-001: đổi tên bảng `tp_` sang tiếng Việt không dấu (code + laptop)
+
+- Đổi tên thật 236 bảng (`ALTER TABLE … RENAME`, không phải view): 153 model, 35 transient (`tp_tam_*`), 47 quan hệ (`tp_lk_*`), 1 bảng raw (`tp_user_active_session` → `tp_phien_dang_nhap_hieu_luc`).
+  - Đổi kèm 3345 constraint/index/sequence theo đúng quy tắc tên của Odoo, và 95 bản ghi metadata (`ir_model_fields.relation_table`, `ir_model_relation`, `ir_model_constraint`).
+  - Giữ nguyên `_name`, XML ID, route, API, dữ liệu, `id`, quyền.
+  - Thiết kế: [TP_DB_VN_RENAME_001.md](architecture/TP_DB_VN_RENAME_001.md). Ánh xạ: [TP_DB_VN_RENAME_001_MAPPING.md](architecture/TP_DB_VN_RENAME_001_MAPPING.md).
+- Map v2 có 237 mục: thêm `tp_partner_import_wizard` → `tp_tam_nhap_doi_tac` (transient mới của CRM-003 `490cede9`, được tạo thẳng bằng tên mới); `_table` của wizard nằm trên `dev`. `tp_partner` trên `dev` là `20.0.3.0.1` (sau CRM-003 `20.0.3.0.0`); bản phát hành Production không kèm CRM-003 nên giữ `20.0.2.0.1`.
+- Gộp bảng: 0, có phân tích lý do (bảng số tiền tách quyền, lịch sử có FK riêng, …). Xóa 2 bảng quan hệ legacy rỗng `tp_announcement_dept_rel`/`tp_announcement_user_rel` (không CASCADE). 5 bảng quan hệ tên lõi được ghim tên cũ.
+- Mã:
+  - Map có phiên bản `tp_core/migration_tools/db_vn_rename_map.json` và helper `db_vn_rename.py`.
+  - Migration `tp_core 20.0.1.1.0` (preflight → rename → postcheck trong giao dịch nâng cấp; dừng nếu bảng ở trạng thái both, DB dưới baseline hoặc lock timeout `15s`).
+  - Guard `db_naming_guard.py` chặn tạo bảng rỗng khi chưa migrate.
+  - `_table` trên 188 model, ghim 53 many2many.
+  - 132 tham chiếu SQL thô; `session_guard` tự đổi bảng phiên đăng nhập; regex chặn SQL của Trợ lý AI thêm tên bảng ủy quyền mới.
+  - CLI `scripts/db_vn_rename/db_vn_rename_cli.py`: `preflight`/`dry-run`/`snapshot`/`postcheck`/`rehearse`/`reverse-apply`.
+  - Nâng 20 module (danh sách trong tài liệu thiết kế).
+- Laptop `tp_tanphat_test` (PG18):
+  - Backup `.local/db-vn-rename/backups/test-20261214T120628` (sha256 `16d6c3c3…2575b1d`).
+  - Nâng cấp exit 0, `renamed=236 objects=3345 metadata=95`, 0 ERROR, postcheck sạch.
+  - Snapshot 236 bảng / 6012 dòng, md5 danh sách id trùng khớp.
+  - Chạy lại lần 2 idempotent (không tạo bảng).
+- Laptop `tp_tanphat_dev` (PG18, cũ):
+  - Backup `.local/db-vn-rename/backups/dev-20261214T121445` (dump sha256 `bf19c77f…9528c2` + filestore 158 tệp).
+  - Nâng lên baseline `467ae756` trước; DB-SLIM-001/ATT-PRUNE-001 sẵn có xóa 17 bảng cũ.
+  - Sau đó rename 155, `not_applicable=81` (module chưa cài, không tạo bảng rỗng). Snapshot 155 bảng / 3101 dòng trùng khớp.
+- Diễn tập rollback trên `tp_tanphat_test`, kết quả md5 trùng khớp, postcheck sạch:
+  1. `reverse-apply`: 236 bảng về tên cũ và phiên bản module về baseline.
+  2. Chạy test trên mã baseline.
+  3. Nâng cấp lại bằng mã mới.
+- Kiểm thử:
+  - `git diff --check` PASS.
+  - `ruff --select F,E9`: 4 lỗi có sẵn ở `tp_request` (không thuộc thay đổi này).
+  - `test_auth_session_001` 8/8, `test_backup_restore` 10/10, `test_env_ops_guards` 5/5.
+  - Odoo `--test-tags` cho 20 module: 802 test, 18 fail + 16 error, toàn bộ là lỗi có sẵn hoặc do môi trường:
+    - 9 lớp test Playwright: 6 lớp PASS (9/12 test) sau khi trỏ đúng Chromium và cổng `18079`; 3 test còn lại timeout locator UI (cũng fail trên baseline).
+    - Nhóm `TestEmployeeDeleteHttp`/`TestEmployeeCorrection`/`TestEmployeeLoginRename` fail giống hệt trên mã baseline `467ae756`: audit `identity` do `tp_hr_workspace` tạo khi tạo nhân viên.
+    - `TestNativeLogin` lỗi `WinError 10054` ngắt quãng; PASS trên baseline.
+  - 0 lỗi `UndefinedTable`/`does not exist` trong mọi log.
+- Kiểm lại sau khi rebase lên CRM-003 `490cede9`:
+  - Trên `tp_tanphat_test`: `reverse-apply` về baseline rồi nâng cấp 22 module bằng mã `dev` (tp_partner `20.0.2.0.0` → `20.0.3.0.1`). Rename 236 + `not_applicable` 1; migration CRM-003 chạy sau rename sạch; wizard tạo thẳng `tp_tam_nhap_doi_tac`; postcheck sạch; dữ liệu trùng khớp (khác duy nhất: +1 vai trò Chủ đầu tư do CRM-003 thêm).
+  - Test `/tp_partner,/tp_branding,/tp_web_home`: 100 test, 5 fail tiêu đề `[DEV/REVIEW]` có sẵn và 1 lỗi trong test của CRM-003 (`test_preview_apply_idempotency_guards_and_rollback` gán `bytes` cho trường Binary của wizard). Cả hai không liên quan tới việc đổi tên.
+- Còn lại: deploy DEV/REVIEW, phát hành Production (biên nhận ở CHG kế tiếp).
+
+## CHG-20261214-002 — 2026-12-14 — Biên nhận Production rel-20261214-001 & nhập danh bạ Khách hàng/Đối tác (PROD-S04-20261214-01)
+
+- Phát hành Production `rel-20261214-001 / ba539675` (căn cứ `USER-STANDING-20261208-TPD-AUTO`): backup `C:\TANPHAT-backups\prod-env\20261214T104556` (`dump_bytes=10,974,659`, SHA `4AD8F09C…403AF83ED`; filestore SHA `34767C02…6D12A72`); image `tanphat-one-prod:rel-20261214-001` (`4.52 GB`); nâng 6 module (`tp_branding 20.0.2.11.0`, `tp_web_home 20.0.3.5.0`, `tp_partner 20.0.2.0.0`, `tp_hr_workspace 20.0.1.32.5`, `tp_hr_attendance 20.0.5.2.3`, `tp_enterprise_ops 20.0.1.2.3`). `https://tpdholding.vn/web/health` `200`, warm CSS `/web/assets/28731b0/web.assets_web.min.css` (`200`, chứa `#1766c0`, `o_tp_partner_hero`, `o_cp_searchview`) & JS `/web/assets/25aa2be/web.assets_web.min.js` (`200`), `0 ERROR/CRITICAL`.
+- Nhập thật từ Excel 13 sheet (`DA Temp.xlsm` / `S04.xlsm`, SHA-256 `b09872dd439f199e5f80818d6f91e79d54966728c93b10792a50d126bd173db7`): đợt `PROD-S04-20261214-01` tạo mới `223` đối tác (`81` tổ chức + `142` cá nhân; `1` khách hàng + `222` nhà thầu phụ) + `40` liên hệ con, bỏ qua `13` nội bộ (`NB-*`), cách ly `2` dòng `unresolved` (`TQ-087`, `TQ-230` — `Phạm Chí Thành`), `0` lỗi, `0` email phát sinh (`mail_mail` giữ `439`), `0` hồ sơ năng lực giả, `0` đối tác nội bộ bị chạm; chạy lại đợt `PROD-S04-20261214-02` xác nhận `created=0, linked=223, contacts_created=0`. VM `admin`, `Enti`, `ServerWatchdog`, `TPD-ENTI-Autostart`, `tp-9router` ổn định trước và sau thao tác.
+
 ## CHG-20261214-001 — 2026-12-14 — Hoàn thiện giao diện native TPD, gỡ thẻ Đối tác phía trên, importer Excel 13 sheet & dọn source
 
 - **Giao diện native (`tp_branding 20.0.2.11.0`, `tp_web_home 20.0.3.5.0`, `tp_partner 20.0.2.0.0`, `tp_hr_workspace 20.0.1.32.5`, `tp_hr_attendance 20.0.5.2.3`, `tp_enterprise_ops 20.0.1.2.3`):** ghi đè `web._assets_primary_variables` loại bỏ màu tím mặc định Odoo (`#71639e`) sang bảng màu TPD (`#1766c0`/`#17324d`); thêm `tpd_native_ui.scss` chuẩn hóa toàn bộ ControlPanel, `.o_cp_searchview` 1 viền, ListView, FormView, Pivot/Graph, Modal/Wizard và thẻ trạng thái trống TPD; thiết kế lại hero `partner_directory_form`, thêm `partner_activity_list`, bỏ `sample="1"` trên Pivot/Graph, sửa bẻ dòng page-size, gọn cột `knowledge_views.xml`, giữ 1 dòng `Sửa hồ sơ` và gọn wizard ENTI.

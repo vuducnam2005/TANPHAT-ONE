@@ -279,10 +279,10 @@ class TransferWizard(models.TransientModel):
         self.env.cr.execute('SELECT id FROM resource_resource WHERE id=%s FOR UPDATE', [employee.resource_id.id])
         if employee.user_id:
             self.env.cr.execute('SELECT id FROM res_users WHERE id=%s FOR UPDATE', [employee.user_id.id])
-        self.env.cr.execute('LOCK TABLE hr_version, tp_kd_department_role, tp_project_assignment, tp_project_grant, '
-                            'tp_kd_grant, crm_team_member, crm_team, hr_department, hr_job, res_groups_users_rel, res_groups_implied_rel, '
-                            'project_task, crm_lead, tp_contract_revision, tp_contract_submission, tp_allocation, tp_production, '
-                            'tp_acceptance, tp_payment_request, tp_periodic_plan, tp_credential, tp_obligation IN SHARE ROW EXCLUSIVE MODE')
+        self.env.cr.execute('LOCK TABLE hr_version, tp_trach_nhiem_phong_kinh_doanh, tp_phan_cong_du_an, tp_quyen_du_an, '
+                            'tp_quyen_kinh_doanh, crm_team_member, crm_team, hr_department, hr_job, res_groups_users_rel, res_groups_implied_rel, '
+                            'project_task, crm_lead, tp_phien_ban_hop_dong, tp_lan_trinh_hop_dong, tp_giao_khoan, tp_san_luong, '
+                            'tp_nghiem_thu, tp_de_nghi_thanh_toan, tp_ke_hoach_dinh_ky, tp_ho_so_nang_luc, tp_nghia_vu_ho_so IN SHARE ROW EXCLUSIVE MODE')
         self.env.invalidate_all()
         employee = self._transfer_validate()
         before = self._transfer_snapshot(employee)

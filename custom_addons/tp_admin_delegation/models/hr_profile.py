@@ -93,6 +93,7 @@ class ScopedHrEmployee(models.Model):
 
 class ScopedHrProfile(models.TransientModel):
     _name = 'tp.hr.delegated.profile.wizard'
+    _table = 'tp_tam_cap_nhat_ho_so_ngoai_phong'
     _description = 'Cập nhật hồ sơ nhân sự ngoài phòng'
 
     operation = fields.Selection([('edit', 'Cập nhật hồ sơ'), ('create', 'Tạo hồ sơ'),

@@ -3,6 +3,7 @@ from odoo import fields, models
 
 class TpWorkItem(models.Model):
     _name = 'tp.work.item'
+    _table = 'tp_danh_muc_cong_viec'
     _description = 'Tan Phat Work Item Catalog'
     _order = 'code, id'
 

@@ -11,6 +11,7 @@ _logger = logging.getLogger(__name__)
 
 class AttendanceRule(models.Model):
     _name = 'tp.hr.attendance.rule'
+    _table = 'tp_quy_tac_cham_cong'
     _description = 'Quy tắc tính công'
     _order = 'company_id, date_from desc, id desc'
     _check_company_auto = True
@@ -19,7 +20,7 @@ class AttendanceRule(models.Model):
     company_id = fields.Many2one('res.company', 'Công ty', required=True, default=lambda self: self.env.company)
     date_from = fields.Date('Áp dụng từ', required=True)
     date_to = fields.Date('Đến ngày')
-    department_ids = fields.Many2many('hr.department', string='Phòng áp dụng', check_company=True, help='Để trống = toàn công ty.')
+    department_ids = fields.Many2many('hr.department', string='Phòng áp dụng', check_company=True, help='Để trống = toàn công ty.', relation='hr_department_tp_hr_attendance_rule_rel', column1='tp_hr_attendance_rule_id', column2='hr_department_id')
     mon = fields.Boolean('Thứ 2', default=True)
     tue = fields.Boolean('Thứ 3', default=True)
     wed = fields.Boolean('Thứ 4', default=True)

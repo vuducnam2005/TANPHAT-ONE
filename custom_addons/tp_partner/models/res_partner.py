@@ -62,7 +62,7 @@ class ResPartner(models.Model):
 
     tp_partner_code = fields.Char("Mã đối tác", readonly=True, copy=False, index=True)
     tp_partner_role_ids = fields.Many2many(
-        "tp.partner.role", "tp_partner_role_rel", "partner_id", "role_id", string="Vai trò",
+        "tp.partner.role", "tp_lk_doi_tac_vai_tro", "partner_id", "role_id", string="Vai trò",
         help="Một đối tác có thể giữ nhiều vai trò (Q2).",
     )
     tp_cooperation_state = fields.Selection(
@@ -96,10 +96,10 @@ class ResPartner(models.Model):
     )
     # P2 — specialty, region, subcontracts, evaluations.
     tp_specialty_ids = fields.Many2many(
-        "tp.partner.specialty", "tp_partner_specialty_rel", "partner_id", "specialty_id", string="Lĩnh vực",
+        "tp.partner.specialty", "tp_lk_doi_tac_linh_vuc", "partner_id", "specialty_id", string="Lĩnh vực",
     )
     tp_region_state_ids = fields.Many2many(
-        "res.country.state", "tp_partner_region_state_rel", "partner_id", "state_id", string="Khu vực hoạt động",
+        "res.country.state", "tp_lk_doi_tac_tinh_thanh", "partner_id", "state_id", string="Khu vực hoạt động",
     )
     tp_allocation_ids = fields.One2many(
         "tp.allocation", "partner_id", string="Khoán / thầu phụ", groups="tp_core.group_user",

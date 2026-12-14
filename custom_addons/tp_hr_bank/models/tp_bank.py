@@ -23,6 +23,7 @@ def text_color_for(background):
 
 class TpBank(models.Model):
     _name = 'tp.bank'
+    _table = 'tp_ngan_hang'
     _description = 'Ngân hàng (danh mục NAPAS/VietQR)'
     _order = 'sequence, id'
     _rec_name = 'short_name'

@@ -6,6 +6,7 @@ COLORS = [('muted', 'Xám'), ('info', 'Xanh dương'), ('success', 'Xanh lá'), 
 
 class Priority(models.Model):
     _name = 'tp.report.priority'
+    _table = 'tp_muc_uu_tien_bao_cao'
     _description = 'Danh mục mức ưu tiên dùng chung'
     _order = 'sequence, id'
     name = fields.Char(required=True)
@@ -23,6 +24,7 @@ class Priority(models.Model):
 
 class Rating(models.Model):
     _name = 'tp.report.rating'
+    _table = 'tp_muc_danh_gia_bao_cao'
     _description = 'Danh mục mức đánh giá của cấp trên'
     _order = 'sequence, id'
     name = fields.Char(required=True)

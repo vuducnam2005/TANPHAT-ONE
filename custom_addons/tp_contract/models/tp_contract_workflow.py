@@ -402,7 +402,7 @@ class TpContractWorkflow(models.AbstractModel):
         version and answers 409 stale_version.
         """
         self.env.flush_all()
-        self.env.cr.execute(SQL('SELECT aggregate_version FROM tp_contract WHERE id = %s FOR UPDATE', contract.id))
+        self.env.cr.execute(SQL('SELECT aggregate_version FROM tp_hop_dong WHERE id = %s FOR UPDATE', contract.id))
         version = self.env.cr.fetchone()[0]
         self.env.invalidate_all()
         return version

@@ -20,7 +20,7 @@ def free_employee_code(env):
         if employee_model.search_count([('tp_employee_code', 'in', aliases)]):
             continue
         env.cr.execute(
-            'SELECT 1 FROM tp_hr_employee_audit WHERE employee_code IN %s OR new_code IN %s LIMIT 1',
+            'SELECT 1 FROM tp_nhat_ky_ho_so_nhan_vien WHERE employee_code IN %s OR new_code IN %s LIMIT 1',
             [aliases, aliases],
         )
         if env.cr.fetchone() or employee_model._tp_code_retired(code):

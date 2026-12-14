@@ -26,6 +26,7 @@ class TpContractAudit(models.Model):
     """Append-only history of contract workflow actions. It never stores amounts."""
 
     _name = 'tp.contract.audit'
+    _table = 'tp_nhat_ky_hop_dong'
     _description = 'Tan Phat Contract Workflow Audit'
     _order = 'id'
 
@@ -70,6 +71,7 @@ class TpContractOutbox(models.Model):
     """
 
     _name = 'tp.contract.outbox'
+    _table = 'tp_hang_doi_thong_bao_hop_dong'
     _description = 'Tan Phat Contract Notification Outbox'
     _order = 'id'
 
@@ -131,6 +133,7 @@ class TpContractIdempotency(models.Model):
     """
 
     _name = 'tp.contract.idempotency'
+    _table = 'tp_khoa_chong_lap_hop_dong'
     _description = 'Tan Phat Contract Workflow Idempotency Key'
 
     user_id = fields.Many2one('res.users', required=True, ondelete='restrict', index=True)
@@ -157,6 +160,7 @@ class TpContractIdempotency(models.Model):
 
 class TpContractAuditAmount(models.Model):
     _name = 'tp.contract.audit.amount'
+    _table = 'tp_gia_tri_nhat_ky_hop_dong'
     _description = 'Protected contract intervention financial snapshots'
     audit_id = fields.Many2one('tp.contract.audit', required=True, ondelete='restrict', index=True)
     project_id = fields.Many2one(related='audit_id.project_id', store=True, index=True)

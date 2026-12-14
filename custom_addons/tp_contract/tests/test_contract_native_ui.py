@@ -736,7 +736,7 @@ class TestContractNativeUi(TpContractWorkflowCommon):
 
         plain = self._edit(self.editor, contract, revision, revision_name='Moved')
         self.env.flush_all()
-        self.env.cr.execute('UPDATE tp_contract_native_draft SET project_id = %s WHERE id = %s', (self.project_c.id, plain.id))
+        self.env.cr.execute('UPDATE tp_tam_soan_hop_dong SET project_id = %s WHERE id = %s', (self.project_c.id, plain.id))
         self.env.invalidate_all()
         with self._spy_run(forbid=True) as calls, self._no_side_effects():
             self._confirm_fails(plain, AccessError)

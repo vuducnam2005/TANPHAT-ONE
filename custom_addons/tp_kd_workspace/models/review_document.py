@@ -672,6 +672,7 @@ class ReviewDocument(models.AbstractModel):
 
 class Transition(models.TransientModel):
     _name = "tp.kd.transition"
+    _table = "tp_tam_chuyen_trang_thai_kinh_doanh"
     _description = "Thao tác hồ sơ KH-KD"
     target_model = fields.Char(readonly=True, required=True)
     target_id = fields.Integer(readonly=True, required=True)
@@ -773,7 +774,7 @@ class Transition(models.TransientModel):
         # Serialize duplicate confirmations of this server-created immutable key.
         self.env.flush_all()
         self.env.cr.execute(
-            SQL("SELECT id FROM tp_kd_transition WHERE id=%s FOR UPDATE", self.id),
+            SQL("SELECT id FROM tp_tam_chuyen_trang_thai_kinh_doanh WHERE id=%s FOR UPDATE", self.id),
         )
         self.invalidate_recordset()
         if not self.done:
@@ -959,6 +960,7 @@ class GuardedDocumentBinary(fields.Binary):
 
 class KdDocument(models.Model):
     _name = "tp.kd.document"
+    _table = "tp_ho_so_kinh_doanh"
     _description = "Versioned typed dossier evidence"
     _order = "id desc"
     kd_accessible = fields.Boolean(compute="_compute_accessible", search="_search_kd_accessible")

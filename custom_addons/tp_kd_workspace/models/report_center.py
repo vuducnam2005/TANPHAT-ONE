@@ -281,6 +281,7 @@ class MoneyAccumulator:
 
 class KdReportCenter(models.TransientModel):
     _name = "tp.kd.report.center"
+    _table = "tp_tam_bao_cao_kinh_doanh"
     _description = "Trung tâm Báo cáo KH-KD"
 
     name = fields.Char(default="Báo cáo KH-KD")

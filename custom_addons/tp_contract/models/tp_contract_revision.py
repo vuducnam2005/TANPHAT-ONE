@@ -23,6 +23,7 @@ class TpContractRevision(models.Model):
     """
 
     _name = 'tp.contract.revision'
+    _table = 'tp_phien_ban_hop_dong'
     _description = 'Tan Phat Contract Revision'
     _order = 'contract_id, sequence'
 

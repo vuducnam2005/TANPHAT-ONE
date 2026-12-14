@@ -76,8 +76,8 @@ class HrEmployee(models.Model):
                 SELECT CASE WHEN code ~ '^TP[0-9]{3}$' THEN substring(code FROM 3)::int
                             WHEN code ~ '^TP1[0-9]{4}$' THEN substring(code FROM 3)::int - %s END AS n
                   FROM (SELECT tp_employee_code AS code FROM hr_employee
-                        UNION ALL SELECT employee_code FROM tp_hr_employee_audit
-                        UNION ALL SELECT new_code FROM tp_hr_employee_audit) all_codes
+                        UNION ALL SELECT employee_code FROM tp_nhat_ky_ho_so_nhan_vien
+                        UNION ALL SELECT new_code FROM tp_nhat_ky_ho_so_nhan_vien) all_codes
             ) numbers WHERE n BETWEEN %s AND %s
         """, [LEGACY_OFFSET, CODE_MIN, CODE_MAX])
         return max((self.env.cr.fetchone()[0] or 0) + 1, CODE_MIN)
@@ -160,7 +160,7 @@ class HrEmployee(models.Model):
         number = identity_number(code)
         if number is None:
             return False
-        self.env.cr.execute('SELECT employee_ref, action, new_code FROM tp_hr_employee_audit WHERE employee_code IN %s',
+        self.env.cr.execute('SELECT employee_ref, action, new_code FROM tp_nhat_ky_ho_so_nhan_vien WHERE employee_code IN %s',
                             [tuple(code_aliases(code))])
         return any(ref != employee_ref and not (action == 'code_correction' and identity_number(new_code) == number)
                    for ref, action, new_code in self.env.cr.fetchall())

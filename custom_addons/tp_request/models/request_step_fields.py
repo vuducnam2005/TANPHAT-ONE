@@ -80,6 +80,7 @@ class TpRequestTypeStepFieldExt(models.Model):
 
 class TpRequestStepFieldValue(models.Model):
     _name = 'tp.request.step.field.value'
+    _table = 'tp_gia_tri_truong_buoc_duyet'
     _description = 'Giá trị trường dữ liệu do người duyệt / thực hiện nhập'
     _order = 'id asc'
 

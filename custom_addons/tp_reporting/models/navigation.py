@@ -15,10 +15,10 @@ class ReportingNavigationUser(models.Model):
         # Return only published ancestors of work already assigned to this user.
         self.env.cr.execute('''
             WITH RECURSIVE ancestors(id, parent_id) AS (
-                SELECT id, parent_id FROM tp_report_plan
+                SELECT id, parent_id FROM tp_ke_hoach_bao_cao
                 WHERE owner_id=%s AND company_id=ANY(%s) AND state='issued'
                 UNION
-                SELECT p.id, p.parent_id FROM tp_report_plan p
+                SELECT p.id, p.parent_id FROM tp_ke_hoach_bao_cao p
                 JOIN ancestors a ON p.id=a.parent_id
                 WHERE p.company_id=ANY(%s) AND p.state='issued'
             ) SELECT id FROM ancestors
