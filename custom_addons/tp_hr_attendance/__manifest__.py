@@ -1,7 +1,7 @@
 {
     "name": "TPD Holding — Chấm công",
     "summary": "Chấm công tự động, quản trị kết nối và xuất bảng công theo kỳ",
-    "version": "20.0.5.2.4",
+    "version": "20.0.5.3.0",
     "category": "Human Resources/Attendances",
     "license": "LGPL-3",
     "author": "Tan Phat JSC",

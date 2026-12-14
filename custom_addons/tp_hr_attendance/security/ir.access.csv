@@ -31,3 +31,5 @@ access_att_enti_img_admin,Attendance ENTI employee images Admin,tp.hr.attendance
 rule_att_enti_img_company,Attendance ENTI employee images company,tp.hr.attendance.enti.employee.image,,crud,"[('company_id', 'in', company_ids)]"
 access_att_source_code_admin,Attendance device codes Admin read,tp.hr.attendance.source.code,base.group_system,r,
 access_att_event_admin,Attendance device events Admin read,tp.hr.attendance.event,base.group_system,r,
+access_att_sheet_override_user,Attendance sheet overrides read,tp.hr.attendance.sheet.override,base.group_user,r,
+rule_att_sheet_override_company,Attendance sheet overrides company,tp.hr.attendance.sheet.override,,crud,"[('company_id', 'in', company_ids)]"

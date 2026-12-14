@@ -419,6 +419,8 @@ def person_note(
 
     # 1. Approved request notes & preserved manual notes (chronological, never truncated within period)
     for day, cell in ordered:
+        if cell.get('note_suppressed'):
+            continue
         entries = cell.get('request_notes')
         if entries is None:
             entries = compose_day_note_entries(cell, work_date=day, today=today)
@@ -460,10 +462,14 @@ def person_note(
         _push(f'Có bản ghi trùng cần đối chiếu: {_dates(dup_days)}')
 
     if include_adjustments:
-        cleared_days = [day for day, cell in ordered if cell.get('cleared')]
+        cleared_days = [
+            day for day, cell in ordered
+            if cell.get('cleared') and not cell.get('suppress_adjustment_note')
+        ]
         corrected_days = [
             day for day, cell in ordered
             if cell.get('source') == 'correction' and not cell.get('cleared')
+            and not cell.get('suppress_adjustment_note')
             and (as_time(cell.get('in')) is not None or as_time(cell.get('out')) is not None)
         ]
         if cleared_days:
@@ -645,20 +651,29 @@ def _report_sheet(sheet, report):
                     _put(sheet, row + 1, column, format_clock(cell.get('out')), font=body_font, align=CENTER)
 
                 late = person.get('late') or {}
-                late_count = max(0, round(late.get('count') or 0))
-                late_minutes = max(0, round(late.get('minutes') or 0))
-                worked_days = max(0, round(person.get('worked_days') or 0))
+                late_count_cleared = bool(late.get('count_cleared'))
+                late_min_cleared = bool(late.get('minutes_cleared'))
+                worked_cleared = bool(person.get('worked_days_cleared'))
+                late_count = None if late_count_cleared else max(0, round(late.get('count') or 0))
+                late_minutes = None if late_min_cleared else max(0, round(late.get('minutes') or 0))
+                raw_worked = person.get('worked_days')
+                if worked_cleared:
+                    worked_days = None
+                else:
+                    w_val = max(0.0, round(float(raw_worked or 0), 2))
+                    worked_days = int(w_val) if w_val.is_integer() else w_val
                 totals['people'] += 1
-                totals['count'] += late_count
-                totals['minutes'] += late_minutes
-                totals['worked_days'] += worked_days
+                totals['count'] += late_count or 0
+                totals['minutes'] += late_minutes or 0
+                totals['worked_days'] += worked_days or 0
 
                 _merge(sheet, row, late_col, row + 1, late_col, late_count,
                        font=body_font, align=CENTER, number_format='0')
                 _merge(sheet, row, late_col + 1, row + 1, late_col + 1, late_minutes,
                        font=body_font, align=CENTER, number_format='#,##0')
+                worked_fmt = '0.##' if isinstance(worked_days, float) else '0'
                 _merge(sheet, row, days_col, row + 1, days_col, worked_days,
-                       font=body_font, align=CENTER, number_format='0')
+                       font=body_font, align=CENTER, number_format=worked_fmt)
                 _merge(sheet, row, note_col, row + 1, note_col, note_text,
                        font=body_font, align=LEFT_WRAP)
 

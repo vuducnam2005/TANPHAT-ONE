@@ -120,6 +120,42 @@
                     </t>
                 </div>
             </div>
+            <div class="row g-3 mb-3">
+                <div class="col-sm-5">
+                    <div class="d-flex align-items-center justify-content-between mb-1">
+                        <label for="tp_att_admin_edit_late" class="form-label fw-semibold mb-0">Đi muộn ngày (phút)</label>
+                        <button t-if="this.state.lateMinutes !== ''" type="button" class="btn btn-link btn-sm p-0"
+                            t-att-disabled="this.state.busy" t-on-click="() => this.clearLateField()">Tự tính</button>
+                    </div>
+                    <input id="tp_att_admin_edit_late" type="number" min="0" max="1440" step="1" class="form-control"
+                        placeholder="Để trống = tự động"
+                        t-att-class="{'is-invalid': this.hasFieldError('late')}"
+                        t-att-value="this.state.lateMinutes"
+                        t-on-input="(ev) => this.onLateInput(ev)"
+                        t-att-disabled="this.state.busy"/>
+                </div>
+                <div class="col-sm-7">
+                    <div class="d-flex align-items-center justify-content-between mb-1">
+                        <label for="tp_att_admin_edit_manual_note" class="form-label fw-semibold mb-0">Ghi chú ngày</label>
+                        <button t-if="this.state.manualNote or this.state.info?.day_note" type="button"
+                            class="btn btn-link btn-sm p-0 text-danger"
+                            t-att-disabled="this.state.busy" t-on-click="() => this.markClearDayNote()">Xóa ghi chú ngày</button>
+                    </div>
+                    <input id="tp_att_admin_edit_manual_note" type="text" class="form-control" maxlength="500"
+                        t-att-placeholder="this.state.clearDayNote ? 'Sẽ xóa sạch ghi chú ngày này khi lưu' : 'Ghi chú hiển thị trên bảng công…'"
+                        t-att-class="{'is-invalid': this.hasFieldError('manual_note')}"
+                        t-att-value="this.state.manualNote"
+                        t-on-input="(ev) => this.onManualNoteInput(ev)"
+                        t-att-disabled="this.state.busy"/>
+                </div>
+            </div>
+            <div class="form-check mb-3">
+                <input id="tp_att_admin_edit_suppress_note" type="checkbox" class="form-check-input"
+                    t-model.proxy="this.state.suppressAdjustmentNote" t-att-disabled="this.state.busy"/>
+                <label for="tp_att_admin_edit_suppress_note" class="form-check-label">
+                    Không hiển thị dòng "Đã điều chỉnh công" ở cột Ghi chú
+                </label>
+            </div>
             <div class="mb-2">
                 <label for="tp_att_admin_edit_reason" class="form-label fw-semibold">Lý do sửa <span class="text-danger">*</span></label>
                 <textarea id="tp_att_admin_edit_reason" class="form-control" rows="3" placeholder="Căn cứ sửa (ví dụ: máy chấm công lỗi, đi công tác…)"
@@ -237,6 +273,248 @@
                 <t t-if="this.state.busy">Đang xóa…</t>
                 <t t-else="">Xóa công ngày này</t>
             </button>
+        </t>
+    </Dialog>
+</t>
+
+<t t-name="tp_hr_attendance.AdminEditSheetRowDialog">
+    <Dialog title="'Chỉnh sửa dòng bảng chấm công'" size="'lg'">
+        <div class="o_tp_att_dialog o_tp_att_sheet_edit">
+            <InlineErrors errors="this.fieldErrors" server="this.state.serverError" attempt="this.state.attempt"/>
+            <p t-if="this.state.loading" role="status" class="o_tp_att_muted">Đang tải thông tin dòng bảng chấm công…</p>
+            <t t-elif="this.state.info">
+                <div class="o_tp_att_sheet_edit_head mb-3">
+                    <div>
+                        <strong t-out="this.employee.name"/>
+                        <span class="o_tp_att_muted">
+                            · <t t-out="this.employee.code or 'Chưa có mã'"/>
+                            <t t-if="this.employee.department"> · <t t-out="this.employee.department"/></t>
+                        </span>
+                    </div>
+                    <div class="d-flex align-items-center gap-2 flex-wrap">
+                        <span class="o_tp_att_badge o_info">Kỳ <t t-out="this.state.info.period_label"/></span>
+                        <span t-if="this.state.info.has_override" class="o_tp_att_badge o_warn">Đã tùy chỉnh bảng công</span>
+                    </div>
+                </div>
+                <div class="alert alert-light border small mb-3" role="status">
+                    Chỉ Admin tối cao và Admin hệ thống được chỉnh sửa hoặc xóa dữ liệu trên bảng công.
+                    Thay đổi đồng bộ ngay giữa bảng Web và file Xuất Excel cho kỳ đang xem; hồ sơ nhân sự gốc và lịch sử kiểm toán vẫn được giữ nguyên.
+                </div>
+
+                <h3 class="o_tp_att_sheet_edit_section">1. Thông tin hiển thị trên hàng</h3>
+                <div class="row g-3 mb-3">
+                    <div class="col-sm-4">
+                        <div class="o_tp_att_ov_label">
+                            <label for="tp_att_sheet_ov_code" class="form-label fw-semibold mb-0">Mã nhân viên</label>
+                            <span class="o_tp_att_ov_tools">
+                                <span t-if="this.fieldBadge('code')" class="o_tp_att_ov_tag" t-out="this.fieldBadge('code')"/>
+                                <button type="button" class="btn btn-link btn-sm p-0 text-danger" t-att-disabled="this.state.busy"
+                                    t-on-click="() => this.clearField('code')" title="Xóa trống">Xóa</button>
+                                <button t-if="this.state.fields.code.mode !== 'auto'" type="button" class="btn btn-link btn-sm p-0"
+                                    t-att-disabled="this.state.busy" t-on-click="() => this.resetField('code')" title="Khôi phục giá trị gốc">Tự động</button>
+                            </span>
+                        </div>
+                        <input id="tp_att_sheet_ov_code" type="text" class="form-control" maxlength="64"
+                            t-att-class="{'is-invalid': this.hasFieldError('code')}"
+                            t-att-placeholder="this.state.fields.code.mode === 'cleared' ? 'Trống (—)' : (this.state.fields.code.auto or '—')"
+                            t-att-value="this.state.fields.code.value"
+                            t-on-input="(ev) => this.onFieldInput('code', ev)"
+                            t-att-disabled="this.state.busy"/>
+                    </div>
+                    <div class="col-sm-8">
+                        <div class="o_tp_att_ov_label">
+                            <label for="tp_att_sheet_ov_name" class="form-label fw-semibold mb-0">Tên nhân viên</label>
+                            <span class="o_tp_att_ov_tools">
+                                <span t-if="this.fieldBadge('name')" class="o_tp_att_ov_tag" t-out="this.fieldBadge('name')"/>
+                                <button t-if="this.state.fields.name.mode !== 'auto'" type="button" class="btn btn-link btn-sm p-0"
+                                    t-att-disabled="this.state.busy" t-on-click="() => this.resetField('name')" title="Khôi phục tên gốc">Tự động</button>
+                            </span>
+                        </div>
+                        <input id="tp_att_sheet_ov_name" type="text" class="form-control" maxlength="160"
+                            t-att-class="{'is-invalid': this.hasFieldError('name')}"
+                            t-att-placeholder="this.state.fields.name.auto"
+                            t-att-value="this.state.fields.name.value"
+                            t-on-input="(ev) => this.onFieldInput('name', ev)"
+                            t-att-disabled="this.state.busy"/>
+                    </div>
+                    <div class="col-sm-4">
+                        <div class="o_tp_att_ov_label">
+                            <label for="tp_att_sheet_ov_machine_code" class="form-label fw-semibold mb-0">ID máy chấm công</label>
+                            <span class="o_tp_att_ov_tools">
+                                <span t-if="this.fieldBadge('machine_code')" class="o_tp_att_ov_tag" t-out="this.fieldBadge('machine_code')"/>
+                                <button type="button" class="btn btn-link btn-sm p-0 text-danger" t-att-disabled="this.state.busy"
+                                    t-on-click="() => this.clearField('machine_code')">Xóa</button>
+                                <button t-if="this.state.fields.machine_code.mode !== 'auto'" type="button" class="btn btn-link btn-sm p-0"
+                                    t-att-disabled="this.state.busy" t-on-click="() => this.resetField('machine_code')">Tự động</button>
+                            </span>
+                        </div>
+                        <input id="tp_att_sheet_ov_machine_code" type="text" class="form-control" maxlength="64"
+                            t-att-class="{'is-invalid': this.hasFieldError('machine_code')}"
+                            t-att-placeholder="this.state.fields.machine_code.mode === 'cleared' ? 'Trống (—)' : (this.state.fields.machine_code.auto or '—')"
+                            t-att-value="this.state.fields.machine_code.value"
+                            t-on-input="(ev) => this.onFieldInput('machine_code', ev)"
+                            t-att-disabled="this.state.busy"/>
+                    </div>
+                    <div class="col-sm-8">
+                        <div class="o_tp_att_ov_label">
+                            <label for="tp_att_sheet_ov_job" class="form-label fw-semibold mb-0">Chức vụ</label>
+                            <span class="o_tp_att_ov_tools">
+                                <span t-if="this.fieldBadge('job')" class="o_tp_att_ov_tag" t-out="this.fieldBadge('job')"/>
+                                <button type="button" class="btn btn-link btn-sm p-0 text-danger" t-att-disabled="this.state.busy"
+                                    t-on-click="() => this.clearField('job')">Xóa</button>
+                                <button t-if="this.state.fields.job.mode !== 'auto'" type="button" class="btn btn-link btn-sm p-0"
+                                    t-att-disabled="this.state.busy" t-on-click="() => this.resetField('job')">Tự động</button>
+                            </span>
+                        </div>
+                        <input id="tp_att_sheet_ov_job" type="text" class="form-control" maxlength="160"
+                            t-att-class="{'is-invalid': this.hasFieldError('job')}"
+                            t-att-placeholder="this.state.fields.job.mode === 'cleared' ? 'Trống (—)' : (this.state.fields.job.auto or '—')"
+                            t-att-value="this.state.fields.job.value"
+                            t-on-input="(ev) => this.onFieldInput('job', ev)"
+                            t-att-disabled="this.state.busy"/>
+                    </div>
+                </div>
+
+                <h3 class="o_tp_att_sheet_edit_section">2. Tổng hợp Đi muộn · Vắng mặt · Số ngày công</h3>
+                <div class="row g-3 mb-3">
+                    <div class="col-sm-6 col-md-3">
+                        <div class="o_tp_att_ov_label">
+                            <label for="tp_att_sheet_ov_late_count" class="form-label fw-semibold mb-0">Đi muộn (Lần)</label>
+                            <span class="o_tp_att_ov_tools">
+                                <button type="button" class="btn btn-link btn-sm p-0 text-danger" t-att-disabled="this.state.busy"
+                                    t-on-click="() => this.clearField('late_count')">Xóa</button>
+                                <button t-if="this.state.fields.late_count.mode !== 'auto'" type="button" class="btn btn-link btn-sm p-0"
+                                    t-att-disabled="this.state.busy" t-on-click="() => this.resetField('late_count')">Tự động</button>
+                            </span>
+                        </div>
+                        <input id="tp_att_sheet_ov_late_count" type="number" min="0" max="366" step="1" class="form-control"
+                            t-att-class="{'is-invalid': this.hasFieldError('late_count')}"
+                            t-att-placeholder="this.state.fields.late_count.mode === 'cleared' ? '—' : (this.state.fields.late_count.auto || '—')"
+                            t-att-value="this.state.fields.late_count.value"
+                            t-on-input="(ev) => this.onFieldInput('late_count', ev)"
+                            t-att-disabled="this.state.busy"/>
+                        <div t-if="this.fieldBadge('late_count')" class="form-text" t-out="this.fieldBadge('late_count')"/>
+                    </div>
+                    <div class="col-sm-6 col-md-3">
+                        <div class="o_tp_att_ov_label">
+                            <label for="tp_att_sheet_ov_late_minutes" class="form-label fw-semibold mb-0">Đi muộn (Phút)</label>
+                            <span class="o_tp_att_ov_tools">
+                                <button type="button" class="btn btn-link btn-sm p-0 text-danger" t-att-disabled="this.state.busy"
+                                    t-on-click="() => this.clearField('late_minutes')">Xóa</button>
+                                <button t-if="this.state.fields.late_minutes.mode !== 'auto'" type="button" class="btn btn-link btn-sm p-0"
+                                    t-att-disabled="this.state.busy" t-on-click="() => this.resetField('late_minutes')">Tự động</button>
+                            </span>
+                        </div>
+                        <input id="tp_att_sheet_ov_late_minutes" type="number" min="0" max="100000" step="1" class="form-control"
+                            t-att-class="{'is-invalid': this.hasFieldError('late_minutes')}"
+                            t-att-placeholder="this.state.fields.late_minutes.mode === 'cleared' ? '—' : (this.state.fields.late_minutes.auto || '—')"
+                            t-att-value="this.state.fields.late_minutes.value"
+                            t-on-input="(ev) => this.onFieldInput('late_minutes', ev)"
+                            t-att-disabled="this.state.busy"/>
+                        <div t-if="this.fieldBadge('late_minutes')" class="form-text" t-out="this.fieldBadge('late_minutes')"/>
+                    </div>
+                    <div class="col-sm-6 col-md-3">
+                        <div class="o_tp_att_ov_label">
+                            <label for="tp_att_sheet_ov_absent_days" class="form-label fw-semibold mb-0">Vắng mặt (Vắng)</label>
+                            <span class="o_tp_att_ov_tools">
+                                <button type="button" class="btn btn-link btn-sm p-0 text-danger" t-att-disabled="this.state.busy"
+                                    t-on-click="() => this.clearField('absent_days')">Xóa</button>
+                                <button t-if="this.state.fields.absent_days.mode !== 'auto'" type="button" class="btn btn-link btn-sm p-0"
+                                    t-att-disabled="this.state.busy" t-on-click="() => this.resetField('absent_days')">Tự động</button>
+                            </span>
+                        </div>
+                        <input id="tp_att_sheet_ov_absent_days" type="number" min="0" max="62" step="0.5" class="form-control"
+                            t-att-class="{'is-invalid': this.hasFieldError('absent_days')}"
+                            t-att-placeholder="this.state.fields.absent_days.mode === 'cleared' ? '—' : (this.state.fields.absent_days.auto || '0')"
+                            t-att-value="this.state.fields.absent_days.value"
+                            t-on-input="(ev) => this.onFieldInput('absent_days', ev)"
+                            t-att-disabled="this.state.busy"/>
+                        <div t-if="this.fieldBadge('absent_days')" class="form-text" t-out="this.fieldBadge('absent_days')"/>
+                    </div>
+                    <div class="col-sm-6 col-md-3">
+                        <div class="o_tp_att_ov_label">
+                            <label for="tp_att_sheet_ov_worked_days" class="form-label fw-semibold mb-0">Số ngày (Excel)</label>
+                            <span class="o_tp_att_ov_tools">
+                                <button type="button" class="btn btn-link btn-sm p-0 text-danger" t-att-disabled="this.state.busy"
+                                    t-on-click="() => this.clearField('worked_days')">Xóa</button>
+                                <button t-if="this.state.fields.worked_days.mode !== 'auto'" type="button" class="btn btn-link btn-sm p-0"
+                                    t-att-disabled="this.state.busy" t-on-click="() => this.resetField('worked_days')">Tự động</button>
+                            </span>
+                        </div>
+                        <input id="tp_att_sheet_ov_worked_days" type="number" min="0" max="62" step="0.5" class="form-control"
+                            t-att-class="{'is-invalid': this.hasFieldError('worked_days')}"
+                            t-att-placeholder="this.state.fields.worked_days.mode === 'cleared' ? '—' : (this.state.fields.worked_days.auto || '0')"
+                            t-att-value="this.state.fields.worked_days.value"
+                            t-on-input="(ev) => this.onFieldInput('worked_days', ev)"
+                            t-att-disabled="this.state.busy"/>
+                        <div t-if="this.fieldBadge('worked_days')" class="form-text" t-out="this.fieldBadge('worked_days')"/>
+                    </div>
+                </div>
+
+                <h3 class="o_tp_att_sheet_edit_section">3. Ghi chú</h3>
+                <div class="mb-3">
+                    <div class="o_tp_att_ov_label mb-1">
+                        <label for="tp_att_sheet_ov_note" class="form-label fw-semibold mb-0">Nội dung ghi chú hiển thị trên bảng &amp; Excel</label>
+                        <span class="o_tp_att_ov_tools">
+                            <span t-if="this.fieldBadge('note')" class="o_tp_att_ov_tag" t-out="this.fieldBadge('note')"/>
+                            <button type="button" class="btn btn-outline-danger btn-sm py-0 px-2"
+                                t-att-disabled="this.state.busy" t-on-click="() => this.clearField('note')">
+                                Xóa trắng ghi chú
+                            </button>
+                            <button t-if="this.state.fields.note.mode !== 'auto'" type="button" class="btn btn-outline-secondary btn-sm py-0 px-2"
+                                t-att-disabled="this.state.busy" t-on-click="() => this.resetField('note')">
+                                Khôi phục tự động
+                            </button>
+                        </span>
+                    </div>
+                    <textarea id="tp_att_sheet_ov_note" class="form-control" rows="3" maxlength="2000"
+                        t-att-class="{'is-invalid': this.hasFieldError('note')}"
+                        t-att-placeholder="this.state.fields.note.mode === 'cleared' ? 'Ghi chú đã được xóa trắng (hiển thị — trên bảng và trống trong Excel)' : 'Nhập ghi chú mới hoặc bấm Xóa trắng ghi chú…'"
+                        t-att-value="this.state.fields.note.value"
+                        t-on-input="(ev) => this.onFieldInput('note', ev)"
+                        t-att-disabled="this.state.busy"/>
+                    <div t-if="this.state.fields.note.auto and this.state.fields.note.mode !== 'auto'" class="form-text">
+                        Ghi chú tự động gốc của hệ thống: <em t-out="this.state.fields.note.auto"/>
+                    </div>
+                </div>
+
+                <div class="mb-2">
+                    <label for="tp_att_sheet_ov_reason" class="form-label fw-semibold">Lý do chỉnh sửa (không bắt buộc, chỉ lưu nhật ký quản trị)</label>
+                    <input id="tp_att_sheet_ov_reason" type="text" class="form-control" maxlength="300"
+                        placeholder="Ví dụ: Xóa ghi chú điều chỉnh trước khi gửi bảng công…"
+                        t-model.proxy="this.state.reason" t-att-disabled="this.state.busy"/>
+                </div>
+
+                <details t-if="this.state.info.history?.length" class="o_tp_att_admin_history mt-3">
+                    <summary>Nhật ký chỉnh sửa dòng này (<t t-out="this.state.info.history.length"/>)</summary>
+                    <ul>
+                        <li t-foreach="this.state.info.history" t-as="item" t-key="item_index">
+                            <div class="o_tp_att_hist_head">
+                                <strong t-out="item.actor or 'Admin hệ thống'"/>
+                                <span class="o_tp_att_muted small ms-auto" t-out="item.at"/>
+                            </div>
+                            <div t-if="item.reason" class="small o_tp_att_muted">Lý do: <t t-out="item.reason"/></div>
+                        </li>
+                    </ul>
+                </details>
+            </t>
+        </div>
+        <t t-set-slot="footer">
+            <div class="o_tp_att_dialog_footer">
+                <button t-if="this.state.info?.has_override" type="button" class="btn btn-outline-secondary"
+                    t-att-disabled="this.state.busy or this.state.loading"
+                    t-on-click="() => this.resetAll()">
+                    Khôi phục tất cả về tự động
+                </button>
+                <div class="o_tp_att_dialog_footer_right">
+                    <button type="button" class="btn btn-secondary" t-att-disabled="this.state.busy" t-on-click="() => this.props.close()">Hủy</button>
+                    <button type="button" class="btn btn-primary" t-att-disabled="this.state.busy or this.state.loading or !this.state.info"
+                        t-on-click="() => this.save()">
+                        <t t-if="this.state.busy">Đang lưu…</t>
+                        <t t-else="">Lưu chỉnh sửa</t>
+                    </button>
+                </div>
+            </div>
         </t>
     </Dialog>
 </t>

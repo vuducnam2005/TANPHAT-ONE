@@ -4,6 +4,7 @@ from . import (
     attendance_day,
     attendance_menu,
     attendance_overview,
+    attendance_sheet_override,
     attendance_source,
     directory_privacy,
     employee_code_cache,

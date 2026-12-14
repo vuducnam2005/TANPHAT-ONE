@@ -58,7 +58,64 @@
         .o_col_late_group, .o_matrix_late, .o_matrix_absent { min-width: 58px; text-align: center; font-variant-numeric: tabular-nums; }
         .o_col_note, .o_matrix_note { min-width: 240px; max-width: 380px; }
         .o_matrix_note { text-align: left; white-space: normal; background: #fff; }
-        .o_matrix_note_text { display: block; white-space: pre-line; line-height: 1.4; font-size: 12px; color: #1e293b; word-break: break-word; }
+        .o_matrix_note_wrap {
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: 6px;
+            min-width: 0;
+        }
+        .o_matrix_note_text { display: block; flex: 1 1 auto; min-width: 0; white-space: pre-line; line-height: 1.4; font-size: 12px; color: #1e293b; word-break: break-word; }
+        .o_matrix_note_del {
+            flex: 0 0 auto;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 22px;
+            height: 22px;
+            min-height: 22px;
+            border: 1px solid #e2e8f0;
+            border-radius: 6px;
+            background: #f8fafc;
+            color: #64748b;
+            font-size: 14px;
+            line-height: 1;
+            padding: 0;
+            cursor: pointer;
+            &:hover:not(:disabled) {
+                background: #fef2f2;
+                border-color: #fca5a5;
+                color: #b91c1c;
+            }
+            &:disabled { opacity: .45; cursor: wait; }
+        }
+        .o_person_name_wrap {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 4px;
+        }
+        .o_row_edit_btn {
+            flex: 0 0 auto;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 22px;
+            height: 22px;
+            min-height: 22px;
+            border: 0;
+            border-radius: 5px;
+            background: transparent;
+            color: #64748b;
+            padding: 0;
+            cursor: pointer;
+            opacity: .7;
+            &:hover, &:focus-visible {
+                opacity: 1;
+                background: #eaf2fb;
+                color: #1766c0;
+            }
+        }
 
         thead th.o_weekend { background: #dcdeff; }
         td.o_weekend { background: #e4e7ff; }
@@ -90,8 +147,88 @@
         }
     }
 
+    .o_tp_att_mcard_actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-top: 8px;
+        padding-top: 8px;
+        border-top: 1px solid #e2e8f0;
+    }
+
     @media (max-width: 767.98px) {
         .o_tp_att_sheet_wrap { max-height: 65vh; }
         .o_tp_att_sheet_table .o_sticky_col { position: static; box-shadow: none; }
+    }
+}
+
+.o_tp_att_sheet_edit {
+    .o_tp_att_sheet_edit_head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px 12px;
+    }
+    .o_tp_att_sheet_edit_section {
+        font-size: 13px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.03em;
+        color: #17324d;
+        margin: 4px 0 10px;
+        padding-bottom: 4px;
+        border-bottom: 1px solid #d7e2ef;
+    }
+    .o_tp_att_ov_label {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        margin-bottom: 4px;
+        flex-wrap: wrap;
+    }
+    .o_tp_att_ov_tools {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 12px;
+    }
+    .o_tp_att_ov_tag {
+        display: inline-block;
+        padding: 1px 6px;
+        border-radius: 999px;
+        background: #fff1dc;
+        color: #b54708;
+        font-size: 11px;
+        font-weight: 600;
+    }
+}
+.o_tp_att_day_note_wrap {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 6px;
+}
+.o_tp_att_day_note_del {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    min-height: 22px;
+    border: 1px solid #e2e8f0;
+    border-radius: 6px;
+    background: #f8fafc;
+    color: #64748b;
+    font-size: 14px;
+    line-height: 1;
+    padding: 0;
+    cursor: pointer;
+    &:hover {
+        background: #fef2f2;
+        border-color: #fca5a5;
+        color: #b91c1c;
     }
 }

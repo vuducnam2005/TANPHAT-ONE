@@ -1,5 +1,17 @@
 # TPD Holding — Nhật ký thay đổi
 
+## CHG-20261214-012 — 2026-12-14 — ATT-ADMIN-SHEET-EDIT-001: Chỉnh sửa full bảng chấm công & xóa ghi chú cho Admin tối cao / Admin hệ thống (`tp_hr_attendance 20.0.5.3.0`)
+
+- **Backend (`tp_hr_attendance 20.0.5.3.0`):**
+  - Thêm `tp.hr.attendance.sheet.override` (`_table = 'tp_dieu_chinh_bang_cong'`) cho phép Admin tối cao và Admin hệ thống (`require_original_admin`, `DEC-076`) sửa, xóa trống hoặc khôi phục tự động toàn bộ 9 trường hiển thị dòng bảng công (`code`, `name`, `machine_code`, `job`, `late_count`, `late_minutes`, `absent_days`, `worked_days`, `note`) theo kỳ `(company_id, employee_id, date_from, date_to)`, có khóa `pg_advisory_xact_lock`, nhật ký kiểm toán nội bộ, realtime bus `tp_hr_attendance/updated` và đồng bộ suppression ghi chú ngày/điều chỉnh (`note_suppressed` trên `tp_cham_cong_ngay`, `suppress_note` trên `tp_dieu_chinh_cham_cong`).
+  - Mở rộng `tp_admin_edit_day` / `tp_admin_edit_info` với `late_minutes`, `clear_late_override`, `manual_note`, `clear_day_note`, `suppress_adjustment_note`; thêm `tp_admin_sheet_row_info`, `tp_admin_save_sheet_row`, `tp_admin_clear_sheet_note`, `tp_admin_reset_sheet_row`, `tp_admin_clear_day_note`.
+  - Đồng bộ 100% giữa bảng Web (`tp_sheet`), chi tiết cá nhân (`tp_person`) và xuất Excel (`tp_export_sheet`) bằng batch query, không sửa hồ sơ gốc `hr.employee`.
+- **UI OWL (`admin_edit.*`, `board/*`, `parts.*`):**
+  - Thêm `AdminEditSheetRowDialog` (chỉnh/xóa/khôi phục 9 trường, auto-focus ô vừa bấm, `InlineErrors`, chuẩn OWL 3 không dùng `useRef`), nút `×` xóa ghi chú 1 chạm trên Desktop & thẻ Mobile, nút sửa dòng `✎`, nâng cấp `AdminEditDayDialog` và thêm xóa ghi chú ngày trên `PersonDetail`.
+- **Kiểm thử DEV/REVIEW (`tp_tanphat_review`, `bf879ae3`):**
+  - Odoo tests (`TestAttendanceAccess`, `TestAttendanceAdminDelete`, `TestAttendanceAdminSheetEdit`): **18/18 PASS, 0 failed, 0 error(s)**.
+  - Playwright E2E 7 màn hình (`1366px` & `390px`): `0` console/page errors, `0px` tràn ngang, xóa ghi chú 1 chạm + sửa full dòng + khôi phục tự động + sửa ngày + RBAC nhân viên thường (`0` nút sửa/xóa) đều đạt. Xem `docs/demo/ATT_ADMIN_SHEET_EDIT_001_ACCEPTANCE.md`.
+
 ## CHG-20261214-011 — 2026-12-14 — Gỡ sổ dữ liệu mẫu KD (`tp.kd.dataset*`), lưu trữ 4 partner mẫu
 
 - **Quyết định người dùng:** phương án B, kèm lưu trữ partner (mục 8.2 của `TP_DB_CONSOLIDATE_001.md`).

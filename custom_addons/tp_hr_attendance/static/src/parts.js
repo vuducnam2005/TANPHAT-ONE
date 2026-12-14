@@ -68,6 +68,7 @@ export class PersonDialog extends Component {
     setup() {
         this.orm = useService("orm");
         this.dialog = useService("dialog");
+        this.notification = useService("notification");
         this.state = proxy({ data: null, serverError: null, attempt: 0 });
         onWillStart(() => this.load());
     }
@@ -102,6 +103,21 @@ export class PersonDialog extends Component {
                 this.props.onChanged?.();
             },
         });
+    }
+    async clearDayNote(row) {
+        const employee = this.state.data?.employee;
+        if (!employee || row.future) {
+            return;
+        }
+        try {
+            await this.orm.call("tp.hr.attendance.sheet.override", "tp_admin_clear_day_note", [employee.id, row.date]);
+            this.notification.add(`Đã xóa ghi chú ngày ${formatDate(row.date)}.`, { type: "success" });
+            await this.load();
+            this.props.onChanged?.();
+        } catch (error) {
+            this.state.serverError = saveError(error, { verb: "xóa ghi chú ngày" });
+            this.state.attempt++;
+        }
     }
     async load() {
         try {

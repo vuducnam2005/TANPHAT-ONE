@@ -3,7 +3,7 @@ import { registry } from "@web/core/registry";
 import { useService } from "@web/core/utils/hooks";
 import { InlineErrors } from "@tp_web_home/validation/inline_errors";
 import { saveError } from "@tp_web_home/validation/validation";
-import { AdminEditDayDialog } from "../admin_edit";
+import { AdminEditDayDialog, AdminEditSheetRowDialog } from "../admin_edit";
 import { cellNote, downloadBase64, formatDate, lateText, readStore, stepPeriod, writeStore } from "../common";
 import { useAttendanceLive } from "../live";
 import { AttPager, PersonDialog } from "../parts";
@@ -33,6 +33,7 @@ export class AttendanceBoard extends Component {
         this.orm = useService("orm");
         this.action = useService("action");
         this.dialog = useService("dialog");
+        this.notification = useService("notification");
         const saved = readStore(STORE_KEY);
         const params = this.props.action?.params || {};
         const period = params.from && params.to ? { mode: "range", from: params.from, to: params.to } : {};
@@ -55,6 +56,7 @@ export class AttendanceBoard extends Component {
             ...period,
             loading: true,
             exporting: false,
+            clearingNotes: {},
             serverError: null,
             attempt: 0,
             data: null,
@@ -134,6 +136,52 @@ export class AttendanceBoard extends Component {
     /** DEC-068 / DEC-076: System Admins edit any past/today cell, including their own (server flags; RPC re-checks). */
     canEditCell(row, cell) {
         return Boolean(this.data?.can_admin_edit && row.can_edit && cell.state !== "future");
+    }
+    canEditRow(row) {
+        return Boolean(this.data?.can_admin_edit && row.can_edit);
+    }
+    isClearingNote(employeeId) {
+        return Boolean(this.state.clearingNotes[employeeId]);
+    }
+    openRowEditor(row, focusField = "") {
+        if (!this.canEditRow(row) || !this.data) {
+            return;
+        }
+        this.dialog.add(AdminEditSheetRowDialog, {
+            employee: { id: row.id, name: row.name, code: row.code },
+            dateFrom: this.data.start,
+            dateTo: this.data.end,
+            focusField,
+            onSaved: () => this.load({ silent: true }),
+        });
+    }
+    onRowCellKeydown(ev, row, focusField = "") {
+        if ((ev.key === "Enter" || ev.key === " ") && this.canEditRow(row)) {
+            ev.preventDefault();
+            this.openRowEditor(row, focusField);
+        }
+    }
+    async clearRowNote(row) {
+        if (!this.canEditRow(row) || !this.data || this.state.clearingNotes[row.id]) {
+            return;
+        }
+        this.state.clearingNotes[row.id] = true;
+        this.state.serverError = null;
+        try {
+            await this.orm.call("tp.hr.attendance.sheet.override", "tp_admin_clear_sheet_note", [
+                row.id,
+                this.data.start,
+                this.data.end,
+            ]);
+            row.note = "";
+            this.notification.add(`Đã xóa ghi chú của ${row.name}.`, { type: "success" });
+            await this.load({ silent: true });
+        } catch (error) {
+            this.state.serverError = saveError(error, { verb: "xóa ghi chú" });
+            this.state.attempt++;
+        } finally {
+            delete this.state.clearingNotes[row.id];
+        }
     }
     editCell(row, cell) {
         if (!this.canEditCell(row, cell)) {

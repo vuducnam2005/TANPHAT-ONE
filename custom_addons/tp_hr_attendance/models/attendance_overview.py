@@ -721,6 +721,11 @@ class AttendanceDayOverview(models.Model):
                     'in_at': None, 'out_at': None, 'location': '', 'location_override': False,
                     'scheduled': scheduled, 'covered': False, 'cleared': False,
                     'manual_note': (day.manual_note or '').strip() if day else '',
+                    'note_suppressed': bool(day and day.note_suppressed),
+                    'suppress_adjustment_note': bool(
+                        (day and day.note_suppressed)
+                        or (latest_corr.get(key) and latest_corr[key].suppress_note)
+                    ),
                     'leave_note': '', 'conflict_note': '',
                     'leave_unit': leave_unit, 'leave_half_label': half_label,
                     'leave_custom_label': raw_leave.get('custom_label', '') if raw_leave else '',
@@ -822,7 +827,12 @@ class AttendanceDayOverview(models.Model):
                         )
                     elif is_half_leave:
                         cell['leave_note'] = leave_label
-                elif day or rec:
+                elif (
+                    day and not (
+                        day.note_suppressed and not day.in_time and not day.out_time
+                        and day.source_kind == 'enti' and not rec
+                    )
+                ) or rec:
                     # A source covers the day and returned no punch at all.
                     cell['covered'] = True
                     finished = work_date < today or now_hour >= plan.end_hour(employee_id, work_date)
@@ -986,22 +996,36 @@ class AttendanceDayOverview(models.Model):
                         'không tính trùng ngày công với ngày thay thế.'
                     )
 
+                # Explicit per-day late minutes override set by System Admin
+                if day and day.late_override_set and work_date <= today and not cleared_corr:
+                    cell['late'] = max(0, int(day.late_override_minutes or 0))
+
                 # Canonical single-source-of-truth per-day notes (DEC-083) shared across Web & Excel
-                note_entries = compose_day_note_entries(cell, work_date=work_date, today=today)
-                cell['request_notes'] = note_entries
-                cell['day_note'] = '\n'.join(entry['text'] for entry in note_entries)
-                for entry in note_entries:
-                    hk = entry.get('handler_kind')
-                    if hk in ('leave_request', 'hr_leave', 'business_trip'):
-                        cell['leave_note'] = entry['text']
-                    elif hk == 'late_arrival':
-                        cell['late_request_note'] = entry['text']
-                    elif hk == 'early_leave':
-                        cell['early_request_note'] = entry['text']
-                    elif hk == 'overtime_request':
-                        cell['ot_note'] = entry['text']
-                    elif hk == 'shift_swap':
-                        cell['swap_note'] = entry['text']
+                if cell.get('note_suppressed'):
+                    cell['request_notes'] = []
+                    cell['day_note'] = ''
+                    cell['leave_note'] = ''
+                    cell['conflict_note'] = ''
+                    cell['late_request_note'] = ''
+                    cell['early_request_note'] = ''
+                    cell['ot_note'] = ''
+                    cell['swap_note'] = ''
+                else:
+                    note_entries = compose_day_note_entries(cell, work_date=work_date, today=today)
+                    cell['request_notes'] = note_entries
+                    cell['day_note'] = '\n'.join(entry['text'] for entry in note_entries)
+                    for entry in note_entries:
+                        hk = entry.get('handler_kind')
+                        if hk in ('leave_request', 'hr_leave', 'business_trip'):
+                            cell['leave_note'] = entry['text']
+                        elif hk == 'late_arrival':
+                            cell['late_request_note'] = entry['text']
+                        elif hk == 'early_leave':
+                            cell['early_request_note'] = entry['text']
+                        elif hk == 'overtime_request':
+                            cell['ot_note'] = entry['text']
+                        elif hk == 'shift_swap':
+                            cell['swap_note'] = entry['text']
 
                 cell['label'] = LABELS.get(cell['state'], '')
                 result[key] = cell
@@ -1482,6 +1506,9 @@ class AttendanceDayOverview(models.Model):
         result['can_admin_edit'] = can_admin_edit
         include_adjustments = bool(self.env.user.has_group(HR_MANAGER) or is_correction_admin(self.env, company))
         dup_days = self._tp_duplicate_days(company, [row['id'] for row in page_rows], start, end)
+        sheet_overrides = self.env['tp.hr.attendance.sheet.override']._tp_map_for_period(
+            company, [row['id'] for row in page_rows], start, end,
+        )
         serials = defaultdict(int)
         for row in rows:
             serials[row['department_id']] += 1
@@ -1494,13 +1521,13 @@ class AttendanceDayOverview(models.Model):
                 duplicate_days=dup_days.get(row['id']), today=today, include_adjustments=include_adjustments,
             )
             row.update(machine_code=codes.get(row['id'], ''), late=views[row['id']], absent=absences[row['id']],
-                       note=row_note,
+                       note=row_note, has_override=False, note_mode='auto',
                        cells=[{'date': day.isoformat(),
                                'can_delete': _cell_can_delete(cells[row['id'], day]),
                                **{key: cells[row['id'], day][key]
                                   for key in (
                                       'in', 'out', 'state', 'label', 'late', 'cleared',
-                                      'day_note', 'request_notes', 'manual_note', 'tp_leave_conflict',
+                                      'day_note', 'request_notes', 'manual_note', 'note_suppressed', 'tp_leave_conflict',
                                       'leave_note', 'conflict_note', 'leave_unit', 'leave_half_label',
                                       'late_request', 'late_actual', 'late_excused', 'late_unexcused', 'late_request_note',
                                       'early_request', 'early_actual', 'early_excused', 'early_unexcused', 'early_request_note',
@@ -1508,6 +1535,9 @@ class AttendanceDayOverview(models.Model):
                                       'swap_role', 'swap_note', 'is_business_trip',
                                   )}}
                               for day in days])
+            ov = sheet_overrides.get(row['id'])
+            if ov:
+                ov._tp_apply_to_sheet_row(row)
         result.update(day_columns=[{'date': day.isoformat(), 'label': str(day.day),
                                     'weekday': WEEKDAY_LABELS[day.weekday()], 'weekend': day.weekday() >= 5}
                                    for day in days], absence_note=absence_note)
@@ -1538,6 +1568,7 @@ class AttendanceDayOverview(models.Model):
                          'leave_note': cell.get('leave_note') or '',
                          'conflict_note': cell.get('conflict_note') or '',
                          'manual_note': cell.get('manual_note') or '',
+                         'note_suppressed': bool(cell.get('note_suppressed')),
                          'day_note': cell.get('day_note') or '',
                          'request_notes': list(cell.get('request_notes') or []),
                          'late_request': cell.get('late_request'),
@@ -1858,6 +1889,7 @@ class AttendanceDayOverview(models.Model):
         codes = self._tp_sheet_codes(company, ids)
         start_hour = parse_hours(self._tp_reference_hours())[0]
         dup_days = self._tp_duplicate_days(company, ids, start, end)
+        sheet_overrides = self.env['tp.hr.attendance.sheet.override']._tp_map_for_period(company, ids, start, end)
         groups, by_department = [], {}
         for person in people:
             key = person['department_id'] or 0
@@ -1874,7 +1906,7 @@ class AttendanceDayOverview(models.Model):
             )
             worked_days = worked_days_count(person_cells)
             emp_dups = {day for day in dup_days.get(person['id'], ()) if detail_dates is None or day in detail_dates}
-            by_department[key]['people'].append({
+            entry = {
                 'code': person['code'], 'name': person['name'], 'job': person.get('job') or '',
                 'machine_code': codes.get(person['id'], ''),
                 'cells': person_cells,
@@ -1884,7 +1916,11 @@ class AttendanceDayOverview(models.Model):
                     person_cells, view, None, person.get('archived', False),
                     duplicate_days=emp_dups, today=today, include_adjustments=include_adjustments,
                 ),
-            })
+            }
+            ov = sheet_overrides.get(person['id'])
+            if ov and detail_dates is None:
+                ov._tp_apply_to_export_person(entry)
+            by_department[key]['people'].append(entry)
         ir_http = self.env['ir.http']
         env_info = ir_http._tp_env_info() if hasattr(ir_http, '_tp_env_info') else {}
         is_dev = bool(env_info.get('is_dev_review'))

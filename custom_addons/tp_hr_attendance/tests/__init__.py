@@ -1,6 +1,7 @@
 from . import (
     test_access,
     test_admin_delete,
+    test_admin_sheet_edit,
     test_correction,
     test_directory_privacy,
     test_enti_attendance_002,

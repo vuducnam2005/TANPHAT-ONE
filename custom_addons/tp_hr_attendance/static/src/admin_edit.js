@@ -1,4 +1,4 @@
-import { Component, onWillStart, proxy, useProps } from "@odoo/owl";
+import { Component, onMounted, onWillStart, onWillUnmount, proxy, useProps } from "@odoo/owl";
 import { Dialog } from "@web/core/dialog/dialog";
 import { useService } from "@web/core/utils/hooks";
 import { uuid } from "@web/core/utils/strings";
@@ -153,6 +153,7 @@ export class AdminEditDayDialog extends Component {
         this.notification = useService("notification");
         this.formatDate = formatDate;
         this.infoRequest = 0;
+        this.alive = true;
         const initEmpId = this.props.employee?.id || this.props.employees?.[0]?.id || 0;
         this.state = proxy({
             employeeId: initEmpId,
@@ -165,12 +166,22 @@ export class AdminEditDayDialog extends Component {
             lastOutDraft: this.props.currentOut || "",
             location: "",
             applyLocationAll: false,
+            lateMinutes: "",
+            lateTouched: false,
+            manualNote: "",
+            noteTouched: false,
+            clearDayNote: false,
+            suppressAdjustmentNote: false,
             reason: "",
             busy: false,
             attempt: 0,
             serverError: null,
         });
         onWillStart(() => this.loadInfo({ prefill: true }));
+        onWillUnmount(() => {
+            this.alive = false;
+            this.infoRequest++;
+        });
     }
 
     get employees() {
@@ -226,6 +237,14 @@ export class AdminEditDayDialog extends Component {
                 this.state.lastOutDraft = this.state.requestedOut;
                 this.state.location = info.location ?? info.default_location ?? "";
                 this.state.applyLocationAll = false;
+                this.state.lateMinutes = info.late_override_set && info.late_override_minutes !== null
+                    ? String(info.late_override_minutes)
+                    : "";
+                this.state.lateTouched = false;
+                this.state.manualNote = info.manual_note || "";
+                this.state.noteTouched = false;
+                this.state.clearDayNote = false;
+                this.state.suppressAdjustmentNote = Boolean(info.suppress_note);
             }
         } catch (error) {
             if (request === this.infoRequest) {
@@ -329,10 +348,45 @@ export class AdminEditDayDialog extends Component {
         if ((this.state.location || "").trim().length > 120) {
             add("location", "Địa điểm", "Địa điểm chấm công tối đa 120 ký tự.");
         }
+        const rawLate = String(this.state.lateMinutes ?? "").trim();
+        if (rawLate !== "") {
+            const parsed = Number(rawLate);
+            if (!Number.isInteger(parsed) || parsed < 0 || parsed > 1440) {
+                add("late", "Phút đi muộn", "Nhập số nguyên từ 0 đến 1440 phút (hoặc để trống để tự tính).");
+            }
+        }
+        if ((this.state.manualNote || "").trim().length > 500) {
+            add("manual_note", "Ghi chú ngày", "Ghi chú ngày tối đa 500 ký tự.");
+        }
         if (!this.state.reason.trim()) {
             add("reason", "Lý do sửa", "Nhập lý do sửa công; lý do được lưu cùng lịch sử.");
         }
         return errors;
+    }
+
+    onLateInput(ev) {
+        this.state.lateMinutes = ev.target.value;
+        this.state.lateTouched = true;
+    }
+
+    clearLateField() {
+        this.state.lateMinutes = "";
+        this.state.lateTouched = true;
+    }
+
+    onManualNoteInput(ev) {
+        this.state.manualNote = ev.target.value;
+        this.state.noteTouched = true;
+        if (ev.target.value.trim()) {
+            this.state.clearDayNote = false;
+        }
+    }
+
+    markClearDayNote() {
+        this.state.manualNote = "";
+        this.state.noteTouched = true;
+        this.state.clearDayNote = true;
+        this.state.suppressAdjustmentNote = true;
     }
 
     hasFieldError(field) {
@@ -372,6 +426,25 @@ export class AdminEditDayDialog extends Component {
             const outFloat = !this.state.outPending && this.state.requestedOut ? parseClockToFloat(this.state.requestedOut) : false;
             const cleanLoc = (this.state.location || "").trim();
             const applyAll = Boolean(this.state.applyLocationAll);
+            const kwargs = {};
+            if (this.state.clearDayNote) {
+                kwargs.clear_day_note = true;
+            } else if (this.state.noteTouched) {
+                kwargs.manual_note = (this.state.manualNote || "").trim();
+            }
+            const rawLate = String(this.state.lateMinutes ?? "").trim();
+            if (this.state.lateTouched) {
+                if (rawLate === "") {
+                    kwargs.clear_late_override = true;
+                } else {
+                    kwargs.late_minutes = Number(rawLate);
+                }
+            }
+            if (this.state.suppressAdjustmentNote) {
+                kwargs.suppress_adjustment_note = true;
+            } else if (this.state.info?.suppress_note) {
+                kwargs.suppress_adjustment_note = false;
+            }
             const res = await this.orm.call("tp.hr.attendance.correction", "tp_admin_edit_day", [
                 Number(this.state.employeeId),
                 this.state.workDate,
@@ -382,7 +455,10 @@ export class AdminEditDayDialog extends Component {
                 cleanLoc,
                 applyAll,
                 this.state.info?.state_digest || false,
-            ]);
+            ], kwargs);
+            if (!this.alive) {
+                return;
+            }
             const times = res.out ? `${res.in}–${res.out}` : `vào ${res.in}, chưa ra`;
             const place = res.location ? ` · ${res.location}` : "";
             const scopeNote = res.applied_location_all ? " (đã đồng bộ địa điểm cho tất cả nhân viên)" : "";
@@ -392,9 +468,280 @@ export class AdminEditDayDialog extends Component {
             this.props.onSaved?.(res);
             this.props.close();
         } catch (error) {
-            this.state.serverError = saveError(error, { verb: "sửa chấm công" });
+            if (this.alive) {
+                this.state.serverError = saveError(error, { verb: "sửa chấm công" });
+            }
         } finally {
-            this.state.busy = false;
+            if (this.alive) {
+                this.state.busy = false;
+            }
+        }
+    }
+}
+
+const ROW_TEXT_FIELDS = ["code", "name", "machine_code", "job", "note"];
+const ROW_NUM_FIELDS = ["late_count", "late_minutes", "absent_days", "worked_days"];
+const ROW_ALL_FIELDS = [...ROW_TEXT_FIELDS, ...ROW_NUM_FIELDS];
+
+/**
+ * Full row editor for Supreme Admin & System Admin on Bảng chấm công (ATT-ADMIN-SHEET-EDIT-001).
+ * Edits, clears, or restores every displayed column of an employee row for the active period.
+ */
+export class AdminEditSheetRowDialog extends Component {
+    static template = "tp_hr_attendance.AdminEditSheetRowDialog";
+    static components = { Dialog, InlineErrors };
+    props = useProps();
+
+    setup() {
+        this.orm = useService("orm");
+        this.notification = useService("notification");
+        this.infoRequest = 0;
+        this.alive = true;
+        this.state = proxy({
+            info: null,
+            loading: true,
+            busy: false,
+            attempt: 0,
+            serverError: null,
+            reason: "",
+            fields: Object.fromEntries(ROW_ALL_FIELDS.map((k) => [k, { mode: "auto", value: "", auto: "" }])),
+        });
+        onWillStart(() => this.loadInfo());
+        onMounted(() => this.focusRequestedField());
+        onWillUnmount(() => {
+            this.alive = false;
+            this.infoRequest++;
+        });
+    }
+
+    get employee() {
+        return this.state.info?.employee || this.props.employee || { id: 0, name: "", code: "" };
+    }
+
+    get hasAnyOverride() {
+        return ROW_ALL_FIELDS.some((k) => this.state.fields[k]?.mode !== "auto");
+    }
+
+    focusRequestedField() {
+        const key = this.props.focusField;
+        if (!key || !this.alive) {
+            return;
+        }
+        const el = document.getElementById(`tp_att_sheet_ov_${key}`);
+        if (el) {
+            el.focus();
+            if (typeof el.select === "function" && el.tagName === "INPUT") {
+                el.select();
+            }
+        }
+    }
+
+    async loadInfo() {
+        const empId = Number(this.props.employee?.id || 0);
+        if (!empId || !this.props.dateFrom || !this.props.dateTo) {
+            this.state.loading = false;
+            return;
+        }
+        const request = ++this.infoRequest;
+        this.state.loading = true;
+        try {
+            const info = await this.orm.call("tp.hr.attendance.sheet.override", "tp_admin_sheet_row_info", [
+                empId,
+                this.props.dateFrom,
+                this.props.dateTo,
+            ]);
+            if (!this.alive || request !== this.infoRequest) {
+                return;
+            }
+            this.state.info = info;
+            for (const key of ROW_ALL_FIELDS) {
+                const src = info.fields?.[key] || { mode: "auto", value: "", auto: "" };
+                const fmtVal = src.value === null || src.value === undefined ? "" : String(src.value);
+                const fmtAuto = src.auto === null || src.auto === undefined ? "" : String(src.auto);
+                this.state.fields[key] = { mode: src.mode || "auto", value: fmtVal, auto: fmtAuto };
+            }
+            this.state.serverError = null;
+            queueMicrotask(() => this.focusRequestedField());
+        } catch (error) {
+            if (this.alive && request === this.infoRequest) {
+                this.state.serverError = saveError(error, { verb: "tải dữ liệu dòng bảng công" });
+                this.state.attempt++;
+            }
+        } finally {
+            if (this.alive && request === this.infoRequest) {
+                this.state.loading = false;
+            }
+        }
+    }
+
+    onFieldInput(key, ev) {
+        const raw = ev.target.value;
+        const field = this.state.fields[key];
+        field.value = raw;
+        if (key === "name") {
+            field.mode = raw.trim() === field.auto.trim() ? "auto" : "custom";
+            return;
+        }
+        const trimmed = raw.trim();
+        if (trimmed === "") {
+            field.mode = field.auto === "" ? "auto" : "cleared";
+        } else if (trimmed === field.auto.trim()) {
+            field.mode = "auto";
+        } else {
+            field.mode = "custom";
+        }
+    }
+
+    clearField(key) {
+        if (this.state.busy || key === "name") {
+            return;
+        }
+        this.state.fields[key].value = "";
+        this.state.fields[key].mode = "cleared";
+    }
+
+    resetField(key) {
+        if (this.state.busy) {
+            return;
+        }
+        this.state.fields[key].mode = "auto";
+        this.state.fields[key].value = this.state.fields[key].auto;
+    }
+
+    fieldBadge(key) {
+        const mode = this.state.fields[key]?.mode;
+        if (mode === "cleared") {
+            return "Đã xóa trống";
+        }
+        if (mode === "custom") {
+            return "Đã tùy chỉnh";
+        }
+        return "";
+    }
+
+    get fieldErrors() {
+        if (!this.state.attempt) {
+            return [];
+        }
+        const errors = [];
+        const add = (key, label, message) => errors.push({ id: `tp_att_sheet_ov_${key}`, label, message });
+        const f = this.state.fields;
+        if (f.name.mode === "custom" && !f.name.value.trim()) {
+            add("name", "Tên nhân viên", "Tên nhân viên không được để trống.");
+        }
+        if (f.code.value.trim().length > 64) {
+            add("code", "Mã nhân viên", "Mã nhân viên tối đa 64 ký tự.");
+        }
+        if (f.machine_code.value.trim().length > 64) {
+            add("machine_code", "ID máy", "ID máy tối đa 64 ký tự.");
+        }
+        if (f.job.value.trim().length > 160) {
+            add("job", "Chức vụ", "Chức vụ tối đa 160 ký tự.");
+        }
+        if (f.note.value.trim().length > 2000) {
+            add("note", "Ghi chú", "Ghi chú tối đa 2000 ký tự.");
+        }
+        for (const [key, label, max] of [
+            ["late_count", "Đi muộn (Lần)", 366],
+            ["late_minutes", "Đi muộn (Phút)", 100000],
+        ]) {
+            if (f[key].mode === "custom") {
+                const n = Number(f[key].value.trim());
+                if (!Number.isInteger(n) || n < 0 || n > max) {
+                    add(key, label, `${label} phải là số nguyên từ 0 đến ${max}.`);
+                }
+            }
+        }
+        for (const [key, label] of [
+            ["absent_days", "Vắng mặt (Vắng)"],
+            ["worked_days", "Số ngày công (Excel)"],
+        ]) {
+            if (f[key].mode === "custom") {
+                const n = Number(f[key].value.replace(",", ".").trim());
+                if (!Number.isFinite(n) || n < 0 || n > 62) {
+                    add(key, label, `${label} phải là số từ 0 đến 62.`);
+                }
+            }
+        }
+        return errors;
+    }
+
+    hasFieldError(key) {
+        return this.fieldErrors.some((err) => err.id === `tp_att_sheet_ov_${key}`);
+    }
+
+    async save() {
+        if (this.state.busy || this.state.loading) {
+            return;
+        }
+        this.state.serverError = null;
+        this.state.attempt++;
+        if (this.fieldErrors.length) {
+            return;
+        }
+        const payload = {};
+        for (const key of ROW_ALL_FIELDS) {
+            const item = this.state.fields[key];
+            payload[key] = {
+                mode: item.mode,
+                value: item.mode === "custom" ? item.value.trim() : "",
+            };
+        }
+        this.state.busy = true;
+        try {
+            const res = await this.orm.call("tp.hr.attendance.sheet.override", "tp_admin_save_sheet_row", [
+                this.employee.id,
+                this.props.dateFrom,
+                this.props.dateTo,
+                payload,
+                this.state.reason.trim(),
+            ]);
+            if (!this.alive) {
+                return;
+            }
+            this.notification.add(`Đã cập nhật dòng bảng chấm công của ${this.employee.name}.`, { type: "success" });
+            this.props.onSaved?.(res);
+            this.props.close();
+        } catch (error) {
+            if (this.alive) {
+                this.state.serverError = saveError(error, { verb: "lưu chỉnh sửa bảng chấm công" });
+            }
+        } finally {
+            if (this.alive) {
+                this.state.busy = false;
+            }
+        }
+    }
+
+    async resetAll() {
+        if (this.state.busy || this.state.loading) {
+            return;
+        }
+        this.state.serverError = null;
+        this.state.busy = true;
+        try {
+            const res = await this.orm.call("tp.hr.attendance.sheet.override", "tp_admin_reset_sheet_row", [
+                this.employee.id,
+                this.props.dateFrom,
+                this.props.dateTo,
+                this.state.reason.trim(),
+            ]);
+            if (!this.alive) {
+                return;
+            }
+            this.notification.add(`Đã khôi phục toàn bộ dòng bảng công của ${this.employee.name} về tự động.`, {
+                type: "success",
+            });
+            this.props.onSaved?.(res);
+            this.props.close();
+        } catch (error) {
+            if (this.alive) {
+                this.state.serverError = saveError(error, { verb: "khôi phục dòng bảng công" });
+            }
+        } finally {
+            if (this.alive) {
+                this.state.busy = false;
+            }
         }
     }
 }

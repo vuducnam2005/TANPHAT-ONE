@@ -74,7 +74,16 @@
                         </th>
                         <td data-label="Giờ vào"><span class="o_time" t-out="row.in or '—'"/><small t-if="this.cellNote(row, 'in')" class="o_tp_att_cell_note" t-att-class="'o_' + row.state" t-out="this.cellNote(row, 'in')"/></td>
                         <td data-label="Giờ ra"><span class="o_time" t-out="row.out or '—'"/><small t-if="this.cellNote(row, 'out')" class="o_tp_att_cell_note" t-att-class="'o_' + row.state" t-out="this.cellNote(row, 'out')"/></td>
-                        <td class="o_tp_att_note_col" data-label="Ghi chú"><span t-if="row.day_note" class="o_tp_att_note_text" t-out="row.day_note"/><t t-else="">—</t></td>
+                        <td class="o_tp_att_note_col" data-label="Ghi chú">
+                            <div t-if="row.day_note" class="o_tp_att_day_note_wrap">
+                                <span class="o_tp_att_note_text" t-out="row.day_note"/>
+                                <button t-if="this.canEdit and this.props.onClearNote and !row.future" type="button"
+                                    class="o_tp_att_day_note_del" t-on-click.stop="() => this.props.onClearNote(row)"
+                                    title="Xóa ghi chú ngày này"
+                                    t-att-aria-label="'Xóa ghi chú ngày ' + row.day_label">×</button>
+                            </div>
+                            <t t-else="">—</t>
+                        </td>
                         <td t-if="this.canEdit" class="o_col_admin_edit" data-label="Thao tác">
                             <div t-if="!row.future" class="d-inline-flex align-items-center gap-2">
                                 <button type="button" class="btn btn-link btn-sm p-0" t-on-click="() => this.props.onEdit(row)"
@@ -95,7 +104,7 @@
     <Dialog title="'Giờ theo ngày'" size="'lg'" contentClass="'o_tp_att_dialog'">
         <InlineErrors errors="[]" server="this.state.serverError" attempt="this.state.attempt"/>
         <p t-if="!this.state.data and !this.state.serverError" role="status">Đang tải…</p>
-        <PersonDetail t-elif="this.state.data" data="this.state.data" onEdit="(row) => this.editDay(row)" onDelete="(row) => this.deleteDay(row)"/>
+        <PersonDetail t-elif="this.state.data" data="this.state.data" onEdit="(row) => this.editDay(row)" onDelete="(row) => this.deleteDay(row)" onClearNote="(row) => this.clearDayNote(row)"/>
         <t t-set-slot="footer"><button class="btn btn-outline-secondary" t-on-click="() => this.props.close()">Đóng</button></t>
     </Dialog>
 </t>

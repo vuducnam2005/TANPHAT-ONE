@@ -177,6 +177,7 @@ class AttendanceCorrection(models.Model):
     replaced_location = fields.Char('Địa điểm cũ', readonly=True, copy=False)
     admin_edit = fields.Boolean('Admin hệ thống thao tác trực tiếp', readonly=True, copy=False,
                                 help='Bản ghi do Admin hệ thống sửa hoặc xóa công trực tiếp, không qua đề nghị của nhân viên (DEC-068/DEC-076/DEC-078).')
+    suppress_note = fields.Boolean('Ẩn ghi chú điều chỉnh trên bảng công', readonly=True, default=False, copy=False)
     before_snapshot = fields.Json('Dữ liệu trước thao tác', readonly=True, copy=False)
     after_snapshot = fields.Json('Dữ liệu sau thao tác', readonly=True, copy=False)
     source_ref = fields.Char('Tham chiếu nguồn dữ liệu', readonly=True, copy=False)
@@ -971,6 +972,13 @@ class AttendanceCorrection(models.Model):
             'location': current_location,
             'default_location': default_location,
             'location_override': bool(day and day.location_override),
+            'manual_note': (day.manual_note or '') if day else '',
+            'day_note': cell.get('day_note') or '',
+            'note_suppressed': bool(day and day.note_suppressed),
+            'late_minutes': cell.get('late'),
+            'late_override_set': bool(day and day.late_override_set),
+            'late_override_minutes': int(day.late_override_minutes or 0) if (day and day.late_override_set) else None,
+            'suppress_note': bool(latest_approved and latest_approved.suppress_note),
             'state_label': cell.get('label') or '',
             'source_label': snap['source_label'],
             'corrected': cell.get('source') == 'correction' and not snap['is_cleared'],
@@ -987,6 +995,8 @@ class AttendanceCorrection(models.Model):
     def tp_admin_edit_day(
         self, employee_id, work_date, requested_in, requested_out, reason,
         operation_token=False, location=None, apply_location_all=False, expected_digest=False,
+        manual_note=None, clear_day_note=False, late_minutes=None, clear_late_override=False,
+        suppress_adjustment_note=None,
     ):
         """System Admin sets any employee's in/out for one day directly (DEC-068 / DEC-076 / DEC-078).
 
@@ -1034,6 +1044,21 @@ class AttendanceCorrection(models.Model):
         reason = (reason or '').strip()
         if not reason:
             raise UserError(self.env._('Nhập lý do sửa công; lý do được lưu cùng lịch sử và nhân viên xem được.'))
+        parsed_late = None
+        if late_minutes is not None and late_minutes is not False and str(late_minutes).strip() != '':
+            if isinstance(late_minutes, bool):
+                raise ValidationError(self.env._('Số phút đi muộn phải là số nguyên không âm.'))
+            try:
+                parsed_late = int(late_minutes)
+            except (TypeError, ValueError):
+                raise ValidationError(self.env._('Số phút đi muộn phải là số nguyên không âm.')) from None
+            if parsed_late < 0 or parsed_late > 1440:
+                raise ValidationError(self.env._('Số phút đi muộn phải từ 0 đến 1440 phút.'))
+        clean_manual_note = None
+        if manual_note is not None:
+            clean_manual_note = str(manual_note).strip()
+            if len(clean_manual_note) > 500:
+                raise ValidationError(self.env._('Ghi chú ngày tối đa 500 ký tự.'))
         # Serialize with the automatic sync, approvals and concurrent admin edits/deletes.
         self.env.cr.execute('SELECT pg_advisory_xact_lock(%s, %s)', [ADVISORY_KEY, company.id])
         apply_all = bool(apply_location_all)
@@ -1096,6 +1121,24 @@ class AttendanceCorrection(models.Model):
             reason, 'correction_admin_edit', admin_edit=True,
             location=clean_location, apply_location_all=apply_all,
         )
+        target_day = record.sudo().day_id
+        day_extra = {}
+        if clear_day_note:
+            day_extra.update({'manual_note': False, 'note_suppressed': True})
+        elif clean_manual_note is not None:
+            day_extra['manual_note'] = clean_manual_note or False
+            if clean_manual_note:
+                day_extra['note_suppressed'] = False
+        if clear_late_override:
+            day_extra.update({'late_override_set': False, 'late_override_minutes': 0})
+        elif parsed_late is not None:
+            day_extra.update({'late_override_set': True, 'late_override_minutes': parsed_late})
+        if target_day and day_extra:
+            internal(target_day).write(day_extra)
+        if clear_day_note or suppress_adjustment_note is True:
+            internal(record).write({'suppress_note': True})
+        elif suppress_adjustment_note is False:
+            internal(record).write({'suppress_note': False})
         if apply_all:
             Source = self.env['tp.hr.attendance.source'].sudo()
             if Source.search([('company_id', '=', company.id)], limit=1):

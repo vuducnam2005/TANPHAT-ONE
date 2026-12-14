@@ -1,5 +1,16 @@
 # TPD Holding — Trạng thái dự án
 
+**CHG-20261214-012 — ATT-ADMIN-SHEET-EDIT-001: Chỉnh sửa full mọi cột & xóa ghi chú Bảng chấm công cho Admin tối cao / Admin hệ thống — IMPLEMENTED & VERIFIED ON DEV (`bf879ae3`).**
+
+- **Phạm vi (`tp_hr_attendance 20.0.5.3.0`):**
+  - Thêm model lớp phủ theo kỳ `tp.hr.attendance.sheet.override` (bảng tiếng Việt `tp_dieu_chinh_bang_cong`, khóa duy nhất `(company_id, employee_id, date_from, date_to)`, khóa đồng thời `pg_advisory_xact_lock`, nhật ký kiểm toán `audit_log` chỉ nhóm hệ thống, chặn ghi ORM trực tiếp).
+  - Mở rộng `tp.hr.attendance.day` (`note_suppressed`, `late_override_set`, `late_override_minutes`) và `tp.hr.attendance.correction` (`suppress_note`), đồng bộ 100% giữa bảng Web (`tp_sheet`), chi tiết ngày (`tp_person`) và file xuất Excel (`tp_export_sheet`) bằng batch query không N+1; không làm thay đổi hồ sơ gốc `hr.employee`.
+  - **Chỉ Admin tối cao & Admin hệ thống (`require_original_admin`, `DEC-076`):** bấm `×` xóa ghi chú 1 chạm ngay trên cột Ghi chú (kể cả `"Không có dữ liệu trong kỳ"` và `"Đã điều chỉnh công: DD/MM"`), bấm trực tiếp mọi cột (`Mã nhân viên`, `Tên nhân viên ✎`, `ID máy`, `Chức vụ`, `Vào/Ra`, `Đi muộn Lần/Phút`, `Vắng mặt`, `Ghi chú`) để sửa/xóa trống/khôi phục tự động qua `AdminEditSheetRowDialog` hoặc sửa chi tiết ngày (`Đi muộn ngày`, `Ghi chú ngày`, ẩn dòng `"Đã điều chỉnh công"`, xóa công) qua `AdminEditDayDialog` và `PersonDetail`; sửa sớm lỗi OWL 3 `useRef` trong `AdminEditSheetRowDialog`.
+- **Kiểm thử DEV/REVIEW (`tp_tanphat_review`, `bf879ae3`):**
+  - Odoo tests: `TestAttendanceAccess` (6/6) + `TestAttendanceAdminDelete` (8/8) + `TestAttendanceAdminSheetEdit` (4/4) = **18/18 PASS, 0 failed, 0 error(s)**.
+  - Playwright E2E (`1366×820` & `390×844`): **7/7 màn hình PASS**, `0` console/page error, `0px` tràn ngang, xóa ghi chú 1 chạm sạch về `—`, sửa full dòng (`3 lần / 45 phút / vắng 1 / ghi chú tùy chỉnh`) + khôi phục tự động sạch, hộp thoại sửa ngày đầy đủ, RBAC nhân viên thường `0` nút sửa/xóa. Xem [ATT_ADMIN_SHEET_EDIT_001_ACCEPTANCE.md](demo/ATT_ADMIN_SHEET_EDIT_001_ACCEPTANCE.md).
+- **Next:** Đóng gói phát hành sạch `rel-20261214-006` trên `main` (nâng duy nhất `tp_hr_attendance`), backup tự động và phát hành lên Production `https://tpdholding.vn`, đối soát công khai + trạng thái VPS và ghi biên nhận.
+
 **CHG-20261214-011 — Gỡ sổ dữ liệu mẫu KD (phương án B, kèm lưu trữ 4 partner mẫu).**
 
 - Đã diễn tập trên `tp_tanphat_test`.
@@ -830,7 +841,7 @@ Xem [nghiệm thu](demo/ANN_ADMIN_003_ACCEPTANCE.md) và [runbook](../ops/runboo
 - **Kho Thiết bị, Yêu cầu Phê duyệt, Văn phòng Số, Công cụ Cá nhân & Bảo mật Admin (`A06` + `A07`: `tp_equipment 20.0.1.7.5`, `tp_request 20.0.2.0.3`, `tp_digital_office 20.0.1.0.3`, `tp_personal_tools 20.0.2.0.3`, `tp_admin_delegation 20.0.2.3.1`):** Đặt `mode="primary"` + `priority="5"` trên `equipment_form`/`category_form` và backfill UUID `tp_qr_token`; chặn xóa đính kèm chéo bản ghi trong `tp_request.delete_attachment`, đồng bộ tệp minh chứng hai chiều giữa Giải trình công ↔ Yêu cầu phê duyệt, hỗ trợ chọn người nhận `'users'`/`'department_members'` tại Quản trị Request và gỡ sạch 3 toast `danger`; bổ sung record rules đối tượng nhận `tp.announcement`, `savepoint()` idempotent khi xác nhận đọc, khóa sửa đầu việc biên bản họp đã ban hành và chuẩn múi giờ `ZoneInfo`; sửa lỗi bus/Store trên `tp_personal_tools` Discuss; mở rộng `DEC-062` (`guards.py`) chặn Admin ủy quyền sửa chéo tài khoản ngân hàng, hợp đồng, học vấn, kỹ năng của Admin khác (kể cả qua lệnh O2M/M2M), bảo vệ khóa bí mật ENTI trong `ProtectedConfig` và sửa dứt điểm `TestFullAdminEquipmentScope`.
 - **Kiểm chứng Toàn diện (`tp_tanphat_test` / 18079):** Kiểm tra tĩnh toàn bộ 20 addons đạt **`360` `.py`, `171` `.xml`, `143` `.js`, `54` `.scss`, `114` file `ruff` (`0` lỗi)**, `git diff --check` `rc=0`; nâng cấp `-u` 20 module trên `tp_tanphat_test` đạt **`rc=0, error_lines=0`**; chạy bộ test tự động Odoo đạt **497/497 PASS (`0 failed, 0 errors`)** trên 16 suite (`tp_hr_attendance` 157, `tp_contract` 81, `tp_admin_delegation` 68, `tp_branding` 34, `tp_web_home` 26, `tp_web_login` 22, `tp_request` 19, `tp_personal_tools` 15, `tp_equipment` 13, `tp_hr_bank` 12, `tp_hr_workspace` 12, `tp_enterprise_governance` 9, `tp_crm_project_bridge` 9, `tp_i18n_vi` 8, `tp_digital_office` 6, `tp_enterprise_ops` 6 — sửa xanh cả 3 test cũ từng đỏ trên `HEAD`); Playwright Live Chromium E2E trên 5 độ phân giải (`1440×900`, `1280×800`, `1024×768`, `390×844`, `360×800`) đạt **`25/25 PASS`, `pageErrorsCount: 0`** với 23 ảnh bằng chứng tại `.local/ui-system-audit/20261127T210000_ICT/evidence/after_test_18079/`. Next: commit/push đúng phạm vi lên `origin/main` và thực thi `.local/ui-system-audit/20261127T210000_ICT/deploy_to_server_pc.py` ngay khi kết nối mạng LAN/VPN tới `server-pc` (`192.168.1.73:22`) thông suốt, sau đó chạy hồi quy trình duyệt công khai trên `https://tpone.tadic.vn`.
 
-Last change: `CHG-20261214-011`
+Last change: `CHG-20261214-012`
 
 ## Lịch sử
 

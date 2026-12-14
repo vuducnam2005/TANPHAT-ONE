@@ -110,6 +110,9 @@ class AttendanceDay(models.Model):
     location_name = fields.Char('Địa điểm', readonly=True)
     location_override = fields.Boolean('Đã chỉnh địa điểm riêng', readonly=True, default=False)
     manual_note = fields.Char('Ghi chú thủ công', readonly=True)
+    note_suppressed = fields.Boolean('Đã xóa ghi chú ngày', readonly=True, default=False)
+    late_override_set = fields.Boolean('Đã chỉnh phút đi muộn ngày', readonly=True, default=False)
+    late_override_minutes = fields.Integer('Phút đi muộn tùy chỉnh', readonly=True, default=0)
     source_updated_at = fields.Datetime('Cập nhật nguồn', readonly=True)
     version = fields.Integer('Phiên bản', readonly=True, default=1)
     session_ids = fields.One2many('tp.hr.attendance.session', 'day_id', 'Phiên vào-ra', readonly=True)
@@ -264,7 +267,7 @@ class AttendanceDay(models.Model):
                 # Only an approved correction may replace a synced day.
                 continue
             if not sessions and not open_correction:
-                if day and not (day.manual_note or '').strip():
+                if day and not (day.manual_note or '').strip() and not day.note_suppressed and not day.late_override_set:
                     day.unlink()
                 continue
             if not day:
