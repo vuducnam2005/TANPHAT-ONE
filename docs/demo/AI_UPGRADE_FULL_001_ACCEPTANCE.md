@@ -68,13 +68,38 @@ Xem chi tiết tại [TP_AI_ASSISTANT_FULL_UPGRADE_001.md](../architecture/TP_AI
 
 ## 4. Biên nhận DEV/REVIEW (`tpone.tadic.vn` / `127.0.0.1:8079`)
 
-_Sẽ cập nhật ngay sau khi deploy DEV và chạy kiểm chứng thực tế trên `tp_tanphat_review`._
+- **Commit / deploy:** `ae9787469ed9c336110f3dfac240241a90f2daf6` trên nhánh `dev` (`scripts/tp_env_ctl.ps1 deploy-dev -Ref origin/dev -Modules tp_enterprise_ops`).
+- **Health & trạng thái module:** `GET http://127.0.0.1:8079/web/health` → **`200`** (`X-TP-Env: dev-review`, `X-TP-Release: ae978746`, `{"status": "pass"}`); `tp_enterprise_ops installed 20.0.2.0.0`, `tp_partner installed 20.0.3.0.1`, `tp_personal_tools installed 20.0.2.4.4`; `database.is_neutralized = True`, `tp_ai.neutralized = True`; log `tp-dev-odoo` `DEV_ERR_COUNT = 0`. *(Lần chờ healthcheck 40s trong script timeout do CPU chia sẻ với container ngoài phạm vi `retail_ai_api` / `condescending_mestorf`, sau đó endpoint ổn định `0.06–0.7s`.)*
+- **Kiểm chứng ORM rollback trên dữ liệu clone thật `tp_tanphat_review`:**
+  - `check_meeting_room_availability`: `status='empty'`, `count=0`, `checked_at='17:57 15/12/2026'` (bản clone DEV có 0 dòng trong `tp_phong_hop`; không dựng dữ liệu giả).
+  - `search_crm_partners`: `status='partial'`, `total_dir=223`, `matched=223`, `returned=20`, `is_partial=True`.
+  - `get_org_chart_information`: `status='ok'`, `depts=12`, `virtual=0`.
+  - `list_company_documents`: `status='ok'`, `total=1`.
+  - Bộ nhớ 4 lớp: tạo `tp.ai.conversation` (`env_mode='dev_review'`, `summary_version=0`) + `tp.ai.message.search_folded='hello dev verify'` rồi `env.cr.rollback()`.
+- **Static & asset note (báo cáo trung thực):** SHA-256 source mount trên `C:\Projects\TANPHAT-ONE\custom_addons\tp_enterprise_ops\static\src\ai\` khớp `ae978746` (`ai_assistant_service.js` `921F8994…`, `ai_drawer.scss` `8C1990A9…`). Yêu cầu biên dịch lạnh `web.assets_web.css` trên bind-mount NTFS của `tp-dev-odoo` vượt timeout `240s` do tải CPU container ngoài phạm vi; bundle đã biên dịch được kiểm chứng đầy đủ cả cục bộ (`tp_tanphat_test` + Playwright E2E) và trực tiếp trên Production (`https://tpdholding.vn`).
 
 ---
 
 ## 5. Biên nhận Production (`https://tpdholding.vn`, `rel-20261215-001`) & Gateway thật `tp-9router`
 
-_Sẽ cập nhật ngay sau khi phát hành `rel-20261215-001` (ủy quyền `USER-STANDING-20261208-TPD-AUTO`), đối soát dữ liệu và kiểm thử trực tiếp 2 lượt qua `tp-9router`._
+- **Phát hành & căn cứ ủy quyền:** tag `rel-20261215-001`, commit `main` `2cdade60fc5b604ed78c1fea63f68ed589dbfa99` (cây `custom_addons/tp_enterprise_ops` trùng khớp `dev ae978746`, `0` dòng diff), archive SHA-256 `F8F37D18F8955D4188A3E67D568C901F9D84E3A2629C9937BD874495703358DB`, image bất biến `tanphat-one-prod:rel-20261215-001` (`f1b5b8f7d371`), căn cứ ủy quyền **`USER-STANDING-20261208-TPD-AUTO`**.
+- **Backup tự động trước nâng cấp:** `C:\TANPHAT-backups\prod-env\20261215T182042` (`dump_bytes=11,120,042`, `dump_sha256=EECAB97B27F547377268F04249EC6F14F0AAF52AF43988F9153B52B675D12A53`, `toc_lines=17,694`, `filestore_sha256=60ED370799B1E393E9E22381F907535ABE27CED40AEEEB5094E61D1D160938E3`, `pause_seconds=161.88`).
+- **Nâng cấp schema:** duy nhất `-u tp_enterprise_ops` (`20.0.1.3.0` → `20.0.2.0.0`, `2.81s`, `965` queries, `Prepare computation of tp.ai.message.search_folded in 12 records`), `0 ERROR/CRITICAL`; `database.is_neutralized=False`, `tp_ai.neutralized=False`; thiếu `0` cột trên `tp_hoi_thoai_tro_ly_ai`, `tp_tin_nhan_tro_ly_ai`, `tp_nhat_ky_tro_ly_ai`.
+- **Kiểm công khai & warm bundle trên `https://tpdholding.vn`:**
+  - `GET /web/health` → `200` (`X-TP-Env: production`, `X-TP-Release: 2cdade60`, `{"status": "pass"}`).
+  - `GET /dang-nhap` → `200` (`10,525` B).
+  - `GET /web/assets/e069413/web.assets_web.min.css` → `200` (`2,243,222` B, `tp-ai-context-bar=True`).
+  - `GET /web/assets/e4ccfa2/web.assets_web.min.js` → `200` (`10,804,776` B, `loadOlderMessages=True`, `tp-ai-context-bar=True`).
+  - Log `tp-prod-odoo` 15 phút gần nhất: `PROD_ERR_COUNT=0`.
+- **Kiểm chứng Gateway thật `tp-9router` & hội thoại 2 lượt sống trên Production (không tạo dữ liệu nghiệp vụ giả, đã xóa hội thoại tạm):**
+  - `tp_test_ai_gateway()`: `ok=True`, `http_status=200`, `requested_model='gemini/gemini-3.5-flash-lite'`, `response_model='gemini-3.5-flash-lite'`, `duration_ms=2003`.
+  - Lượt 1 (`"Phòng họp hôm nay còn trống không?"`): `turn_status='done'`, `data_checked=True`, `checked_at='18:52 15/12/2026'`, `context_badge='Phòng họp VP · 15/12/2026'`, gọi thật `check_meeting_room_availability`, trả đúng dữ liệu phòng họp thật `Phòng họp VP (PH1, 30 chỗ, Tầng 4, trống 07:00–21:00)`, citations `["Xem lịch phòng họp (15/12/2026)", "Mở Lịch làm việc"]`.
+  - Lượt 2 (`"Nếu ngày mai thì sao?"`): `turn_status='done'`, `data_checked=True`, `checked_at='18:52 15/12/2026'`, `context_badge='Phòng họp VP · 16/12/2026'`, giữ đúng ngữ cảnh phòng và chuyển sang `16/12/2026`, citations `["Xem lịch phòng họp (16/12/2026)", "Mở Lịch làm việc"]`.
+  - Audit log (`tp_nhat_ky_tro_ly_ai` ID `69–73`): `access_result='ok'`, `success=True`, `2003–2922 ms`.
+  - Đã xóa sạch các hội thoại tạm kiểm thử (`id=42, 43`) qua `tp_delete_history`.
+- **Đối soát số dòng dữ liệu (`tp_tanphat_dev`, trước → sau):** `calendar_event 4→4`, `hr_employee 52→52`, `maintenance_equipment 57→57`, `project_task 51→51`, `res_partner 393→393`, `tp_hoi_thoai_tro_ly_ai 3→3`, `tp_tin_nhan_tro_ly_ai 12→12`, `tp_phong_hop 1→1`, `tp_thong_bao 1→1`, `tp_yeu_cau 43→43`, `tp_nhat_ky_tro_ly_ai 43→48` (+5 dòng audit kiểm thử gateway + 2 lượt). **`0` mất mát dữ liệu.**
+- **Hạ tầng bảo vệ (đọc trước → sau):** `Enti (12388)`, `ServerWatchdog (7696)`, `cloudflared (3368/4148)`, `vmms (2272)`, `vmwp (4760/13176)` giữ nguyên PID/StartTime; `tp-9router` (`Up 4 days healthy`), `retail_ai_*`, `tp-postgres`, `tp-dev-postgres`, `tp-dev-odoo` đều `healthy`; `9router` máy cá nhân `localhost:20128` trả `HTTP 307`; `C:` trống `35.94 → 34.70 GB`, `D:` trống `33.52 GB`. *(Lưu ý: `ssh` không nâng quyền nên không gọi `Get-VM`, chỉ kiểm tra tiến trình chỉ đọc `vmms`/`vmwp`.)*
+- **Rollback:** ứng dụng về `rel-20261214-006` (`tp_env_ctl.ps1 rollback -Target prod -Mode app -ToRelease rel-20261214-006`); dữ liệu có backup `C:\TANPHAT-backups\prod-env\20261215T182042`.
 
 ---
 

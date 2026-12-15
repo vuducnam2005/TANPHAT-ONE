@@ -1,5 +1,10 @@
 # TPD Holding — Nhật ký thay đổi
 
+## CHG-20261215-002 — 2026-12-15 — Biên nhận phát hành DEV `ae978746` & Production `rel-20261215-001 / 2cdade60` (`AI-UPGRADE-FULL-001`)
+
+- **DEV (`127.0.0.1:8079`, `tp_tanphat_review`, `ae978746`):** `health=200` (`dev-review`), `tp_enterprise_ops 20.0.2.0.0 installed`, `is_neutralized=True`, `DEV_ERR_COUNT=0`, ORM rollback PASS (`CRM=223 partial`, `ORG=12`, `DOCS=1`, `ROOMS=empty`, 4-layer memory). Cold compile CSS trên bind-mount NTFS vượt `240s` do tải CPU ngoài phạm vi; bundle đã kiểm trực tiếp trên local & Production.
+- **Production (`https://tpdholding.vn`, `rel-20261215-001 / 2cdade60`, `USER-STANDING-20261208-TPD-AUTO`):** backup `C:\TANPHAT-backups\prod-env\20261215T182042` (`11,120,042` B, SHA-256 `EECAB97B…D12A53`, `17,694` TOC), image `tanphat-one-prod:rel-20261215-001` (`f1b5b8f7d371`), `-u tp_enterprise_ops` `2.81s`, `PROD_ERR_COUNT=0`, warm CSS/JS `200` (`tp-ai-context-bar=True`, `loadOlderMessages=True`); live `tp-9router` (`gemini/gemini-3.5-flash-lite`) `HTTP 200` (`2003 ms`) + 2 lượt thật (`Phòng họp VP · 15/12/2026` → `16/12/2026`, `2124–2922 ms`, `data_checked=True`, 2 citations, đã xóa hội thoại tạm); `0` mất mát dữ liệu (`tp_hoi_thoai_tro_ly_ai 3→3`, `tp_tin_nhan_tro_ly_ai 12→12`, `tp_nhat_ky_tro_ly_ai 43→48`); hạ tầng bảo vệ nguyên PID (`C:` trống `34.70 GB`, laptop `9router` `HTTP 307`). Xem [AI_UPGRADE_FULL_001_ACCEPTANCE.md](demo/AI_UPGRADE_FULL_001_ACCEPTANCE.md).
+
 ## CHG-20261215-001 — 2026-12-15 — Nâng cấp Trợ lý AI TPD Holding (`AI-UPGRADE-FULL-001`, `tp_enterprise_ops 20.0.2.0.0`, `rel-20261215-001`)
 
 - **Phạm vi:** kết nối đầy đủ tính năng đã phát hành (nhóm A–I theo `release_registry.py`), kiểm tra phòng họp tái sử dụng logic đặt phòng thật và bảo vệ riêng tư, bộ nhớ hội thoại 4 lớp + trạng thái ngữ cảnh có cấu trúc kiểm quyền LIVE ở mọi lớp (`models/ai_memory.py`, `models/ai_tools_office_crm.py`, `models/ai_tools.py`, `models/ai_assistant.py`, `models/ai_config.py`), cập nhật giao diện OWL (`static/src/ai/`), giữ nguyên bảng tiếng Việt hiện có; sửa lỗi NLP tiếng Việt (`"hom nay"`, `"tôi"`, `"đổi sang"`, `"Phòng họp Mai hôm nay"`).
