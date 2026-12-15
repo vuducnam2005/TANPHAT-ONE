@@ -369,7 +369,7 @@ class TestAiAnswerScope001(TransactionCase):
             del_dec68 = self.env['tp.ai.assistant'].with_user(self.user_del).tp_send_message(
                 False, 'Sửa trực tiếp giờ công hôm qua cho nhân viên Trần Nhân Viên thành 08:00', 'attendance', {}, 'sc_dec68_del',
             )
-            self.assertIn('chỉ Admin gốc', del_dec68['assistant_message']['content'])
+            self.assertIn('chỉ Admin hệ thống', del_dec68['assistant_message']['content'])
             orig_dec68 = self.env['tp.ai.assistant'].with_user(self.admin).tp_send_message(
                 False, 'Sửa trực tiếp giờ công hôm qua cho nhân viên Trần Nhân Viên thành 08:00', 'attendance', {}, 'sc_dec68_orig',
             )

@@ -1,13 +1,13 @@
 {
   "schema_version": 1,
   "scope_version": 1,
-  "updated_at": "2026-12-14T11:28:43.182537+00:00",
-  "last_change_id": "CHG-20261214-012",
-  "code_digest": "52b294f58c2b5ff6addcf67df2688cd51cd68b599bd4c3a2fc0e3b9ff4fb5e1d",
-  "code_file_count": 1071,
+  "updated_at": "2026-12-15T10:51:24.009622+00:00",
+  "last_change_id": "CHG-20261215-001",
+  "code_digest": "86ebfee5feeb0a998eaef0d7b8ad444f705cdddfe83dbb7c82fab4535338bd1a",
+  "code_file_count": 1074,
   "documentation": {
-    "docs/PROJECT_STATUS.md": "9e0341745a251b7e39c32db70c00a5e1b32bd84e51e96f258c590ef72177d1b1",
-    "docs/CHANGELOG.md": "c84f354bd47b1325961b79b3b8bdf49e0b965246cbd77ae86bd7842d42456a8e",
+    "docs/PROJECT_STATUS.md": "08b410515b945c0e76789e19d4ca277a824c28e51579a958896c796cd2868fc6",
+    "docs/CHANGELOG.md": "c781484b333f7c24959c4c3329782533349c80f23a5e741cb20a61a282f9e3d7",
     "AGENTS.md": "eb518037e41db38cc7925b0ed2123f4539f36714bfd1f7a93fa1dd9a82b32124",
     "README_TANPHAT.md": "405fa341eb32b5cfa3d590f5ba8c68dc181026c7cfc2a851dbfd37fb27bc9bf2",
     "docs/AI_CHANGE_WORKFLOW.md": "4ddfe38288530a0998e9e298d567046a8365281eb59d3c5f0cb7573d3949992d",
@@ -20,6 +20,6 @@
     "docs/architecture/TP_PRODUCT_NAMING.md": "fee6aa742efdf781e2aa78ae3110630aac25b36e179b650dbe330e0577636e5c"
   },
   "reported_checks": [
-    "DEV Odoo tests 18/18 PASS (TestAttendanceAccess+TestAttendanceAdminDelete+TestAttendanceAdminSheetEdit) + DEV Playwright E2E 7/7 PASS 0 errors 0px overflow"
+    "py_compile+ruff+xml+scss+node_check+geometry(5/5)=PASS; odoo-tests(tp_tanphat_test,5_suites)=25/25_PASS(0_fail,0_err,30.49s,22630q); playwright_e2e(1440x900,390x844)=PASS(0_err,0px_overflow)"
   ]
 }

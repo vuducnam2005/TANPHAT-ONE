@@ -1,5 +1,10 @@
 # TPD Holding — Nhật ký thay đổi
 
+## CHG-20261215-001 — 2026-12-15 — Nâng cấp Trợ lý AI TPD Holding (`AI-UPGRADE-FULL-001`, `tp_enterprise_ops 20.0.2.0.0`, `rel-20261215-001`)
+
+- **Phạm vi:** kết nối đầy đủ tính năng đã phát hành (nhóm A–I theo `release_registry.py`), kiểm tra phòng họp tái sử dụng logic đặt phòng thật và bảo vệ riêng tư, bộ nhớ hội thoại 4 lớp + trạng thái ngữ cảnh có cấu trúc kiểm quyền LIVE ở mọi lớp (`models/ai_memory.py`, `models/ai_tools_office_crm.py`, `models/ai_tools.py`, `models/ai_assistant.py`, `models/ai_config.py`), cập nhật giao diện OWL (`static/src/ai/`), giữ nguyên bảng tiếng Việt hiện có; sửa lỗi NLP tiếng Việt (`"hom nay"`, `"tôi"`, `"đổi sang"`, `"Phòng họp Mai hôm nay"`).
+- **Kiểm tra:** static (`py_compile`, `ruff`, XML, SCSS, `node --check`, geometry `5/5`) PASS; 5 bộ Odoo tests trên `tp_tanphat_test` **`0 failed, 0 error(s) of 25 tests`** (`30.49s`, `22630` queries, gồm 42 lượt, RBAC thu hồi, phòng họp, CRM, đọc tệp đính kèm, prompt injection); Playwright E2E desktop `1440×900` & mobile `390×844` PASS (`0` lỗi console/page, `0px` tràn ngang). Xem [AI_UPGRADE_FULL_001_ACCEPTANCE.md](demo/AI_UPGRADE_FULL_001_ACCEPTANCE.md).
+
 ## CHG-20261214-012 — 2026-12-14 — ATT-ADMIN-SHEET-EDIT-001: Chỉnh sửa full bảng chấm công & xóa ghi chú cho Admin tối cao / Admin hệ thống (`tp_hr_attendance 20.0.5.3.0`)
 
 - **Backend (`tp_hr_attendance 20.0.5.3.0`):**

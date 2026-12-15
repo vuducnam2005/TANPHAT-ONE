@@ -137,7 +137,7 @@
                         <select
                             class="tp-ai-conv-select"
                             aria-label="Chọn cuộc trò chuyện trước đó"
-                            t-att-disabled="this.s.loading || this.s.sending || !this.s.conversations.length"
+                            t-att-disabled="this.s.loading || !this.s.conversations.length"
                             t-on-change="this.onConversationChange"
                         >
                             <option t-if="!this.s.conversations.length" value="">Phiên hội thoại mới</option>
@@ -152,7 +152,7 @@
                             class="tp-ai-tool-btn"
                             title="Cuộc trò chuyện mới"
                             aria-label="Cuộc trò chuyện mới"
-                            t-att-disabled="this.s.loading || this.s.sending"
+                            t-att-disabled="this.s.loading"
                             t-on-click="() => this.ai.startNewConversation()"
                         >
                             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -181,6 +181,11 @@
                         </button>
                     </div>
                 </div>
+            </div>
+
+            <div t-if="this.s.contextBadge" class="tp-ai-context-bar" role="status">
+                <span class="tp-ai-context-label">Đang trao đổi:</span>
+                <span class="tp-ai-context-val" t-out="this.s.contextBadge"/>
             </div>
 
             <div t-if="this.s.confirmDeleteId" class="tp-ai-confirm-bar" role="alert">
@@ -233,12 +238,26 @@
                         </div>
                     </div>
 
+                    <div t-if="this.s.hasMoreOlder and this.s.messages.length" class="tp-ai-load-older-wrap">
+                        <button
+                            type="button"
+                            class="tp-ai-load-older-btn"
+                            t-att-disabled="this.s.loadingOlder"
+                            t-on-click="this.loadOlder"
+                        >
+                            <t t-out="this.s.loadingOlder ? 'Đang tải tin nhắn cũ...' : 'Tải tin nhắn cũ hơn'"/>
+                        </button>
+                    </div>
+
                     <t t-foreach="this.s.messages" t-as="msg" t-key="msg.id">
                         <div t-attf-class="tp-ai-msg is-#{msg.role}">
                             <div class="tp-ai-msg-meta">
                                 <span t-if="msg.role === 'assistant'" class="tp-ai-msg-dot" aria-hidden="true"/>
                                 <span t-out="msg.role === 'user' ? 'Bạn' : 'Trợ lý AI TPD Holding'"/>
                                 <span t-if="msg.created_at" class="tp-ai-msg-time" t-out="msg.created_at"/>
+                                <span t-if="msg.role === 'assistant' and msg.data_checked and msg.checked_at" class="tp-ai-checked-pill">
+                                    Đã kiểm tra <t t-out="msg.checked_at"/>
+                                </span>
                             </div>
                             <div class="tp-ai-bubble">
                                 <t t-foreach="this.blocksFor(msg.content)" t-as="blk" t-key="blk_index">
@@ -556,6 +575,7 @@
                                         <th>Model yêu cầu</th>
                                         <th>Phản hồi</th>
                                         <th>ms</th>
+                                        <th>Quyền</th>
                                         <th>Kết quả</th>
                                     </tr>
                                 </thead>
@@ -568,6 +588,7 @@
                                             <td t-out="log.requested_model"/>
                                             <td t-out="log.response_model"/>
                                             <td t-out="log.duration_ms"/>
+                                            <td t-out="log.access_result || 'ok'"/>
                                             <td t-out="log.success ? 'OK' : log.error_code"/>
                                         </tr>
                                     </t>

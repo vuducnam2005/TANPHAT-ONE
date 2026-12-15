@@ -237,6 +237,8 @@ export class TpAiChatPanel extends Component {
         this.ai = useService("tp_ai_assistant");
         this.dialog = useService("dialog");
         this.lastScrolledCount = 0;
+        this.lastTailId = null;
+        this.preserveScrollAnchor = null;
 
         onMounted(() => {
             if (this.props.embedded && this.props.surface) {
@@ -256,14 +258,29 @@ export class TpAiChatPanel extends Component {
 
         useEffect(
             () => {
-                const count = this.ai.state.messages.length;
+                const msgs = this.ai.state.messages || [];
+                const count = msgs.length;
+                const tailId = count ? msgs[count - 1]?.id : null;
                 const threadEl = this.threadRef();
-                if (count !== this.lastScrolledCount && threadEl) {
+                if (!threadEl) {
+                    return;
+                }
+                if (this.preserveScrollAnchor) {
+                    const { prevScrollHeight, prevScrollTop } = this.preserveScrollAnchor;
+                    this.preserveScrollAnchor = null;
+                    const delta = threadEl.scrollHeight - prevScrollHeight;
+                    threadEl.scrollTop = Math.max(0, prevScrollTop + delta);
                     this.lastScrolledCount = count;
+                    this.lastTailId = tailId;
+                    return;
+                }
+                if (count !== this.lastScrolledCount || tailId !== this.lastTailId) {
+                    this.lastScrolledCount = count;
+                    this.lastTailId = tailId;
                     threadEl.scrollTop = threadEl.scrollHeight;
                 }
             },
-            () => [this.ai.state.messages.length, this.ai.state.sending]
+            () => [this.ai.state.messages.length, this.ai.state.messages[this.ai.state.messages.length - 1]?.id, this.ai.state.sending]
         );
     }
 
@@ -314,6 +331,20 @@ export class TpAiChatPanel extends Component {
             return "Nhập câu hỏi…";
         }
         return this.s.bootstrap?.composer_placeholder || "Hỏi thông tin của bạn, cơ cấu phòng ban, thông báo hoặc kiến thức chung...";
+    }
+
+    async loadOlder() {
+        const threadEl = this.threadRef();
+        if (threadEl) {
+            this.preserveScrollAnchor = {
+                prevScrollHeight: threadEl.scrollHeight,
+                prevScrollTop: threadEl.scrollTop,
+            };
+        }
+        const res = await this.ai.loadOlderMessages();
+        if (!res?.prependedCount) {
+            this.preserveScrollAnchor = null;
+        }
     }
 
     retryForAssistantMsg(msgIndex) {

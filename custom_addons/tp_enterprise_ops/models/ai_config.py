@@ -179,6 +179,7 @@ class TpAiAuditLog(models.Model):
     http_status = fields.Integer('Mã trạng thái HTTP', readonly=True)
     duration_ms = fields.Integer('Thời gian phản hồi (ms)', readonly=True)
     tool_names = fields.Char('Công cụ đã gọi', readonly=True)
+    access_result = fields.Char('Kết quả kiểm quyền', readonly=True)
     success = fields.Boolean('Thành công', readonly=True, default=False)
     error_code = fields.Char('Mã lỗi chuẩn hóa', readonly=True)
     prompt_tokens = fields.Integer('Prompt tokens', readonly=True)
@@ -276,6 +277,9 @@ class TpAiAssistantConfig(models.AbstractModel):
         target = (user or self.env.user).sudo().with_context(active_test=False)
         if not target or not target.active or target.share:
             return False
+        # Also support co-equal System Admin check via DEC-076 (`_tp_is_system_admin` / `group_original_admin`).
+        if hasattr(target, '_tp_is_system_admin'):
+            return bool(target._tp_is_system_admin())
         if hasattr(target, '_tp_is_original_admin'):
             return bool(target._tp_is_original_admin())
         return False
@@ -370,7 +374,7 @@ class TpAiAssistantConfig(models.AbstractModel):
     @api.model
     def _tp_log_ai_audit(self, *, request_id, surface, requested_model, response_model, fallback_used,
                          attempt_count, http_status, duration_ms, tool_names, success, error_code,
-                         prompt_tokens=0, completion_tokens=0):
+                         prompt_tokens=0, completion_tokens=0, access_result='ok'):
         """Record minimal non-PII diagnostic entry under su(); never fail business flow on audit hiccup."""
         try:
             self.env['tp.ai.audit.log'].sudo().create({
@@ -385,6 +389,7 @@ class TpAiAssistantConfig(models.AbstractModel):
                 'http_status': int(http_status or 0),
                 'duration_ms': int(duration_ms or 0),
                 'tool_names': ', '.join(sorted(set(tool_names or [])))[:200],
+                'access_result': (access_result or 'ok')[:32],
                 'success': bool(success),
                 'error_code': (error_code or '')[:64],
                 'prompt_tokens': int(prompt_tokens or 0),
@@ -455,6 +460,7 @@ class TpAiAssistantConfig(models.AbstractModel):
                     'http_status': row.http_status,
                     'duration_ms': row.duration_ms,
                     'tool_names': row.tool_names or '',
+                    'access_result': row.access_result or 'ok',
                     'success': bool(row.success),
                     'error_code': row.error_code or '',
                 }

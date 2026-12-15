@@ -1,5 +1,19 @@
 # TPD Holding — Trạng thái dự án
 
+**CHG-20261215-001 — AI-UPGRADE-FULL-001: Nâng cấp Trợ lý AI TPD Holding (`tp_enterprise_ops 20.0.2.0.0`) — IMPLEMENTED & VERIFIED LOCAL (đóng gói `rel-20261215-001` trên `main`).**
+
+- **Phạm vi (`custom_addons/tp_enterprise_ops` `20.0.1.3.0` → `20.0.2.0.0`, phụ thuộc bổ sung `tp_partner`, `tp_personal_tools`):**
+  - **Tra cứu sâu toàn bộ tính năng đã phát hành (nhóm A–I)** qua các tool backend có cấu trúc, luôn kèm `status` (`ok`/`empty`/`forbidden`/`unreleased`/`unconnected`/`error`/`partial`), `checked_at`, tổng thật & phân trang chính xác, JSON luôn hợp lệ (không cắt giữa chuỗi), kiểm quyền `DEC-076` & `release_registry.py` (`production=False` khóa cứng `status='unreleased'`).
+  - **Phòng họp bắt buộc (mục 4):** tái sử dụng `tp.meeting.room` (`_tp_busy_by_room`, `_tp_board_item`, `_tp_suggestions`) và `calendar.event._tp_find_room_conflict`; chặn lịch riêng tư nhưng ẩn tiêu đề/người họp; hỗ trợ cả ngày, qua đêm, lặp, hủy, tiếp giáp, đồng thời `tp_room_book`, cuộn ngày qua nửa đêm.
+  - **Bộ nhớ hội thoại 4 lớp + Trạng thái ngữ cảnh có cấu trúc (`models/ai_memory.py`):** lưu trên bảng tiếng Việt hiện có (`tp_hoi_thoai_tro_ly_ai`, `tp_tin_nhan_tro_ly_ai`, `tp_nhat_ky_tro_ly_ai`), Lớp 2 ngân sách `4500` token, Lớp 3 tóm tắt tích lũy CAS không giữ khóa DB khi gọi LLM, Lớp 4 truy hồi tin gốc trong hội thoại, kiểm quyền LIVE ở cả 4 lớp + `context_badge` + `user_corrections`, xóa sạch khi `tp_delete_history`.
+  - **Giao diện OWL (`static/src/ai/`):** thanh ngữ cảnh `.tp-ai-context-bar`, tải tin cũ giữ vị trí cuộn, nhãn `.tp-ai-checked-pill` chỉ hiện khi `data_checked && checked_at`, `ensureSessionBoundary()`, đồng bộ `BroadcastChannel`, cột `Quyền` trong hộp thoại cấu hình Admin hệ thống.
+  - **Sửa lỗi thực tế phát hiện qua E2E Playwright:** `_ROOM_STOP_WORDS` chặn `"hom nay"` bị nhận làm tên phòng (giữ nguyên `"Phòng họp Mai"`), `_detect_part_of_day` chặn `"tôi"`/`"đổi sang"` bị nhận nhầm buổi tối/sáng, regex lookbehind `(?<!phong\s)(?<!hop\s)\bmai\b` giữ đúng `date='today'` cho `"Phòng họp Mai hôm nay..."`.
+- **Kiểm thử local (`tp_tanphat_test`):**
+  - Static: `py_compile`, `ruff --select F,E9,B,E7`, XML, `libsass`, `node --check` x4, `test_ai_launcher_geometry.mjs` `5/5` PASS.
+  - Odoo tests (mock LLM + DB/RBAC/memory thật): `TestAiFullUpgrade001` + `TestAiAnswerScope001` + `TestAiAssistantHrAttendance` + `TestAiPolicy001` + `TestEnterprise18Cases` = **`0 failed, 0 error(s) of 25 tests`** (`30.49s`, `22630` queries).
+  - Playwright E2E desktop (`1440×900`) & mobile (`390×844`): PASS (`0` lỗi console/page, `0px` tràn ngang, `0` rò rỉ chuỗi kỹ thuật). Xem [AI_UPGRADE_FULL_001_ACCEPTANCE.md](demo/AI_UPGRADE_FULL_001_ACCEPTANCE.md) & [TP_AI_ASSISTANT_FULL_UPGRADE_001.md](architecture/TP_AI_ASSISTANT_FULL_UPGRADE_001.md).
+- **Next:** Phát hành `rel-20261215-001` lên Production (`USER-STANDING-20261208-TPD-AUTO`), kiểm trực tiếp `https://tpdholding.vn` + gateway thật `tp-9router` và ghi biên nhận.
+
 **CHG-20261214-012 — ATT-ADMIN-SHEET-EDIT-001: Chỉnh sửa full mọi cột & xóa ghi chú Bảng chấm công cho Admin tối cao / Admin hệ thống — IMPLEMENTED & VERIFIED ON DEV (`bf879ae3`).**
 
 - **Phạm vi (`tp_hr_attendance 20.0.5.3.0`):**
@@ -841,7 +855,7 @@ Xem [nghiệm thu](demo/ANN_ADMIN_003_ACCEPTANCE.md) và [runbook](../ops/runboo
 - **Kho Thiết bị, Yêu cầu Phê duyệt, Văn phòng Số, Công cụ Cá nhân & Bảo mật Admin (`A06` + `A07`: `tp_equipment 20.0.1.7.5`, `tp_request 20.0.2.0.3`, `tp_digital_office 20.0.1.0.3`, `tp_personal_tools 20.0.2.0.3`, `tp_admin_delegation 20.0.2.3.1`):** Đặt `mode="primary"` + `priority="5"` trên `equipment_form`/`category_form` và backfill UUID `tp_qr_token`; chặn xóa đính kèm chéo bản ghi trong `tp_request.delete_attachment`, đồng bộ tệp minh chứng hai chiều giữa Giải trình công ↔ Yêu cầu phê duyệt, hỗ trợ chọn người nhận `'users'`/`'department_members'` tại Quản trị Request và gỡ sạch 3 toast `danger`; bổ sung record rules đối tượng nhận `tp.announcement`, `savepoint()` idempotent khi xác nhận đọc, khóa sửa đầu việc biên bản họp đã ban hành và chuẩn múi giờ `ZoneInfo`; sửa lỗi bus/Store trên `tp_personal_tools` Discuss; mở rộng `DEC-062` (`guards.py`) chặn Admin ủy quyền sửa chéo tài khoản ngân hàng, hợp đồng, học vấn, kỹ năng của Admin khác (kể cả qua lệnh O2M/M2M), bảo vệ khóa bí mật ENTI trong `ProtectedConfig` và sửa dứt điểm `TestFullAdminEquipmentScope`.
 - **Kiểm chứng Toàn diện (`tp_tanphat_test` / 18079):** Kiểm tra tĩnh toàn bộ 20 addons đạt **`360` `.py`, `171` `.xml`, `143` `.js`, `54` `.scss`, `114` file `ruff` (`0` lỗi)**, `git diff --check` `rc=0`; nâng cấp `-u` 20 module trên `tp_tanphat_test` đạt **`rc=0, error_lines=0`**; chạy bộ test tự động Odoo đạt **497/497 PASS (`0 failed, 0 errors`)** trên 16 suite (`tp_hr_attendance` 157, `tp_contract` 81, `tp_admin_delegation` 68, `tp_branding` 34, `tp_web_home` 26, `tp_web_login` 22, `tp_request` 19, `tp_personal_tools` 15, `tp_equipment` 13, `tp_hr_bank` 12, `tp_hr_workspace` 12, `tp_enterprise_governance` 9, `tp_crm_project_bridge` 9, `tp_i18n_vi` 8, `tp_digital_office` 6, `tp_enterprise_ops` 6 — sửa xanh cả 3 test cũ từng đỏ trên `HEAD`); Playwright Live Chromium E2E trên 5 độ phân giải (`1440×900`, `1280×800`, `1024×768`, `390×844`, `360×800`) đạt **`25/25 PASS`, `pageErrorsCount: 0`** với 23 ảnh bằng chứng tại `.local/ui-system-audit/20261127T210000_ICT/evidence/after_test_18079/`. Next: commit/push đúng phạm vi lên `origin/main` và thực thi `.local/ui-system-audit/20261127T210000_ICT/deploy_to_server_pc.py` ngay khi kết nối mạng LAN/VPN tới `server-pc` (`192.168.1.73:22`) thông suốt, sau đó chạy hồi quy trình duyệt công khai trên `https://tpone.tadic.vn`.
 
-Last change: `CHG-20261214-012`
+Last change: `CHG-20261215-001`
 
 ## Lịch sử
 
