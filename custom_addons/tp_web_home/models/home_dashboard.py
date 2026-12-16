@@ -2341,7 +2341,10 @@ class TpHomeSession(models.AbstractModel):
                 result["tp_home_is_admin"] = bool(user._tp_home_is_full_admin())
                 has_delegation = getattr(user, "_tp_has_admin_delegation", None)
                 result["tp_home_is_delegated"] = bool(has_delegation()) if callable(has_delegation) else False
+                can_edit_fn = getattr(user, "_tp_home_can_edit_layout", None)
+                result["tp_home_can_edit_layout"] = bool(can_edit_fn()) if callable(can_edit_fn) else False
             except (AccessError, AttributeError):
                 result["tp_home_is_admin"] = bool(user.has_group("base.group_system"))
                 result["tp_home_is_delegated"] = False
+                result["tp_home_can_edit_layout"] = False
         return result

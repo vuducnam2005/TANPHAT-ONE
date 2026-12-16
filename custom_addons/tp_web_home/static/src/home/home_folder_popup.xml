@@ -1,0 +1,162 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+    <t t-name="tp_web_home.TpHomeFolderPopup">
+        <div t-if="this.props.folder"
+             class="tp-folder-popup-backdrop"
+             t-on-click="() => this.props.onClose()">
+            <section class="tp-folder-popup-card"
+                     role="dialog"
+                     aria-modal="true"
+                     aria-labelledby="tp_folder_popup_title"
+                     t-ref="this.panelRef"
+                     t-att-data-palette="this.props.folder.palette || 'office'"
+                     t-att-data-edit-mode="this.props.editMode ? '1' : '0'"
+                     t-attf-style="transform-origin: {{this.transformOrigin()}};"
+                     t-on-click.stop="">
+                <header class="tp-folder-popup-head">
+                    <div class="tp-folder-popup-head-left">
+                        <span class="tp-folder-popup-badge-icon" aria-hidden="true">
+                            <t t-call="tp_web_home.AdminIcon" icon="this.props.folder.gridIcon || 'folder'"/>
+                        </span>
+                        <div class="tp-folder-popup-title-wrap">
+                            <t t-if="this.props.editMode">
+                                <input type="text"
+                                       id="tp_folder_popup_title"
+                                       class="tp-folder-name-input"
+                                       maxlength="60"
+                                       aria-label="Tên nhóm ứng dụng"
+                                       t-att-value="this.nameDraft()"
+                                       t-on-input="this.onNameInput"
+                                       t-on-blur="this.onCommitName"
+                                       t-on-keydown="this.onNameKeydown"/>
+                            </t>
+                            <h2 t-else="" id="tp_folder_popup_title" class="tp-folder-popup-title" t-out="this.props.folder.displayLabel"/>
+                            <span class="tp-folder-popup-count" t-out="this.props.folder.visibleCount + ' ứng dụng'"/>
+                        </div>
+                    </div>
+                    <div class="tp-folder-popup-head-actions">
+                        <button t-if="this.props.editMode"
+                                type="button"
+                                class="tp-edit-chip-btn"
+                                title="Thêm ứng dụng vào nhóm"
+                                t-on-click="() => this.props.onOpenAddToFolder?.(this.props.folder.id)">
+                            <span>+ Thêm</span>
+                        </button>
+                        <button t-if="this.props.editMode"
+                                type="button"
+                                class="tp-edit-chip-btn"
+                                title="Tùy chỉnh biểu tượng, màu, kích thước nhóm"
+                                t-on-click="() => this.props.onOpenFolderInspector?.(this.props.folder)">
+                            <span>Tùy chỉnh</span>
+                        </button>
+                        <button type="button"
+                                class="o_tp_web_home_panel_close"
+                                title="Đóng nhóm"
+                                aria-label="Đóng nhóm"
+                                t-ref="this.closeBtnRef"
+                                t-on-click="() => this.props.onClose()">
+                            <svg class="tp-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+                        </button>
+                    </div>
+                </header>
+
+                <InlineErrors t-if="this.nameErrors().length" errors="this.nameErrors()"/>
+
+                <div t-if="this.props.editMode and this.confirmDissolve()" class="tp-folder-dissolve-confirm" role="alert">
+                    <p>
+                        Giải tán nhóm <strong t-out="this.props.folder.displayLabel"/> sẽ đưa
+                        <strong t-out="this.props.folder.children.length"/> ứng dụng con ra lưới chính.
+                        Không xóa ứng dụng hay dữ liệu nghiệp vụ và có thể hoàn tác.
+                    </p>
+                    <div class="tp-folder-dissolve-actions">
+                        <button type="button" class="tp-edit-btn tp-edit-btn-ghost" t-on-click="() => this.confirmDissolve.set(false)">Hủy</button>
+                        <button type="button" class="tp-edit-btn tp-edit-btn-danger" t-on-click="this.onConfirmDissolveClick">Xác nhận giải tán</button>
+                    </div>
+                </div>
+
+                <div class="tp-folder-popup-body"
+                     t-att-data-folder-grid-id="this.props.folder.id">
+                    <div t-if="this.props.folder.children.length" class="tp-folder-children-grid">
+                        <t t-foreach="this.props.folder.children" t-as="child" t-key="child.id">
+                            <div t-attf-class="tp-folder-child-card {{this.props.draggingItemId === child.id ? 'is-drag-source' : ''}} {{child.unavailable ? 'is-unavailable' : ''}}"
+                                 t-att-data-folder-child-id="child.id"
+                                 t-att-data-flip-id="child.id"
+                                 t-att-data-child-index="child_index"
+                                 t-att-data-palette="child.palette || 'office'"
+                                 t-on-pointerdown="(ev) => this.onChildPointerDown(ev, child, child_index, false)">
+                                <div t-if="this.props.editMode" class="tp-folder-child-toolbar" data-no-drag="1">
+                                    <button type="button"
+                                            class="tp-drag-handle-btn"
+                                            title="Kéo để sắp xếp hoặc kéo ra ngoài nhóm"
+                                            aria-label="Kéo ứng dụng"
+                                            t-on-pointerdown.stop="(ev) => this.onChildPointerDown(ev, child, child_index, true)">
+                                        <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg>
+                                    </button>
+                                    <div class="tp-folder-child-quick-btns">
+                                        <button type="button"
+                                                class="tp-mini-icon-btn"
+                                                title="Di chuyển lên trước"
+                                                aria-label="Di chuyển lên trước"
+                                                t-att-disabled="child_index === 0"
+                                                t-on-click.stop="() => this.props.onMoveChild?.(this.props.folder.id, child.id, child_index - 1)">‹</button>
+                                        <button type="button"
+                                                class="tp-mini-icon-btn"
+                                                title="Di chuyển ra sau"
+                                                aria-label="Di chuyển ra sau"
+                                                t-att-disabled="child_index === this.props.folder.children.length - 1"
+                                                t-on-click.stop="() => this.props.onMoveChild?.(this.props.folder.id, child.id, child_index + 2)">›</button>
+                                        <button type="button"
+                                                class="tp-mini-icon-btn"
+                                                title="Đưa ra khỏi nhóm"
+                                                aria-label="Đưa ra khỏi nhóm"
+                                                t-on-click.stop="() => this.props.onExtractChild?.(child.id)">↗</button>
+                                        <button type="button"
+                                                class="tp-mini-icon-btn"
+                                                title="Tùy chỉnh thẻ"
+                                                aria-label="Tùy chỉnh thẻ"
+                                                t-on-click.stop="() => this.props.onOpenChildInspector?.(child, this.props.folder.id)">⋯</button>
+                                    </div>
+                                </div>
+
+                                <a t-if="!this.props.editMode and child.href"
+                                   class="tp-folder-child-link"
+                                   t-att-href="child.href"
+                                   t-att-data-menu-xmlid="child.xmlid"
+                                   t-att-title="child.tooltip || child.displayLabel"
+                                   t-on-click="(ev) => this.onChildClick(ev, child)">
+                                    <span class="tp-dept-tile-icon" aria-hidden="true">
+                                        <t t-call="tp_web_home.AdminIcon" icon="child.gridIcon || 'grid-four'"/>
+                                    </span>
+                                    <span class="tp-folder-child-name" t-out="child.displayLabel"/>
+                                </a>
+                                <button t-else=""
+                                        type="button"
+                                        class="tp-folder-child-link"
+                                        t-att-title="child.tooltip || child.displayLabel"
+                                        t-on-click="(ev) => this.onChildClick(ev, child)">
+                                    <span class="tp-dept-tile-icon" aria-hidden="true">
+                                        <t t-call="tp_web_home.AdminIcon" icon="child.gridIcon || 'grid-four'"/>
+                                    </span>
+                                    <span class="tp-folder-child-name" t-out="child.displayLabel"/>
+                                    <span t-if="child.unavailable" class="tp-tile-unavailable-pill">Không khả dụng</span>
+                                </button>
+                            </div>
+                        </t>
+                    </div>
+                    <p t-else="" class="tp-folder-empty-note">
+                        Nhóm chưa có ứng dụng nào. Bấm <strong>+ Thêm</strong> để đưa ứng dụng vào nhóm.
+                    </p>
+                </div>
+
+                <footer t-if="this.props.editMode" class="tp-folder-popup-foot">
+                    <span class="tp-folder-foot-hint">Kéo ứng dụng ra ngoài khung này để đưa về lưới chính</span>
+                    <button type="button"
+                            class="tp-edit-btn tp-edit-btn-danger-outline"
+                            t-on-click="() => this.confirmDissolve.set(true)">
+                        Giải tán nhóm
+                    </button>
+                </footer>
+            </section>
+        </div>
+    </t>
+</templates>

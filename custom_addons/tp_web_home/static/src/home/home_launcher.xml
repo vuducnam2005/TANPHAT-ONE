@@ -40,6 +40,10 @@
         <svg t-elif="icon === 'landmark'" class="tp-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 22h18"/><path d="M6 18v-7"/><path d="M10 18v-7"/><path d="M14 18v-7"/><path d="M18 18v-7"/><path d="M12 2 20 7H4z"/></svg>
         <svg t-elif="icon === 'office'" class="tp-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="14" x="3" y="4" rx="2"/><path d="M3 9h18"/><path d="M8 13h4"/><path d="M8 16h7"/><path d="M8 21h8"/></svg>
         <svg t-elif="icon === 'link'" class="tp-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+        <svg t-elif="icon === 'folder'" class="tp-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z"/></svg>
+        <svg t-elif="icon === 'star'" class="tp-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+        <svg t-elif="icon === 'shield'" class="tp-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+        <svg t-elif="icon === 'home'" class="tp-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
         <svg t-else="" class="tp-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/></svg>
     </t>
 
@@ -373,9 +377,12 @@
     <!-- Main 5-Tier HomeLauncher (Fits 100% on Desktop Viewport without Scrolling) -->
     <t t-name="tp_web_home.HomeLauncher">
         <div class="o_tp_web_home"
-             t-att-class="this.props.className"
+             t-ref="this.homeRootRef"
+             t-att-class="(this.props.className || '') + (this.editMode() ? ' is-edit-mode' : '') + (this.previewMode() ? ' is-preview-mode' : '') + (this.useCustomLayoutGrid() ? ' is-custom-layout' : '')"
              t-att-data-state="this.menuState()"
-             t-att-data-home-mode="this.homeMode()">
+             t-att-data-home-mode="this.homeMode()"
+             t-att-data-edit-mode="this.editMode() ? '1' : '0'"
+             t-att-data-preview-viewport="this.previewMode() ? this.previewViewport() : 'desktop'">
             <div id="tp-unified-home" class="o_tp_unified_home" aria-label="Trang chủ TPD Holding">
 
                 <!-- ================================================== -->
@@ -552,6 +559,7 @@
                 </header>
 
                 <p class="visually-hidden" role="status" aria-live="polite" t-out="this.resultMessage()"/>
+                <p class="visually-hidden" role="status" aria-live="polite" t-out="this.liveAnnouncement()"/>
 
                 <!-- Unified App Switcher & Modals -->
                 <TpAppSwitcher
@@ -570,11 +578,66 @@
                     onActivateEntry="(entry) => this.activate(entry)"
                     onClose="() => this.closePanel()"
                 />
+                <TpHomeFolderPopup
+                    folder="this.openFolderItem()"
+                    anchorRect="this.openFolderAnchor()"
+                    editMode="this.editMode() and !this.previewMode()"
+                    draggingItemId="this.draggingItemId()"
+                    onClose="() => this.closeFolder()"
+                    onActivateChild="(child) => this.onActivateFolderChild(child)"
+                    onRenameFolder="(fid, lbl) => this.onRenameFolder(fid, lbl)"
+                    onStartChildDrag="(ev, meta) => this.onStartFolderChildDrag(ev, meta)"
+                    onMoveChild="(fid, cid, idx) => this.onMoveFolderChild(fid, cid, idx)"
+                    onExtractChild="(cid) => this.onExtractChildToMain(cid)"
+                    onRemoveChild="(cid) => this.onRemoveLayoutItem(cid)"
+                    onOpenChildInspector="(child, fid) => this.openTileInspector(child, fid)"
+                    onOpenFolderInspector="(fld) => this.openTileInspector(fld, '')"
+                    onDissolveFolder="(fid) => this.onDissolveFolder(fid)"
+                    onOpenAddToFolder="(fid) => this.openCatalogDrawer(fid)"
+                />
+                <TpHomeCatalogDrawer
+                    open="this.catalogDrawerOpen()"
+                    catalogItems="this.editorCatalog()"
+                    pinnedTargets="this.pinnedTargets()"
+                    targetFolder="this.catalogTargetFolder()"
+                    onClose="() => this.closeCatalogDrawer()"
+                    onAddItem="(item) => this.onAddCatalogItem(item)"
+                    onStartCatalogDrag="(ev, meta) => this.onStartCatalogDrag(ev, meta)"
+                />
+                <TpHomeTileInspector
+                    item="this.inspectorItem()"
+                    isChild="!!this.inspectorParentFolderId()"
+                    parentFolderId="this.inspectorParentFolderId()"
+                    folders="this.allDraftFolders()"
+                    sections="this.draftConfig()?.sections || []"
+                    meta="this.editorServerMeta()"
+                    onClose="() => this.closeTileInspector()"
+                    onSave="(id, patch) => this.onSaveTileMeta(id, patch)"
+                    onResetDisplay="(id) => this.onResetTileDisplay(id)"
+                    onMoveToFolder="(id, fid) => this.onMoveItemToFolder(id, fid)"
+                    onExtractToMain="(id) => this.onExtractChildToMain(id)"
+                    onMoveToSection="(id, sid) => this.onMoveItemToSection(id, sid)"
+                    onMoveStep="(id, delta) => this.onMoveItemStep(id, delta, false)"
+                    onRemove="(id) => this.onRemoveLayoutItem(id)"
+                />
+                <TpHomeHistoryModal
+                    open="this.historyModalOpen()"
+                    history="this.editorHistory()"
+                    loading="this.historyLoading()"
+                    previewData="this.historyPreviewData()"
+                    onClose="() => this.historyModalOpen.set(false)"
+                    onPreview="(rev) => this.onPreviewRevision(rev)"
+                    onClosePreview="() => this.historyPreviewData.set(null)"
+                    onRestore="(rev) => this.onRestoreRevision(rev)"
+                />
+                <t t-call="tp_web_home.EditModals"/>
                 <t t-call="tp_web_home.HelpDialog"/>
                 <t t-call="tp_web_home.AgendaAllModal"/>
 
                 <main class="tp-home-main">
+                    <t t-if="this.editMode()" t-call="tp_web_home.EditToolbar"/>
                     <InlineErrors t-if="this.actionError()" errors="[]" server="this.actionError()"/>
+                    <InlineErrors t-if="this.editorError()" errors="[]" server="this.editorError()"/>
 
                     <div t-if="this.menuState() === 'loading'" class="o_tp_web_home_loading" aria-busy="true">
                         <div class="tp-skeleton-banner"/>
@@ -609,7 +672,9 @@
                         </div>
                     </section>
 
-                    <div t-else="" class="tp-home-content" data-home="">
+                    <div t-else=""
+                         t-attf-class="tp-home-content {{this.previewMode() ? 'is-preview-stage preview-' + this.previewViewport() : ''}}"
+                         data-home="">
                         <!-- ================================================== -->
                         <!-- TIER B: WELCOME BANNER                              -->
                         <!-- ================================================== -->
@@ -688,334 +753,912 @@
                         </section>
 
                         <!-- ================================================== -->
-                        <!-- TIER D: APP GRID (62%) + TODAY WORK (38%)           -->
+                        <!-- TIER D & E: CONFIGURABLE BLOCK ROWS                 -->
                         <!-- ================================================== -->
-                        <div class="tp-home-mid-row">
-                            <section class="tp-home-panel tp-apps-panel" aria-labelledby="tp_home_dept_apps_heading">
-                                <div class="tp-panel-head">
-                                    <h2 id="tp_home_dept_apps_heading" class="tp-panel-title" t-out="this.appsPanelTitle()"/>
-                                    <!-- NAV-GROUPS-001: secondary navigation, not a 7th application. -->
-                                    <button t-if="this.hasAppsDrawer()"
-                                            type="button"
-                                            class="tp-apps-all-link cursor-interaction"
-                                            data-tool="all-apps"
-                                            aria-controls="tp_home_all_apps"
-                                            t-att-aria-expanded="this.panelOpen() ? 'true' : 'false'"
-                                            t-ref="this.panelToggle"
-                                            t-on-click="() => this.togglePanel()">
-                                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
-                                        <span>Tất cả ứng dụng</span>
-                                    </button>
-                                </div>
-
-                                <div t-if="this.quickGridTiles().length"
-                                     class="tp-dept-grid"
-                                     t-att-data-tile-count="this.quickGridTiles().length">
-                                    <t t-foreach="this.quickGridTiles()" t-as="item" t-key="item.key">
-                                        <button t-if="item.kind === 'panel'"
-                                                type="button"
-                                                class="tp-dept-tile tp-entry cursor-interaction"
-                                                t-att-data-palette="item.palette || 'all-apps'"
-                                                data-tool="all-apps"
-                                                data-module="all-apps"
-                                                aria-controls="tp_home_all_apps"
-                                                t-att-aria-expanded="this.panelOpen() ? 'true' : 'false'"
-                                                t-on-click="(ev) => this.onEntryClick(ev, item)">
-                                            <svg class="tp-dept-tile-waves" viewBox="0 0 180 132" preserveAspectRatio="none" aria-hidden="true">
-                                                <path class="tp-wave-outer" d="M 138 0 C 92 14 78 60 68 132 L 180 132 L 180 0 Z"/>
-                                                <path class="tp-wave-sheen" d="M 138 0 C 92 14 78 60 68 132"/>
-                                                <path class="tp-wave-inner" d="M 170 0 C 128 18 110 62 102 132 L 180 132 L 180 0 Z"/>
-                                                <path class="tp-wave-sheen-inner" d="M 170 0 C 128 18 110 62 102 132"/>
-                                            </svg>
-                                            <span class="tp-dept-tile-icon" aria-hidden="true">
-                                                <t t-call="tp_web_home.AdminIcon" icon="item.gridIcon || 'grid-four'"/>
-                                            </span>
-                                            <span class="tp-dept-tile-name tp-name" t-out="item.gridLabel || item.label"/>
-                                            <span class="tp-dept-tile-arrow" aria-hidden="true">
-                                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
-                                            </span>
-                                        </button>
-                                        <a t-elif="item.href"
-                                           t-attf-class="tp-dept-tile tp-entry cursor-interaction {{item.featured ? 'tp-featured' : ''}}"
-                                           t-att-data-palette="item.palette || 'default'"
-                                           t-att-href="item.href"
-                                           t-att-data-menu-xmlid="item.xmlid"
-                                           t-att-data-module="item.key"
-                                           t-att-title="item.tooltip or (item.status and item.badgeKind !== 'active' ? (item.gridLabel || item.name) + ' · ' + item.status : (item.gridLabel || item.name))"
-                                           t-on-click="(ev) => this.onEntryClick(ev, item)">
-                                            <svg class="tp-dept-tile-waves" viewBox="0 0 180 132" preserveAspectRatio="none" aria-hidden="true">
-                                                <path class="tp-wave-outer" d="M 138 0 C 92 14 78 60 68 132 L 180 132 L 180 0 Z"/>
-                                                <path class="tp-wave-sheen" d="M 138 0 C 92 14 78 60 68 132"/>
-                                                <path class="tp-wave-inner" d="M 170 0 C 128 18 110 62 102 132 L 180 132 L 180 0 Z"/>
-                                                <path class="tp-wave-sheen-inner" d="M 170 0 C 128 18 110 62 102 132"/>
-                                            </svg>
-                                            <span class="tp-dept-tile-icon" aria-hidden="true">
-                                                <t t-call="tp_web_home.AdminIcon" icon="item.gridIcon || item.icon"/>
-                                            </span>
-                                            <span class="tp-dept-tile-name tp-name" t-out="item.gridLabel || item.name"/>
-                                            <span class="tp-dept-tile-arrow" aria-hidden="true">
-                                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
-                                            </span>
-                                        </a>
-                                        <button t-else=""
-                                                type="button"
-                                                class="tp-dept-tile tp-entry is-placeholder cursor-interaction"
-                                                t-att-data-palette="item.palette || 'default'"
-                                                t-att-data-module="item.key"
-                                                t-att-data-badge-kind="item.badgeKind || 'developing'"
-                                                t-att-title="item.status ? (item.gridLabel || item.name) + ' · ' + item.status : (item.gridLabel || item.name)"
-                                                t-on-click="(ev) => this.onEntryClick(ev, item)">
-                                            <svg class="tp-dept-tile-waves" viewBox="0 0 180 132" preserveAspectRatio="none" aria-hidden="true">
-                                                <path class="tp-wave-outer" d="M 138 0 C 92 14 78 60 68 132 L 180 132 L 180 0 Z"/>
-                                                <path class="tp-wave-sheen" d="M 138 0 C 92 14 78 60 68 132"/>
-                                                <path class="tp-wave-inner" d="M 170 0 C 128 18 110 62 102 132 L 180 132 L 180 0 Z"/>
-                                                <path class="tp-wave-sheen-inner" d="M 170 0 C 128 18 110 62 102 132"/>
-                                            </svg>
-                                            <span class="tp-dept-tile-icon" aria-hidden="true">
-                                                <t t-call="tp_web_home.AdminIcon" icon="item.gridIcon || item.icon"/>
-                                            </span>
-                                            <span class="tp-dept-tile-name tp-name" t-out="item.gridLabel || item.name"/>
-                                            <span class="tp-dept-tile-arrow" aria-hidden="true">
-                                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
-                                            </span>
-                                        </button>
-                                    </t>
-                                </div>
-
-                                <div t-elif="this.emptyKind()" class="o_tp_web_home_empty" t-att-data-empty="this.emptyKind()">
-                                    <t t-if="this.emptyKind() === 'switcher'">
-                                        <p class="o_tp_web_home_empty_title">Trang chủ chưa có lối vào nhanh cho tài khoản này</p>
-                                        <p class="o_tp_web_home_empty_text">Mở ứng dụng đã được cấp từ nút menu ☰ ở góc trái trên cùng.</p>
-                                    </t>
-                                    <p t-else="" class="o_tp_web_home_empty_title">Tài khoản này chưa được cấp ứng dụng nào.</p>
-                                </div>
-                            </section>
-
-                            <!-- Right: Công việc hôm nay -->
-                            <section class="tp-home-panel tp-agenda-panel" aria-labelledby="tp_home_today_heading">
-                                <div class="tp-panel-head">
-                                    <h2 id="tp_home_today_heading" class="tp-panel-title">Công việc hôm nay</h2>
-                                    <button type="button"
-                                            class="tp-see-all-btn"
-                                            t-ref="this.agendaAllBtn"
-                                            t-on-click="this.openAgendaAllModal">
-                                        <span>Xem tất cả</span>
-                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
-                                    </button>
-                                </div>
-
-                                <div t-if="this.dashboard().agenda?.status === 'loading'" class="tp-agenda-skeleton-list" aria-busy="true">
-                                    <div class="tp-agenda-skeleton-row"/>
-                                    <div class="tp-agenda-skeleton-row"/>
-                                    <div class="tp-agenda-skeleton-row"/>
-                                </div>
-                                <ul t-elif="this.dashboard().agenda?.status === 'ok' and this.dashboard().agenda?.items?.length"
-                                    class="tp-agenda-list">
-                                    <li t-foreach="this.dashboard().agenda.items"
-                                        t-as="ag"
-                                        t-key="ag.uid_key"
-                                        class="tp-agenda-row">
-                                        <button type="button"
-                                                class="tp-agenda-main-btn"
-                                                t-att-title="(ag.source_label || ag.kind_label) + ' · ' + ag.status_label"
-                                                t-on-click="() => this.onAgendaItemClick(ag)">
-                                            <span t-attf-class="tp-agenda-badge tone-{{ag.tone}}" aria-hidden="true">
-                                                <svg t-if="ag.kind === 'meeting'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="4" rx="2"/><line x1="16" x2="16" y1="2" y2="6"/><line x1="8" x2="8" y1="2" y2="6"/><line x1="3" x2="21" y1="10" y2="10"/></svg>
-                                                <svg t-else="" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
-                                            </span>
-                                            <span class="tp-agenda-body">
-                                                <span class="tp-agenda-title" t-out="ag.title"/>
-                                                <span class="tp-agenda-meta">
-                                                    <span t-out="ag.time_label"/>
-                                                    <span class="tp-agenda-dot">·</span>
-                                                    <span t-out="ag.source_label || ag.kind_label"/>
-                                                    <span t-if="ag.kind === 'task' and ag.status_label" class="tp-agenda-status-tag" t-out="ag.status_label"/>
-                                                </span>
-                                            </span>
-                                        </button>
-                                        <button t-if="ag.linked_task"
-                                                type="button"
-                                                class="tp-agenda-linked-pill"
-                                                title="Mở công việc liên kết"
-                                                t-on-click="(ev) => this.onOpenLinkedTask(ev, ag.linked_task)">
-                                            Mở việc
-                                        </button>
-                                    </li>
-                                </ul>
-                                <div t-elif="this.dashboard().agenda?.status === 'error'" class="tp-agenda-empty">
-                                    <p>Chưa tải được lịch và công việc hôm nay.</p>
-                                    <button type="button" class="tp-help-link-btn" t-on-click="this.onRefreshDashboard">Thử lại</button>
-                                </div>
-                                <div t-else="" class="tp-agenda-empty">
-                                    <p>Hôm nay bạn chưa có công việc hoặc lịch hẹn.</p>
-                                    <div class="tp-agenda-empty-actions">
-                                        <button t-if="this.hasMenuXmlid('project_todo.menu_todo_todos')"
-                                                type="button"
-                                                class="tp-help-link-btn"
-                                                t-on-click="() => this.openCreateTaskShortcut()">Tạo việc</button>
-                                        <button t-if="this.hasMenuXmlid('calendar.mail_menu_calendar')"
-                                                type="button"
-                                                class="tp-help-link-btn"
-                                                t-on-click="() => this.openPersonalShortcut('calendar.mail_menu_calendar')">Lịch làm việc</button>
-                                    </div>
-                                </div>
-                            </section>
-                        </div>
-
-                        <!-- ================================================== -->
-                        <!-- TIER E: TWO CHARTS (56% / 44%) WITH COMPACT FILTER  -->
-                        <!-- ================================================== -->
-                        <section class="tp-home-analytics-wrap" aria-label="Biểu đồ thống kê công việc">
-                            <div class="tp-home-charts-row">
-                                <!-- Left Chart: Stacked Bar -->
-                                <section class="tp-home-panel tp-chart-panel tp-bar-panel" aria-labelledby="tp_home_bar_heading">
-                                    <div class="tp-panel-head tp-chart-head">
-                                        <div class="tp-chart-title-wrap">
-                                            <h2 id="tp_home_bar_heading" class="tp-panel-title" t-out="this.barChartTitle()"/>
-                                            <span t-if="this.dashboard().charts?.bar?.subtitle"
-                                                  class="tp-chart-caption"
-                                                  t-out="this.dashboard().charts.bar.subtitle"/>
-                                        </div>
-
-                                        <div class="tp-inline-chart-filters">
-                                            <label class="tp-filter-field">
-                                                <span class="visually-hidden">Kỳ công việc</span>
-                                                <select class="tp-filter-select"
-                                                        aria-label="Kỳ thống kê công việc"
-                                                        t-att-title="this.dashboard().charts?.period_rule_note || ''"
-                                                        t-on-change="this.onPeriodChange">
-                                                    <t t-foreach="this.dashboard().charts?.period_options || []" t-as="popt" t-key="popt.key">
-                                                        <option t-att-value="popt.key"
-                                                                t-att-selected="popt.key === (this.dashboard().charts?.period_key || this.taskFilters().period)"
-                                                                t-out="popt.label"/>
-                                                    </t>
-                                                </select>
-                                            </label>
-
-                                            <label t-if="(this.dashboard().charts?.scope_options?.length || 0) &gt; 1" class="tp-filter-field">
-                                                <span class="visually-hidden">Phạm vi công việc</span>
-                                                <select class="tp-filter-select"
-                                                        aria-label="Phạm vi thống kê công việc"
-                                                        t-on-change="this.onTaskScopeChange">
-                                                    <t t-foreach="this.dashboard().charts.scope_options" t-as="sopt" t-key="sopt.key">
-                                                        <option t-att-value="sopt.key"
-                                                                t-att-selected="sopt.key === this.dashboard().charts.scope_key"
-                                                                t-out="sopt.label"/>
-                                                    </t>
-                                                </select>
-                                            </label>
-
-                                            <label t-if="this.dashboard().charts?.can_filter_department" class="tp-filter-field">
-                                                <span class="visually-hidden">Phòng ban</span>
-                                                <select class="tp-filter-select"
-                                                        aria-label="Lọc biểu đồ công việc theo phòng ban"
-                                                        t-att-title="this.dashboard().charts?.attribution_note || ''"
-                                                        t-on-change="this.onDepartmentFilterChange">
-                                                    <t t-foreach="this.dashboard().charts?.department_options || []" t-as="dopt" t-key="dopt.key">
-                                                        <option t-att-value="dopt.key"
-                                                                t-att-selected="dopt.key === this.dashboard().charts.department_key"
-                                                                t-out="dopt.label"/>
-                                                    </t>
-                                                </select>
-                                            </label>
-
-                                            <button type="button"
-                                                    class="tp-refresh-icon-btn"
-                                                    t-att-title="'Làm mới số liệu' + (this.dashboard().meta?.updated_at ? ' (Cập nhật lúc ' + this.dashboard().meta.updated_at + ')' : '')"
-                                                    aria-label="Làm mới dữ liệu Trang chủ"
-                                                    t-on-click="this.onRefreshDashboard">
-                                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>
-                                            </button>
-                                        </div>
-                                    </div>
-
-                                    <div t-if="this.dashboard().charts?.status === 'loading'" class="tp-chart-skeleton" aria-busy="true"/>
-                                    <div t-elif="this.dashboard().charts?.status === 'ok' and (this.dashboard().charts?.bar?.rows?.length || 0) &gt; 0"
-                                         class="tp-bar-layout">
-                                        <div class="tp-bar-scroll" t-att-class="{ 'has-scroll': this.barCanvasNeedsScroll() }">
-                                            <div class="tp-bar-canvas-box" t-attf-style="min-width: {{this.barCanvasMinWidth()}};">
-                                                <canvas t-ref="this.barChart.ref" role="img" t-att-aria-label="this.barChartTitle()"/>
-                                            </div>
-                                        </div>
-                                        <div class="tp-bar-legend" aria-label="Chú giải biểu đồ cột">
-                                            <div class="tp-bar-legend-item">
-                                                <span class="tp-legend-swatch" style="background-color: #4E7DE8;" aria-hidden="true"/>
-                                                <span>Hoàn thành</span>
-                                            </div>
-                                            <div class="tp-bar-legend-item">
-                                                <span class="tp-legend-swatch" style="background-color: #BBD4FA;" aria-hidden="true"/>
-                                                <span>Chưa hoàn thành</span>
-                                            </div>
-                                        </div>
-                                    </div>
-                                    <div t-elif="this.dashboard().charts?.status === 'no_access'" class="tp-chart-empty">
-                                        Tài khoản không có quyền xem thống kê công việc.
-                                    </div>
-                                    <div t-elif="this.dashboard().charts?.status === 'error'" class="tp-chart-empty">
-                                        Chưa tải được biểu đồ công việc. Vui lòng thử làm mới.
-                                    </div>
-                                    <div t-else="" class="tp-chart-empty">
-                                        Chưa có công việc trong kỳ đang chọn.
-                                    </div>
-                                </section>
-
-                                <!-- Right Chart: Status Donut + Legend -->
-                                <section class="tp-home-panel tp-chart-panel tp-donut-panel" aria-labelledby="tp_home_donut_heading">
-                                    <div class="tp-panel-head tp-chart-head">
-                                        <div class="tp-chart-title-wrap">
-                                            <h2 id="tp_home_donut_heading" class="tp-panel-title" t-out="this.donutChartTitle()"/>
-                                            <span t-if="this.dashboard().charts?.donut?.subtitle"
-                                                  class="tp-chart-caption"
-                                                  t-att-title="this.dashboard().charts?.donut?.note || ''"
-                                                  t-out="this.dashboard().charts.donut.subtitle"/>
-                                        </div>
-                                        <span t-if="this.dashboard().charts?.period_label"
-                                              class="tp-chart-sync-pill"
-                                              t-att-title="this.dashboard().charts?.donut?.note || this.dashboard().charts?.period_rule_note || ''"
-                                              t-out="this.dashboard().charts.period_label"/>
-                                    </div>
-
-                                    <div t-if="this.dashboard().charts?.status === 'loading'" class="tp-chart-skeleton" aria-busy="true"/>
-                                    <div t-elif="this.dashboard().charts?.status === 'ok'" class="tp-donut-layout">
-                                        <div class="tp-donut-ring-wrap" t-att-title="this.dashboard().charts?.donut?.note || ''">
-                                            <canvas t-ref="this.donutChart.ref" role="img" t-att-aria-label="this.donutChartTitle()"/>
-                                            <div class="tp-donut-center" aria-hidden="true">
-                                                <span class="tp-donut-center-num" t-out="this.formatCount(this.dashboard().charts?.donut?.center_count || 0)"/>
-                                                <span class="tp-donut-center-lbl" t-out="this.dashboard().charts?.donut?.center_label || 'Công việc'"/>
-                                            </div>
-                                        </div>
-
-                                        <ul class="tp-donut-legend" aria-label="Tỷ lệ theo trạng thái công việc">
-                                            <li t-foreach="this.dashboard().charts?.donut?.slices || []"
-                                                t-as="sl"
-                                                t-key="sl.key"
-                                                class="tp-donut-legend-row">
-                                                <button type="button"
-                                                        class="tp-donut-legend-btn"
-                                                        t-att-disabled="!sl.count"
-                                                        t-att-title="sl.label + ': ' + sl.count + ' việc (' + sl.exact_percent + '%)'"
-                                                        t-on-click="() => this.onDrilldownDonut(sl.key)">
-                                                    <span class="tp-legend-swatch" t-attf-style="background-color: {{sl.color}};" aria-hidden="true"/>
-                                                    <span class="tp-donut-legend-name" t-out="sl.label"/>
-                                                    <span class="tp-donut-legend-cnt" t-out="sl.count"/>
-                                                    <span class="tp-donut-legend-pct" t-out="sl.percent + '%'"/>
-                                                </button>
-                                            </li>
-                                        </ul>
-                                    </div>
-                                    <div t-elif="this.dashboard().charts?.status === 'no_access'" class="tp-chart-empty">
-                                        Tài khoản không có quyền xem tỷ lệ công việc.
-                                    </div>
-                                    <div t-else="" class="tp-chart-empty">
-                                        Chưa tải được tỷ lệ công việc.
-                                    </div>
-                                </section>
+                        <t t-foreach="this.activeBlockRows()" t-as="row" t-key="row.key">
+                            <div t-attf-class="tp-home-block-row layout-{{row.layout}} {{row_index === 0 ? 'tp-home-mid-row' : 'tp-home-charts-row'}}">
+                                <t t-foreach="row.blocks" t-as="blk" t-key="blk.key">
+                                    <t t-if="blk.key === 'apps'" t-call="tp_web_home.AppsBlock"/>
+                                    <t t-elif="blk.key === 'agenda'" t-call="tp_web_home.AgendaBlock"/>
+                                    <t t-elif="blk.key === 'bar_chart'" t-call="tp_web_home.BarChartBlock"/>
+                                    <t t-elif="blk.key === 'donut_chart'" t-call="tp_web_home.DonutChartBlock"/>
+                                </t>
                             </div>
-                        </section>
+                        </t>
                     </div>
                 </main>
             </div>
         </div>
     </t>
 
+    <!-- ================================================== -->
+    <!-- EDIT MODE STICKY TOOLBAR                           -->
+    <!-- ================================================== -->
+    <t t-name="tp_web_home.EditToolbar">
+        <div class="tp-home-edit-bar" role="region" aria-label="Thanh công cụ chỉnh sửa Trang chủ">
+            <div class="tp-edit-bar-top">
+                <div class="tp-edit-bar-status">
+                    <span t-attf-class="tp-edit-status-pill tone-{{this.editorStatusBadge().tone}}"
+                          t-out="this.editorStatusBadge().text"/>
+                    <span t-if="this.layoutMeta().revision &gt; 0" class="tp-edit-rev-meta">
+                        v<t t-out="this.layoutMeta().revision"/>
+                        <t t-if="this.layoutMeta().updatedByName">
+                            · Áp dụng: <strong t-out="this.layoutMeta().updatedByName"/>
+                        </t>
+                        <t t-if="this.layoutMeta().updatedAt">
+                            (<t t-out="this.layoutMeta().updatedAt"/>)
+                        </t>
+                    </span>
+                    <span t-else="" class="tp-edit-rev-meta">Bố cục mặc định TPD Holding · Áp dụng chung theo công ty</span>
+                </div>
+                <div class="tp-edit-bar-commit">
+                    <button type="button"
+                            class="tp-edit-btn tp-edit-btn-ghost"
+                            t-on-click="() => this.requestExitEditMode()">Hủy</button>
+                    <button type="button"
+                            class="tp-edit-btn tp-edit-btn-secondary"
+                            t-att-disabled="this.saveStatus() === 'saving'"
+                            t-on-click="() => this.onSaveDraft()">Lưu nháp</button>
+                    <button type="button"
+                            class="tp-edit-btn tp-edit-btn-primary"
+                            data-action="publish-home-layout"
+                            t-att-disabled="this.saveStatus() === 'saving'"
+                            t-on-click="() => this.onPublishLayout()">Lưu và áp dụng</button>
+                </div>
+            </div>
+
+            <div class="tp-edit-bar-tools">
+                <button type="button"
+                        class="tp-edit-tool-btn"
+                        data-action="open-add-app"
+                        t-on-click="() => this.openCatalogDrawer('')">
+                    <span>+ Thêm ứng dụng</span>
+                </button>
+                <button type="button"
+                        class="tp-edit-tool-btn"
+                        data-action="open-create-folder"
+                        t-on-click="() => this.openCreateFolderModal()">
+                    <span>📁 Tạo nhóm</span>
+                </button>
+
+                <!-- Size & Density Popover -->
+                <div class="tp-edit-size-wrap tp-edit-popover-anchor">
+                    <button type="button"
+                            class="tp-edit-tool-btn"
+                            data-action="toggle-size-menu"
+                            t-att-aria-expanded="this.sizeMenuOpen() ? 'true' : 'false'"
+                            t-on-click="() => this.sizeMenuOpen.set(!this.sizeMenuOpen())">
+                        <span>📐 Kích thước ▾</span>
+                    </button>
+                    <div t-if="this.sizeMenuOpen()" class="tp-edit-popover" role="menu">
+                        <div class="tp-pop-group">
+                            <span class="tp-pop-label">Kích thước biểu tượng</span>
+                            <div class="tp-pop-pills">
+                                <button type="button" t-attf-class="tp-pop-pill {{this.activeGridOptions().icon_scale === 'sm' ? 'is-active' : ''}}" t-on-click="() => this.onChangeGridOption('icon_scale', 'sm')">Nhỏ</button>
+                                <button type="button" t-attf-class="tp-pop-pill {{this.activeGridOptions().icon_scale === 'md' ? 'is-active' : ''}}" t-on-click="() => this.onChangeGridOption('icon_scale', 'md')">Vừa</button>
+                                <button type="button" t-attf-class="tp-pop-pill {{this.activeGridOptions().icon_scale === 'lg' ? 'is-active' : ''}}" t-on-click="() => this.onChangeGridOption('icon_scale', 'lg')">Lớn</button>
+                            </div>
+                        </div>
+                        <div class="tp-pop-group">
+                            <span class="tp-pop-label">Kích thước đồng loạt thẻ</span>
+                            <div class="tp-pop-pills">
+                                <button type="button" t-attf-class="tp-pop-pill {{this.activeGridOptions().default_tile_size === 'sm' ? 'is-active' : ''}}" t-on-click="() => this.onApplyUniformTileSize('sm')">Nhỏ</button>
+                                <button type="button" t-attf-class="tp-pop-pill {{this.activeGridOptions().default_tile_size === 'md' ? 'is-active' : ''}}" t-on-click="() => this.onApplyUniformTileSize('md')">Vừa</button>
+                                <button type="button" t-attf-class="tp-pop-pill {{this.activeGridOptions().default_tile_size === 'lg' ? 'is-active' : ''}}" t-on-click="() => this.onApplyUniformTileSize('lg')">Lớn</button>
+                            </div>
+                        </div>
+                        <div class="tp-pop-group">
+                            <span class="tp-pop-label">Số cột trên máy tính</span>
+                            <div class="tp-pop-pills">
+                                <button type="button" t-attf-class="tp-pop-pill {{this.activeGridOptions().columns === 0 ? 'is-active' : ''}}" t-on-click="() => this.onChangeGridOption('columns', 0)">Tự động</button>
+                                <button type="button" t-attf-class="tp-pop-pill {{this.activeGridOptions().columns === 2 ? 'is-active' : ''}}" t-on-click="() => this.onChangeGridOption('columns', 2)">2 cột</button>
+                                <button type="button" t-attf-class="tp-pop-pill {{this.activeGridOptions().columns === 3 ? 'is-active' : ''}}" t-on-click="() => this.onChangeGridOption('columns', 3)">3 cột</button>
+                                <button type="button" t-attf-class="tp-pop-pill {{this.activeGridOptions().columns === 4 ? 'is-active' : ''}}" t-on-click="() => this.onChangeGridOption('columns', 4)">4 cột</button>
+                            </div>
+                        </div>
+                        <div class="tp-pop-group">
+                            <span class="tp-pop-label">Khoảng cách thẻ</span>
+                            <div class="tp-pop-pills">
+                                <button type="button" t-attf-class="tp-pop-pill {{this.activeGridOptions().density === 'compact' ? 'is-active' : ''}}" t-on-click="() => this.onChangeGridOption('density', 'compact')">Gọn</button>
+                                <button type="button" t-attf-class="tp-pop-pill {{this.activeGridOptions().density === 'comfortable' ? 'is-active' : ''}}" t-on-click="() => this.onChangeGridOption('density', 'comfortable')">Cân đối</button>
+                                <button type="button" t-attf-class="tp-pop-pill {{this.activeGridOptions().density === 'spacious' ? 'is-active' : ''}}" t-on-click="() => this.onChangeGridOption('density', 'spacious')">Thoáng</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <span class="tp-edit-bar-sep" aria-hidden="true"/>
+
+                <button type="button"
+                        class="tp-edit-tool-btn"
+                        title="Hoàn tác (Ctrl+Z)"
+                        data-action="undo"
+                        t-att-disabled="!this.canUndo()"
+                        t-on-click="() => this.onUndo()">↩ Hoàn tác</button>
+                <button type="button"
+                        class="tp-edit-tool-btn"
+                        title="Làm lại (Ctrl+Shift+Z)"
+                        data-action="redo"
+                        t-att-disabled="!this.canRedo()"
+                        t-on-click="() => this.onRedo()">↪ Làm lại</button>
+
+                <span class="tp-edit-bar-sep" aria-hidden="true"/>
+
+                <button type="button"
+                        t-attf-class="tp-edit-tool-btn {{this.previewMode() ? 'is-active' : ''}}"
+                        data-action="toggle-preview"
+                        t-on-click="() => this.togglePreviewMode()">
+                    <span t-out="this.previewMode() ? '✎ Tiếp tục sửa' : '👁 Xem trước'"/>
+                </button>
+
+                <!-- Preview Viewport & Role Switcher -->
+                <div t-if="this.previewMode()" class="tp-preview-controls">
+                    <div class="tp-preview-seg" role="group" aria-label="Khung hình xem trước">
+                        <button type="button" t-attf-class="tp-pop-pill {{this.previewViewport() === 'desktop' ? 'is-active' : ''}}" t-on-click="() => this.setPreviewViewport('desktop')">Máy tính</button>
+                        <button type="button" t-attf-class="tp-pop-pill {{this.previewViewport() === 'tablet' ? 'is-active' : ''}}" t-on-click="() => this.setPreviewViewport('tablet')">Tablet</button>
+                        <button type="button" t-attf-class="tp-pop-pill {{this.previewViewport() === 'mobile' ? 'is-active' : ''}}" t-on-click="() => this.setPreviewViewport('mobile')">Điện thoại</button>
+                    </div>
+                    <select class="tp-preview-role-select"
+                            aria-label="Xem trước theo phạm vi vai trò"
+                            t-att-value="this.previewRole()"
+                            t-on-change="(ev) => this.setPreviewRole(ev.target.value)">
+                        <option value="current">Vai trò: Admin hệ thống</option>
+                        <option value="regular_admin">Vai trò: Admin nghiệp vụ</option>
+                        <option value="employee">Vai trò: Nhân viên chuẩn</option>
+                    </select>
+                </div>
+
+                <!-- Secondary Overflow Menu (History, Blocks, Audit, Reset Default) -->
+                <div class="tp-edit-more-wrap tp-edit-popover-anchor">
+                    <button type="button"
+                            class="tp-edit-tool-btn"
+                            data-action="toggle-more-menu"
+                            t-att-aria-expanded="this.moreMenuOpen() ? 'true' : 'false'"
+                            t-on-click="() => this.moreMenuOpen.set(!this.moreMenuOpen())">
+                        <span>⋯ Khác</span>
+                    </button>
+                    <div t-if="this.moreMenuOpen()" class="tp-edit-popover tp-edit-more-menu" role="menu">
+                        <button type="button" class="tp-more-item" role="menuitem" t-on-click="() => { this.moreMenuOpen.set(false); this.blocksModalOpen.set(true); }">
+                            🧩 Sắp xếp khối Trang chủ
+                        </button>
+                        <button type="button" class="tp-more-item" role="menuitem" t-on-click="() => { this.moreMenuOpen.set(false); this.auditModalOpen.set(true); }">
+                            🔍 Kiểm tra ứng dụng không khả dụng
+                            <span t-if="this.availabilityIssues().length" class="tp-audit-count-pill" t-out="this.availabilityIssues().length"/>
+                        </button>
+                        <button type="button" class="tp-more-item" role="menuitem" t-on-click="() => this.onOpenHistoryModal()">
+                            🕒 Lịch sử bố cục
+                        </button>
+                        <hr class="tp-more-divider"/>
+                        <button type="button" class="tp-more-item is-danger" role="menuitem" t-on-click="() => { this.moreMenuOpen.set(false); this.resetConfirmOpen.set(true); }">
+                            ↺ Khôi phục mặc định
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Resume Server Draft Notice -->
+            <div t-if="this.resumeDraftBanner()" class="tp-edit-banner is-info">
+                <span>
+                    Có bản nháp chưa áp dụng được lưu bởi <strong t-out="this.resumeDraftBanner().updated_by_name"/>
+                    lúc <t t-out="this.resumeDraftBanner().updated_at"/>.
+                </span>
+                <div class="tp-edit-banner-actions">
+                    <button type="button" class="tp-edit-btn tp-edit-btn-primary tp-edit-btn-sm" t-on-click="() => this.onResumeServerDraft()">Khôi phục bản nháp</button>
+                    <button type="button" class="tp-edit-btn tp-edit-btn-ghost tp-edit-btn-sm" t-on-click="() => this.onDiscardServerDraftBanner()">Bỏ nháp cũ</button>
+                </div>
+            </div>
+
+            <!-- Live Remote Update Notice (Never clobbers active editor's draft!) -->
+            <div t-if="this.remoteUpdateNotice()" class="tp-edit-banner is-warn" role="alert">
+                <span>
+                    <strong t-out="this.remoteUpdateNotice().updatedByName"/> vừa áp dụng phiên bản
+                    <strong t-out="'v' + this.remoteUpdateNotice().revision"/> (<t t-out="this.remoteUpdateNotice().updatedAt"/>).
+                    Bản nháp đang sửa của bạn vẫn được giữ nguyên.
+                </span>
+                <button type="button" class="tp-edit-btn tp-edit-btn-secondary tp-edit-btn-sm" t-on-click="() => this.onReloadLatestAfterConflict()">Tải bản mới nhất</button>
+            </div>
+        </div>
+    </t>
+
+    <!-- ================================================== -->
+    <!-- BLOCK 1: APPS PANEL (NORMAL & EDITABLE)            -->
+    <!-- ================================================== -->
+    <t t-name="tp_web_home.AppsBlock">
+        <section class="tp-home-panel tp-apps-panel"
+                 t-ref="this.appsContainerRef"
+                 aria-labelledby="tp_home_dept_apps_heading">
+            <div class="tp-panel-head">
+                <h2 id="tp_home_dept_apps_heading" class="tp-panel-title" t-out="this.appsPanelTitle()"/>
+                <div class="tp-apps-panel-actions">
+                    <button t-if="this.canEditLayout() and !this.editMode()"
+                            type="button"
+                            class="tp-apps-edit-link cursor-interaction"
+                            data-tool="edit-home-layout"
+                            title="Chỉnh sửa bố cục, nhóm và ứng dụng trên Trang chủ (Admin tối cao / Admin hệ thống)"
+                            t-on-click="() => this.enterEditMode()">
+                        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+                        <span>Chỉnh sửa trang chủ</span>
+                    </button>
+                    <button t-if="this.hasAppsDrawer()"
+                            type="button"
+                            class="tp-apps-all-link cursor-interaction"
+                            data-tool="all-apps"
+                            aria-controls="tp_home_all_apps"
+                            t-att-aria-expanded="this.panelOpen() ? 'true' : 'false'"
+                            t-ref="this.panelToggle"
+                            t-on-click="() => this.togglePanel()">
+                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+                        <span>Tất cả ứng dụng</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Customized OR Edit Mode Grid (with sections, folders, sizes, FLIP & drag) -->
+            <t t-if="this.useCustomLayoutGrid()">
+                <div t-attf-class="tp-layout-sections density-{{this.activeGridOptions().density}} icon-scale-{{this.activeGridOptions().icon_scale}}"
+                     t-att-data-edit-active="(this.editMode() and !this.previewMode()) ? '1' : '0'">
+                    <t t-foreach="this.renderedLayoutSections()" t-as="sec" t-key="sec.id">
+                        <div class="tp-layout-section" t-att-data-drop-section-id="sec.id">
+                            <div t-if="sec.title or (this.editMode() and !this.previewMode() and (this.renderedLayoutSections().length &gt; 1 or sec_index &gt; 0))"
+                                 class="tp-layout-section-head">
+                                <input t-if="this.editMode() and !this.previewMode()"
+                                       type="text"
+                                       class="tp-section-title-input"
+                                       maxlength="60"
+                                       placeholder="Đặt tên vùng ứng dụng…"
+                                       aria-label="Tên vùng ứng dụng"
+                                       t-att-value="sec.title"
+                                       t-on-change="(ev) => this.onRenameSectionInput(sec.id, ev)"/>
+                                <h3 t-else="" class="tp-layout-section-title" t-out="sec.title"/>
+                            </div>
+
+                            <div t-if="sec.items.length"
+                                 t-attf-class="tp-dept-grid {{this.activeGridOptions().columns ? 'tp-cols-' + this.activeGridOptions().columns : ''}}"
+                                 t-att-data-tile-count="this.activeGridOptions().columns ? 0 : sec.items.length">
+                                <t t-foreach="sec.items" t-as="item" t-key="item.id">
+                                    <!-- FOLDER TILE -->
+                                    <div t-if="item.kind === 'folder'"
+                                         role="button"
+                                         tabindex="0"
+                                         t-attf-class="tp-dept-tile tp-entry tp-folder-tile size-{{item.size || 'md'}} cursor-interaction {{this.editMode() and !this.previewMode() ? 'is-editable' : ''}} {{this.draggingItemId() === item.id ? 'is-drag-source' : ''}} {{this.mergeTargetId() === item.id ? 'is-merge-target' : ''}} {{this.selectedEditItemId() === item.id and this.editMode() ? 'is-selected' : ''}}"
+                                         t-att-data-palette="item.palette || 'office'"
+                                         t-att-data-flip-id="item.id"
+                                         t-att-data-grid-item-id="item.id"
+                                         t-att-data-grid-item-kind="'folder'"
+                                         t-att-data-section-id="sec.id"
+                                         t-att-data-item-index="item_index"
+                                         t-att-data-item-label="item.displayLabel"
+                                         t-att-aria-label="'Nhóm ứng dụng ' + item.displayLabel + ', ' + item.visibleCount + ' ứng dụng'"
+                                         t-on-pointerdown="(ev) => this.onGridTilePointerDown(ev, item, sec.id, item_index, false)"
+                                         t-on-click="(ev) => this.onLayoutTileClick(ev, item)"
+                                         t-on-keydown="(ev) => this.onEditTileKeydown(ev, item, sec.id, item_index)">
+                                        <svg class="tp-dept-tile-waves" viewBox="0 0 180 132" preserveAspectRatio="none" aria-hidden="true">
+                                            <path class="tp-wave-outer" d="M 138 0 C 92 14 78 60 68 132 L 180 132 L 180 0 Z"/>
+                                            <path class="tp-wave-sheen" d="M 138 0 C 92 14 78 60 68 132"/>
+                                            <path class="tp-wave-inner" d="M 170 0 C 128 18 110 62 102 132 L 180 132 L 180 0 Z"/>
+                                            <path class="tp-wave-sheen-inner" d="M 170 0 C 128 18 110 62 102 132"/>
+                                        </svg>
+
+                                        <div t-if="this.editMode() and !this.previewMode()" class="tp-tile-edit-chrome" data-no-drag="1">
+                                            <button type="button"
+                                                    class="tp-drag-handle-btn"
+                                                    title="Kéo thả để sắp xếp nhóm"
+                                                    aria-label="Kéo thả nhóm"
+                                                    t-on-pointerdown.stop="(ev) => this.onGridTilePointerDown(ev, item, sec.id, item_index, true)">
+                                                <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg>
+                                            </button>
+                                            <button type="button"
+                                                    class="tp-tile-menu-btn"
+                                                    title="Tùy chỉnh nhóm"
+                                                    aria-label="Tùy chỉnh nhóm"
+                                                    t-on-click.stop="() => this.openTileInspector(item, '')">⋯</button>
+                                        </div>
+
+                                        <span class="tp-folder-mini-grid" aria-hidden="true">
+                                            <t t-if="item.previewChildren.length">
+                                                <span t-foreach="item.previewChildren"
+                                                      t-as="pc"
+                                                      t-key="pc.id"
+                                                      class="tp-folder-mini-cell"
+                                                      t-att-data-palette="pc.palette || 'office'">
+                                                    <t t-call="tp_web_home.AdminIcon" icon="pc.gridIcon || 'grid-four'"/>
+                                                </span>
+                                            </t>
+                                            <span t-else="" class="tp-folder-mini-empty">
+                                                <t t-call="tp_web_home.AdminIcon" icon="item.gridIcon || 'folder'"/>
+                                            </span>
+                                        </span>
+
+                                        <div class="tp-folder-tile-copy">
+                                            <span class="tp-dept-tile-name tp-name" t-out="item.displayLabel"/>
+                                            <span class="tp-folder-count-badge" t-out="item.visibleCount + ' ứng dụng'"/>
+                                        </div>
+                                        <span t-if="this.mergeTargetId() === item.id" class="tp-merge-target-badge">Thả vào nhóm</span>
+                                    </div>
+
+                                    <!-- SHORTCUT TILE -->
+                                    <a t-elif="item.href and !(this.editMode() and !this.previewMode())"
+                                       t-attf-class="tp-dept-tile tp-entry size-{{item.size || 'md'}} cursor-interaction"
+                                       t-att-data-palette="item.palette || 'default'"
+                                       t-att-href="item.href"
+                                       t-att-data-menu-xmlid="item.xmlid"
+                                       t-att-data-module="item.key"
+                                       t-att-data-flip-id="item.id"
+                                       t-att-title="item.tooltip || item.displayLabel"
+                                       t-on-click="(ev) => this.onLayoutTileClick(ev, item)">
+                                        <svg class="tp-dept-tile-waves" viewBox="0 0 180 132" preserveAspectRatio="none" aria-hidden="true">
+                                            <path class="tp-wave-outer" d="M 138 0 C 92 14 78 60 68 132 L 180 132 L 180 0 Z"/>
+                                            <path class="tp-wave-sheen" d="M 138 0 C 92 14 78 60 68 132"/>
+                                            <path class="tp-wave-inner" d="M 170 0 C 128 18 110 62 102 132 L 180 132 L 180 0 Z"/>
+                                            <path class="tp-wave-sheen-inner" d="M 170 0 C 128 18 110 62 102 132"/>
+                                        </svg>
+                                        <span class="tp-dept-tile-icon" aria-hidden="true">
+                                            <t t-call="tp_web_home.AdminIcon" icon="item.gridIcon || 'grid-four'"/>
+                                        </span>
+                                        <span class="tp-dept-tile-name tp-name" t-out="item.displayLabel"/>
+                                        <span class="tp-dept-tile-arrow" aria-hidden="true">
+                                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
+                                        </span>
+                                    </a>
+                                    <div t-else=""
+                                         role="button"
+                                         tabindex="0"
+                                         t-attf-class="tp-dept-tile tp-entry size-{{item.size || 'md'}} cursor-interaction {{this.editMode() and !this.previewMode() ? 'is-editable' : ''}} {{this.draggingItemId() === item.id ? 'is-drag-source' : ''}} {{this.mergeTargetId() === item.id ? 'is-merge-target' : ''}} {{this.selectedEditItemId() === item.id and this.editMode() ? 'is-selected' : ''}} {{item.unavailable ? 'is-unavailable' : ''}}"
+                                         t-att-data-palette="item.palette || 'default'"
+                                         t-att-data-menu-xmlid="item.xmlid"
+                                         t-att-data-module="item.key"
+                                         t-att-data-flip-id="item.id"
+                                         t-att-data-grid-item-id="item.id"
+                                         t-att-data-grid-item-kind="'shortcut'"
+                                         t-att-data-section-id="sec.id"
+                                         t-att-data-item-index="item_index"
+                                         t-att-data-item-label="item.displayLabel"
+                                         t-att-title="item.tooltip || item.displayLabel"
+                                         t-on-pointerdown="(ev) => this.onGridTilePointerDown(ev, item, sec.id, item_index, false)"
+                                         t-on-click="(ev) => this.onLayoutTileClick(ev, item)"
+                                         t-on-keydown="(ev) => this.onEditTileKeydown(ev, item, sec.id, item_index)">
+                                        <svg class="tp-dept-tile-waves" viewBox="0 0 180 132" preserveAspectRatio="none" aria-hidden="true">
+                                            <path class="tp-wave-outer" d="M 138 0 C 92 14 78 60 68 132 L 180 132 L 180 0 Z"/>
+                                            <path class="tp-wave-sheen" d="M 138 0 C 92 14 78 60 68 132"/>
+                                            <path class="tp-wave-inner" d="M 170 0 C 128 18 110 62 102 132 L 180 132 L 180 0 Z"/>
+                                            <path class="tp-wave-sheen-inner" d="M 170 0 C 128 18 110 62 102 132"/>
+                                        </svg>
+
+                                        <div t-if="this.editMode() and !this.previewMode()" class="tp-tile-edit-chrome" data-no-drag="1">
+                                            <button type="button"
+                                                    class="tp-drag-handle-btn"
+                                                    title="Kéo thả để sắp xếp hoặc giữ trên thẻ khác để gom nhóm"
+                                                    aria-label="Kéo thả thẻ"
+                                                    t-on-pointerdown.stop="(ev) => this.onGridTilePointerDown(ev, item, sec.id, item_index, true)">
+                                                <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg>
+                                            </button>
+                                            <button type="button"
+                                                    class="tp-tile-menu-btn"
+                                                    title="Đổi tên, biểu tượng, màu, kích thước hoặc bỏ thẻ"
+                                                    aria-label="Tùy chỉnh thẻ"
+                                                    t-on-click.stop="() => this.openTileInspector(item, '')">⋯</button>
+                                        </div>
+
+                                        <span class="tp-dept-tile-icon" aria-hidden="true">
+                                            <t t-call="tp_web_home.AdminIcon" icon="item.gridIcon || 'grid-four'"/>
+                                        </span>
+                                        <span class="tp-dept-tile-name tp-name" t-out="item.displayLabel"/>
+                                        <span t-if="item.unavailable" class="tp-tile-unavailable-pill">Không khả dụng</span>
+                                        <span t-if="this.mergeTargetId() === item.id" class="tp-merge-target-badge">Thả để tạo nhóm</span>
+                                        <span t-if="!(this.editMode() and !this.previewMode())" class="tp-dept-tile-arrow" aria-hidden="true">
+                                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
+                                        </span>
+                                    </div>
+                                </t>
+                            </div>
+                            <div t-elif="this.editMode() and !this.previewMode()" class="tp-edit-section-empty">
+                                Chưa có ứng dụng nào được ghim. Bấm <strong>+ Thêm ứng dụng</strong> để chọn từ danh mục.
+                            </div>
+                        </div>
+                    </t>
+
+                    <!-- New Section Dropzone (visible while dragging in edit mode) -->
+                    <div t-if="this.editMode() and !this.previewMode() and this.draggingItemId() and this.canAddMoreSections()"
+                         t-attf-class="tp-new-section-dropzone {{this.newSectionHover() ? 'is-hover' : ''}}"
+                         data-new-section-drop="1">
+                        <span>+ Thả thẻ vào đây để tạo vùng ứng dụng mới</span>
+                    </div>
+                </div>
+            </t>
+
+            <!-- Default untouched Home grid when not customized -->
+            <t t-else="">
+                <div t-if="this.quickGridTiles().length"
+                     class="tp-dept-grid"
+                     t-att-data-tile-count="this.quickGridTiles().length">
+                    <t t-foreach="this.quickGridTiles()" t-as="item" t-key="item.key">
+                        <button t-if="item.kind === 'panel'"
+                                type="button"
+                                class="tp-dept-tile tp-entry cursor-interaction"
+                                t-att-data-palette="item.palette || 'all-apps'"
+                                data-tool="all-apps"
+                                data-module="all-apps"
+                                aria-controls="tp_home_all_apps"
+                                t-att-aria-expanded="this.panelOpen() ? 'true' : 'false'"
+                                t-on-click="(ev) => this.onEntryClick(ev, item)">
+                            <svg class="tp-dept-tile-waves" viewBox="0 0 180 132" preserveAspectRatio="none" aria-hidden="true">
+                                <path class="tp-wave-outer" d="M 138 0 C 92 14 78 60 68 132 L 180 132 L 180 0 Z"/>
+                                <path class="tp-wave-sheen" d="M 138 0 C 92 14 78 60 68 132"/>
+                                <path class="tp-wave-inner" d="M 170 0 C 128 18 110 62 102 132 L 180 132 L 180 0 Z"/>
+                                <path class="tp-wave-sheen-inner" d="M 170 0 C 128 18 110 62 102 132"/>
+                            </svg>
+                            <span class="tp-dept-tile-icon" aria-hidden="true">
+                                <t t-call="tp_web_home.AdminIcon" icon="item.gridIcon || 'grid-four'"/>
+                            </span>
+                            <span class="tp-dept-tile-name tp-name" t-out="item.gridLabel || item.label"/>
+                            <span class="tp-dept-tile-arrow" aria-hidden="true">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
+                            </span>
+                        </button>
+                        <a t-elif="item.href"
+                           t-attf-class="tp-dept-tile tp-entry cursor-interaction {{item.featured ? 'tp-featured' : ''}}"
+                           t-att-data-palette="item.palette || 'default'"
+                           t-att-href="item.href"
+                           t-att-data-menu-xmlid="item.xmlid"
+                           t-att-data-module="item.key"
+                           t-att-title="item.tooltip or (item.status and item.badgeKind !== 'active' ? (item.gridLabel || item.name) + ' · ' + item.status : (item.gridLabel || item.name))"
+                           t-on-click="(ev) => this.onEntryClick(ev, item)">
+                            <svg class="tp-dept-tile-waves" viewBox="0 0 180 132" preserveAspectRatio="none" aria-hidden="true">
+                                <path class="tp-wave-outer" d="M 138 0 C 92 14 78 60 68 132 L 180 132 L 180 0 Z"/>
+                                <path class="tp-wave-sheen" d="M 138 0 C 92 14 78 60 68 132"/>
+                                <path class="tp-wave-inner" d="M 170 0 C 128 18 110 62 102 132 L 180 132 L 180 0 Z"/>
+                                <path class="tp-wave-sheen-inner" d="M 170 0 C 128 18 110 62 102 132"/>
+                            </svg>
+                            <span class="tp-dept-tile-icon" aria-hidden="true">
+                                <t t-call="tp_web_home.AdminIcon" icon="item.gridIcon || item.icon"/>
+                            </span>
+                            <span class="tp-dept-tile-name tp-name" t-out="item.gridLabel || item.name"/>
+                            <span class="tp-dept-tile-arrow" aria-hidden="true">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
+                            </span>
+                        </a>
+                        <button t-else=""
+                                type="button"
+                                class="tp-dept-tile tp-entry is-placeholder cursor-interaction"
+                                t-att-data-palette="item.palette || 'default'"
+                                t-att-data-module="item.key"
+                                t-att-data-badge-kind="item.badgeKind || 'developing'"
+                                t-att-title="item.status ? (item.gridLabel || item.name) + ' · ' + item.status : (item.gridLabel || item.name)"
+                                t-on-click="(ev) => this.onEntryClick(ev, item)">
+                            <svg class="tp-dept-tile-waves" viewBox="0 0 180 132" preserveAspectRatio="none" aria-hidden="true">
+                                <path class="tp-wave-outer" d="M 138 0 C 92 14 78 60 68 132 L 180 132 L 180 0 Z"/>
+                                <path class="tp-wave-sheen" d="M 138 0 C 92 14 78 60 68 132"/>
+                                <path class="tp-wave-inner" d="M 170 0 C 128 18 110 62 102 132 L 180 132 L 180 0 Z"/>
+                                <path class="tp-wave-sheen-inner" d="M 170 0 C 128 18 110 62 102 132"/>
+                            </svg>
+                            <span class="tp-dept-tile-icon" aria-hidden="true">
+                                <t t-call="tp_web_home.AdminIcon" icon="item.gridIcon || item.icon"/>
+                            </span>
+                            <span class="tp-dept-tile-name tp-name" t-out="item.gridLabel || item.name"/>
+                            <span class="tp-dept-tile-arrow" aria-hidden="true">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
+                            </span>
+                        </button>
+                    </t>
+                </div>
+
+                <div t-elif="this.emptyKind()" class="o_tp_web_home_empty" t-att-data-empty="this.emptyKind()">
+                    <t t-if="this.emptyKind() === 'switcher'">
+                        <p class="o_tp_web_home_empty_title">Trang chủ chưa có lối vào nhanh cho tài khoản này</p>
+                        <p class="o_tp_web_home_empty_text">Mở ứng dụng đã được cấp từ nút menu ☰ ở góc trái trên cùng.</p>
+                    </t>
+                    <p t-else="" class="o_tp_web_home_empty_title">Tài khoản này chưa được cấp ứng dụng nào.</p>
+                </div>
+            </t>
+        </section>
+    </t>
+
+    <!-- ================================================== -->
+    <!-- BLOCK 2: AGENDA PANEL                              -->
+    <!-- ================================================== -->
+    <t t-name="tp_web_home.AgendaBlock">
+        <section class="tp-home-panel tp-agenda-panel" aria-labelledby="tp_home_today_heading">
+            <div class="tp-panel-head">
+                <h2 id="tp_home_today_heading" class="tp-panel-title">Công việc hôm nay</h2>
+                <button type="button"
+                        class="tp-see-all-btn"
+                        t-ref="this.agendaAllBtn"
+                        t-on-click="this.openAgendaAllModal">
+                    <span>Xem tất cả</span>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
+                </button>
+            </div>
+
+            <div t-if="this.dashboard().agenda?.status === 'loading'" class="tp-agenda-skeleton-list" aria-busy="true">
+                <div class="tp-agenda-skeleton-row"/>
+                <div class="tp-agenda-skeleton-row"/>
+                <div class="tp-agenda-skeleton-row"/>
+            </div>
+            <ul t-elif="this.dashboard().agenda?.status === 'ok' and this.dashboard().agenda?.items?.length"
+                class="tp-agenda-list">
+                <li t-foreach="this.dashboard().agenda.items"
+                    t-as="ag"
+                    t-key="ag.uid_key"
+                    class="tp-agenda-row">
+                    <button type="button"
+                            class="tp-agenda-main-btn"
+                            t-att-title="(ag.source_label || ag.kind_label) + ' · ' + ag.status_label"
+                            t-on-click="() => this.onAgendaItemClick(ag)">
+                        <span t-attf-class="tp-agenda-badge tone-{{ag.tone}}" aria-hidden="true">
+                            <svg t-if="ag.kind === 'meeting'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="4" rx="2"/><line x1="16" x2="16" y1="2" y2="6"/><line x1="8" x2="8" y1="2" y2="6"/><line x1="3" x2="21" y1="10" y2="10"/></svg>
+                            <svg t-else="" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+                        </span>
+                        <span class="tp-agenda-body">
+                            <span class="tp-agenda-title" t-out="ag.title"/>
+                            <span class="tp-agenda-meta">
+                                <span t-out="ag.time_label"/>
+                                <span class="tp-agenda-dot">·</span>
+                                <span t-out="ag.source_label || ag.kind_label"/>
+                                <span t-if="ag.kind === 'task' and ag.status_label" class="tp-agenda-status-tag" t-out="ag.status_label"/>
+                            </span>
+                        </span>
+                    </button>
+                    <button t-if="ag.linked_task"
+                            type="button"
+                            class="tp-agenda-linked-pill"
+                            title="Mở công việc liên kết"
+                            t-on-click="(ev) => this.onOpenLinkedTask(ev, ag.linked_task)">
+                        Mở việc
+                    </button>
+                </li>
+            </ul>
+            <div t-elif="this.dashboard().agenda?.status === 'error'" class="tp-agenda-empty">
+                <p>Chưa tải được lịch và công việc hôm nay.</p>
+                <button type="button" class="tp-help-link-btn" t-on-click="this.onRefreshDashboard">Thử lại</button>
+            </div>
+            <div t-else="" class="tp-agenda-empty">
+                <p>Hôm nay bạn chưa có công việc hoặc lịch hẹn.</p>
+                <div class="tp-agenda-empty-actions">
+                    <button t-if="this.hasMenuXmlid('project_todo.menu_todo_todos')"
+                            type="button"
+                            class="tp-help-link-btn"
+                            t-on-click="() => this.openCreateTaskShortcut()">Tạo việc</button>
+                    <button t-if="this.hasMenuXmlid('calendar.mail_menu_calendar')"
+                            type="button"
+                            class="tp-help-link-btn"
+                            t-on-click="() => this.openPersonalShortcut('calendar.mail_menu_calendar')">Lịch làm việc</button>
+                </div>
+            </div>
+        </section>
+    </t>
+
+    <!-- ================================================== -->
+    <!-- BLOCK 3: STACKED BAR CHART PANEL                   -->
+    <!-- ================================================== -->
+    <t t-name="tp_web_home.BarChartBlock">
+        <section class="tp-home-panel tp-chart-panel tp-bar-panel" aria-labelledby="tp_home_bar_heading">
+            <div class="tp-panel-head tp-chart-head">
+                <div class="tp-chart-title-wrap">
+                    <h2 id="tp_home_bar_heading" class="tp-panel-title" t-out="this.barChartTitle()"/>
+                    <span t-if="this.dashboard().charts?.bar?.subtitle"
+                          class="tp-chart-caption"
+                          t-out="this.dashboard().charts.bar.subtitle"/>
+                </div>
+
+                <div class="tp-inline-chart-filters">
+                    <label class="tp-filter-field">
+                        <span class="visually-hidden">Kỳ công việc</span>
+                        <select class="tp-filter-select"
+                                aria-label="Kỳ thống kê công việc"
+                                t-att-title="this.dashboard().charts?.period_rule_note || ''"
+                                t-on-change="this.onPeriodChange">
+                            <t t-foreach="this.dashboard().charts?.period_options || []" t-as="popt" t-key="popt.key">
+                                <option t-att-value="popt.key"
+                                        t-att-selected="popt.key === (this.dashboard().charts?.period_key || this.taskFilters().period)"
+                                        t-out="popt.label"/>
+                            </t>
+                        </select>
+                    </label>
+
+                    <label t-if="(this.dashboard().charts?.scope_options?.length || 0) &gt; 1" class="tp-filter-field">
+                        <span class="visually-hidden">Phạm vi công việc</span>
+                        <select class="tp-filter-select"
+                                aria-label="Phạm vi thống kê công việc"
+                                t-on-change="this.onTaskScopeChange">
+                            <t t-foreach="this.dashboard().charts.scope_options" t-as="sopt" t-key="sopt.key">
+                                <option t-att-value="sopt.key"
+                                        t-att-selected="sopt.key === this.dashboard().charts.scope_key"
+                                        t-out="sopt.label"/>
+                            </t>
+                        </select>
+                    </label>
+
+                    <label t-if="this.dashboard().charts?.can_filter_department" class="tp-filter-field">
+                        <span class="visually-hidden">Phòng ban</span>
+                        <select class="tp-filter-select"
+                                aria-label="Lọc biểu đồ công việc theo phòng ban"
+                                t-att-title="this.dashboard().charts?.attribution_note || ''"
+                                t-on-change="this.onDepartmentFilterChange">
+                            <t t-foreach="this.dashboard().charts?.department_options || []" t-as="dopt" t-key="dopt.key">
+                                <option t-att-value="dopt.key"
+                                        t-att-selected="dopt.key === this.dashboard().charts.department_key"
+                                        t-out="dopt.label"/>
+                            </t>
+                        </select>
+                    </label>
+
+                    <button type="button"
+                            class="tp-refresh-icon-btn"
+                            t-att-title="'Làm mới số liệu' + (this.dashboard().meta?.updated_at ? ' (Cập nhật lúc ' + this.dashboard().meta.updated_at + ')' : '')"
+                            aria-label="Làm mới dữ liệu Trang chủ"
+                            t-on-click="this.onRefreshDashboard">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>
+                    </button>
+                </div>
+            </div>
+
+            <div t-if="this.dashboard().charts?.status === 'loading'" class="tp-chart-skeleton" aria-busy="true"/>
+            <div t-elif="this.dashboard().charts?.status === 'ok' and (this.dashboard().charts?.bar?.rows?.length || 0) &gt; 0"
+                 class="tp-bar-layout">
+                <div class="tp-bar-scroll" t-att-class="{ 'has-scroll': this.barCanvasNeedsScroll() }">
+                    <div class="tp-bar-canvas-box" t-attf-style="min-width: {{this.barCanvasMinWidth()}};">
+                        <canvas t-ref="this.barChart.ref" role="img" t-att-aria-label="this.barChartTitle()"/>
+                    </div>
+                </div>
+                <div class="tp-bar-legend" aria-label="Chú giải biểu đồ cột">
+                    <div class="tp-bar-legend-item">
+                        <span class="tp-legend-swatch" style="background-color: #4E7DE8;" aria-hidden="true"/>
+                        <span>Hoàn thành</span>
+                    </div>
+                    <div class="tp-bar-legend-item">
+                        <span class="tp-legend-swatch" style="background-color: #BBD4FA;" aria-hidden="true"/>
+                        <span>Chưa hoàn thành</span>
+                    </div>
+                </div>
+            </div>
+            <div t-elif="this.dashboard().charts?.status === 'no_access'" class="tp-chart-empty">
+                Tài khoản không có quyền xem thống kê công việc.
+            </div>
+            <div t-elif="this.dashboard().charts?.status === 'error'" class="tp-chart-empty">
+                Chưa tải được biểu đồ công việc. Vui lòng thử làm mới.
+            </div>
+            <div t-else="" class="tp-chart-empty">
+                Chưa có công việc trong kỳ đang chọn.
+            </div>
+        </section>
+    </t>
+
+    <!-- ================================================== -->
+    <!-- BLOCK 4: STATUS DONUT PANEL                        -->
+    <!-- ================================================== -->
+    <t t-name="tp_web_home.DonutChartBlock">
+        <section class="tp-home-panel tp-chart-panel tp-donut-panel" aria-labelledby="tp_home_donut_heading">
+            <div class="tp-panel-head tp-chart-head">
+                <div class="tp-chart-title-wrap">
+                    <h2 id="tp_home_donut_heading" class="tp-panel-title" t-out="this.donutChartTitle()"/>
+                    <span t-if="this.dashboard().charts?.donut?.subtitle"
+                          class="tp-chart-caption"
+                          t-att-title="this.dashboard().charts?.donut?.note || ''"
+                          t-out="this.dashboard().charts.donut.subtitle"/>
+                </div>
+                <span t-if="this.dashboard().charts?.period_label"
+                      class="tp-chart-sync-pill"
+                      t-att-title="this.dashboard().charts?.donut?.note || this.dashboard().charts?.period_rule_note || ''"
+                      t-out="this.dashboard().charts.period_label"/>
+            </div>
+
+            <div t-if="this.dashboard().charts?.status === 'loading'" class="tp-chart-skeleton" aria-busy="true"/>
+            <div t-elif="this.dashboard().charts?.status === 'ok'" class="tp-donut-layout">
+                <div class="tp-donut-ring-wrap" t-att-title="this.dashboard().charts?.donut?.note || ''">
+                    <canvas t-ref="this.donutChart.ref" role="img" t-att-aria-label="this.donutChartTitle()"/>
+                    <div class="tp-donut-center" aria-hidden="true">
+                        <span class="tp-donut-center-num" t-out="this.formatCount(this.dashboard().charts?.donut?.center_count || 0)"/>
+                        <span class="tp-donut-center-lbl" t-out="this.dashboard().charts?.donut?.center_label || 'Công việc'"/>
+                    </div>
+                </div>
+
+                <ul class="tp-donut-legend" aria-label="Tỷ lệ theo trạng thái công việc">
+                    <li t-foreach="this.dashboard().charts?.donut?.slices || []"
+                        t-as="sl"
+                        t-key="sl.key"
+                        class="tp-donut-legend-row">
+                        <button type="button"
+                                class="tp-donut-legend-btn"
+                                t-att-disabled="!sl.count"
+                                t-att-title="sl.label + ': ' + sl.count + ' việc (' + sl.exact_percent + '%)'"
+                                t-on-click="() => this.onDrilldownDonut(sl.key)">
+                            <span class="tp-legend-swatch" t-attf-style="background-color: {{sl.color}};" aria-hidden="true"/>
+                            <span class="tp-donut-legend-name" t-out="sl.label"/>
+                            <span class="tp-donut-legend-cnt" t-out="sl.count"/>
+                            <span class="tp-donut-legend-pct" t-out="sl.percent + '%'"/>
+                        </button>
+                    </li>
+                </ul>
+            </div>
+            <div t-elif="this.dashboard().charts?.status === 'no_access'" class="tp-chart-empty">
+                Tài khoản không có quyền xem tỷ lệ công việc.
+            </div>
+            <div t-else="" class="tp-chart-empty">
+                Chưa tải được tỷ lệ công việc.
+            </div>
+        </section>
+    </t>
+
+    <!-- ================================================== -->
+    <!-- EDITOR DIALOGS (CREATE FOLDER, BLOCKS, AUDIT,      -->
+    <!-- RESET, LEAVE GUARD, CONCURRENCY CONFLICT)          -->
+    <!-- ================================================== -->
+    <t t-name="tp_web_home.EditModals">
+        <!-- Create Folder Modal -->
+        <div t-if="this.createFolderModalOpen()" class="tp-edit-modal-backdrop" t-on-click="() => this.createFolderModalOpen.set(false)">
+            <section class="tp-edit-modal" role="dialog" aria-modal="true" aria-labelledby="tp_create_folder_title" t-on-click.stop="">
+                <header class="tp-edit-modal-head">
+                    <div>
+                        <h2 id="tp_create_folder_title" class="tp-edit-modal-title">Tạo nhóm ứng dụng mới</h2>
+                        <p class="tp-edit-modal-sub">Gom các ứng dụng liên quan vào một thư mục hiển thị gọn trên Trang chủ (không đổi quyền gốc).</p>
+                    </div>
+                    <button type="button" class="o_tp_web_home_panel_close" aria-label="Đóng" t-on-click="() => this.createFolderModalOpen.set(false)">
+                        <svg class="tp-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+                    </button>
+                </header>
+                <form class="tp-inspector-form" t-on-submit="this.onSubmitCreateFolder">
+                    <InlineErrors t-if="this.newFolderErrors().length" errors="this.newFolderErrors()"/>
+                    <div class="tp-inspector-field">
+                        <label class="tp-inspector-label" for="tp_new_folder_name_input">Tên nhóm *</label>
+                        <input id="tp_new_folder_name_input"
+                               type="text"
+                               class="tp-inspector-input"
+                               maxlength="60"
+                               placeholder="Ví dụ: Vận hành, Quản trị, Thường dùng…"
+                               t-att-value="this.newFolderName()"
+                               t-on-input="(ev) => this.newFolderName.set(ev.target.value)"/>
+                    </div>
+                    <div class="tp-inspector-field">
+                        <span class="tp-inspector-label">Chọn ứng dụng đưa vào nhóm *</span>
+                        <div class="tp-folder-pick-list">
+                            <label t-foreach="this.availableCatalogForNewFolder()"
+                                   t-as="ch"
+                                   t-key="ch.choiceKey"
+                                   class="tp-folder-pick-row">
+                                <input type="checkbox"
+                                       t-att-checked="this.newFolderSelected().includes(ch.choiceKey)"
+                                       t-on-change="() => this.toggleNewFolderChoice(ch.choiceKey)"/>
+                                <span class="tp-cat-icon is-sm" t-att-data-palette="ch.palette || 'office'" aria-hidden="true">
+                                    <t t-call="tp_web_home.AdminIcon" icon="ch.icon || 'grid-four'"/>
+                                </span>
+                                <span class="tp-folder-pick-name" t-out="ch.label"/>
+                                <span class="tp-folder-pick-hint" t-out="ch.hint"/>
+                            </label>
+                        </div>
+                    </div>
+                    <footer class="tp-edit-modal-foot">
+                        <span/>
+                        <div class="tp-edit-modal-foot-right">
+                            <button type="button" class="tp-edit-btn tp-edit-btn-ghost" t-on-click="() => this.createFolderModalOpen.set(false)">Hủy</button>
+                            <button type="submit" class="tp-edit-btn tp-edit-btn-primary">Tạo nhóm</button>
+                        </div>
+                    </footer>
+                </form>
+            </section>
+        </div>
+
+        <!-- Home Blocks Reorder Modal -->
+        <div t-if="this.blocksModalOpen()" class="tp-edit-modal-backdrop" t-on-click="() => this.blocksModalOpen.set(false)">
+            <section class="tp-edit-modal" role="dialog" aria-modal="true" aria-labelledby="tp_blocks_modal_title" t-on-click.stop="">
+                <header class="tp-edit-modal-head">
+                    <div>
+                        <h2 id="tp_blocks_modal_title" class="tp-edit-modal-title">Sắp xếp các khối Trang chủ</h2>
+                        <p class="tp-edit-modal-sub">Thay đổi thứ tự và độ rộng 4 khối hiện có mà vẫn giữ nguyên dữ liệu, bộ lọc và quyền.</p>
+                    </div>
+                    <button type="button" class="o_tp_web_home_panel_close" aria-label="Đóng" t-on-click="() => this.blocksModalOpen.set(false)">
+                        <svg class="tp-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+                    </button>
+                </header>
+                <div class="tp-blocks-list">
+                    <div t-foreach="this.draftConfig()?.blocks || []" t-as="blk" t-key="blk.key" class="tp-block-cfg-row">
+                        <div class="tp-block-cfg-info">
+                            <strong t-out="this.blockLabel(blk.key)"/>
+                            <span t-if="blk.key === 'apps'" class="tp-cat-type-tag">Bắt buộc</span>
+                        </div>
+                        <div class="tp-block-cfg-controls">
+                            <select class="tp-inspector-select"
+                                    aria-label="Độ rộng khối"
+                                    t-att-value="blk.span"
+                                    t-on-change="(ev) => this.onChangeBlockSpan(blk.key, ev.target.value)">
+                                <option value="wide">Rộng (60%)</option>
+                                <option value="half">Nửa hàng (50%)</option>
+                                <option value="narrow">Gọn (40%)</option>
+                                <option value="full">Toàn chiều rộng (100%)</option>
+                            </select>
+                            <button type="button" class="tp-mini-icon-btn" title="Di chuyển lên" t-att-disabled="blk_index === 0" t-on-click="() => this.onMoveBlock(blk_index, -1)">↑</button>
+                            <button type="button" class="tp-mini-icon-btn" title="Di chuyển xuống" t-att-disabled="blk_index === (this.draftConfig()?.blocks?.length || 1) - 1" t-on-click="() => this.onMoveBlock(blk_index, 1)">↓</button>
+                        </div>
+                    </div>
+                </div>
+                <footer class="tp-edit-modal-foot">
+                    <span/>
+                    <button type="button" class="tp-edit-btn tp-edit-btn-primary" t-on-click="() => this.blocksModalOpen.set(false)">Xong</button>
+                </footer>
+            </section>
+        </div>
+
+        <!-- Quick Availability Audit Modal -->
+        <div t-if="this.auditModalOpen()" class="tp-edit-modal-backdrop" t-on-click="() => this.auditModalOpen.set(false)">
+            <section class="tp-edit-modal" role="dialog" aria-modal="true" aria-labelledby="tp_audit_modal_title" t-on-click.stop="">
+                <header class="tp-edit-modal-head">
+                    <div>
+                        <h2 id="tp_audit_modal_title" class="tp-edit-modal-title">Kiểm tra ứng dụng không khả dụng</h2>
+                        <p class="tp-edit-modal-sub">Phát hiện các lối tắt đã bị gỡ module, chưa phát hành hoặc nhóm trống.</p>
+                    </div>
+                    <button type="button" class="o_tp_web_home_panel_close" aria-label="Đóng" t-on-click="() => this.auditModalOpen.set(false)">
+                        <svg class="tp-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+                    </button>
+                </header>
+                <div class="tp-audit-body">
+                    <t t-if="this.availabilityIssues().length">
+                        <div t-foreach="this.availabilityIssues()" t-as="iss" t-key="iss.item_id + iss.target_key" class="tp-audit-row">
+                            <div>
+                                <strong t-out="iss.label"/>
+                                <div class="tp-history-meta" t-out="iss.container + ' · ' + iss.reason"/>
+                            </div>
+                            <button type="button" class="tp-edit-btn tp-edit-btn-danger-outline tp-edit-btn-sm" t-on-click="() => this.onRemoveUnavailableIssue(iss)">Gỡ khỏi lưới</button>
+                        </div>
+                    </t>
+                    <p t-else="" class="tp-audit-ok-note">✓ Tất cả ứng dụng và nhóm trên Trang chủ đều đang khả dụng và hợp lệ.</p>
+                </div>
+                <footer class="tp-edit-modal-foot">
+                    <span/>
+                    <button type="button" class="tp-edit-btn tp-edit-btn-primary" t-on-click="() => this.auditModalOpen.set(false)">Đóng</button>
+                </footer>
+            </section>
+        </div>
+
+        <!-- Reset To Default Confirmation Modal -->
+        <div t-if="this.resetConfirmOpen()" class="tp-edit-modal-backdrop" t-on-click="() => this.resetConfirmOpen.set(false)">
+            <section class="tp-edit-modal tp-edit-confirm-modal" role="dialog" aria-modal="true" aria-labelledby="tp_reset_title" t-on-click.stop="">
+                <h2 id="tp_reset_title" class="tp-edit-modal-title">Khôi phục bố cục Trang chủ mặc định?</h2>
+                <p class="tp-edit-confirm-copy">
+                    Trang chủ của công ty sẽ quay về bố cục chuẩn ban đầu của TPD Holding.
+                    Không xóa ứng dụng hay dữ liệu nghiệp vụ; phiên bản hiện tại vẫn được giữ trong <strong>Lịch sử bố cục</strong> để hoàn nguyên bất cứ lúc nào.
+                </p>
+                <footer class="tp-edit-modal-foot">
+                    <span/>
+                    <div class="tp-edit-modal-foot-right">
+                        <button type="button" class="tp-edit-btn tp-edit-btn-ghost" t-on-click="() => this.resetConfirmOpen.set(false)">Hủy</button>
+                        <button type="button" class="tp-edit-btn tp-edit-btn-danger" t-on-click="() => this.onConfirmResetDefault()">Xác nhận khôi phục</button>
+                    </div>
+                </footer>
+            </section>
+        </div>
+
+        <!-- Leave With Unsaved Changes Guard Modal -->
+        <div t-if="this.leaveConfirmOpen()" class="tp-edit-modal-backdrop" t-on-click="() => this.leaveConfirmOpen.set(false)">
+            <section class="tp-edit-modal tp-edit-confirm-modal" role="dialog" aria-modal="true" aria-labelledby="tp_leave_title" t-on-click.stop="">
+                <h2 id="tp_leave_title" class="tp-edit-modal-title">Bạn có thay đổi chưa lưu</h2>
+                <p class="tp-edit-confirm-copy">
+                    Thay đổi trên Trang chủ chưa được áp dụng cho công ty. Bạn muốn xử lý thế nào?
+                </p>
+                <footer class="tp-edit-modal-foot">
+                    <button type="button" class="tp-edit-btn tp-edit-btn-danger-outline" t-on-click="() => this.onLeaveDiscardChanges()">Bỏ thay đổi</button>
+                    <div class="tp-edit-modal-foot-right">
+                        <button type="button" class="tp-edit-btn tp-edit-btn-ghost" t-on-click="() => this.leaveConfirmOpen.set(false)">Tiếp tục chỉnh sửa</button>
+                        <button type="button" class="tp-edit-btn tp-edit-btn-primary" t-on-click="() => this.onLeaveSaveDraftAndExit()">Lưu nháp &amp; thoát</button>
+                    </div>
+                </footer>
+            </section>
+        </div>
+
+        <!-- Optimistic Concurrency Conflict Modal -->
+        <div t-if="this.conflictInfo()" class="tp-edit-modal-backdrop">
+            <section class="tp-edit-modal tp-edit-confirm-modal" role="dialog" aria-modal="true" aria-labelledby="tp_conflict_title" t-on-click.stop="">
+                <h2 id="tp_conflict_title" class="tp-edit-modal-title">Bố cục đã được quản trị viên khác thay đổi</h2>
+                <p class="tp-edit-confirm-copy" t-out="this.conflictInfo().message"/>
+                <footer class="tp-edit-modal-foot">
+                    <button type="button" class="tp-edit-btn tp-edit-btn-ghost" t-on-click="() => this.conflictInfo.set(null)">Giữ nháp để xem lại</button>
+                    <div class="tp-edit-modal-foot-right">
+                        <button type="button" class="tp-edit-btn tp-edit-btn-secondary" t-on-click="() => this.onReloadLatestAfterConflict()">Tải bản mới nhất</button>
+                        <button t-if="this.conflictInfo().action === 'publish'"
+                                type="button"
+                                class="tp-edit-btn tp-edit-btn-danger"
+                                t-on-click="() => this.onPublishLayout({ forceOverwrite: true })">Ghi đè bằng bản của tôi</button>
+                    </div>
+                </footer>
+            </section>
+        </div>
+    </t>
 </templates>

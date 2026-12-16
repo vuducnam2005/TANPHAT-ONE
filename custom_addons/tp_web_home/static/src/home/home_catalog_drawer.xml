@@ -1,0 +1,110 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+    <t t-name="tp_web_home.TpHomeCatalogDrawer">
+        <div t-if="this.props.open"
+             class="tp-edit-drawer-backdrop"
+             t-on-click="() => this.props.onClose()">
+            <aside class="tp-edit-catalog-drawer"
+                   role="dialog"
+                   aria-modal="true"
+                   aria-labelledby="tp_home_catalog_drawer_title"
+                   t-on-click.stop="">
+                <header class="tp-edit-drawer-head">
+                    <div>
+                        <h2 id="tp_home_catalog_drawer_title" class="tp-edit-drawer-title">
+                            <t t-if="this.props.targetFolder">
+                                Thêm vào nhóm “<t t-out="this.props.targetFolder.displayLabel"/>”
+                            </t>
+                            <t t-else="">Thêm ứng dụng &amp; lối tắt</t>
+                        </h2>
+                        <p class="tp-edit-drawer-sub">
+                            Chỉ các ứng dụng đã phát hành và thuộc phạm vi quyền mới có thể ghim lên Trang chủ.
+                        </p>
+                    </div>
+                    <button type="button"
+                            class="o_tp_web_home_panel_close"
+                            title="Đóng danh mục"
+                            aria-label="Đóng danh mục"
+                            t-on-click="() => this.props.onClose()">
+                        <svg class="tp-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+                    </button>
+                </header>
+
+                <div class="tp-edit-drawer-controls">
+                    <div class="o_tp_web_home_search">
+                        <svg class="tp-home-search-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+                        <input type="text"
+                               class="o_tp_web_home_search_input"
+                               placeholder="Tìm không dấu: cham cong, phong hop, yeu cau…"
+                               aria-label="Tìm ứng dụng trong danh mục"
+                               t-ref="this.searchInputRef"
+                               t-att-value="this.query()"
+                               t-on-input="this.onQueryInput"/>
+                    </div>
+                    <div class="tp-cat-pills" role="tablist" aria-label="Phân loại danh mục">
+                        <button t-foreach="this.categories()"
+                                t-as="cat"
+                                t-key="cat"
+                                type="button"
+                                role="tab"
+                                t-att-aria-selected="this.activeCategory() === cat ? 'true' : 'false'"
+                                t-attf-class="tp-cat-pill {{this.activeCategory() === cat ? 'is-active' : ''}}"
+                                t-on-click="() => this.activeCategory.set(cat)"
+                                t-out="cat === 'all' ? 'Tất cả' : cat"/>
+                    </div>
+                </div>
+
+                <div class="tp-edit-drawer-body">
+                    <div t-if="this.filteredItems().length" class="tp-cat-list">
+                        <div t-foreach="this.filteredItems()"
+                             t-as="item"
+                             t-key="item.target_key"
+                             t-attf-class="tp-cat-row {{!item.can_pin ? 'is-blocked' : ''}} {{item.isPinned ? 'is-pinned' : ''}}"
+                             t-att-data-catalog-key="item.target_key">
+                            <button t-if="item.can_pin and !item.isPinned and !this.props.targetFolder"
+                                    type="button"
+                                    class="tp-cat-drag-btn"
+                                    title="Kéo thả trực tiếp ra Trang chủ"
+                                    aria-label="Kéo thả ra Trang chủ"
+                                    t-on-pointerdown="(ev) => this.onStartDrag(ev, item)">
+                                <svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg>
+                            </button>
+                            <span class="tp-cat-icon" t-att-data-palette="item.palette || 'office'" aria-hidden="true">
+                                <t t-call="tp_web_home.AdminIcon" icon="item.icon || 'grid-four'"/>
+                            </span>
+                            <div class="tp-cat-copy">
+                                <div class="tp-cat-name-row">
+                                    <span class="tp-cat-name" t-out="item.label"/>
+                                    <span class="tp-cat-type-tag" t-out="item.category"/>
+                                </div>
+                                <p t-if="item.description" class="tp-cat-desc" t-out="item.description"/>
+                            </div>
+                            <div class="tp-cat-action">
+                                <span t-if="!item.can_pin"
+                                      t-attf-class="tp-cat-status-pill is-{{item.availability}}"
+                                      t-out="item.availability_label"/>
+                                <span t-elif="item.isPinned" class="tp-cat-status-pill is-pinned">Đã ghim</span>
+                                <button t-else=""
+                                        type="button"
+                                        class="tp-edit-btn tp-edit-btn-primary tp-edit-btn-sm"
+                                        t-on-click="() => this.props.onAddItem(item)">
+                                    + Thêm
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                    <p t-else="" class="tp-edit-empty-note">Không tìm thấy ứng dụng phù hợp.</p>
+                </div>
+
+                <footer t-if="this.unavailableCount() > 0" class="tp-edit-drawer-foot">
+                    <label class="tp-cat-toggle-label">
+                        <input type="checkbox"
+                               t-att-checked="this.showRestrictedInfo()"
+                               t-on-change="(ev) => this.showRestrictedInfo.set(ev.target.checked)"/>
+                        <span t-out="'Xem trạng thái mục chưa phát hành / đã thu hồi (' + this.unavailableCount() + ')'"/>
+                    </label>
+                </footer>
+            </aside>
+        </div>
+    </t>
+</templates>

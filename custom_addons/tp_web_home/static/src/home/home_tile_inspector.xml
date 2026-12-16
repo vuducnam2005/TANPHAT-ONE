@@ -1,0 +1,199 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+    <t t-name="tp_web_home.TpHomeTileInspector">
+        <div t-if="this.props.item"
+             class="tp-edit-modal-backdrop"
+             t-on-click="() => this.props.onClose()">
+            <section class="tp-edit-modal tp-tile-inspector-modal"
+                     role="dialog"
+                     aria-modal="true"
+                     aria-labelledby="tp_tile_inspector_title"
+                     t-on-click.stop="">
+                <header class="tp-edit-modal-head">
+                    <div>
+                        <h2 id="tp_tile_inspector_title" class="tp-edit-modal-title">
+                            <t t-if="this.props.item.kind === 'folder'">Tùy chỉnh nhóm ứng dụng</t>
+                            <t t-else="">Tùy chỉnh thẻ ứng dụng</t>
+                        </h2>
+                        <p t-if="this.props.item.kind === 'shortcut'" class="tp-edit-modal-sub">
+                            Tên gốc trong hệ thống: <strong t-out="this.props.item.originalLabel"/> (không đổi module hay quyền gốc)
+                        </p>
+                    </div>
+                    <button type="button"
+                            class="o_tp_web_home_panel_close"
+                            title="Đóng"
+                            aria-label="Đóng"
+                            t-on-click="() => this.props.onClose()">
+                        <svg class="tp-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+                    </button>
+                </header>
+
+                <form class="tp-inspector-form" t-on-submit="this.onSubmit">
+                    <InlineErrors t-if="this.errors().length" errors="this.errors()"/>
+
+                    <!-- Live Tile Preview -->
+                    <div class="tp-inspector-preview-stage">
+                        <div t-attf-class="tp-inspector-preview-tile size-{{this.sizeDraft()}}"
+                             t-att-data-palette="this.previewPalette()">
+                            <span class="tp-dept-tile-icon" aria-hidden="true">
+                                <t t-call="tp_web_home.AdminIcon" icon="this.previewIcon()"/>
+                            </span>
+                            <span class="tp-inspector-preview-name" t-out="this.previewLabel()"/>
+                        </div>
+                    </div>
+
+                    <!-- Display Label -->
+                    <div class="tp-inspector-field">
+                        <label class="tp-inspector-label" for="tp_inspector_label_input">
+                            <span t-out="this.props.item.kind === 'folder' ? 'Tên nhóm hiển thị *' : 'Tên hiển thị trên Trang chủ'"/>
+                            <span class="tp-inspector-counter" t-out="this.labelDraft().length + '/60'"/>
+                        </label>
+                        <input id="tp_inspector_label_input"
+                               type="text"
+                               class="tp-inspector-input"
+                               maxlength="60"
+                               t-ref="this.labelInputRef"
+                               t-att-placeholder="this.props.item.kind === 'folder' ? 'Nhập tên nhóm…' : 'Để trống để dùng tên mặc định: ' + (this.props.item.originalLabel || '')"
+                               t-att-value="this.labelDraft()"
+                               t-on-input="this.onLabelInput"/>
+                    </div>
+
+                    <!-- Tile Size (top-level only) -->
+                    <div t-if="!this.props.isChild" class="tp-inspector-field">
+                        <span class="tp-inspector-label">Kích thước thẻ trong lưới</span>
+                        <div class="tp-size-segment" role="radiogroup" aria-label="Kích thước thẻ">
+                            <button t-foreach="this.sizes()"
+                                    t-as="sz"
+                                    t-key="sz.key"
+                                    type="button"
+                                    role="radio"
+                                    t-att-aria-checked="this.sizeDraft() === sz.key ? 'true' : 'false'"
+                                    t-attf-class="tp-size-seg-btn {{this.sizeDraft() === sz.key ? 'is-active' : ''}}"
+                                    t-on-click="() => this.sizeDraft.set(sz.key)">
+                                <strong t-out="sz.label"/>
+                                <span t-out="sz.hint"/>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Brand Palette Picker -->
+                    <div class="tp-inspector-field">
+                        <div class="tp-inspector-label">
+                            <span>Màu thẻ (bảng màu chuẩn thương hiệu)</span>
+                            <button t-if="this.paletteDraft()"
+                                    type="button"
+                                    class="tp-link-inline-btn"
+                                    t-on-click="() => this.paletteDraft.set('')">Dùng màu mặc định</button>
+                        </div>
+                        <div class="tp-palette-grid" role="radiogroup" aria-label="Chọn màu thẻ">
+                            <button t-foreach="this.palettes()"
+                                    t-as="pal"
+                                    t-key="pal.key"
+                                    type="button"
+                                    role="radio"
+                                    t-att-aria-checked="this.paletteDraft() === pal.key ? 'true' : 'false'"
+                                    t-att-title="pal.label"
+                                    t-attf-class="tp-palette-swatch-btn {{this.paletteDraft() === pal.key ? 'is-active' : ''}}"
+                                    t-on-click="() => this.paletteDraft.set(pal.key)">
+                                <span class="tp-palette-dot"
+                                      t-attf-style="background: {{pal.swatch}}; box-shadow: inset 0 0 0 2px {{pal.tint}};"/>
+                                <span class="tp-palette-name" t-out="pal.label"/>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Icon Picker -->
+                    <div class="tp-inspector-field">
+                        <div class="tp-inspector-label">
+                            <span>Biểu tượng (bộ icon chuẩn TPD Holding)</span>
+                            <button t-if="this.iconDraft()"
+                                    type="button"
+                                    class="tp-link-inline-btn"
+                                    t-on-click="() => this.iconDraft.set('')">Dùng icon mặc định</button>
+                        </div>
+                        <input type="text"
+                               class="tp-inspector-input tp-inspector-icon-search"
+                               placeholder="Tìm biểu tượng… (vd: đồng hồ, lịch, kho, nhóm)"
+                               aria-label="Tìm biểu tượng"
+                               t-att-value="this.iconQuery()"
+                               t-on-input="(ev) => this.iconQuery.set(ev.target.value)"/>
+                        <div class="tp-icon-picker-grid" role="radiogroup" aria-label="Chọn biểu tượng">
+                            <button t-foreach="this.icons()"
+                                    t-as="ic"
+                                    t-key="ic.key"
+                                    type="button"
+                                    role="radio"
+                                    t-att-aria-checked="this.iconDraft() === ic.key ? 'true' : 'false'"
+                                    t-att-title="ic.label"
+                                    t-att-aria-label="ic.label"
+                                    t-attf-class="tp-icon-choice-btn {{this.iconDraft() === ic.key ? 'is-active' : ''}}"
+                                    t-on-click="() => this.iconDraft.set(ic.key)">
+                                <t t-call="tp_web_home.AdminIcon" icon="ic.key"/>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Keyboard / Non-drag Organization Actions -->
+                    <div class="tp-inspector-field tp-inspector-org-box">
+                        <span class="tp-inspector-label">Sắp xếp &amp; Nhóm (không cần kéo thả)</span>
+                        <div class="tp-inspector-org-row">
+                            <button type="button"
+                                    class="tp-edit-chip-btn"
+                                    t-on-click="() => this.props.onMoveStep?.(this.props.item.id, -1)">← Lên trước</button>
+                            <button type="button"
+                                    class="tp-edit-chip-btn"
+                                    t-on-click="() => this.props.onMoveStep?.(this.props.item.id, 1)">Ra sau →</button>
+
+                            <t t-if="this.props.isChild">
+                                <button type="button"
+                                        class="tp-edit-chip-btn"
+                                        t-on-click="() => this.props.onExtractToMain?.(this.props.item.id)">↗ Đưa ra lưới chính</button>
+                            </t>
+                            <t t-elif="this.props.item.kind === 'shortcut' and (this.props.folders?.length || 0) &gt; 0">
+                                <select class="tp-inspector-select"
+                                        aria-label="Chuyển vào nhóm"
+                                        t-on-change="this.onSelectFolderChange">
+                                    <option value="">Chuyển vào nhóm…</option>
+                                    <option t-foreach="this.props.folders"
+                                            t-as="fld"
+                                            t-key="fld.id"
+                                            t-att-value="fld.id"
+                                            t-out="fld.displayLabel"/>
+                                </select>
+                            </t>
+                            <t t-if="!this.props.isChild and (this.props.sections?.length || 0) &gt; 1">
+                                <select class="tp-inspector-select"
+                                        aria-label="Chuyển sang vùng ứng dụng khác"
+                                        t-on-change="this.onSelectSectionChange">
+                                    <option value="">Chuyển sang vùng…</option>
+                                    <option t-foreach="this.props.sections"
+                                            t-as="sec"
+                                            t-key="sec.id"
+                                            t-att-value="sec.id"
+                                            t-out="sec.title || 'Vùng chính'"/>
+                                </select>
+                            </t>
+                        </div>
+                    </div>
+
+                    <footer class="tp-edit-modal-foot">
+                        <div class="tp-edit-modal-foot-left">
+                            <button type="button"
+                                    class="tp-edit-btn tp-edit-btn-ghost"
+                                    t-on-click="this.onResetClick">Khôi phục hiển thị mặc định</button>
+                            <button type="button"
+                                    class="tp-edit-btn tp-edit-btn-danger-outline"
+                                    t-on-click="() => this.props.onRemove(this.props.item.id)">
+                                <t t-out="this.props.item.kind === 'folder' ? 'Bỏ nhóm' : 'Bỏ khỏi trang chủ'"/>
+                            </button>
+                        </div>
+                        <div class="tp-edit-modal-foot-right">
+                            <button type="button" class="tp-edit-btn tp-edit-btn-ghost" t-on-click="() => this.props.onClose()">Đóng</button>
+                            <button type="submit" class="tp-edit-btn tp-edit-btn-primary">Áp dụng cho thẻ</button>
+                        </div>
+                    </footer>
+                </form>
+            </section>
+        </div>
+    </t>
+</templates>

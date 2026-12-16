@@ -2,6 +2,8 @@ from odoo.exceptions import AccessError
 from odoo.tests import HttpCase, TransactionCase, new_test_user, tagged
 
 HOME_RECORDS = {
+    ('ir.access', 'access_tp_home_layout_system'),
+    ('ir.access', 'access_tp_home_layout_revision_system'),
     ('ir.actions.client', 'action_home'),
     ('ir.actions.client', 'action_nav_hr_admin'),
     ('ir.actions.client', 'action_nav_hr_admin_organization'),
@@ -44,7 +46,7 @@ class TestHomeMenu(TransactionCase):
     def test_module_owns_only_the_home_action_and_menu(self):
         owned = self.env['ir.model.data'].search([
             ('module', '=', 'tp_web_home'),
-            ('model', 'not in', ('ir.model', 'ir.model.fields')),
+            ('model', 'not in', ('ir.model', 'ir.model.fields', 'ir.model.fields.selection', 'ir.model.constraint')),
         ])
         self.assertEqual({(data.model, data.name) for data in owned}, HOME_RECORDS)
 

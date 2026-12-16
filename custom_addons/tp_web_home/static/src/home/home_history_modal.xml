@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+    <t t-name="tp_web_home.TpHomeHistoryModal">
+        <div t-if="this.props.open"
+             class="tp-edit-modal-backdrop"
+             t-on-click="() => this.props.onClose()">
+            <section class="tp-edit-modal tp-history-modal"
+                     role="dialog"
+                     aria-modal="true"
+                     aria-labelledby="tp_home_history_title"
+                     t-on-click.stop="">
+                <header class="tp-edit-modal-head">
+                    <div>
+                        <h2 id="tp_home_history_title" class="tp-edit-modal-title">Lịch sử phiên bản bố cục Trang chủ</h2>
+                        <p class="tp-edit-modal-sub">Khôi phục phiên bản cũ sẽ tạo một phiên bản mới để luôn giữ lại lịch sử trước đó.</p>
+                    </div>
+                    <button type="button"
+                            class="o_tp_web_home_panel_close"
+                            title="Đóng lịch sử"
+                            aria-label="Đóng lịch sử"
+                            t-on-click="() => this.props.onClose()">
+                        <svg class="tp-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+                    </button>
+                </header>
+
+                <div class="tp-history-body">
+                    <t t-if="this.props.previewData">
+                        <div class="tp-history-preview-box">
+                            <div class="tp-history-preview-head">
+                                <div>
+                                    <strong t-out="'Xem trước phiên bản v' + this.props.previewData.revision"/>
+                                    <span class="tp-history-meta" t-out="' · ' + this.props.previewData.created_by_name + ' · ' + this.props.previewData.created_at"/>
+                                </div>
+                                <div class="tp-history-preview-actions">
+                                    <button type="button" class="tp-edit-btn tp-edit-btn-ghost tp-edit-btn-sm" t-on-click="() => this.props.onClosePreview()">Quay lại danh sách</button>
+                                    <button type="button" class="tp-edit-btn tp-edit-btn-primary tp-edit-btn-sm" t-on-click="() => this.props.onRestore(this.props.previewData.revision)">Khôi phục bản này</button>
+                                </div>
+                            </div>
+                            <p class="tp-history-summary" t-out="this.props.previewData.summary"/>
+                            <div class="tp-history-preview-sections">
+                                <div t-foreach="this.props.previewData.layout?.sections || []" t-as="sec" t-key="sec.id" class="tp-history-preview-sec">
+                                    <div t-if="sec.title" class="tp-history-sec-title" t-out="sec.title"/>
+                                    <div class="tp-history-preview-chips">
+                                        <span t-foreach="sec.items || []" t-as="it" t-key="it.id" class="tp-history-tile-chip">
+                                            <t t-if="it.kind === 'folder'">
+                                                📁 <t t-out="it.display_label"/> (<t t-out="it.visible_count"/>)
+                                            </t>
+                                            <t t-else="" t-out="it.display_label"/>
+                                        </span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </t>
+                    <t t-elif="this.props.history?.length">
+                        <ul class="tp-history-list">
+                            <li t-foreach="this.props.history" t-as="rev" t-key="rev.revision" t-attf-class="tp-history-row {{rev.is_current ? 'is-current' : ''}}">
+                                <div class="tp-history-row-main">
+                                    <div class="tp-history-row-top">
+                                        <span class="tp-history-rev-badge" t-out="'v' + rev.revision"/>
+                                        <span class="tp-history-kind-pill" t-out="rev.action_label"/>
+                                        <span t-if="rev.is_current" class="tp-history-current-pill">Đang áp dụng</span>
+                                    </div>
+                                    <div class="tp-history-summary" t-out="rev.summary || 'Cập nhật bố cục Trang chủ'"/>
+                                    <div class="tp-history-meta">
+                                        <span t-out="rev.created_by_name"/>
+                                        <span> · </span>
+                                        <span t-out="rev.created_at"/>
+                                    </div>
+                                </div>
+                                <div class="tp-history-row-actions">
+                                    <button type="button"
+                                            class="tp-edit-btn tp-edit-btn-ghost tp-edit-btn-sm"
+                                            t-att-disabled="this.props.loading"
+                                            t-on-click="() => this.props.onPreview(rev.revision)">Xem trước</button>
+                                    <button t-if="!rev.is_current"
+                                            type="button"
+                                            class="tp-edit-btn tp-edit-btn-primary tp-edit-btn-sm"
+                                            t-att-disabled="this.props.loading"
+                                            t-on-click="() => this.props.onRestore(rev.revision)">Khôi phục</button>
+                                </div>
+                            </li>
+                        </ul>
+                    </t>
+                    <p t-else="" class="tp-edit-empty-note">Chưa có lịch sử thay đổi bố cục (đang dùng bố cục mặc định ban đầu).</p>
+                </div>
+            </section>
+        </div>
+    </t>
+</templates>

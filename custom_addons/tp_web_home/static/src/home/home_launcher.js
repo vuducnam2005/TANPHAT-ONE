@@ -23,6 +23,36 @@ import { TpIdentityAvatar } from "../identity/user_account_menu";
 import { InlineErrors } from "../validation/inline_errors";
 import { saveError } from "../validation/validation";
 import { TpAppSwitcher } from "./app_switcher";
+import { TpHomeCatalogDrawer } from "./home_catalog_drawer";
+import { TpHomeFolderPopup } from "./home_folder_popup";
+import { TpHomeHistoryModal } from "./home_history_modal";
+import { TpHomeTileInspector } from "./home_tile_inspector";
+import {
+    animateFlipPositions,
+    captureFlipPositions,
+    HomeDragController,
+} from "./home_drag_controller";
+import {
+    addCatalogItemToNewSection,
+    addCatalogShortcut,
+    augmentSearchWithHomeCustomLabels,
+    collectPinnedTargets,
+    createFolderWithTargets,
+    createNewSectionWithItem,
+    deepClone,
+    dissolveFolder,
+    findItemLocation,
+    MAX_SECTIONS,
+    mergeItemIntoTarget,
+    moveItemToSection,
+    removeItem,
+    renameSection,
+    reorderFolderChild,
+    resolveLayoutSectionsForRender,
+    updateGridSettings,
+    updateItemMeta,
+    validateClientText,
+} from "./home_layout_utils";
 import {
     buildCatalog,
     buildDrawerGroups,
@@ -149,6 +179,10 @@ export class HomeLauncher extends Component {
         TpIdentityAvatar,
         InlineErrors,
         TpAppSwitcher,
+        TpHomeCatalogDrawer,
+        TpHomeFolderPopup,
+        TpHomeHistoryModal,
+        TpHomeTileInspector,
     };
     props = useProps({ ...standardActionServiceProps });
 
@@ -184,6 +218,73 @@ export class HomeLauncher extends Component {
     serverFullAdmin = signal(null);
     bellSystrayFailed = signal(false);
 
+    // ------------------------------------------------------------------
+    // HOME-LAYOUT-EDIT-001: Layout Persistence, Edit Mode & Drag State
+    // ------------------------------------------------------------------
+    canEditLayout = signal(Boolean(session.tp_home_can_edit_layout));
+    publishedLayoutData = signal(null);
+    layoutMeta = signal({
+        revision: 0,
+        isCustomized: false,
+        updatedByName: "",
+        updatedAt: "",
+        summary: "",
+        hasDraft: false,
+    });
+
+    editMode = signal(false);
+    editorLoading = signal(false);
+    draftConfig = signal(null);
+    draftBaseRevision = signal(0);
+    draftBaseSnapshot = signal("");
+    undoStack = signal([]);
+    redoStack = signal([]);
+    saveStatus = signal("idle"); // idle | dirty | draft_saved | saving | published | error
+    editorError = signal(null);
+    conflictInfo = signal(null);
+    remoteUpdateNotice = signal(null);
+    resumeDraftBanner = signal(null);
+
+    editorCatalog = signal([]);
+    editorServerMeta = signal(null);
+    editorHistory = signal([]);
+    availabilityIssues = signal([]);
+
+    // Editor panels, popups & preview
+    catalogDrawerOpen = signal(false);
+    catalogTargetFolderId = signal("");
+    inspectorItemId = signal("");
+    inspectorParentFolderId = signal("");
+    openFolderId = signal("");
+    openFolderAnchor = signal(null);
+    createFolderModalOpen = signal(false);
+    newFolderName = signal("");
+    newFolderSelected = signal([]);
+    newFolderErrors = signal([]);
+    blocksModalOpen = signal(false);
+    auditModalOpen = signal(false);
+    historyModalOpen = signal(false);
+    historyLoading = signal(false);
+    historyPreviewData = signal(null);
+    resetConfirmOpen = signal(false);
+    leaveConfirmOpen = signal(false);
+    sizeMenuOpen = signal(false);
+    moreMenuOpen = signal(false);
+
+    previewMode = signal(false);
+    previewViewport = signal("desktop"); // desktop | tablet | mobile
+    previewRole = signal("current"); // current | regular_admin | employee
+    previewRoleLayout = signal(null);
+    previewRoleLabel = signal("Admin hệ thống (hiện tại)");
+    previewLoading = signal(false);
+
+    // Drag & Accessibility visual state
+    draggingItemId = signal("");
+    mergeTargetId = signal("");
+    newSectionHover = signal(false);
+    selectedEditItemId = signal("");
+    liveAnnouncement = signal("");
+
     // Refs for keyboard focus management
     searchInput = signal.ref();
     panelInput = signal.ref();
@@ -196,12 +297,21 @@ export class HomeLauncher extends Component {
     agendaAllBtn = signal.ref();
     agendaCloseBtn = signal.ref();
     detailTitleRef = signal.ref();
+    appsContainerRef = signal.ref();
+    homeRootRef = signal.ref();
 
     loadSequence = 0;
     dashboardSeq = 0;
+    layoutSeq = 0;
+    previewSeq = 0;
     docSearchSeq = 0;
     docSearchTimer = null;
     busRefreshTimer = null;
+    layoutBusTimer = null;
+    _preDragDraft = null;
+    _preDragSectionCount = 0;
+    _pendingLeaveCallback = null;
+    _lastFolderOpenerEl = null;
     composing = false;
     focusPanel = false;
     focusNavDrawer = false;
@@ -264,6 +374,226 @@ export class HomeLauncher extends Component {
     visibleEntries = computed(() => this.sections().flatMap((section) => section.tiles));
     quickGridTiles = computed(() => this.catalog().quickGrid || []);
 
+    // Effective layout configuration for rendering (Preview > Edit Draft > Published)
+    activeLayoutConfig = computed(() => {
+        if (this.editMode()) {
+            if (this.previewMode() && this.previewRole() !== "current" && this.previewRoleLayout()) {
+                return this.previewRoleLayout();
+            }
+            return this.draftConfig();
+        }
+        return this.publishedLayoutData();
+    });
+
+    catalogMetaByKey = computed(() => {
+        const list = this.editorCatalog() || [];
+        return Object.fromEntries(list.map((it) => [it.target_key, it]));
+    });
+
+    renderedLayoutSections = computed(() => {
+        if (this.menuState() !== "ready") {
+            return null;
+        }
+        const cfg = this.activeLayoutConfig();
+        if (!cfg || !Array.isArray(cfg.sections)) {
+            return null;
+        }
+        const inEditCanvas = this.editMode() && !this.previewMode();
+        const rootTree = this.menuService.getMenuAsTree("root");
+        return resolveLayoutSectionsForRender(cfg, this.catalog(), rootTree, {
+            editMode: inEditCanvas,
+            catalogMetaByKey: this.catalogMetaByKey(),
+        });
+    });
+
+    useCustomLayoutGrid = computed(() => {
+        if (this.editMode()) {
+            return Boolean(this.renderedLayoutSections());
+        }
+        return Boolean(this.layoutMeta().isCustomized && this.renderedLayoutSections());
+    });
+
+    activeGridOptions = computed(() => {
+        const g = this.activeLayoutConfig()?.grid || {};
+        return {
+            columns: Number(g.columns || 0),
+            density: g.density || "comfortable",
+            icon_scale: g.icon_scale || "md",
+            default_tile_size: g.default_tile_size || "md",
+        };
+    });
+
+    activeBlockRows = computed(() => {
+        const defaultBlocks = [
+            { key: "apps", visible: true, span: "wide" },
+            { key: "agenda", visible: true, span: "narrow" },
+            { key: "bar_chart", visible: true, span: "wide" },
+            { key: "donut_chart", visible: true, span: "narrow" },
+        ];
+        const cfg = this.activeLayoutConfig();
+        const isDefault =
+            !this.editMode() && !this.layoutMeta().isCustomized;
+        const blocks = (!isDefault && Array.isArray(cfg?.blocks) && cfg.blocks.length)
+            ? cfg.blocks.filter((b) => b.visible !== false || b.key === "apps")
+            : defaultBlocks;
+
+        // Pack into responsive rows: `full` takes its own row, otherwise pair up 2 blocks per row.
+        const rows = [];
+        let pending = null;
+        for (const blk of blocks) {
+            if (blk.span === "full") {
+                if (pending) {
+                    rows.push({ key: `row_${pending.key}`, layout: "single", blocks: [pending] });
+                    pending = null;
+                }
+                rows.push({ key: `row_${blk.key}`, layout: "full", blocks: [blk] });
+            } else if (!pending) {
+                pending = blk;
+            } else {
+                const pairLayout =
+                    pending.span === "wide" && blk.span === "narrow"
+                        ? "wide-narrow"
+                        : pending.span === "narrow" && blk.span === "wide"
+                        ? "narrow-wide"
+                        : "half-half";
+                rows.push({
+                    key: `row_${pending.key}_${blk.key}`,
+                    layout: pairLayout,
+                    blocks: [pending, blk],
+                });
+                pending = null;
+            }
+        }
+        if (pending) {
+            rows.push({ key: `row_${pending.key}`, layout: "single", blocks: [pending] });
+        }
+        return rows;
+    });
+
+    isDirty = computed(() => {
+        if (!this.editMode() || !this.draftConfig()) {
+            return false;
+        }
+        return JSON.stringify(this.draftConfig()) !== this.draftBaseSnapshot();
+    });
+
+    canUndo = computed(() => this.undoStack().length > 0);
+    canRedo = computed(() => this.redoStack().length > 0);
+
+    pinnedTargets = computed(() => collectPinnedTargets(this.draftConfig()));
+
+    allDraftFolders = computed(() => {
+        const secs = this.renderedLayoutSections() || [];
+        const out = [];
+        for (const sec of secs) {
+            for (const it of sec.items || []) {
+                if (it.kind === "folder") {
+                    out.push(it);
+                }
+            }
+        }
+        return out;
+    });
+
+    openFolderItem = computed(() => {
+        const fid = this.openFolderId();
+        if (!fid) {
+            return null;
+        }
+        const secs = this.renderedLayoutSections() || [];
+        for (const sec of secs) {
+            const hit = (sec.items || []).find((it) => it.kind === "folder" && it.id === fid);
+            if (hit) {
+                return hit;
+            }
+        }
+        return null;
+    });
+
+    catalogTargetFolder = computed(() => {
+        const fid = this.catalogTargetFolderId();
+        if (!fid) {
+            return null;
+        }
+        return this.allDraftFolders().find((f) => f.id === fid) || null;
+    });
+
+    inspectorItem = computed(() => {
+        const id = this.inspectorItemId();
+        if (!id) {
+            return null;
+        }
+        const secs = this.renderedLayoutSections() || [];
+        for (const sec of secs) {
+            for (const it of sec.items || []) {
+                if (it.id === id) {
+                    return it;
+                }
+                if (it.kind === "folder") {
+                    const child = (it.children || []).find((c) => c.id === id);
+                    if (child) {
+                        return child;
+                    }
+                }
+            }
+        }
+        return null;
+    });
+
+    editorStatusBadge = computed(() => {
+        const st = this.saveStatus();
+        if (st === "saving") {
+            return { tone: "saving", text: "Đang lưu…" };
+        }
+        if (st === "error") {
+            return { tone: "error", text: "Không thể lưu" };
+        }
+        if (this.isDirty()) {
+            return { tone: "dirty", text: "Có thay đổi chưa lưu" };
+        }
+        if (st === "draft_saved") {
+            return { tone: "draft", text: "Đã lưu nháp" };
+        }
+        if (st === "published") {
+            return { tone: "ok", text: `Đã áp dụng (v${this.layoutMeta().revision})` };
+        }
+        return { tone: "editing", text: "Đang chỉnh sửa" };
+    });
+
+    availableCatalogForNewFolder = computed(() => {
+        const secs = this.renderedLayoutSections() || [];
+        const topShortcuts = [];
+        const seenKeys = new Set();
+        for (const sec of secs) {
+            for (const it of sec.items || []) {
+                if (it.kind === "shortcut") {
+                    topShortcuts.push({
+                        choiceKey: `existing:${it.id}`,
+                        itemId: it.id,
+                        targetKey: it.target_key,
+                        label: it.displayLabel,
+                        icon: it.gridIcon,
+                        palette: it.palette,
+                        hint: "Đang trên Trang chủ",
+                    });
+                    seenKeys.add(it.target_key);
+                }
+            }
+        }
+        const unpinned = (this.editorCatalog() || [])
+            .filter((c) => c.can_pin && !this.pinnedTargets().has(c.target_key) && !seenKeys.has(c.target_key))
+            .map((c) => ({
+                choiceKey: `catalog:${c.target_key}`,
+                itemId: "",
+                targetKey: c.target_key,
+                label: c.label,
+                icon: c.icon,
+                palette: c.palette,
+                hint: c.category,
+            }));
+        return [...topShortcuts, ...unpinned];
+    });
+
     // NAV-GROUPS-001: the same 6 applications for every role (permissions filter their content).
     appsPanelTitle = computed(() => "Ứng dụng");
 
@@ -294,7 +624,9 @@ export class HomeLauncher extends Component {
         if (!q || this.menuState() !== "ready") {
             return [];
         }
-        return filterTiles(this.catalog().searchableFunctions || [], q).slice(0, 8);
+        const base = this.catalog().searchableFunctions || [];
+        const searchable = augmentSearchWithHomeCustomLabels(base, this.renderedLayoutSections());
+        return filterTiles(searchable, q).slice(0, 8);
     });
 
     combinedSearchItems = computed(() => {
@@ -386,7 +718,90 @@ export class HomeLauncher extends Component {
             if (!rootEl && this.searchFocused()) {
                 this.searchFocused.set(false);
             }
+            if (this.sizeMenuOpen() && !ev.target?.closest?.(".tp-edit-size-wrap")) {
+                this.sizeMenuOpen.set(false);
+            }
+            if (this.moreMenuOpen() && !ev.target?.closest?.(".tp-edit-more-wrap")) {
+                this.moreMenuOpen.set(false);
+            }
         };
+        this._onBeforeUnload = (ev) => {
+            if (this.editMode() && this.isDirty()) {
+                ev.preventDefault();
+                ev.returnValue = "";
+            }
+        };
+        this._onEditorKeydown = (ev) => {
+            if (!this.editMode() || this.previewMode()) {
+                return;
+            }
+            const tag = ev.target?.tagName?.toLowerCase() || "";
+            if (tag === "input" || tag === "textarea" || tag === "select") {
+                return;
+            }
+            if ((ev.ctrlKey || ev.metaKey) && !ev.altKey) {
+                const k = ev.key.toLowerCase();
+                if (k === "z" && !ev.shiftKey) {
+                    ev.preventDefault();
+                    this.onUndo();
+                } else if ((k === "z" && ev.shiftKey) || k === "y") {
+                    ev.preventDefault();
+                    this.onRedo();
+                }
+            }
+        };
+
+        this.dragCtrl = new HomeDragController({
+            canStart: () => this.editMode() && !this.previewMode() && !this.editorLoading(),
+            getScrollContainer: () =>
+                this.homeRootRef()?.closest?.(".o_action.o_tp_web_home") ||
+                document.querySelector(".tp-folder-popup-body") ||
+                document.querySelector(".o_action.o_tp_web_home"),
+            onDragStart: (meta) => {
+                this._preDragDraft = deepClone(this.draftConfig());
+                this.draggingItemId.set(meta.itemId || "");
+                this.sizeMenuOpen.set(false);
+                this.moreMenuOpen.set(false);
+                if (meta.sourceType === "catalog_item") {
+                    this.catalogDrawerOpen.set(false);
+                }
+            },
+            onHoverState: ({ mergeTargetId, newSectionHover }) => {
+                this.mergeTargetId.set(mergeTargetId || "");
+                this.newSectionHover.set(Boolean(newSectionHover));
+            },
+            onExtractOutOfFolder: () => {
+                this.openFolderId.set("");
+            },
+            onLiveReorderPreview: (sourceId, targetSectionId, targetIndex) => {
+                if (!this.draftConfig()) {
+                    return;
+                }
+                const container = this.appsContainerRef();
+                const before = captureFlipPositions(container);
+                const next = moveItemToSection(this.draftConfig(), sourceId, targetSectionId, targetIndex);
+                this.draftConfig.set(next);
+                animateFlipPositions(container, before, { excludeId: sourceId });
+            },
+            onDrop: (intent) => this._handleDragDrop(intent),
+            onCancel: () => {
+                if (this._preDragDraft) {
+                    const container = this.appsContainerRef();
+                    const before = captureFlipPositions(container);
+                    this.draftConfig.set(this._preDragDraft);
+                    animateFlipPositions(container, before);
+                }
+                this._preDragDraft = null;
+                this.draggingItemId.set("");
+                this.mergeTargetId.set("");
+                this.newSectionHover.set(false);
+            },
+            onDragEnd: () => {
+                this.draggingItemId.set("");
+                this.mergeTargetId.set("");
+                this.newSectionHover.set(false);
+            },
+        });
 
         onMounted(() => {
             if (document.body) {
@@ -396,16 +811,21 @@ export class HomeLauncher extends Component {
             this.syncFromHash();
             this.loadMenus();
             this.loadDashboard();
+            this.loadHomeLayout();
             this._attachRealtimeBus();
             browser.addEventListener("hashchange", this._onHashChange);
             browser.addEventListener("popstate", this._onHashChange);
+            window.addEventListener("beforeunload", this._onBeforeUnload);
             document.addEventListener("pointerdown", this._onDocPointerDown);
+            document.addEventListener("keydown", this._onEditorKeydown);
         });
 
         onWillDestroy(() => {
             this.destroyed = true;
             this.loadSequence++;
             this.dashboardSeq++;
+            this.layoutSeq++;
+            this.previewSeq++;
             this.docSearchSeq++;
             if (this.docSearchTimer) {
                 browser.clearTimeout(this.docSearchTimer);
@@ -413,14 +833,21 @@ export class HomeLauncher extends Component {
             if (this.busRefreshTimer) {
                 browser.clearTimeout(this.busRefreshTimer);
             }
+            if (this.layoutBusTimer) {
+                browser.clearTimeout(this.layoutBusTimer);
+            }
+            this.dragCtrl?.destroy();
             if (typeof this._unsubscribeBus === "function") {
                 this._unsubscribeBus();
                 this._unsubscribeBus = null;
             }
             document.body?.classList?.remove("o_tp_home_active");
+            document.body?.classList?.remove("o_tp_home_dragging");
             browser.removeEventListener("hashchange", this._onHashChange);
             browser.removeEventListener("popstate", this._onHashChange);
+            window.removeEventListener("beforeunload", this._onBeforeUnload);
             document.removeEventListener("pointerdown", this._onDocPointerDown);
+            document.removeEventListener("keydown", this._onEditorKeydown);
         });
 
         useOnChange(
@@ -500,6 +927,12 @@ export class HomeLauncher extends Component {
                 if (typeof fn === "function") {
                     unsubs.push(fn);
                 }
+            }
+            // Dedicated callback for Home layout realtime sync (ASYNC-LIFECYCLE-001 compliant)
+            const onLayoutUpdated = (payload) => this._onLayoutBusEvent(payload);
+            const unsubLayout = bus.subscribe("tp_web_home/layout_updated", onLayoutUpdated);
+            if (typeof unsubLayout === "function") {
+                unsubs.push(unsubLayout);
             }
             if (typeof bus.addEventListener === "function") {
                 bus.addEventListener("BUS:CONNECT", scheduleRefresh);
@@ -1626,6 +2059,1040 @@ export class HomeLauncher extends Component {
 
     onBellSystrayError() {
         this.bellSystrayFailed.set(true);
+    }
+
+    // ==================================================================
+    // HOME-LAYOUT-EDIT-001: Persistence, Realtime Sync & Edit Mode
+    // ==================================================================
+    async loadHomeLayout({ silent = false } = {}) {
+        if (!session.tp_home_dashboard) {
+            return;
+        }
+        const seq = ++this.layoutSeq;
+        try {
+            const res = await rpc("/web/dataset/call_kw/tp.home.layout/get_published_layout", {
+                model: "tp.home.layout",
+                method: "get_published_layout",
+                args: [],
+                kwargs: {},
+            });
+            if (this.destroyed || seq !== this.layoutSeq || !res || typeof res !== "object") {
+                return;
+            }
+            this.canEditLayout.set(Boolean(res.can_edit));
+            this.layoutMeta.set({
+                revision: Number(res.revision || 0),
+                isCustomized: Boolean(res.is_customized),
+                updatedByName: res.updated_by_name || "",
+                updatedAt: res.updated_at || "",
+                summary: res.summary || "",
+                hasDraft: Boolean(res.has_draft),
+            });
+            if (res.layout && Array.isArray(res.layout.sections)) {
+                this.publishedLayoutData.set(res.layout);
+            }
+        } catch {
+            // Safe fallback to built-in catalog default grid (never blank page!)
+            if (!silent && !this.destroyed && seq === this.layoutSeq) {
+                this.publishedLayoutData.set(null);
+            }
+        }
+    }
+
+    _onLayoutBusEvent(payload) {
+        if (this.destroyed) {
+            return;
+        }
+        const rev = Number(payload?.revision || 0);
+        if (this.editMode()) {
+            // Never overwrite an active editor's draft or disrupt dragging!
+            if (rev > this.draftBaseRevision()) {
+                this.remoteUpdateNotice.set({
+                    revision: rev,
+                    updatedByName: payload?.updated_by_name || "Quản trị viên khác",
+                    updatedAt: payload?.updated_at || "",
+                });
+            }
+            return;
+        }
+        if (this.layoutBusTimer) {
+            browser.clearTimeout(this.layoutBusTimer);
+        }
+        this.layoutBusTimer = browser.setTimeout(() => {
+            if (!this.destroyed && !this.editMode()) {
+                this.loadHomeLayout({ silent: true });
+            }
+        }, 250);
+    }
+
+    // ------------------------------------------------------------------
+    // Enter / Exit Edit Mode & History/Draft State
+    // ------------------------------------------------------------------
+    async enterEditMode() {
+        if (!this.canEditLayout() || this.editorLoading()) {
+            return;
+        }
+        this.editorLoading.set(true);
+        this.editorError.set(null);
+        this.conflictInfo.set(null);
+        this.remoteUpdateNotice.set(null);
+        this.openFolderId.set("");
+        try {
+            const state = await rpc("/web/dataset/call_kw/tp.home.layout/get_editor_state", {
+                model: "tp.home.layout",
+                method: "get_editor_state",
+                args: [],
+                kwargs: {},
+            });
+            if (this.destroyed) {
+                return;
+            }
+            const pubCfg = deepClone(state.published_config);
+            this.draftBaseRevision.set(Number(state.revision || 0));
+            this.editorCatalog.set(state.catalog || []);
+            this.editorServerMeta.set(state.meta || null);
+            this.editorHistory.set(state.history || []);
+            this.availabilityIssues.set(state.availability_issues || []);
+            this.layoutMeta.set({
+                revision: Number(state.revision || 0),
+                isCustomized: Number(state.revision || 0) > 0,
+                updatedByName: state.published_by_name || "",
+                updatedAt: state.published_at || "",
+                summary: state.published_summary || "",
+                hasDraft: Boolean(state.draft),
+            });
+
+            this.draftConfig.set(pubCfg);
+            this.draftBaseSnapshot.set(JSON.stringify(pubCfg));
+            this.undoStack.set([]);
+            this.redoStack.set([]);
+            this.previewMode.set(false);
+            this.previewViewport.set("desktop");
+            this.previewRole.set("current");
+            this.previewRoleLayout.set(null);
+            this.saveStatus.set("idle");
+            this.resumeDraftBanner.set(state.draft || null);
+            this.editMode.set(true);
+            this._announce("Đã bật chế độ chỉnh sửa trang chủ.");
+        } catch (error) {
+            if (!this.destroyed) {
+                this.actionError.set(
+                    saveError(error, {
+                        verb: "mở chế độ chỉnh sửa trang chủ",
+                        write: false,
+                        note: "Bố cục trang chủ hiện hành được giữ nguyên.",
+                    })
+                );
+            }
+        } finally {
+            if (!this.destroyed) {
+                this.editorLoading.set(false);
+            }
+        }
+    }
+
+    onResumeServerDraft() {
+        const d = this.resumeDraftBanner();
+        if (!d?.config) {
+            return;
+        }
+        this._pushUndo();
+        this.draftConfig.set(deepClone(d.config));
+        this.resumeDraftBanner.set(null);
+        this.saveStatus.set("draft_saved");
+        this._announce("Đã nạp lại bản nháp đã lưu trên máy chủ.");
+    }
+
+    async onDiscardServerDraftBanner() {
+        this.resumeDraftBanner.set(null);
+        try {
+            await rpc("/web/dataset/call_kw/tp.home.layout/discard_draft", {
+                model: "tp.home.layout",
+                method: "discard_draft",
+                args: [],
+                kwargs: {},
+            });
+        } catch {
+            // Non-blocking cleanup
+        }
+    }
+
+    requestExitEditMode(afterExit = null) {
+        if (this.isDirty()) {
+            this._pendingLeaveCallback = afterExit;
+            this.leaveConfirmOpen.set(true);
+            return;
+        }
+        this._closeEditModeCleanly();
+        afterExit?.();
+    }
+
+    _closeEditModeCleanly() {
+        this.dragCtrl?.cancel("exit");
+        this.editMode.set(false);
+        this.previewMode.set(false);
+        this.previewViewport.set("desktop");
+        this.previewRole.set("current");
+        this.previewRoleLayout.set(null);
+        this.catalogDrawerOpen.set(false);
+        this.catalogTargetFolderId.set("");
+        this.inspectorItemId.set("");
+        this.inspectorParentFolderId.set("");
+        this.openFolderId.set("");
+        this.createFolderModalOpen.set(false);
+        this.blocksModalOpen.set(false);
+        this.auditModalOpen.set(false);
+        this.historyModalOpen.set(false);
+        this.resetConfirmOpen.set(false);
+        this.leaveConfirmOpen.set(false);
+        this.conflictInfo.set(null);
+        this.remoteUpdateNotice.set(null);
+        this.resumeDraftBanner.set(null);
+        this.sizeMenuOpen.set(false);
+        this.moreMenuOpen.set(false);
+        this.editorError.set(null);
+        this.selectedEditItemId.set("");
+        this._pendingLeaveCallback = null;
+    }
+
+    onLeaveDiscardChanges() {
+        const cb = this._pendingLeaveCallback;
+        this._closeEditModeCleanly();
+        this._announce("Đã hủy các thay đổi chưa lưu.");
+        cb?.();
+    }
+
+    async onLeaveSaveDraftAndExit() {
+        const ok = await this.onSaveDraft();
+        if (ok) {
+            const cb = this._pendingLeaveCallback;
+            this._closeEditModeCleanly();
+            cb?.();
+        } else {
+            this.leaveConfirmOpen.set(false);
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Undo / Redo Stack (Immutable Snapshots, max 50)
+    // ------------------------------------------------------------------
+    _pushUndo(snapshot = null) {
+        const snap = snapshot || this.draftConfig();
+        if (!snap) {
+            return;
+        }
+        const stack = [...this.undoStack(), deepClone(snap)].slice(-50);
+        this.undoStack.set(stack);
+        this.redoStack.set([]);
+        this.saveStatus.set("dirty");
+    }
+
+    _applyDraftMutation(nextConfig, { announcement = "", flip = true, preSnapshot = null } = {}) {
+        if (!nextConfig) {
+            return;
+        }
+        this._pushUndo(preSnapshot);
+        const container = flip ? this.appsContainerRef() : null;
+        const before = container ? captureFlipPositions(container) : null;
+        this.draftConfig.set(nextConfig);
+        this.editorError.set(null);
+        if (before) {
+            animateFlipPositions(container, before);
+        }
+        if (announcement) {
+            this._announce(announcement);
+        }
+    }
+
+    onUndo() {
+        const stack = this.undoStack();
+        if (!stack.length || !this.draftConfig()) {
+            return;
+        }
+        const prev = stack[stack.length - 1];
+        const container = this.appsContainerRef();
+        const before = captureFlipPositions(container);
+        this.redoStack.set([...this.redoStack(), deepClone(this.draftConfig())].slice(-50));
+        this.undoStack.set(stack.slice(0, -1));
+        this.draftConfig.set(prev);
+        this.saveStatus.set(this.isDirty() ? "dirty" : "idle");
+        animateFlipPositions(container, before);
+        this._announce("Đã hoàn tác thao tác gần nhất.");
+    }
+
+    onRedo() {
+        const stack = this.redoStack();
+        if (!stack.length || !this.draftConfig()) {
+            return;
+        }
+        const next = stack[stack.length - 1];
+        const container = this.appsContainerRef();
+        const before = captureFlipPositions(container);
+        this.undoStack.set([...this.undoStack(), deepClone(this.draftConfig())].slice(-50));
+        this.redoStack.set(stack.slice(0, -1));
+        this.draftConfig.set(next);
+        this.saveStatus.set(this.isDirty() ? "dirty" : "idle");
+        animateFlipPositions(container, before);
+        this._announce("Đã làm lại thao tác.");
+    }
+
+    _announce(text) {
+        this.liveAnnouncement.set("");
+        browser.setTimeout(() => {
+            if (!this.destroyed) {
+                this.liveAnnouncement.set(text);
+            }
+        }, 20);
+    }
+
+    // ------------------------------------------------------------------
+    // Drag-and-Drop Handlers (Tiles, Folders, Catalog, Sections)
+    // ------------------------------------------------------------------
+    onGridTilePointerDown(ev, item, sectionId, idx, fromHandle = false) {
+        if (!this.editMode() || this.previewMode()) {
+            return;
+        }
+        this.dragCtrl.start(ev, {
+            sourceType: "grid_item",
+            kind: item.kind,
+            itemId: item.id,
+            sectionId,
+            index: idx,
+            label: item.displayLabel,
+            palette: item.palette,
+            fromHandle,
+            originEl: ev.currentTarget.closest?.(".tp-dept-tile") || ev.currentTarget,
+        });
+    }
+
+    onStartCatalogDrag(ev, meta) {
+        this.dragCtrl.start(ev, meta);
+    }
+
+    onStartFolderChildDrag(ev, meta) {
+        this.dragCtrl.start(ev, meta);
+    }
+
+    _handleDragDrop(intent) {
+        const pre = this._preDragDraft || deepClone(this.draftConfig());
+        this._preDragDraft = null;
+        const src = intent.source;
+        if (!src || !this.draftConfig()) {
+            return;
+        }
+
+        const container = this.appsContainerRef();
+        const before = captureFlipPositions(container);
+        let next = deepClone(this.draftConfig());
+        let msg = "";
+
+        if (src.sourceType === "catalog_item") {
+            const catItem = src.catalogItem;
+            if (intent.kind === "new_section") {
+                next = addCatalogItemToNewSection(pre, catItem, `Khu vực ${(pre.sections?.length || 1) + 1}`);
+                msg = `Đã thêm "${catItem.label}" vào vùng ứng dụng mới.`;
+            } else if (intent.kind === "merge") {
+                const added = addCatalogShortcut(pre, catItem, { sectionId: pre.sections[0]?.id || "sec_main" });
+                const newIds = added.sections.flatMap((s) => s.items.map((i) => i.id));
+                const oldIds = new Set(pre.sections.flatMap((s) => s.items.map((i) => i.id)));
+                const createdId = newIds.find((id) => !oldIds.has(id));
+                next = createdId ? mergeItemIntoTarget(added, createdId, intent.targetItemId) : added;
+                msg = `Đã thêm "${catItem.label}" vào nhóm.`;
+            } else if (intent.kind === "section_move") {
+                next = addCatalogShortcut(pre, catItem, {
+                    sectionId: intent.sectionId,
+                    index: intent.index,
+                });
+                msg = `Đã thêm "${catItem.label}" lên Trang chủ.`;
+            } else if (intent.kind === "folder_reorder") {
+                next = addCatalogShortcut(pre, catItem, { folderId: intent.folderId });
+                msg = `Đã thêm "${catItem.label}" vào nhóm.`;
+            }
+        } else if (intent.kind === "merge") {
+            // Merge from pre-drag state so live-reorder preview doesn't skew target
+            next = mergeItemIntoTarget(pre, src.itemId, intent.targetItemId);
+            msg = `Đã gom "${src.label}" vào nhóm ứng dụng.`;
+        } else if (intent.kind === "new_section") {
+            next = createNewSectionWithItem(pre, src.itemId, `Khu vực ${(pre.sections?.length || 1) + 1}`);
+            msg = `Đã chuyển "${src.label}" sang vùng ứng dụng mới.`;
+        } else if (intent.kind === "folder_reorder") {
+            next = reorderFolderChild(pre, intent.folderId, src.itemId, intent.index);
+            msg = `Đã sắp xếp lại "${src.label}" trong nhóm.`;
+        } else if (intent.kind === "section_move") {
+            if (src.sourceType === "folder_child") {
+                next = moveItemToSection(pre, src.itemId, intent.sectionId, intent.index);
+                msg = `Đã đưa "${src.label}" ra lưới Trang chủ.`;
+            } else {
+                // `draftConfig()` already holds the live FLIP preview order; finalize cleanly
+                next = deepClone(this.draftConfig());
+                msg = `Đã di chuyển "${src.label}" tới vị trí mới.`;
+            }
+        }
+
+        if (JSON.stringify(next) !== JSON.stringify(pre)) {
+            this._pushUndo(pre);
+            this.draftConfig.set(next);
+            animateFlipPositions(container, before);
+            if (msg) {
+                this._announce(msg);
+            }
+        } else {
+            this.draftConfig.set(pre);
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Tile Click, Folder Popup & Keyboard Move
+    // ------------------------------------------------------------------
+    onLayoutTileClick(ev, item) {
+        if (this.dragCtrl?.suppressNextClick) {
+            ev.preventDefault();
+            return;
+        }
+        const inEdit = this.editMode() && !this.previewMode();
+        if (inEdit) {
+            ev.preventDefault();
+            this.selectedEditItemId.set(item.id);
+            if (item.kind === "folder") {
+                this.openFolder(item, ev.currentTarget);
+            } else {
+                this.openTileInspector(item, "");
+            }
+            return;
+        }
+        if (item.kind === "folder") {
+            ev.preventDefault();
+            this.openFolder(item, ev.currentTarget);
+            return;
+        }
+        if (this.previewMode()) {
+            ev.preventDefault();
+            return;
+        }
+        this.onEntryClick(ev, item);
+    }
+
+    openFolder(folder, anchorEl = null) {
+        if (!folder) {
+            return;
+        }
+        this._lastFolderOpenerEl = anchorEl || null;
+        this.openFolderAnchor.set(anchorEl?.getBoundingClientRect?.() || null);
+        this.openFolderId.set(folder.id);
+    }
+
+    closeFolder() {
+        this.openFolderId.set("");
+        const opener = this._lastFolderOpenerEl;
+        this._lastFolderOpenerEl = null;
+        requestAnimationFrame(() => opener?.focus?.());
+    }
+
+    onActivateFolderChild(child) {
+        this.openFolderId.set("");
+        if (this.previewMode()) {
+            return;
+        }
+        this.activate(child);
+    }
+
+    onEditTileKeydown(ev, item, sectionId, idx) {
+        if (!this.editMode() || this.previewMode()) {
+            return;
+        }
+        if (ev.altKey && (ev.key === "ArrowLeft" || ev.key === "ArrowUp")) {
+            ev.preventDefault();
+            this.onMoveItemStep(item.id, -1, true);
+            return;
+        }
+        if (ev.altKey && (ev.key === "ArrowRight" || ev.key === "ArrowDown")) {
+            ev.preventDefault();
+            this.onMoveItemStep(item.id, 1, true);
+            return;
+        }
+        if (ev.key === "Delete" || ev.key === "Backspace") {
+            ev.preventDefault();
+            this.onRemoveLayoutItem(item.id);
+        }
+    }
+
+    onMoveItemStep(itemId, delta, refocus = false) {
+        const cfg = this.draftConfig();
+        const loc = findItemLocation(cfg, itemId);
+        if (!loc) {
+            return;
+        }
+        let next = cfg;
+        if (loc.type === "section_item") {
+            const sec = cfg.sections[loc.sectionIndex];
+            const targetIdx = loc.itemIndex + delta;
+            if (targetIdx < 0 || targetIdx >= sec.items.length) {
+                return;
+            }
+            const insertIndex = delta > 0 ? targetIdx + 1 : targetIdx;
+            next = moveItemToSection(cfg, itemId, sec.id, insertIndex);
+        } else {
+            const kids = loc.folder.children || [];
+            const targetIdx = loc.childIndex + delta;
+            if (targetIdx < 0 || targetIdx >= kids.length) {
+                return;
+            }
+            const insertIndex = delta > 0 ? targetIdx + 1 : targetIdx;
+            next = reorderFolderChild(cfg, loc.folderId, itemId, insertIndex);
+        }
+        this._applyDraftMutation(next, { announcement: "Đã đổi vị trí thẻ." });
+        if (refocus) {
+            browser.requestAnimationFrame(() => {
+                browser.requestAnimationFrame(() => {
+                    if (!this.destroyed) {
+                        document
+                            .querySelector(`[data-grid-item-id="${itemId}"]`)
+                            ?.focus?.({ preventScroll: true });
+                    }
+                });
+            });
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Tile Inspector, Catalog Drawer, Folders & Sections
+    // ------------------------------------------------------------------
+    openTileInspector(item, parentFolderId = "") {
+        if (!item) {
+            return;
+        }
+        this.selectedEditItemId.set(item.id);
+        this.inspectorParentFolderId.set(parentFolderId || "");
+        this.inspectorItemId.set(item.id);
+    }
+
+    closeTileInspector() {
+        this.inspectorItemId.set("");
+        this.inspectorParentFolderId.set("");
+    }
+
+    onSaveTileMeta(itemId, patch) {
+        const next = updateItemMeta(this.draftConfig(), itemId, patch);
+        this._applyDraftMutation(next, { announcement: "Đã cập nhật hiển thị thẻ." });
+        this.closeTileInspector();
+    }
+
+    onResetTileDisplay(itemId) {
+        const loc = findItemLocation(this.draftConfig(), itemId);
+        if (!loc) {
+            return;
+        }
+        const patch =
+            loc.item.kind === "folder"
+                ? { icon: "", palette: "", size: "md" }
+                : { label: "", icon: "", palette: "", size: "md" };
+        const next = updateItemMeta(this.draftConfig(), itemId, patch);
+        this._applyDraftMutation(next, { announcement: "Đã khôi phục hiển thị mặc định cho thẻ." });
+    }
+
+    onMoveItemToFolder(itemId, folderId) {
+        const next = mergeItemIntoTarget(this.draftConfig(), itemId, folderId);
+        this._applyDraftMutation(next, { announcement: "Đã chuyển ứng dụng vào nhóm." });
+        this.closeTileInspector();
+    }
+
+    onExtractChildToMain(childId) {
+        const cfg = this.draftConfig();
+        const secId = cfg?.sections?.[0]?.id || "sec_main";
+        const next = moveItemToSection(cfg, childId, secId, cfg.sections[0]?.items?.length || 0);
+        this._applyDraftMutation(next, { announcement: "Đã đưa ứng dụng ra lưới chính." });
+        this.closeTileInspector();
+    }
+
+    onMoveItemToSection(itemId, sectionId) {
+        const cfg = this.draftConfig();
+        const sec = (cfg?.sections || []).find((s) => s.id === sectionId);
+        if (!sec) {
+            return;
+        }
+        const next = moveItemToSection(cfg, itemId, sectionId, sec.items.length);
+        this._applyDraftMutation(next, { announcement: "Đã chuyển thẻ sang vùng ứng dụng khác." });
+        this.closeTileInspector();
+    }
+
+    onRemoveLayoutItem(itemId) {
+        const next = removeItem(this.draftConfig(), itemId);
+        if (this.openFolderId() === itemId) {
+            this.openFolderId.set("");
+        }
+        this._applyDraftMutation(next, {
+            announcement: "Đã bỏ khỏi Trang chủ (vẫn truy cập được từ Tất cả ứng dụng).",
+        });
+        this.closeTileInspector();
+    }
+
+    onRenameFolder(folderId, newLabel) {
+        const next = updateItemMeta(this.draftConfig(), folderId, { label: newLabel });
+        this._applyDraftMutation(next, { flip: false, announcement: `Đã đổi tên nhóm thành "${newLabel}".` });
+    }
+
+    onMoveFolderChild(folderId, childId, targetIndex) {
+        const next = reorderFolderChild(this.draftConfig(), folderId, childId, targetIndex);
+        this._applyDraftMutation(next, { flip: false, announcement: "Đã đổi thứ tự ứng dụng trong nhóm." });
+    }
+
+    onDissolveFolder(folderId) {
+        const next = dissolveFolder(this.draftConfig(), folderId);
+        this.openFolderId.set("");
+        this._applyDraftMutation(next, { announcement: "Đã giải tán nhóm và đưa ứng dụng ra lưới chính." });
+    }
+
+    openCatalogDrawer(targetFolderId = "") {
+        this.catalogTargetFolderId.set(targetFolderId || "");
+        this.catalogDrawerOpen.set(true);
+    }
+
+    closeCatalogDrawer() {
+        this.catalogDrawerOpen.set(false);
+        this.catalogTargetFolderId.set("");
+    }
+
+    onAddCatalogItem(item) {
+        if (!item?.can_pin) {
+            return;
+        }
+        const folderId = this.catalogTargetFolderId();
+        const next = addCatalogShortcut(this.draftConfig(), item, {
+            sectionId: this.draftConfig()?.sections?.[0]?.id || "sec_main",
+            folderId,
+        });
+        this._applyDraftMutation(next, {
+            announcement: folderId
+                ? `Đã thêm "${item.label}" vào nhóm.`
+                : `Đã ghim "${item.label}" lên Trang chủ.`,
+        });
+    }
+
+    // Create Folder Modal ("Tạo nhóm")
+    openCreateFolderModal() {
+        this.newFolderName.set("");
+        this.newFolderSelected.set([]);
+        this.newFolderErrors.set([]);
+        this.createFolderModalOpen.set(true);
+    }
+
+    toggleNewFolderChoice(choiceKey) {
+        const cur = new Set(this.newFolderSelected());
+        if (cur.has(choiceKey)) {
+            cur.delete(choiceKey);
+        } else {
+            cur.add(choiceKey);
+        }
+        this.newFolderSelected.set([...cur]);
+    }
+
+    onSubmitCreateFolder(ev) {
+        ev?.preventDefault?.();
+        const check = validateClientText(this.newFolderName(), { label: "Tên nhóm", required: true });
+        if (!check.ok) {
+            this.newFolderErrors.set([{ id: "new_folder_name", label: "Tên nhóm", location: "Tạo nhóm", message: check.message }]);
+            return;
+        }
+        const selected = this.newFolderSelected();
+        if (!selected.length) {
+            this.newFolderErrors.set([
+                { id: "new_folder_apps", label: "Ứng dụng trong nhóm", location: "Tạo nhóm", message: "Vui lòng chọn ít nhất một ứng dụng cho nhóm." },
+            ]);
+            return;
+        }
+        const existingItemIds = selected.filter((k) => k.startsWith("existing:")).map((k) => k.slice(9));
+        const targetKeys = selected.filter((k) => k.startsWith("catalog:")).map((k) => k.slice(8));
+        const { config: next } = createFolderWithTargets(this.draftConfig(), {
+            label: check.value,
+            existingItemIds,
+            targetKeys,
+        });
+        this.createFolderModalOpen.set(false);
+        this._applyDraftMutation(next, { announcement: `Đã tạo nhóm "${check.value}".` });
+    }
+
+    // Section Rename
+    onRenameSectionInput(sectionId, ev) {
+        const check = validateClientText(ev.target.value, { label: "Tên vùng", required: false });
+        if (!check.ok) {
+            return;
+        }
+        const next = renameSection(this.draftConfig(), sectionId, check.value);
+        this._applyDraftMutation(next, { flip: false });
+    }
+
+    canAddMoreSections() {
+        return (this.draftConfig()?.sections?.length || 0) < MAX_SECTIONS;
+    }
+
+    // Grid Size, Density, Columns & Icon Scale
+    onChangeGridOption(key, value) {
+        const next = updateGridSettings(this.draftConfig(), { [key]: value });
+        this._applyDraftMutation(next, { announcement: "Đã điều chỉnh kích thước hiển thị lưới." });
+    }
+
+    onApplyUniformTileSize(size) {
+        const next = deepClone(this.draftConfig());
+        next.grid = { ...(next.grid || {}), default_tile_size: size };
+        for (const sec of next.sections || []) {
+            for (const it of sec.items || []) {
+                it.size = size;
+            }
+        }
+        this._applyDraftMutation(next, { announcement: "Đã áp dụng kích thước cho toàn bộ thẻ." });
+    }
+
+    // Home Blocks Reorder Modal (Section 8)
+    onMoveBlock(idx, delta) {
+        const cfg = deepClone(this.draftConfig());
+        const blocks = [...(cfg.blocks || [])];
+        const target = idx + delta;
+        if (target < 0 || target >= blocks.length) {
+            return;
+        }
+        const [moved] = blocks.splice(idx, 1);
+        blocks.splice(target, 0, moved);
+        cfg.blocks = blocks;
+        this._applyDraftMutation(cfg, { flip: false, announcement: "Đã thay đổi vị trí khối Trang chủ." });
+    }
+
+    onChangeBlockSpan(blockKey, span) {
+        const cfg = deepClone(this.draftConfig());
+        const blk = (cfg.blocks || []).find((b) => b.key === blockKey);
+        if (!blk) {
+            return;
+        }
+        blk.span = span;
+        this._applyDraftMutation(cfg, { flip: false, announcement: "Đã đổi độ rộng khối Trang chủ." });
+    }
+
+    onToggleBlockVisible(blockKey) {
+        if (blockKey === "apps") {
+            return;
+        }
+        const cfg = deepClone(this.draftConfig());
+        const blk = (cfg.blocks || []).find((b) => b.key === blockKey);
+        if (!blk) {
+            return;
+        }
+        blk.visible = !blk.visible;
+        this._applyDraftMutation(cfg, { flip: false });
+    }
+
+    blockLabel(key) {
+        const map = {
+            apps: "Ứng dụng",
+            agenda: "Công việc hôm nay",
+            bar_chart: "Tình hình công việc",
+            donut_chart: "Tỷ lệ công việc",
+        };
+        return map[key] || key;
+    }
+
+    // Availability Audit Cleanup
+    onRemoveUnavailableIssue(issue) {
+        if (!issue?.item_id) {
+            return;
+        }
+        const next = removeItem(this.draftConfig(), issue.item_id);
+        this._applyDraftMutation(next, { announcement: `Đã gỡ mục không khả dụng "${issue.label}".` });
+        this.availabilityIssues.set(
+            this.availabilityIssues().filter((x) => x.item_id !== issue.item_id)
+        );
+    }
+
+    // ------------------------------------------------------------------
+    // Responsive & Role Preview
+    // ------------------------------------------------------------------
+    togglePreviewMode() {
+        const next = !this.previewMode();
+        this.previewMode.set(next);
+        this.sizeMenuOpen.set(false);
+        this.moreMenuOpen.set(false);
+        this.catalogDrawerOpen.set(false);
+        this.inspectorItemId.set("");
+        if (!next) {
+            this.previewViewport.set("desktop");
+            this.previewRole.set("current");
+            this.previewRoleLayout.set(null);
+        }
+    }
+
+    setPreviewViewport(vp) {
+        this.previewViewport.set(vp);
+        if (!this.previewMode()) {
+            this.previewMode.set(true);
+        }
+    }
+
+    async setPreviewRole(roleProfile) {
+        this.previewRole.set(roleProfile);
+        if (!this.previewMode()) {
+            this.previewMode.set(true);
+        }
+        if (roleProfile === "current") {
+            this.previewRoleLayout.set(null);
+            this.previewRoleLabel.set("Admin hệ thống (hiện tại)");
+            return;
+        }
+        const seq = ++this.previewSeq;
+        this.previewLoading.set(true);
+        try {
+            const res = await rpc("/web/dataset/call_kw/tp.home.layout/preview_for_role", {
+                model: "tp.home.layout",
+                method: "preview_for_role",
+                args: [this.draftConfig(), roleProfile],
+                kwargs: {},
+            });
+            if (!this.destroyed && seq === this.previewSeq) {
+                this.previewRoleLayout.set(res.layout || null);
+                this.previewRoleLabel.set(res.label || roleProfile);
+            }
+        } catch (error) {
+            if (!this.destroyed && seq === this.previewSeq) {
+                this.editorError.set(saveError(error, { verb: "xem trước theo vai trò", write: false }));
+            }
+        } finally {
+            if (!this.destroyed && seq === this.previewSeq) {
+                this.previewLoading.set(false);
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Save Draft, Publish, Concurrency Conflict, History & Reset Default
+    // ------------------------------------------------------------------
+    async onSaveDraft() {
+        if (!this.draftConfig()) {
+            return false;
+        }
+        this.saveStatus.set("saving");
+        this.editorError.set(null);
+        try {
+            const res = await rpc("/web/dataset/call_kw/tp.home.layout/save_draft", {
+                model: "tp.home.layout",
+                method: "save_draft",
+                args: [this.draftConfig(), this.draftBaseRevision()],
+                kwargs: {},
+            });
+            if (this.destroyed) {
+                return false;
+            }
+            if (res?.status === "conflict") {
+                this.saveStatus.set("error");
+                this.conflictInfo.set({ ...res, action: "draft" });
+                return false;
+            }
+            this.draftBaseSnapshot.set(JSON.stringify(this.draftConfig()));
+            this.availabilityIssues.set(res.availability_issues || []);
+            this.saveStatus.set("draft_saved");
+            this._announce("Đã lưu bản nháp trên máy chủ.");
+            return true;
+        } catch (error) {
+            if (!this.destroyed) {
+                this.saveStatus.set("error");
+                this.editorError.set(
+                    saveError(error, {
+                        verb: "lưu nháp bố cục Trang chủ",
+                        write: true,
+                        note: "Các thay đổi trong bản nháp hiện tại vẫn được giữ nguyên.",
+                    })
+                );
+            }
+            return false;
+        }
+    }
+
+    async onPublishLayout({ forceOverwrite = false } = {}) {
+        if (!this.draftConfig()) {
+            return;
+        }
+        this.saveStatus.set("saving");
+        this.editorError.set(null);
+        this.conflictInfo.set(null);
+        try {
+            const res = await rpc("/web/dataset/call_kw/tp.home.layout/publish_layout", {
+                model: "tp.home.layout",
+                method: "publish_layout",
+                args: [this.draftConfig(), this.draftBaseRevision(), "", Boolean(forceOverwrite)],
+                kwargs: {},
+            });
+            if (this.destroyed) {
+                return;
+            }
+            if (res?.status === "conflict") {
+                this.saveStatus.set("error");
+                this.conflictInfo.set({ ...res, action: "publish" });
+                return;
+            }
+            const pubCfg = deepClone(res.published_config || this.draftConfig());
+            const rev = Number(res.revision || 0);
+            this.draftBaseRevision.set(rev);
+            this.draftConfig.set(pubCfg);
+            this.draftBaseSnapshot.set(JSON.stringify(pubCfg));
+            this.publishedLayoutData.set(res.layout || this.publishedLayoutData());
+            this.layoutMeta.set({
+                revision: rev,
+                isCustomized: rev > 0,
+                updatedByName: res.updated_by_name || "",
+                updatedAt: res.updated_at || "",
+                summary: res.summary || "",
+                hasDraft: false,
+            });
+            if (Array.isArray(res.history)) {
+                this.editorHistory.set(res.history);
+            }
+            this.availabilityIssues.set(res.availability_issues || []);
+            this.remoteUpdateNotice.set(null);
+            this.resumeDraftBanner.set(null);
+            this.saveStatus.set("published");
+            this._announce(`Đã áp dụng bố cục Trang chủ phiên bản v${rev}.`);
+            // Close edit mode smoothly so admin immediately sees live Home!
+            this._closeEditModeCleanly();
+        } catch (error) {
+            if (!this.destroyed) {
+                this.saveStatus.set("error");
+                this.editorError.set(
+                    saveError(error, {
+                        verb: "lưu và áp dụng bố cục Trang chủ",
+                        write: true,
+                        note: "Bố cục đang áp dụng trước đó được giữ nguyên; bản nháp của bạn chưa bị mất.",
+                    })
+                );
+            }
+        }
+    }
+
+    async onReloadLatestAfterConflict() {
+        this.conflictInfo.set(null);
+        this.remoteUpdateNotice.set(null);
+        await this.enterEditMode();
+    }
+
+    onOpenHistoryModal() {
+        this.moreMenuOpen.set(false);
+        this.historyPreviewData.set(null);
+        this.historyModalOpen.set(true);
+    }
+
+    async onPreviewRevision(targetRev) {
+        this.historyLoading.set(true);
+        try {
+            const data = await rpc("/web/dataset/call_kw/tp.home.layout/get_revision_preview", {
+                model: "tp.home.layout",
+                method: "get_revision_preview",
+                args: [targetRev],
+                kwargs: {},
+            });
+            if (!this.destroyed) {
+                this.historyPreviewData.set(data);
+            }
+        } catch (error) {
+            if (!this.destroyed) {
+                this.editorError.set(saveError(error, { verb: "xem trước phiên bản cũ", write: false }));
+            }
+        } finally {
+            if (!this.destroyed) {
+                this.historyLoading.set(false);
+            }
+        }
+    }
+
+    async onRestoreRevision(targetRev) {
+        this.historyLoading.set(true);
+        this.editorError.set(null);
+        try {
+            const res = await rpc("/web/dataset/call_kw/tp.home.layout/restore_revision", {
+                model: "tp.home.layout",
+                method: "restore_revision",
+                args: [targetRev, this.draftBaseRevision()],
+                kwargs: {},
+            });
+            if (this.destroyed) {
+                return;
+            }
+            if (res?.status === "conflict") {
+                this.historyModalOpen.set(false);
+                this.conflictInfo.set({ ...res, action: "restore" });
+                return;
+            }
+            const rev = Number(res.revision || 0);
+            const pubCfg = deepClone(res.published_config);
+            this.draftBaseRevision.set(rev);
+            this.draftConfig.set(pubCfg);
+            this.draftBaseSnapshot.set(JSON.stringify(pubCfg));
+            this.publishedLayoutData.set(res.layout || this.publishedLayoutData());
+            this.editorHistory.set(res.history || []);
+            this.layoutMeta.set({
+                revision: rev,
+                isCustomized: true,
+                updatedByName: res.updated_by_name || "",
+                updatedAt: res.updated_at || "",
+                summary: res.summary || "",
+                hasDraft: false,
+            });
+            this.undoStack.set([]);
+            this.redoStack.set([]);
+            this.historyPreviewData.set(null);
+            this.historyModalOpen.set(false);
+            this.saveStatus.set("published");
+            this._announce(`Đã khôi phục phiên bản v${targetRev} thành phiên bản mới v${rev}.`);
+        } catch (error) {
+            if (!this.destroyed) {
+                this.editorError.set(saveError(error, { verb: "khôi phục phiên bản bố cục", write: true }));
+            }
+        } finally {
+            if (!this.destroyed) {
+                this.historyLoading.set(false);
+            }
+        }
+    }
+
+    async onConfirmResetDefault() {
+        this.resetConfirmOpen.set(false);
+        this.saveStatus.set("saving");
+        this.editorError.set(null);
+        try {
+            const res = await rpc("/web/dataset/call_kw/tp.home.layout/reset_to_default", {
+                model: "tp.home.layout",
+                method: "reset_to_default",
+                args: [this.draftBaseRevision()],
+                kwargs: {},
+            });
+            if (this.destroyed) {
+                return;
+            }
+            if (res?.status === "conflict") {
+                this.saveStatus.set("error");
+                this.conflictInfo.set({ ...res, action: "reset" });
+                return;
+            }
+            const rev = Number(res.revision || 0);
+            const pubCfg = deepClone(res.published_config);
+            this.draftBaseRevision.set(rev);
+            this.draftConfig.set(pubCfg);
+            this.draftBaseSnapshot.set(JSON.stringify(pubCfg));
+            this.publishedLayoutData.set(res.layout || null);
+            this.editorHistory.set(res.history || []);
+            this.layoutMeta.set({
+                revision: rev,
+                isCustomized: false,
+                updatedByName: res.updated_by_name || "",
+                updatedAt: res.updated_at || "",
+                summary: res.summary || "",
+                hasDraft: false,
+            });
+            this.undoStack.set([]);
+            this.redoStack.set([]);
+            this.saveStatus.set("published");
+            this._announce("Đã khôi phục bố cục mặc định (phiên bản trước vẫn được giữ trong lịch sử).");
+            this._closeEditModeCleanly();
+        } catch (error) {
+            if (!this.destroyed) {
+                this.saveStatus.set("error");
+                this.editorError.set(saveError(error, { verb: "khôi phục bố cục mặc định", write: true }));
+            }
+        }
     }
 }
 
