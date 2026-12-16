@@ -1,13 +1,13 @@
 {
   "schema_version": 1,
   "scope_version": 1,
-  "updated_at": "2026-12-16T10:04:11.754131+00:00",
-  "last_change_id": "CHG-20261216-005",
+  "updated_at": "2026-12-16T11:12:58.767916+00:00",
+  "last_change_id": "CHG-20261216-006",
   "code_digest": "e07adf4713ee93c4275d8682b82c816f351e7776d485a6a9da33755ebd3f60d5",
   "code_file_count": 1109,
   "documentation": {
-    "docs/PROJECT_STATUS.md": "cbfbcc48a193c82b9bffcfb930473e941fdc17794ba49c0dfeb8ca578e15eb66",
-    "docs/CHANGELOG.md": "a7e773375f8df5fb12643edc00aacda8614e5defbc90e5ce1289563c2eba1f69",
+    "docs/PROJECT_STATUS.md": "f9586f32d02738b467adbfb9b67f261c47e263d3030b4bf76995b79f38e69940",
+    "docs/CHANGELOG.md": "a74be9f2f2340ab08b5339c69e9cb6b0f18a65d6bd52cc1979fad00dd0187b00",
     "AGENTS.md": "eb518037e41db38cc7925b0ed2123f4539f36714bfd1f7a93fa1dd9a82b32124",
     "README_TANPHAT.md": "405fa341eb32b5cfa3d590f5ba8c68dc181026c7cfc2a851dbfd37fb27bc9bf2",
     "docs/AI_CHANGE_WORKFLOW.md": "4ddfe38288530a0998e9e298d567046a8365281eb59d3c5f0cb7573d3949992d",
@@ -20,6 +20,6 @@
     "docs/architecture/TP_PRODUCT_NAMING.md": "fee6aa742efdf781e2aa78ae3110630aac25b36e179b650dbe330e0577636e5c"
   },
   "reported_checks": [
-    "ruff=0; Odoo /tp_web_home 36/36 PASS; HOOT 8/8 (69 assertions) PASS; Playwright E2E 24/24 PASS; DEV 5863d981 verified (200/dev-review, tp_web_home 20.0.5.0.0 installed, 0 errors)"
+    "DEV 5863d981 (200/dev-review, tp_web_home 20.0.5.0.0, 0 errors); Production rel-20261216-003 / 0bfb47ac live on https://tpdholding.vn (200, CSS 3c24b25 & JS 7533c34 200 0 CSS errors, ORM rollback Admin rev=2 v2 + Employee uid=69 AccessError PASS, SQL 0 data loss, 0 log errors, VPS admin intact)"
   ]
 }
