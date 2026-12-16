@@ -1,7 +1,7 @@
 # EQUIP-REDESIGN-001 — Thiết kế lại toàn bộ module Kho thiết bị (`tp_equipment`)
 
-Ngày lập: 16/12/2026  
-Phạm vi: `custom_addons/tp_equipment` (kèm cầu nối tương thích `tp_branding`, `tp_enterprise_ops`)  
+Ngày lập: 16/12/2026
+Phạm vi: `custom_addons/tp_equipment` (kèm cầu nối tương thích `tp_branding`, `tp_enterprise_ops`)
 Nền tảng: Odoo 20 native UI + OWL 3 + QWeb + SCSS (không xây frontend độc lập, không sửa core Odoo)
 
 ---
