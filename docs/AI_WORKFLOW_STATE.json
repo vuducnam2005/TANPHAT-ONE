@@ -1,18 +1,18 @@
 {
   "schema_version": 1,
   "scope_version": 1,
-  "updated_at": "2026-12-16T06:03:18.513098+00:00",
-  "last_change_id": "CHG-20261216-002",
-  "code_digest": "44e0e502263bfb2368f779fc984dc84d36c6d13241c8d45733213e476806fe38",
-  "code_file_count": 1092,
+  "updated_at": "2026-12-16T08:12:40.368081+00:00",
+  "last_change_id": "CHG-20261216-004",
+  "code_digest": "39a57bcaab5f38bd3f024bc22719aaf16d8ff43be8aea50c3542049cc214cee2",
+  "code_file_count": 1107,
   "documentation": {
-    "docs/PROJECT_STATUS.md": "483e120954078818a33bd38a3014c77389845297250a19333aede523ba5cb114",
-    "docs/CHANGELOG.md": "c4e539eca25d117e5240f43f6c0d2a09a7cd5daa7d073828c9480475e008430d",
+    "docs/PROJECT_STATUS.md": "4be5457d74c773fbe358f7b598e1c78cf3b1a69560afec5687f5b9e52d89640e",
+    "docs/CHANGELOG.md": "73126c8e9be7dfbdc6002c415a1fc41114ba829c3f1a632e15ff1fee472dd1d1",
     "AGENTS.md": "eb518037e41db38cc7925b0ed2123f4539f36714bfd1f7a93fa1dd9a82b32124",
     "README_TANPHAT.md": "405fa341eb32b5cfa3d590f5ba8c68dc181026c7cfc2a851dbfd37fb27bc9bf2",
     "docs/AI_CHANGE_WORKFLOW.md": "4ddfe38288530a0998e9e298d567046a8365281eb59d3c5f0cb7573d3949992d",
     "docs/ROADMAP.md": "a708ded86ac5277210fb0c8a4c56c8b90c05d18bdb72c50481c99a7feff9b218",
-    "docs/DECISIONS.md": "8321958709ce78b96f25ffc119d24816184695fde9d3d60125fdc073eadd357d",
+    "docs/DECISIONS.md": "c77660f666d71175b57ed14067cac63a45c2d8deba6ba42cd06d31b442045714",
     "docs/HANDOFF_TEMPLATE.md": "c7f2182efec0f0f66ac133dc7926f619b5935db5ba65d477b88830a3b2346471",
     "docs/architecture/TP_BUSINESS_WORKFLOW.md": "4988a5387362411a5b4c667082b9875709a353dc2eb5fd4b7df0a0ffedb328f8",
     "docs/architecture/TP_DATABASE_DESIGN.md": "fb04c77e96754685e4575997b0625b17557d6ef4f4eb6cd7fc7731ac88fc0474",
@@ -20,6 +20,6 @@
     "docs/architecture/TP_PRODUCT_NAMING.md": "fee6aa742efdf781e2aa78ae3110630aac25b36e179b650dbe330e0577636e5c"
   },
   "reported_checks": [
-    "Production rel-20261216-001 (070225a5) deployed & verified on https://tpdholding.vn: backup 20261216T124654, UPGRADE_RC=0, PROD_ERR_COUNT=0, 5 active menus, SQL 0 data loss, VPS admin Running"
+    "Production rel-20261216-002 (1d54b24c) released & verified on https://tpdholding.vn (health 200, public CSS/JS 200 with markers, ORM rollback Admin+Employee+7 release-blocked items PASS, SQL PRE=POST 0 data loss, backup 20261216T141538 SHA-256 verified, VPS admin Running untouched)."
   ]
 }

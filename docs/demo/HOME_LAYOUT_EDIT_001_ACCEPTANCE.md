@@ -89,7 +89,37 @@
 
 ## 4. Biên nhận triển khai DEV & Production
 
-*(Sẽ cập nhật đầy đủ SHA, backup, kiểm tra public, SQL trước/sau và trạng thái VPS `admin` ngay sau bước deploy DEV & phát hành Production `rel-20261216-002`.)*
+### 4.1. DEV/REVIEW (`127.0.0.1:8079`, `tp_tanphat_review`, commit `7b063b05`)
+
+- Deploy qua `scripts/tp_env_ctl.ps1 deploy-dev -Ref origin/dev -Modules "tp_web_home"` (`DEPLOY_DEV_EXIT=0`).
+- `/web/health` → `200` (`X-TP-Env: dev-review`, `X-TP-Release: 7b063b05`), `/dang-nhap` → `200`, `DEV_ERR_COUNT=0`.
+- SQL: `tp_web_home 20.0.4.0.0 installed`, `database.is_neutralized=True`, `tp_bo_cuc_trang_chu=0`, `tp_lich_su_bo_cuc_trang_chu=0`.
+- Kiểm ORM rollback quyền thật: Admin `can_edit=True, rev=0, is_custom=False, tiles=6, catalog=30`; Nhân viên (`uid=34`) `can_edit=False, blocked=True (AccessError), tiles=5`.
+
+### 4.2. Production (`https://tpdholding.vn`, `rel-20261216-002 / 1d54b24c`)
+
+- **Căn cứ ủy quyền:** `USER-STANDING-20261208-TPD-AUTO` (cây `custom_addons/` trùng 100% với bản DEV `7b063b05`).
+- **Backup tự động xác thực trước nâng cấp:** `C:\TANPHAT-backups\prod-env\20261216T141538`
+  - `dump_bytes = 11,177,967`
+  - `dump_sha256 = F960D4093E3AF110A45966F87134CF136544DDE16623B0B33EE9CF48A94ED588`
+  - `toc_lines = 17,737`
+  - `filestore_sha256 = 349526BCDB344DD9A293A3439432F46CC658BB0A77E8F2C109F6E6DE66A94851`
+  - `pause_seconds = 35.07`
+- **Image bất biến & nâng cấp:** `tanphat-one-prod:rel-20261216-002` (`955933595f38`), nâng cấp duy nhất `-u tp_web_home` (`20.0.3.6.0` → `20.0.4.0.0`, `RELEASE_PROD_EXIT=0`, container `2b997d270bad`, `RESTART=0`).
+- **Kiểm tra công khai `https://tpdholding.vn` & bundle biên dịch:**
+  - `/web/health` → `200` (`X-TP-Env: production`, `X-TP-Release: 1d54b24c`), `/dang-nhap` → `200`, `/app/trang-chu` ẩn danh → `303`.
+  - CSS `/web/assets/2d62d0a/web.assets_web.min.css` (`200`, `2,305,699` B, `tp-apps-edit-link=True`, `tp-home-edit-bar=True`, `CSS error message=False`).
+  - JS `/web/assets/1b437f6/web.assets_web.min.js` (`200`, `11,099,628` B, `TpHomeFolderPopup=True`, `HomeDragController=True`, `tp_web_home/layout_updated=True`).
+  - Nhật ký `tp-prod-odoo`: 0 lỗi ứng dụng/CSS (chỉ 2 dòng retry `SERIALIZATION_FAILURE` chuẩn của Odoo khi khởi tạo đồng thời 2 asset frontend lúc chuyển bản).
+- **Kiểm tra chỉ-đọc ORM rollback & đối soát SQL trên `tp_tanphat_dev` (`0` mất mát dữ liệu):**
+  - Admin: `can_edit=True, rev=0, is_custom=False, tiles=6, catalog=27`, **`blocked_release_items=7`** (release guard Production đang khóa cứng toàn bộ 7 mục chưa phát hành/đã thu hồi).
+  - Nhân viên thực (`uid=69`): `can_edit=False, blocked=True (AccessError), tiles=5`.
+  - SQL trước → sau: `tp_web_home 20.0.4.0.0 installed`, `is_neutralized=False`, `tp_bo_cuc_trang_chu=0`, `tp_lich_su_bo_cuc_trang_chu=0`, `hr_employee 52→52`, `res_users 72→72`, `tp_yeu_cau 44→44`, `tp_thong_bao 1→1`, `tp_cham_cong_ngay 1793→1793`, `maintenance_equipment 57→57`, `project_task 51→51`, `calendar_event 4→4`.
+- **Bảo vệ hạ tầng & VPS Hyper-V `admin` (kiểm chỉ-đọc trước → sau):**
+  - VM `admin`: `Running / Operating normally` (`Uptime 4.23:36:41 → 5.00:40:34`, `2 vCPU`, `6 GiB RAM`).
+  - PID không đổi: `Enti (12388)`, `ServerWatchdog (7696)`, `cloudflared (3368/4148)`, `vmms (2272)`, `vmwp (4760/13176)`.
+  - Container nền (`tp-9router`, `tp-postgres`, `tp-dev-postgres`, `tp-dev-odoo`, `retail_ai_*`) healthy; `9router` laptop (`http://localhost:20128/`) `HTTP 307`; ổ `C:` `server-pc` trống `32.96 GB`.
+- **Rollback:** `scripts/tp_env_ctl.ps1 rollback -Target prod -Mode app -ToRelease rel-20261216-001` (hoặc khôi phục DB + filestore từ `C:\TANPHAT-backups\prod-env\20261216T141538`).
 
 ---
 
