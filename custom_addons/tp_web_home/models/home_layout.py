@@ -19,10 +19,13 @@ from odoo import api, fields, models
 from odoo.exceptions import AccessError, ValidationError
 
 from .home_layout_catalog import (
+    ALLOWED_BANNER_STYLES,
     ALLOWED_ICONS,
+    ALLOWED_KPI_THEMES,
     ALLOWED_PALETTES,
     ALLOWED_SIZES,
     BLOCK_DEFS,
+    KPI_CARD_DEFS,
     MAX_REVISIONS_PER_COMPANY,
     MAX_SUMMARY_LEN,
     SCHEMA_VERSION,
@@ -37,6 +40,7 @@ from .home_layout_catalog import (
     evaluate_target_status,
     filter_layout_for_user,
     summarize_layout_diff,
+    upgrade_legacy_layout_config,
     validate_and_normalize_layout,
 )
 
@@ -217,7 +221,7 @@ class TpHomeLayout(models.Model):
         if layout and layout.published_config_json:
             parsed = _safe_parse_json(layout.published_config_json)
             if parsed:
-                return parsed
+                return upgrade_legacy_layout_config(parsed)
         return default_home_layout_config()
 
     def _record_revision(self, layout, config, *, user, action_kind, summary="", source_revision=0):
@@ -339,7 +343,7 @@ class TpHomeLayout(models.Model):
             parsed_draft = _safe_parse_json(layout.draft_config_json)
             if parsed_draft:
                 draft_payload = {
-                    "config": parsed_draft,
+                    "config": upgrade_legacy_layout_config(parsed_draft),
                     "base_revision": int(layout.draft_base_revision or 0),
                     "is_stale": int(layout.draft_base_revision or 0) != pub_rev,
                     "updated_by_name": (
@@ -369,6 +373,9 @@ class TpHomeLayout(models.Model):
                 "palettes": list(ALLOWED_PALETTES),
                 "sizes": list(ALLOWED_SIZES),
                 "blocks": list(BLOCK_DEFS),
+                "kpi_themes": list(ALLOWED_KPI_THEMES),
+                "kpi_card_defs": list(KPI_CARD_DEFS),
+                "banner_styles": list(ALLOWED_BANNER_STYLES),
             },
         }
 

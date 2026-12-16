@@ -1,0 +1,364 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+    <t t-name="tp_web_home.TpHomeSectionInspector">
+        <div t-if="this.props.target"
+             class="tp-edit-modal-backdrop"
+             t-on-click="() => this.props.onClose()">
+            <section class="tp-edit-modal tp-section-inspector-modal"
+                     role="dialog"
+                     aria-modal="true"
+                     aria-labelledby="tp_section_inspector_title"
+                     t-on-click.stop="">
+                <header class="tp-edit-modal-head">
+                    <div>
+                        <h2 id="tp_section_inspector_title" class="tp-edit-modal-title">
+                            <t t-if="this.props.target.kind === 'banner'">Tùy chỉnh Banner Trang chủ</t>
+                            <t t-elif="this.props.target.kind === 'kpi_card'">Tùy chỉnh thẻ chỉ số (KPI)</t>
+                            <t t-elif="this.props.target.kind === 'kpi_bar'">Tùy chỉnh thanh thẻ chỉ số (KPI)</t>
+                            <t t-else="">Tùy chỉnh khối “<t t-out="this.currentBlockDef()?.label || this.props.target.key"/>”</t>
+                        </h2>
+                        <p class="tp-edit-modal-sub">
+                            <t t-if="this.props.target.kind === 'kpi_card'">
+                                Tên gốc: <strong t-out="this.currentKpiDef()?.label || this.props.target.key"/> · Số liệu và quyền mở vẫn lấy trực tiếp từ hệ thống.
+                            </t>
+                            <t t-elif="this.props.target.kind === 'banner'">
+                                Chỉnh kiểu hiển thị, tiêu đề hoặc khẩu hiệu trên Trang chủ (không đổi tên pháp nhân công ty).
+                            </t>
+                            <t t-elif="this.props.target.kind === 'kpi_bar'">
+                                Chỉnh số cột, kích thước và bật/tắt từng thẻ chỉ số cho chế độ Quản trị &amp; Nhân viên.
+                            </t>
+                            <t t-else="">
+                                Chỉnh tiêu đề hiển thị, độ rộng, thứ tự và tùy chọn hiển thị mà vẫn giữ nguyên công thức &amp; phân quyền.
+                            </t>
+                        </p>
+                    </div>
+                    <button type="button"
+                            class="o_tp_web_home_panel_close"
+                            title="Đóng"
+                            aria-label="Đóng"
+                            t-on-click="() => this.props.onClose()">
+                        <svg class="tp-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+                    </button>
+                </header>
+
+                <form class="tp-inspector-form" t-on-submit="this.onSubmit">
+                    <InlineErrors t-if="this.errors().length" errors="this.errors()"/>
+
+                    <!-- =================================================== -->
+                    <!-- MODE 1: BANNER INSPECTOR                            -->
+                    <!-- =================================================== -->
+                    <t t-if="this.props.target.kind === 'banner'">
+                        <div class="tp-inspector-field">
+                            <span class="tp-inspector-label">Kiểu hiển thị Banner</span>
+                            <div class="tp-size-segment" role="radiogroup" aria-label="Kiểu hiển thị Banner">
+                                <button type="button"
+                                        role="radio"
+                                        t-att-aria-checked="this.bannerStyleDraft() === 'full' ? 'true' : 'false'"
+                                        t-attf-class="tp-size-seg-btn {{this.bannerStyleDraft() === 'full' ? 'is-active' : ''}}"
+                                        t-on-click="() => this.bannerStyleDraft.set('full')">
+                                    <strong>Đầy đủ</strong>
+                                    <span>Hiển thị toàn bộ ảnh tòa nhà TPD</span>
+                                </button>
+                                <button type="button"
+                                        role="radio"
+                                        t-att-aria-checked="this.bannerStyleDraft() === 'compact' ? 'true' : 'false'"
+                                        t-attf-class="tp-size-seg-btn {{this.bannerStyleDraft() === 'compact' ? 'is-active' : ''}}"
+                                        t-on-click="() => this.bannerStyleDraft.set('compact')">
+                                    <strong>Thu gọn</strong>
+                                    <span>Dải tiêu đề gọn nhẹ, ưu tiên không gian làm việc</span>
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="tp-inspector-field">
+                            <label class="tp-inspector-label" for="tp_sec_banner_title">
+                                <span>Tiêu đề chính</span>
+                                <span class="tp-inspector-counter" t-out="this.titleDraft().length + '/60'"/>
+                            </label>
+                            <input id="tp_sec_banner_title"
+                                   type="text"
+                                   class="tp-inspector-input"
+                                   maxlength="60"
+                                   placeholder="Để trống để dùng mặc định: TPD Holding"
+                                   t-ref="this.firstInputRef"
+                                   t-att-value="this.titleDraft()"
+                                   t-on-input="(ev) => { this.titleDraft.set(ev.target.value); this.errors.set([]); }"/>
+                        </div>
+
+                        <div class="tp-inspector-field">
+                            <label class="tp-inspector-label" for="tp_sec_banner_sub">
+                                <span>Khẩu hiệu / dòng mô tả</span>
+                                <span class="tp-inspector-counter" t-out="this.subtitleDraft().length + '/120'"/>
+                            </label>
+                            <input id="tp_sec_banner_sub"
+                                   type="text"
+                                   class="tp-inspector-input"
+                                   maxlength="120"
+                                   placeholder="Để trống để dùng mặc định: Vững vàng hội nhập"
+                                   t-att-value="this.subtitleDraft()"
+                                   t-on-input="(ev) => { this.subtitleDraft.set(ev.target.value); this.errors.set([]); }"/>
+                        </div>
+                    </t>
+
+                    <!-- =================================================== -->
+                    <!-- MODE 2: SINGLE KPI CARD INSPECTOR                   -->
+                    <!-- =================================================== -->
+                    <t t-elif="this.props.target.kind === 'kpi_card'">
+                        <div class="tp-inspector-preview-stage">
+                            <div t-attf-class="tp-kpi-card tp-kpi-preview-card theme-{{this.previewKpiTheme()}}">
+                                <span class="tp-kpi-icon" aria-hidden="true">
+                                    <t t-call="tp_web_home.AdminIcon" icon="this.previewKpiIcon()"/>
+                                </span>
+                                <span class="tp-kpi-main">
+                                    <span class="tp-kpi-label" t-out="this.previewKpiLabel()"/>
+                                    <span class="tp-kpi-value-row">
+                                        <span class="tp-kpi-value" t-out="this.props.liveKpiCard?.count ?? 0"/>
+                                        <span t-if="this.props.liveKpiCard?.badge_text" class="tp-kpi-pill pill-neutral" t-out="this.props.liveKpiCard.badge_text"/>
+                                    </span>
+                                </span>
+                            </div>
+                        </div>
+
+                        <div class="tp-inspector-field">
+                            <label class="tp-inspector-label" for="tp_sec_kpi_label">
+                                <span>Tiêu đề hiển thị của thẻ KPI</span>
+                                <span class="tp-inspector-counter" t-out="this.titleDraft().length + '/40'"/>
+                            </label>
+                            <input id="tp_sec_kpi_label"
+                                   type="text"
+                                   class="tp-inspector-input"
+                                   maxlength="40"
+                                   t-ref="this.firstInputRef"
+                                   t-att-placeholder="'Để trống để dùng mặc định: ' + (this.currentKpiDef()?.label || '')"
+                                   t-att-value="this.titleDraft()"
+                                   t-on-input="(ev) => { this.titleDraft.set(ev.target.value); this.errors.set([]); }"/>
+                        </div>
+
+                        <div class="tp-inspector-field">
+                            <div class="tp-inspector-label">
+                                <span>Màu thẻ KPI (chuẩn tương phản WCAG)</span>
+                                <button t-if="this.kpiThemeDraft()"
+                                        type="button"
+                                        class="tp-link-inline-btn"
+                                        t-on-click="() => this.kpiThemeDraft.set('')">Dùng màu mặc định</button>
+                            </div>
+                            <div class="tp-palette-grid" role="radiogroup" aria-label="Chọn màu thẻ KPI">
+                                <button t-foreach="this.kpiThemes()"
+                                        t-as="th"
+                                        t-key="th.key"
+                                        type="button"
+                                        role="radio"
+                                        t-att-aria-checked="this.kpiThemeDraft() === th.key ? 'true' : 'false'"
+                                        t-attf-class="tp-palette-swatch-btn {{this.kpiThemeDraft() === th.key ? 'is-active' : ''}}"
+                                        t-on-click="() => this.kpiThemeDraft.set(th.key)">
+                                    <span class="tp-palette-dot"
+                                          t-attf-style="background: {{th.swatch}}; box-shadow: inset 0 0 0 2px {{th.tint}};"/>
+                                    <span class="tp-palette-name" t-out="th.label"/>
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="tp-inspector-field">
+                            <div class="tp-inspector-label">
+                                <span>Biểu tượng thẻ KPI</span>
+                                <button t-if="this.kpiIconDraft()"
+                                        type="button"
+                                        class="tp-link-inline-btn"
+                                        t-on-click="() => this.kpiIconDraft.set('')">Dùng icon mặc định</button>
+                            </div>
+                            <input type="text"
+                                   class="tp-inspector-input tp-inspector-icon-search"
+                                   placeholder="Tìm biểu tượng… (vd: nhân sự, đồng hồ, lịch, thông báo)"
+                                   aria-label="Tìm biểu tượng thẻ KPI"
+                                   t-att-value="this.iconQuery()"
+                                   t-on-input="(ev) => this.iconQuery.set(ev.target.value)"/>
+                            <div class="tp-icon-picker-grid" role="radiogroup" aria-label="Chọn biểu tượng thẻ KPI">
+                                <button t-foreach="this.icons()"
+                                        t-as="ic"
+                                        t-key="ic.key"
+                                        type="button"
+                                        role="radio"
+                                        t-att-aria-checked="this.kpiIconDraft() === ic.key ? 'true' : 'false'"
+                                        t-att-title="ic.label"
+                                        t-att-aria-label="ic.label"
+                                        t-attf-class="tp-icon-choice-btn {{this.kpiIconDraft() === ic.key ? 'is-active' : ''}}"
+                                        t-on-click="() => this.kpiIconDraft.set(ic.key)">
+                                    <t t-call="tp_web_home.AdminIcon" icon="ic.key"/>
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="tp-inspector-field tp-inspector-org-box">
+                            <span class="tp-inspector-label">Sắp xếp vị trí thẻ (không cần kéo thả)</span>
+                            <div class="tp-inspector-org-row">
+                                <button type="button"
+                                        class="tp-edit-chip-btn"
+                                        t-on-click="() => this.props.onMoveKpiStep?.(this.props.target.key, -1)">← Sang trái</button>
+                                <button type="button"
+                                        class="tp-edit-chip-btn"
+                                        t-on-click="() => this.props.onMoveKpiStep?.(this.props.target.key, 1)">Sang phải →</button>
+                            </div>
+                        </div>
+                    </t>
+
+                    <!-- =================================================== -->
+                    <!-- MODE 3: KPI BAR SETTINGS & ALL CARDS TOGGLE         -->
+                    <!-- =================================================== -->
+                    <t t-elif="this.props.target.kind === 'kpi_bar'">
+                        <div class="tp-inspector-field">
+                            <span class="tp-inspector-label">Số cột thanh chỉ số (trên máy tính)</span>
+                            <div class="tp-pop-pills">
+                                <button type="button" t-attf-class="tp-pop-pill {{this.kpiColumnsDraft() === 0 ? 'is-active' : ''}}" t-on-click="() => this.kpiColumnsDraft.set(0)">Tự động</button>
+                                <button type="button" t-attf-class="tp-pop-pill {{this.kpiColumnsDraft() === 2 ? 'is-active' : ''}}" t-on-click="() => this.kpiColumnsDraft.set(2)">2 cột</button>
+                                <button type="button" t-attf-class="tp-pop-pill {{this.kpiColumnsDraft() === 3 ? 'is-active' : ''}}" t-on-click="() => this.kpiColumnsDraft.set(3)">3 cột</button>
+                                <button type="button" t-attf-class="tp-pop-pill {{this.kpiColumnsDraft() === 4 ? 'is-active' : ''}}" t-on-click="() => this.kpiColumnsDraft.set(4)">4 cột</button>
+                            </div>
+                        </div>
+
+                        <div class="tp-inspector-field">
+                            <span class="tp-inspector-label">Kích thước thẻ KPI</span>
+                            <div class="tp-size-segment" role="radiogroup" aria-label="Kích thước thẻ KPI">
+                                <button type="button" role="radio" t-att-aria-checked="this.kpiSizeDraft() === 'sm' ? 'true' : 'false'" t-attf-class="tp-size-seg-btn {{this.kpiSizeDraft() === 'sm' ? 'is-active' : ''}}" t-on-click="() => this.kpiSizeDraft.set('sm')">
+                                    <strong>Gọn</strong><span>Tiết kiệm chiều cao</span>
+                                </button>
+                                <button type="button" role="radio" t-att-aria-checked="this.kpiSizeDraft() === 'md' ? 'true' : 'false'" t-attf-class="tp-size-seg-btn {{this.kpiSizeDraft() === 'md' ? 'is-active' : ''}}" t-on-click="() => this.kpiSizeDraft.set('md')">
+                                    <strong>Tiêu chuẩn</strong><span>Mặc định TPD</span>
+                                </button>
+                                <button type="button" role="radio" t-att-aria-checked="this.kpiSizeDraft() === 'lg' ? 'true' : 'false'" t-attf-class="tp-size-seg-btn {{this.kpiSizeDraft() === 'lg' ? 'is-active' : ''}}" t-on-click="() => this.kpiSizeDraft.set('lg')">
+                                    <strong>Nổi bật</strong><span>Con số lớn, dễ nhìn</span>
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="tp-inspector-field">
+                            <span class="tp-inspector-label">Bật/tắt &amp; tùy chỉnh từng thẻ KPI (Quản trị &amp; Nhân viên)</span>
+                            <div class="tp-kpi-manage-list">
+                                <div t-foreach="this.kpiBarItemsForList()" t-as="ki" t-key="ki.key" class="tp-kpi-manage-row">
+                                    <label class="tp-kpi-manage-toggle">
+                                        <input type="checkbox"
+                                               t-att-checked="ki.visible"
+                                               t-on-change="(ev) => this.props.onToggleKpiCard?.(ki.key, ev.target.checked)"/>
+                                        <span class="tp-kpi-manage-name" t-out="ki.displayLabel"/>
+                                        <span class="tp-cat-type-tag" t-out="ki.scopeLabel"/>
+                                    </label>
+                                    <button type="button"
+                                            class="tp-edit-chip-btn"
+                                            t-on-click="() => this.props.onOpenKpiCard?.(ki.key)">✎ Sửa thẻ</button>
+                                </div>
+                            </div>
+                        </div>
+                    </t>
+
+                    <!-- =================================================== -->
+                    <!-- MODE 4: CONTENT BLOCK INSPECTOR (APPS / AGENDA /    -->
+                    <!-- BAR CHART / DONUT CHART)                            -->
+                    <!-- =================================================== -->
+                    <t t-else="">
+                        <div class="tp-inspector-field">
+                            <label class="tp-inspector-label" for="tp_sec_block_title">
+                                <span>Tiêu đề hiển thị của khối</span>
+                                <span class="tp-inspector-counter" t-out="this.titleDraft().length + '/60'"/>
+                            </label>
+                            <input id="tp_sec_block_title"
+                                   type="text"
+                                   class="tp-inspector-input"
+                                   maxlength="60"
+                                   t-ref="this.firstInputRef"
+                                   t-att-placeholder="'Để trống để dùng mặc định: ' + (this.currentBlockDef()?.label || '')"
+                                   t-att-value="this.titleDraft()"
+                                   t-on-input="(ev) => { this.titleDraft.set(ev.target.value); this.errors.set([]); }"/>
+                        </div>
+
+                        <div class="tp-inspector-field">
+                            <span class="tp-inspector-label">Độ rộng khối trong lưới Trang chủ</span>
+                            <div class="tp-size-segment tp-span-segment" role="radiogroup" aria-label="Độ rộng khối">
+                                <button type="button" role="radio" t-att-aria-checked="this.spanDraft() === 'narrow' ? 'true' : 'false'" t-attf-class="tp-size-seg-btn {{this.spanDraft() === 'narrow' ? 'is-active' : ''}}" t-on-click="() => this.spanDraft.set('narrow')">
+                                    <strong>Gọn (40%)</strong>
+                                </button>
+                                <button type="button" role="radio" t-att-aria-checked="this.spanDraft() === 'half' ? 'true' : 'false'" t-attf-class="tp-size-seg-btn {{this.spanDraft() === 'half' ? 'is-active' : ''}}" t-on-click="() => this.spanDraft.set('half')">
+                                    <strong>Nửa hàng (50%)</strong>
+                                </button>
+                                <button type="button" role="radio" t-att-aria-checked="this.spanDraft() === 'wide' ? 'true' : 'false'" t-attf-class="tp-size-seg-btn {{this.spanDraft() === 'wide' ? 'is-active' : ''}}" t-on-click="() => this.spanDraft.set('wide')">
+                                    <strong>Rộng (60%)</strong>
+                                </button>
+                                <button type="button" role="radio" t-att-aria-checked="this.spanDraft() === 'full' ? 'true' : 'false'" t-attf-class="tp-size-seg-btn {{this.spanDraft() === 'full' ? 'is-active' : ''}}" t-on-click="() => this.spanDraft.set('full')">
+                                    <strong>Toàn ngang (100%)</strong>
+                                </button>
+                            </div>
+                        </div>
+
+                        <div t-if="this.props.target.key === 'bar_chart' or this.props.target.key === 'donut_chart'" class="tp-inspector-field">
+                            <label class="tp-cat-toggle-label">
+                                <input type="checkbox"
+                                       t-att-checked="this.showSubtitleDraft()"
+                                       t-on-change="(ev) => this.showSubtitleDraft.set(ev.target.checked)"/>
+                                <span>Hiển thị dòng chú thích phụ dưới tiêu đề biểu đồ</span>
+                            </label>
+                        </div>
+
+                        <div t-if="this.props.target.key === 'bar_chart'" class="tp-inspector-field">
+                            <label class="tp-inspector-label" for="tp_sec_bar_period">Kỳ thống kê mặc định khi mở Trang chủ</label>
+                            <select id="tp_sec_bar_period"
+                                    class="tp-inspector-input"
+                                    t-att-value="this.defaultPeriodDraft()"
+                                    t-on-change="(ev) => this.defaultPeriodDraft.set(ev.target.value)">
+                                <option value="">Mặc định theo vai trò (Quản trị: tháng / Nhân viên: tuần)</option>
+                                <option value="this_week">Trong tuần này</option>
+                                <option value="this_month">Trong tháng này</option>
+                                <option value="all">Tất cả kỳ</option>
+                            </select>
+                        </div>
+
+                        <div t-if="this.props.target.key === 'agenda'" class="tp-inspector-field">
+                            <label class="tp-inspector-label" for="tp_sec_agenda_max">Số dòng hiển thị tối đa trên Trang chủ</label>
+                            <select id="tp_sec_agenda_max"
+                                    class="tp-inspector-input"
+                                    t-att-value="this.maxItemsDraft()"
+                                    t-on-change="this.onMaxItemsChange">
+                                <option value="0">Mặc định hệ thống</option>
+                                <option value="3">3 dòng</option>
+                                <option value="4">4 dòng</option>
+                                <option value="5">5 dòng</option>
+                                <option value="6">6 dòng</option>
+                                <option value="8">8 dòng</option>
+                                <option value="10">10 dòng</option>
+                            </select>
+                        </div>
+                    </t>
+
+                    <!-- Position step controls for Banner / KPI Bar / Content Blocks -->
+                    <div t-if="this.props.target.kind !== 'kpi_card'" class="tp-inspector-field tp-inspector-org-box">
+                        <span class="tp-inspector-label">Di chuyển vị trí khối trên Trang chủ</span>
+                        <div class="tp-inspector-org-row">
+                            <button type="button"
+                                    class="tp-edit-chip-btn"
+                                    t-on-click="() => this.props.onMoveBlockStep?.(this.props.target.kind === 'block' ? this.props.target.key : this.props.target.kind, -1)">↑ Đưa lên trên</button>
+                            <button type="button"
+                                    class="tp-edit-chip-btn"
+                                    t-on-click="() => this.props.onMoveBlockStep?.(this.props.target.kind === 'block' ? this.props.target.key : this.props.target.kind, 1)">↓ Đưa xuống dưới</button>
+                        </div>
+                    </div>
+
+                    <footer class="tp-edit-modal-foot">
+                        <div class="tp-edit-modal-foot-left">
+                            <button type="button"
+                                    class="tp-edit-btn tp-edit-btn-ghost"
+                                    t-on-click="this.onResetCurrent">Khôi phục mặc định</button>
+                            <button t-if="!(this.props.target.kind === 'block' and this.props.target.key === 'apps')"
+                                    type="button"
+                                    class="tp-edit-btn tp-edit-btn-danger-outline"
+                                    t-on-click="this.onHideCurrent">
+                                <t t-if="this.props.target.kind === 'kpi_card'">Ẩn thẻ KPI này</t>
+                                <t t-else="">Ẩn khỏi Trang chủ</t>
+                            </button>
+                        </div>
+                        <div class="tp-edit-modal-foot-right">
+                            <button type="button" class="tp-edit-btn tp-edit-btn-ghost" t-on-click="() => this.props.onClose()">Đóng</button>
+                            <button type="submit" class="tp-edit-btn tp-edit-btn-primary">Áp dụng</button>
+                        </div>
+                    </footer>
+                </form>
+            </section>
+        </div>
+    </t>
+</templates>

@@ -1,15 +1,24 @@
 import { describe, expect, test } from "@odoo/hoot";
 import {
     addCatalogShortcut,
+    applyKpiLayoutToCards,
     augmentSearchWithHomeCustomLabels,
+    collectHiddenWholeHomeItems,
     createFolderWithTargets,
     createNewSectionWithItem,
     dissolveFolder,
+    ensureWholeHomeConfig,
     mergeItemIntoTarget,
+    moveHomeBlockStep,
     moveItemToSection,
     removeItem,
     reorderFolderChild,
+    reorderHomeBlockRelative,
+    reorderKpiCardRelative,
+    updateBannerConfig,
+    updateHomeBlock,
     updateItemMeta,
+    updateKpiCardMeta,
     validateClientText,
 } from "@tp_web_home/home/home_layout_utils";
 
@@ -125,5 +134,50 @@ describe("HOME-LAYOUT-EDIT-001 layout state helpers", () => {
         const out = augmentSearchWithHomeCustomLabels(base, sections);
         expect(out.some((x) => x.name === "Tài sản nội bộ" && x.search.includes("tai san noi bo"))).toBe(true);
         expect(out.some((x) => x.xmlid === "tp_equipment.menu_root" && x.search.includes("kho thiet bi"))).toBe(true);
+    });
+
+    test("whole-home helpers edit banner, KPI cards, and all 6 blocks safely without dropping backend counts", () => {
+        const cfg = ensureWholeHomeConfig(sampleConfig());
+        expect(cfg.blocks.map((b) => b.key)).toEqual([
+            "banner",
+            "kpi_bar",
+            "apps",
+            "agenda",
+            "bar_chart",
+            "donut_chart",
+        ]);
+
+        let next = updateBannerConfig(cfg, { style: "compact", title: "Điều hành TPD" });
+        expect(next.banner.style).toBe("compact");
+        expect(next.banner.title).toBe("Điều hành TPD");
+
+        next = reorderKpiCardRelative(next, "announcements", "hr", "before");
+        next = updateKpiCardMeta(next, "announcements", { label: "Tin nóng", theme: "rose" });
+        next = updateKpiCardMeta(next, "tasks", { visible: false });
+        const rawCards = [
+            { key: "hr", label: "Nhân sự", count: 52, theme: "blue", iconName: "kpi-hr" },
+            { key: "requests", label: "Yêu cầu phê duyệt", count: 3, theme: "purple", iconName: "kpi-requests" },
+            { key: "tasks", label: "Công việc", count: 9, theme: "green", iconName: "kpi-tasks" },
+            { key: "announcements", label: "Thông báo", count: 2, theme: "amber", iconName: "kpi-bell" },
+        ];
+        const proj = applyKpiLayoutToCards(rawCards, next.kpi_bar);
+        expect(proj.visibleCards.map((c) => c.key)).toEqual(["announcements", "hr", "requests"]);
+        expect(proj.visibleCards[0].label).toBe("Tin nóng");
+        expect(proj.visibleCards[0].theme).toBe("rose");
+        expect(proj.visibleCards[0].count).toBe(2);
+        expect(proj.hiddenCards.map((c) => c.key)).toEqual(["tasks"]);
+
+        next = reorderHomeBlockRelative(next, "bar_chart", "apps", "before");
+        next = updateHomeBlock(next, "bar_chart", { title: "Tiến độ tuần", span: "full" });
+        next = updateHomeBlock(next, "agenda", { visible: false });
+        next = updateHomeBlock(next, "apps", { visible: false }); // required -> remains true
+        expect(next.blocks.find((b) => b.key === "apps").visible).toBe(true);
+        expect(next.blocks.find((b) => b.key === "bar_chart").title).toBe("Tiến độ tuần");
+        expect(next.blocks.findIndex((b) => b.key === "bar_chart") < next.blocks.findIndex((b) => b.key === "apps")).toBe(true);
+
+        next = moveHomeBlockStep(next, "banner", 1);
+        expect(next.blocks[0].key).toBe("kpi_bar");
+        const hidden = collectHiddenWholeHomeItems(next);
+        expect(hidden.total).toBe(2);
     });
 });

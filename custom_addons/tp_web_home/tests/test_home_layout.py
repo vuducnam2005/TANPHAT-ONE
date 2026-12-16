@@ -285,7 +285,9 @@ class TestHomeLayout(TransactionCase):
 
         # Hiding core `apps` block rejected
         bad_block = default_home_layout_config()
-        bad_block["blocks"][0]["visible"] = False
+        for blk in bad_block["blocks"]:
+            if blk["key"] == "apps":
+                blk["visible"] = False
         with self.assertRaises(ValidationError):
             model.publish_layout(bad_block, 0)
 
@@ -474,3 +476,109 @@ class TestHomeLayout(TransactionCase):
             rev_num = r["revision"]
         count = self.env["tp.home.layout.revision"].sudo().search_count([("company_id", "=", self.company.id)])
         self.assertLessEqual(count, MAX_REVISIONS_PER_COMPANY)
+
+    def test_07_whole_home_banner_kpi_and_blocks_v2(self):
+        """HOME-LAYOUT-EDIT-002: Whole-home editing (Banner, KPI bar, 6 blocks) validates, persists & stays v1-compatible."""
+        sup = self._layout_model(self.supreme_admin)
+
+        # 1. Valid whole-home customization: compact banner, reordered/customized KPI cards, reordered blocks with custom titles
+        cfg = default_home_layout_config()
+        cfg["banner"] = {
+            "visible": True,
+            "style": "compact",
+            "title": "Không gian điều hành TPD",
+            "subtitle": "Tổng hợp nhân sự, yêu cầu và công việc theo thời gian thực",
+        }
+        cfg["kpi_bar"]["columns"] = 3
+        cfg["kpi_bar"]["size"] = "lg"
+        # Move announcements first, customize hr label/theme/icon, hide tasks card
+        cfg["kpi_bar"]["items"] = [
+            {"key": "announcements", "visible": True, "label": "Tin mới", "icon": "kpi-bell", "theme": "rose"},
+            {"key": "hr", "visible": True, "label": "Đội ngũ TPD", "icon": "users", "theme": "teal"},
+            {"key": "requests", "visible": True, "label": "Cần duyệt", "icon": "kpi-requests", "theme": "indigo"},
+            {"key": "tasks", "visible": False, "label": "", "icon": "", "theme": ""},
+        ]
+        # Reorder whole-home blocks: kpi_bar above banner, charts above apps, custom titles & options
+        cfg["blocks"] = [
+            {"key": "kpi_bar", "visible": True, "span": "full", "title": "", "show_subtitle": True},
+            {"key": "banner", "visible": True, "span": "full", "title": "", "show_subtitle": True},
+            {"key": "bar_chart", "visible": True, "span": "half", "title": "Tiến độ toàn công ty", "show_subtitle": False, "default_period": "this_week"},
+            {"key": "donut_chart", "visible": True, "span": "half", "title": "Cơ cấu trạng thái", "show_subtitle": True},
+            {"key": "apps", "visible": True, "span": "full", "title": "Lối vào ứng dụng", "show_subtitle": True},
+            {"key": "agenda", "visible": False, "span": "narrow", "title": "Lịch hôm nay", "show_subtitle": True, "max_items": 5},
+        ]
+
+        res = sup.publish_layout(cfg, 0)
+        self.assertEqual(res["status"], "ok")
+        self.assertEqual(res["revision"], 1)
+        pub_cfg = res["published_config"]
+        self.assertEqual(pub_cfg["schema_version"], 2)
+        self.assertEqual(pub_cfg["banner"]["style"], "compact")
+        self.assertEqual(pub_cfg["banner"]["title"], "Không gian điều hành TPD")
+        self.assertEqual(pub_cfg["kpi_bar"]["columns"], 3)
+        self.assertEqual(pub_cfg["kpi_bar"]["size"], "lg")
+        self.assertEqual(pub_cfg["kpi_bar"]["items"][0]["key"], "announcements")
+        self.assertEqual(pub_cfg["kpi_bar"]["items"][0]["theme"], "rose")
+        self.assertEqual(pub_cfg["kpi_bar"]["items"][3]["visible"], False)
+        self.assertEqual(len(pub_cfg["kpi_bar"]["items"]), 7)  # missing employee keys preserved cleanly
+        self.assertEqual([b["key"] for b in pub_cfg["blocks"]], ["kpi_bar", "banner", "bar_chart", "donut_chart", "apps", "agenda"])
+        self.assertEqual(pub_cfg["blocks"][2]["title"], "Tiến độ toàn công ty")
+        self.assertEqual(pub_cfg["blocks"][2]["default_period"], "this_week")
+        self.assertEqual(pub_cfg["blocks"][5]["visible"], False)
+        self.assertEqual(pub_cfg["blocks"][5]["max_items"], 5)
+
+        # Employee receives the published layout's banner/kpi/blocks cleanly without editor metadata
+        emp_pub = self._layout_model(self.employee).get_published_layout()
+        self.assertFalse(emp_pub["can_edit"])
+        self.assertEqual(emp_pub["layout"]["banner"]["title"], "Không gian điều hành TPD")
+        self.assertEqual(emp_pub["layout"]["kpi_bar"]["items"][0]["key"], "announcements")
+        self.assertEqual(emp_pub["layout"]["blocks"][2]["title"], "Tiến độ toàn công ty")
+
+        # 2. Legacy v1 payload compatibility (only 4 blocks, no banner/kpi_bar keys) auto-upgrades cleanly
+        v1_cfg = {
+            "schema_version": 1,
+            "grid": {"columns": 0, "density": "comfortable", "icon_scale": "md", "default_tile_size": "md"},
+            "sections": cfg["sections"],
+            "blocks": [
+                {"key": "apps", "visible": True, "span": "wide"},
+                {"key": "agenda", "visible": True, "span": "narrow"},
+                {"key": "bar_chart", "visible": True, "span": "wide"},
+                {"key": "donut_chart", "visible": True, "span": "narrow"},
+            ],
+        }
+        v1_res = sup.publish_layout(v1_cfg, 1)
+        self.assertEqual(v1_res["status"], "ok")
+        self.assertEqual(
+            [b["key"] for b in v1_res["published_config"]["blocks"]],
+            ["banner", "kpi_bar", "apps", "agenda", "bar_chart", "donut_chart"],
+        )
+
+        # 3. Validation blocks XSS/HTML in banner/KPI/block titles, invalid KPI theme, hiding required apps block, bad max_items
+        bad_banner = default_home_layout_config()
+        bad_banner["banner"]["title"] = "<img src=x onerror=alert(1)>"
+        with self.assertRaises(ValidationError):
+            sup.publish_layout(bad_banner, 2)
+
+        bad_kpi_theme = default_home_layout_config()
+        bad_kpi_theme["kpi_bar"]["items"][0]["theme"] = "url(javascript:alert(1))"
+        with self.assertRaises(ValidationError):
+            sup.publish_layout(bad_kpi_theme, 2)
+
+        bad_block_title = default_home_layout_config()
+        bad_block_title["blocks"][4]["title"] = "<script>evil()</script>"
+        with self.assertRaises(ValidationError):
+            sup.publish_layout(bad_block_title, 2)
+
+        bad_hide_apps = default_home_layout_config()
+        for blk in bad_hide_apps["blocks"]:
+            if blk["key"] == "apps":
+                blk["visible"] = False
+        with self.assertRaises(ValidationError):
+            sup.publish_layout(bad_hide_apps, 2)
+
+        bad_agenda_max = default_home_layout_config()
+        for blk in bad_agenda_max["blocks"]:
+            if blk["key"] == "agenda":
+                blk["max_items"] = 99
+        with self.assertRaises(ValidationError):
+            sup.publish_layout(bad_agenda_max, 2)

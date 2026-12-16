@@ -455,6 +455,377 @@ export function updateGridSettings(config, patch) {
     return next;
 }
 
+// =========================================================================
+// HOME-LAYOUT-EDIT-002: Whole-Home Editing Helpers (Banner, KPI Bar, 6 Blocks)
+// =========================================================================
+export const DEFAULT_KPI_THEMES = [
+    { key: "blue", label: "Xanh dương", swatch: "#4E7DE8", tint: "#EAF2FE" },
+    { key: "purple", label: "Tím", swatch: "#9464D8", tint: "#F2EBFE" },
+    { key: "green", label: "Xanh lá", swatch: "#47A76A", tint: "#ECF8F2" },
+    { key: "amber", label: "Hổ phách", swatch: "#E8AA40", tint: "#FEF6EC" },
+    { key: "teal", label: "Ngọc lục bảo", swatch: "#0F766E", tint: "#E8F7F4" },
+    { key: "rose", label: "Đỏ san hô", swatch: "#D9536F", tint: "#FDF0F2" },
+    { key: "indigo", label: "Xanh chàm", swatch: "#4353B8", tint: "#EEEEFD" },
+    { key: "slate", label: "Xám ghi", swatch: "#475569", tint: "#EEF2F7" },
+];
+
+export const DEFAULT_KPI_CARD_DEFS = [
+    { key: "hr", label: "Nhân sự", scope: "admin", default_theme: "blue", default_icon: "kpi-hr" },
+    { key: "requests", label: "Yêu cầu phê duyệt", scope: "both", default_theme: "purple", default_icon: "kpi-requests" },
+    { key: "tasks", label: "Công việc", scope: "admin", default_theme: "green", default_icon: "kpi-tasks" },
+    { key: "announcements", label: "Thông báo", scope: "both", default_theme: "amber", default_icon: "kpi-bell" },
+    { key: "emp_tasks", label: "Việc chưa hoàn thành", scope: "employee", default_theme: "blue", default_icon: "kpi-tasks" },
+    { key: "emp_attendance", label: "Chấm công hôm nay", scope: "employee", default_theme: "amber", default_icon: "clock" },
+    { key: "emp_calendar", label: "Lịch hẹn hôm nay", scope: "employee", default_theme: "green", default_icon: "calendar" },
+];
+
+export const DEFAULT_BLOCK_DEFS = [
+    { key: "banner", label: "Banner thương hiệu", default_span: "full", required: false, full_only: true },
+    { key: "kpi_bar", label: "Thanh thẻ chỉ số (KPI)", default_span: "full", required: false, full_only: true },
+    { key: "apps", label: "Ứng dụng", default_span: "wide", required: true, full_only: false },
+    { key: "agenda", label: "Công việc hôm nay", default_span: "narrow", required: false, full_only: false },
+    { key: "bar_chart", label: "Tình hình công việc", default_span: "wide", required: false, full_only: false },
+    { key: "donut_chart", label: "Tỷ lệ công việc", default_span: "narrow", required: false, full_only: false },
+];
+
+const BLOCK_DEF_BY_KEY = Object.fromEntries(DEFAULT_BLOCK_DEFS.map((b) => [b.key, b]));
+const KPI_DEF_BY_KEY = Object.fromEntries(DEFAULT_KPI_CARD_DEFS.map((k) => [k.key, k]));
+
+export function defaultBannerConfig() {
+    return { visible: true, style: "full", title: "", subtitle: "" };
+}
+
+export function defaultKpiBarConfig() {
+    return {
+        visible: true,
+        columns: 0,
+        size: "md",
+        items: DEFAULT_KPI_CARD_DEFS.map((d) => ({
+            key: d.key,
+            visible: true,
+            label: "",
+            icon: "",
+            theme: "",
+        })),
+    };
+}
+
+export function defaultBlocksConfig() {
+    return DEFAULT_BLOCK_DEFS.map((b) => {
+        const out = {
+            key: b.key,
+            visible: true,
+            span: b.default_span,
+            title: "",
+            show_subtitle: true,
+        };
+        if (b.key === "bar_chart") {
+            out.default_period = "";
+        }
+        if (b.key === "agenda") {
+            out.max_items = 0;
+        }
+        return out;
+    });
+}
+
+/**
+ * Guarantee v1 or partial configs always carry normalized `banner`, `kpi_bar`, and 6-block `blocks`.
+ */
+export function ensureWholeHomeConfig(cfg) {
+    const next = deepClone(cfg || {});
+    const bDef = defaultBannerConfig();
+    next.banner = {
+        visible: next.banner?.visible !== false,
+        style: next.banner?.style === "compact" ? "compact" : "full",
+        title: typeof next.banner?.title === "string" ? next.banner.title : bDef.title,
+        subtitle: typeof next.banner?.subtitle === "string" ? next.banner.subtitle : bDef.subtitle,
+    };
+
+    const rawKpi = next.kpi_bar || {};
+    const seenKpi = new Set();
+    const kpiItems = [];
+    for (const it of rawKpi.items || []) {
+        if (it?.key && KPI_DEF_BY_KEY[it.key] && !seenKpi.has(it.key)) {
+            seenKpi.add(it.key);
+            kpiItems.push({
+                key: it.key,
+                visible: it.visible !== false,
+                label: typeof it.label === "string" ? it.label : "",
+                icon: typeof it.icon === "string" ? it.icon : "",
+                theme: typeof it.theme === "string" ? it.theme : "",
+            });
+        }
+    }
+    for (const d of DEFAULT_KPI_CARD_DEFS) {
+        if (!seenKpi.has(d.key)) {
+            kpiItems.push({ key: d.key, visible: true, label: "", icon: "", theme: "" });
+        }
+    }
+    next.kpi_bar = {
+        visible: rawKpi.visible !== false,
+        columns: [0, 2, 3, 4].includes(Number(rawKpi.columns)) ? Number(rawKpi.columns) : 0,
+        size: ["sm", "md", "lg"].includes(rawKpi.size) ? rawKpi.size : "md",
+        items: kpiItems,
+    };
+
+    const rawBlocks = Array.isArray(next.blocks) ? next.blocks : [];
+    const seenBlk = new Set();
+    const normBlocks = [];
+    for (const rb of rawBlocks) {
+        const def = rb?.key && BLOCK_DEF_BY_KEY[rb.key];
+        if (!def || seenBlk.has(def.key)) {
+            continue;
+        }
+        seenBlk.add(def.key);
+        const entry = {
+            key: def.key,
+            visible: def.required ? true : rb.visible !== false,
+            span: def.full_only ? "full" : (rb.span || def.default_span),
+            title: typeof rb.title === "string" ? rb.title : "",
+            show_subtitle: rb.show_subtitle !== false,
+        };
+        if (def.key === "bar_chart") {
+            entry.default_period = rb.default_period || "";
+        }
+        if (def.key === "agenda") {
+            entry.max_items = Number(rb.max_items || 0);
+        }
+        normBlocks.push(entry);
+    }
+    const missingTop = [];
+    for (const tk of ["banner", "kpi_bar"]) {
+        if (!seenBlk.has(tk)) {
+            seenBlk.add(tk);
+            missingTop.push({
+                key: tk,
+                visible: tk === "banner" ? next.banner.visible : next.kpi_bar.visible,
+                span: "full",
+                title: "",
+                show_subtitle: true,
+            });
+        }
+    }
+    const finalBlocks = [...missingTop, ...normBlocks];
+    for (const def of DEFAULT_BLOCK_DEFS) {
+        if (!seenBlk.has(def.key)) {
+            const entry = {
+                key: def.key,
+                visible: true,
+                span: def.default_span,
+                title: "",
+                show_subtitle: true,
+            };
+            if (def.key === "bar_chart") entry.default_period = "";
+            if (def.key === "agenda") entry.max_items = 0;
+            finalBlocks.push(entry);
+        }
+    }
+    for (const blk of finalBlocks) {
+        if (blk.key === "banner") next.banner.visible = blk.visible !== false;
+        if (blk.key === "kpi_bar") next.kpi_bar.visible = blk.visible !== false;
+    }
+    next.schema_version = 2;
+    next.blocks = finalBlocks;
+    return next;
+}
+
+export function updateBannerConfig(config, patch) {
+    const next = ensureWholeHomeConfig(config);
+    next.banner = { ...next.banner, ...patch };
+    if ("visible" in patch) {
+        const blk = next.blocks.find((b) => b.key === "banner");
+        if (blk) {
+            blk.visible = Boolean(patch.visible);
+        }
+    }
+    return next;
+}
+
+export function updateKpiBarConfig(config, patch) {
+    const next = ensureWholeHomeConfig(config);
+    next.kpi_bar = { ...next.kpi_bar, ...patch };
+    if ("visible" in patch) {
+        const blk = next.blocks.find((b) => b.key === "kpi_bar");
+        if (blk) {
+            blk.visible = Boolean(patch.visible);
+        }
+    }
+    return next;
+}
+
+export function updateKpiCardMeta(config, key, patch) {
+    const next = ensureWholeHomeConfig(config);
+    const it = next.kpi_bar.items.find((k) => k.key === key);
+    if (it) {
+        Object.assign(it, patch);
+    }
+    return next;
+}
+
+/**
+ * Reorder a KPI card relative to another target KPI key (`side`: "before" | "after") or index delta.
+ */
+export function reorderKpiCardRelative(config, sourceKey, targetKey, side = "before") {
+    const next = ensureWholeHomeConfig(config);
+    if (!sourceKey || !targetKey || sourceKey === targetKey) {
+        return next;
+    }
+    const items = next.kpi_bar.items;
+    const srcIdx = items.findIndex((i) => i.key === sourceKey);
+    if (srcIdx < 0) {
+        return next;
+    }
+    const [moved] = items.splice(srcIdx, 1);
+    const dstIdx = items.findIndex((i) => i.key === targetKey);
+    if (dstIdx < 0) {
+        items.push(moved);
+        return next;
+    }
+    const insertAt = side === "after" ? dstIdx + 1 : dstIdx;
+    items.splice(insertAt, 0, moved);
+    return next;
+}
+
+export function moveKpiCardStep(config, key, delta, visibleKeys = null) {
+    const next = ensureWholeHomeConfig(config);
+    const items = next.kpi_bar.items;
+    const filtered = visibleKeys
+        ? items.filter((i) => visibleKeys.includes(i.key))
+        : items;
+    const vIdx = filtered.findIndex((i) => i.key === key);
+    const swapIdx = vIdx + delta;
+    if (vIdx < 0 || swapIdx < 0 || swapIdx >= filtered.length) {
+        return next;
+    }
+    const targetKey = filtered[swapIdx].key;
+    return reorderKpiCardRelative(next, key, targetKey, delta > 0 ? "after" : "before");
+}
+
+export function updateHomeBlock(config, blockKey, patch) {
+    const next = ensureWholeHomeConfig(config);
+    const def = BLOCK_DEF_BY_KEY[blockKey];
+    const blk = next.blocks.find((b) => b.key === blockKey);
+    if (!blk || !def) {
+        return next;
+    }
+    Object.assign(blk, patch);
+    if (def.required) {
+        blk.visible = true;
+    }
+    if (def.full_only) {
+        blk.span = "full";
+    }
+    if (blockKey === "banner" && "visible" in patch) {
+        next.banner.visible = Boolean(blk.visible);
+    }
+    if (blockKey === "kpi_bar" && "visible" in patch) {
+        next.kpi_bar.visible = Boolean(blk.visible);
+    }
+    return next;
+}
+
+export function reorderHomeBlockRelative(config, sourceKey, targetKey, side = "before") {
+    const next = ensureWholeHomeConfig(config);
+    if (!sourceKey || !targetKey || sourceKey === targetKey) {
+        return next;
+    }
+    const blocks = next.blocks;
+    const srcIdx = blocks.findIndex((b) => b.key === sourceKey);
+    if (srcIdx < 0) {
+        return next;
+    }
+    const [moved] = blocks.splice(srcIdx, 1);
+    const dstIdx = blocks.findIndex((b) => b.key === targetKey);
+    if (dstIdx < 0) {
+        blocks.push(moved);
+        return next;
+    }
+    const insertAt = side === "after" ? dstIdx + 1 : dstIdx;
+    blocks.splice(insertAt, 0, moved);
+    return next;
+}
+
+export function moveHomeBlockStep(config, blockKey, delta) {
+    const next = ensureWholeHomeConfig(config);
+    const idx = next.blocks.findIndex((b) => b.key === blockKey);
+    const target = idx + delta;
+    if (idx < 0 || target < 0 || target >= next.blocks.length) {
+        return next;
+    }
+    const [moved] = next.blocks.splice(idx, 1);
+    next.blocks.splice(target, 0, moved);
+    return next;
+}
+
+/**
+ * Project company `kpi_bar` config onto live backend cards without ever altering
+ * backend counts, formulas, drilldowns, or role-based card authorization!
+ */
+export function applyKpiLayoutToCards(rawCards, kpiBarConfig) {
+    const list = Array.isArray(rawCards) ? rawCards : [];
+    const cfgItems = Array.isArray(kpiBarConfig?.items) ? kpiBarConfig.items : [];
+    if (!cfgItems.length) {
+        return { visibleCards: list, hiddenCards: [] };
+    }
+    const orderIdx = new Map();
+    const cfgByKey = new Map();
+    cfgItems.forEach((it, idx) => {
+        orderIdx.set(it.key, idx);
+        cfgByKey.set(it.key, it);
+    });
+
+    const decorated = list.map((card, origIdx) => {
+        const cfg = cfgByKey.get(card.key) || null;
+        const originalLabel = card.originalLabel || card.label;
+        const displayLabel = (cfg?.label || "").trim() || originalLabel;
+        const theme = (cfg?.theme || "").trim() || card.theme || "blue";
+        const iconName = (cfg?.icon || "").trim() || card.iconName || "kpi-hr";
+        return {
+            ...card,
+            originalLabel,
+            label: displayLabel,
+            customLabel: cfg?.label || "",
+            theme,
+            customTheme: cfg?.theme || "",
+            iconName,
+            customIcon: cfg?.icon || "",
+            kpiVisible: cfg ? cfg.visible !== false : true,
+            _sortOrder: orderIdx.has(card.key) ? orderIdx.get(card.key) : 100 + origIdx,
+        };
+    });
+
+    decorated.sort((a, b) => a._sortOrder - b._sortOrder);
+    return {
+        visibleCards: decorated.filter((c) => c.kpiVisible),
+        hiddenCards: decorated.filter((c) => !c.kpiVisible),
+    };
+}
+
+export function collectHiddenWholeHomeItems(config) {
+    const norm = ensureWholeHomeConfig(config);
+    const hiddenBlocks = norm.blocks
+        .filter((b) => !b.visible)
+        .map((b) => ({
+            kind: "block",
+            key: b.key,
+            label: b.title || BLOCK_DEF_BY_KEY[b.key]?.label || b.key,
+        }));
+    const hiddenKpis = norm.kpi_bar.items
+        .filter((k) => !k.visible)
+        .map((k) => ({
+            kind: "kpi",
+            key: k.key,
+            label: k.label || KPI_DEF_BY_KEY[k.key]?.label || k.key,
+            scope: KPI_DEF_BY_KEY[k.key]?.scope || "both",
+        }));
+    return {
+        hiddenBlocks,
+        hiddenKpis,
+        total: hiddenBlocks.length + hiddenKpis.length,
+    };
+}
+
 /**
  * Resolve a server-projected or draft layout config against the user's live `catalog` &
  * `menuService` tree so every visible tile binds directly to the real Odoo menu/action!

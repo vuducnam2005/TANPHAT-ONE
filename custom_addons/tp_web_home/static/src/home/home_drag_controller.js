@@ -339,15 +339,28 @@ export class HomeDragController {
     _createGhost(pending) {
         const doc = this._doc;
         const ghost = doc.createElement("div");
-        ghost.className = "tp-home-drag-ghost";
+        const isBlock = pending.meta.sourceType === "home_block";
+        const isKpi = pending.meta.sourceType === "kpi_card";
+        ghost.className = `tp-home-drag-ghost${isBlock ? " is-block-ghost" : ""}${isKpi ? " is-kpi-ghost" : ""}`;
         ghost.dataset.palette = pending.meta.palette || "office";
         ghost.setAttribute("aria-hidden", "true");
-        ghost.style.width = `${pending.width}px`;
-        ghost.style.minHeight = `${pending.height}px`;
+        if (isBlock) {
+            ghost.style.width = "260px";
+            ghost.style.minHeight = "52px";
+        } else {
+            ghost.style.width = `${pending.width}px`;
+            ghost.style.minHeight = `${pending.height}px`;
+        }
 
         const badge = doc.createElement("span");
         badge.className = "tp-drag-ghost-badge";
-        badge.textContent = pending.meta.kind === "folder" ? "Nhóm" : "Di chuyển";
+        badge.textContent = isBlock
+            ? "Di chuyển khối"
+            : isKpi
+            ? "Thẻ chỉ số"
+            : pending.meta.kind === "folder"
+            ? "Nhóm"
+            : "Di chuyển";
 
         const title = doc.createElement("span");
         title.className = "tp-drag-ghost-title";
@@ -460,6 +473,84 @@ export class HomeDragController {
         }
         const doc = this._doc;
         const { lastX, lastY, meta } = active;
+
+        // 0a. KPI Card drag-reorder inside `.tp-home-kpi-grid` (60fps FLIP!)
+        if (meta.sourceType === "kpi_card") {
+            const el = doc.elementFromPoint?.(lastX, lastY);
+            const kpiEl = el?.closest?.("[data-kpi-drag-key]");
+            if (kpiEl) {
+                const targetKey = kpiEl.dataset.kpiDragKey;
+                if (targetKey && targetKey !== meta.kpiKey) {
+                    const rect = kpiEl.getBoundingClientRect();
+                    const side = lastX > rect.left + rect.width / 2 ? "after" : "before";
+                    const nextIntent = { kind: "kpi_reorder", sourceKey: meta.kpiKey, targetKey, side };
+                    const changed =
+                        !active.lastIntent ||
+                        active.lastIntent.targetKey !== targetKey ||
+                        active.lastIntent.side !== side;
+                    active.lastIntent = nextIntent;
+                    this._setMergeHint(side === "after" ? "Đặt sau thẻ này" : "Đặt trước thẻ này", false);
+                    if (changed) {
+                        this.cb.onHoverState?.({ mergeTargetId: null, newSectionHover: false, dropTarget: nextIntent });
+                        this.cb.onLiveKpiReorderPreview?.(meta.kpiKey, targetKey, side);
+                    }
+                    return;
+                }
+                if (targetKey === meta.kpiKey) {
+                    active.lastIntent = { kind: "kpi_reorder", sourceKey: meta.kpiKey, targetKey: meta.kpiKey, side: "before" };
+                    this._setMergeHint("", false);
+                    return;
+                }
+            }
+            return;
+        }
+
+        // 0b. Whole-Home Block drag-reorder (`banner`, `kpi_bar`, `apps`, `agenda`, `bar_chart`, `donut_chart`)
+        if (meta.sourceType === "home_block") {
+            const el = doc.elementFromPoint?.(lastX, lastY);
+            const blockEl = el?.closest?.("[data-home-block-key]");
+            if (blockEl) {
+                const targetKey = blockEl.dataset.homeBlockKey;
+                if (targetKey && targetKey !== meta.blockKey) {
+                    const rect = blockEl.getBoundingClientRect();
+                    const relY = (lastY - rect.top) / Math.max(1, rect.height);
+                    const relX = (lastX - rect.left) / Math.max(1, rect.width);
+                    // Side-by-side blocks also respect horizontal midpoint; stacked blocks use vertical midpoint
+                    const side = rect.width < 900 && Math.abs(relY - 0.5) < 0.25
+                        ? (relX > 0.5 ? "after" : "before")
+                        : (relY > 0.5 ? "after" : "before");
+                    const nextIntent = {
+                        kind: "block_reorder",
+                        sourceKey: meta.blockKey,
+                        targetKey,
+                        side,
+                    };
+                    const changed =
+                        !active.lastIntent ||
+                        active.lastIntent.targetKey !== targetKey ||
+                        active.lastIntent.side !== side;
+                    active.lastIntent = nextIntent;
+                    this._setMergeHint(side === "after" ? "Đặt sau khối này" : "Đặt trước khối này", false);
+                    if (changed) {
+                        this.cb.onHoverState?.({
+                            mergeTargetId: null,
+                            newSectionHover: false,
+                            dropTarget: nextIntent,
+                            blockDropKey: targetKey,
+                            blockDropSide: side,
+                        });
+                    }
+                    return;
+                }
+                if (targetKey === meta.blockKey) {
+                    active.lastIntent = { kind: "block_reorder", sourceKey: meta.blockKey, targetKey: meta.blockKey, side: "before" };
+                    this._setMergeHint("", false);
+                    this.cb.onHoverState?.({ mergeTargetId: null, newSectionHover: false, dropTarget: null, blockDropKey: "", blockDropSide: "" });
+                    return;
+                }
+            }
+            return;
+        }
 
         // If dragging a child out of an open folder popup, detect pointer leaving popup bounds!
         if (meta.sourceType === "folder_child" && !active.extractedFolder) {
@@ -637,7 +728,7 @@ export class HomeDragController {
         }
         active.lastIntent = null;
         this._setMergeHint("", false);
-        this.cb.onHoverState?.({ mergeTargetId: null, newSectionHover: false, dropTarget: null });
+        this.cb.onHoverState?.({ mergeTargetId: null, newSectionHover: false, dropTarget: null, blockDropKey: "", blockDropSide: "" });
     }
 
     _onFrame() {
@@ -674,7 +765,7 @@ export class HomeDragController {
         this._doc?.body?.classList?.remove("o_tp_home_dragging");
         this._pending = null;
         this._active = null;
-        this.cb.onHoverState?.({ mergeTargetId: null, newSectionHover: false, dropTarget: null });
+        this.cb.onHoverState?.({ mergeTargetId: null, newSectionHover: false, dropTarget: null, blockDropKey: "", blockDropSide: "" });
         this.cb.onDragEnd?.();
     }
 

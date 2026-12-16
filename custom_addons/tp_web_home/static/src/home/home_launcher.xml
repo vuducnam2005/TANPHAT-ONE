@@ -630,6 +630,21 @@
                     onClosePreview="() => this.historyPreviewData.set(null)"
                     onRestore="(rev) => this.onRestoreRevision(rev)"
                 />
+                <TpHomeSectionInspector
+                    target="this.sectionInspectorTarget()"
+                    draftConfig="this.draftConfig()"
+                    liveKpiCard="this.liveKpiForSectionInspector()"
+                    meta="this.editorServerMeta()"
+                    onClose="() => this.closeSectionInspector()"
+                    onSaveBanner="(patch) => this.onSaveBanner(patch)"
+                    onSaveKpiBar="(patch) => this.onSaveKpiBar(patch)"
+                    onSaveKpiCard="(key, patch) => this.onSaveKpiCard(key, patch)"
+                    onSaveBlock="(key, patch) => this.onSaveBlock(key, patch)"
+                    onMoveKpiStep="(key, delta) => this.onMoveKpiStep(key, delta, false)"
+                    onMoveBlockStep="(key, delta) => this.onMoveBlockKey(key, delta)"
+                    onOpenKpiCard="(key) => this.openSectionInspector('kpi_card', key)"
+                    onToggleKpiCard="(key, vis) => this.onToggleKpiCardVisible(key, vis)"
+                />
                 <t t-call="tp_web_home.EditModals"/>
                 <t t-call="tp_web_home.HelpDialog"/>
                 <t t-call="tp_web_home.AgendaAllModal"/>
@@ -673,90 +688,22 @@
                     </section>
 
                     <div t-else=""
+                         t-ref="this.homeContentRef"
                          t-attf-class="tp-home-content {{this.previewMode() ? 'is-preview-stage preview-' + this.previewViewport() : ''}}"
                          data-home="">
                         <!-- ================================================== -->
-                        <!-- TIER B: WELCOME BANNER                              -->
-                        <!-- ================================================== -->
-                        <section class="tp-home-banner" aria-label="TPD Holding — Vững vàng hội nhập">
-                            <div class="tp-home-banner-art" aria-hidden="true">
-                                <img class="tp-home-banner-img"
-                                     src="/tp_web_home/static/img/home_banner_art.webp?v=20261208b"
-                                     alt=""
-                                     loading="eager"
-                                     draggable="false"/>
-                                <svg class="tp-home-banner-waves" viewBox="0 0 620 210" preserveAspectRatio="none" focusable="false">
-                                    <path d="M270,210 C390,205 495,152 620,76 L620,210 Z" fill="#5E95F2" fill-opacity="0.76"/>
-                                    <path d="M355,210 C455,198 540,158 620,108 L620,210 Z" fill="#3B69C9" fill-opacity="0.94"/>
-                                </svg>
-                            </div>
-                            <div class="tp-home-banner-copy">
-                                <h2 class="tp-banner-brand">TPD Holding</h2>
-                                <p class="tp-banner-slogan">Vững vàng hội nhập</p>
-                            </div>
-                        </section>
-
-                        <!-- ================================================== -->
-                        <!-- TIER C: 4 INFO / KPI CARDS (ADMIN OR EMPLOYEE)      -->
-                        <!-- ================================================== -->
-                        <section class="tp-home-kpi-grid" aria-label="Chỉ số tổng quan" t-att-data-card-count="this.kpiCards().length">
-                            <t t-foreach="this.kpiCards()" t-as="card" t-key="card.key">
-                                <button t-if="(card.status === 'ok' or card.status === 'unlinked_employee') and card.can_open"
-                                        type="button"
-                                        t-attf-class="tp-kpi-card is-clickable theme-{{card.theme}} {{card.card_kind === 'status' ? 'is-status-card' : ''}}"
-                                        t-att-data-kpi="card.key"
-                                        t-att-data-kpi-status="card.status"
-                                        t-att-title="card.tooltip || card.label"
-                                        t-on-click="() => this.onKpiClick(card)">
-                                    <span class="tp-kpi-icon" aria-hidden="true">
-                                        <t t-call="tp_web_home.AdminIcon" icon="card.iconName"/>
-                                    </span>
-                                    <span class="tp-kpi-main">
-                                        <span class="tp-kpi-label" t-out="card.label"/>
-                                        <span class="tp-kpi-value-row">
-                                            <t t-if="card.card_kind === 'status'">
-                                                <span t-attf-class="tp-kpi-status-value {{card.status === 'unlinked_employee' ? 'is-unlinked' : ''}}"
-                                                      t-out="card.display_text"/>
-                                            </t>
-                                            <t t-else="">
-                                                <span class="tp-kpi-value" t-out="this.formatCount(card.count)"/>
-                                            </t>
-                                            <span t-if="card.badge_text"
-                                                  t-attf-class="tp-kpi-pill pill-{{card.badge_kind || 'neutral'}}"
-                                                  t-out="card.badge_text"/>
-                                        </span>
-                                        <span t-if="card.card_kind === 'status' and card.status === 'unlinked_employee' and card.sub_text"
-                                              class="tp-kpi-sub-hint"
-                                              t-out="card.sub_text"/>
-                                    </span>
-                                </button>
-                                <div t-else=""
-                                     t-attf-class="tp-kpi-card is-disabled theme-{{card.theme}} {{card.card_kind === 'status' ? 'is-status-card' : ''}}"
-                                     t-att-data-kpi="card.key"
-                                     t-att-data-kpi-status="card.status"
-                                     t-att-title="card.tooltip || card.label">
-                                    <span class="tp-kpi-icon" aria-hidden="true">
-                                        <t t-call="tp_web_home.AdminIcon" icon="card.iconName"/>
-                                    </span>
-                                    <span class="tp-kpi-main">
-                                        <span class="tp-kpi-label" t-out="card.label"/>
-                                        <span t-if="card.status === 'loading'" class="tp-kpi-skeleton" aria-busy="true"/>
-                                        <span t-elif="card.card_kind === 'status'" class="tp-kpi-status-value is-unlinked" t-out="card.display_text || card.status_text || 'Không khả dụng'"/>
-                                        <span t-elif="card.status === 'ok'" class="tp-kpi-value" t-out="this.formatCount(card.count)"/>
-                                        <span t-else="" class="tp-kpi-restricted" t-out="card.status_text || 'Không khả dụng'"/>
-                                        <span t-if="card.card_kind === 'status' and card.sub_text and card.status !== 'loading'"
-                                              class="tp-kpi-sub-hint"
-                                              t-out="card.sub_text"/>
-                                    </span>
-                                </div>
-                            </t>
-                        </section>
-
-                        <!-- ================================================== -->
-                        <!-- TIER D & E: CONFIGURABLE BLOCK ROWS                 -->
+                        <!-- WHOLE-HOME DYNAMIC TIERS & BLOCK ROWS              -->
                         <!-- ================================================== -->
                         <t t-foreach="this.activeBlockRows()" t-as="row" t-key="row.key">
-                            <div t-attf-class="tp-home-block-row layout-{{row.layout}} {{row_index === 0 ? 'tp-home-mid-row' : 'tp-home-charts-row'}}">
+                            <t t-if="row.layout === 'banner'">
+                                <t t-set="blk" t-value="row.blocks[0]"/>
+                                <t t-call="tp_web_home.BannerBlock"/>
+                            </t>
+                            <t t-elif="row.layout === 'kpi'">
+                                <t t-set="blk" t-value="row.blocks[0]"/>
+                                <t t-call="tp_web_home.KpiBarBlock"/>
+                            </t>
+                            <div t-else="" t-attf-class="tp-home-block-row layout-{{row.layout}} {{row.rowRole === 'mid' ? 'tp-home-mid-row' : 'tp-home-charts-row'}}">
                                 <t t-foreach="row.blocks" t-as="blk" t-key="blk.key">
                                     <t t-if="blk.key === 'apps'" t-call="tp_web_home.AppsBlock"/>
                                     <t t-elif="blk.key === 'agenda'" t-call="tp_web_home.AgendaBlock"/>
@@ -908,6 +855,50 @@
                     </select>
                 </div>
 
+                <button type="button"
+                        class="tp-edit-tool-btn"
+                        data-action="open-whole-home-blocks"
+                        t-on-click="() => this.blocksModalOpen.set(true)">
+                    <span>🧩 Bố cục toàn trang</span>
+                </button>
+
+                <!-- Quick Restore Hidden Blocks / KPI Cards -->
+                <div t-if="this.hiddenWholeHomeSummary().total &gt; 0" class="tp-edit-hidden-wrap tp-edit-popover-anchor">
+                    <button type="button"
+                            class="tp-edit-tool-btn is-hidden-alert"
+                            data-action="toggle-hidden-menu"
+                            t-att-aria-expanded="this.hiddenMenuOpen() ? 'true' : 'false'"
+                            t-on-click="() => this.hiddenMenuOpen.set(!this.hiddenMenuOpen())">
+                        <span t-out="'👁 Đang ẩn ' + this.hiddenWholeHomeSummary().total + ' mục ▾'"/>
+                    </button>
+                    <div t-if="this.hiddenMenuOpen()" class="tp-edit-popover tp-edit-hidden-menu" role="menu">
+                        <t t-if="this.hiddenWholeHomeSummary().hiddenBlocks.length">
+                            <div class="tp-pop-label">Khối Trang chủ đang ẩn</div>
+                            <button t-foreach="this.hiddenWholeHomeSummary().hiddenBlocks"
+                                    t-as="hb"
+                                    t-key="'hb_' + hb.key"
+                                    type="button"
+                                    class="tp-more-item"
+                                    role="menuitem"
+                                    t-on-click="() => this.onRestoreHiddenItem(hb)">
+                                <span t-out="'+ Hiện lại khối: ' + hb.label"/>
+                            </button>
+                        </t>
+                        <t t-if="this.hiddenWholeHomeSummary().hiddenKpis.length">
+                            <div class="tp-pop-label">Thẻ KPI đang ẩn</div>
+                            <button t-foreach="this.hiddenWholeHomeSummary().hiddenKpis"
+                                    t-as="hk"
+                                    t-key="'hk_' + hk.key"
+                                    type="button"
+                                    class="tp-more-item"
+                                    role="menuitem"
+                                    t-on-click="() => this.onRestoreHiddenItem(hk)">
+                                <span t-out="'+ Hiện lại thẻ KPI: ' + hk.label"/>
+                            </button>
+                        </t>
+                    </div>
+                </div>
+
                 <!-- Secondary Overflow Menu (History, Blocks, Audit, Reset Default) -->
                 <div class="tp-edit-more-wrap tp-edit-popover-anchor">
                     <button type="button"
@@ -961,12 +952,232 @@
     </t>
 
     <!-- ================================================== -->
+    <!-- SHARED BLOCK EDIT CONTROL STRIP                    -->
+    <!-- ================================================== -->
+    <t t-name="tp_web_home.BlockEditBar">
+        <div t-if="this.editMode() and !this.previewMode()"
+             class="tp-block-edit-bar"
+             data-no-drag="1"
+             t-att-data-block-bar="blk.key">
+            <div class="tp-block-edit-bar-left">
+                <button type="button"
+                        class="tp-block-drag-handle"
+                        title="Kéo thả để di chuyển toàn bộ khối này"
+                        aria-label="Kéo thả khối"
+                        t-on-pointerdown.stop="(ev) => this.onBlockPointerDown(ev, blk)">
+                    <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg>
+                </button>
+                <span class="tp-block-edit-tag" t-out="this.blockLabel(blk.key)"/>
+            </div>
+            <div class="tp-block-edit-bar-right">
+                <div t-if="!this.isBlockFullOnly(blk.key)" class="tp-block-span-pills" role="group" aria-label="Độ rộng khối">
+                    <button type="button" t-attf-class="tp-span-pill {{blk.span === 'narrow' ? 'is-active' : ''}}" title="Gọn 40%" t-on-click.stop="() => this.onChangeBlockSpan(blk.key, 'narrow')">40%</button>
+                    <button type="button" t-attf-class="tp-span-pill {{blk.span === 'half' ? 'is-active' : ''}}" title="Nửa hàng 50%" t-on-click.stop="() => this.onChangeBlockSpan(blk.key, 'half')">50%</button>
+                    <button type="button" t-attf-class="tp-span-pill {{blk.span === 'wide' ? 'is-active' : ''}}" title="Rộng 60%" t-on-click.stop="() => this.onChangeBlockSpan(blk.key, 'wide')">60%</button>
+                    <button type="button" t-attf-class="tp-span-pill {{blk.span === 'full' ? 'is-active' : ''}}" title="Toàn chiều rộng 100%" t-on-click.stop="() => this.onChangeBlockSpan(blk.key, 'full')">100%</button>
+                </div>
+                <button type="button"
+                        class="tp-mini-icon-btn"
+                        title="Đưa khối lên trên"
+                        aria-label="Đưa khối lên trên"
+                        t-att-disabled="this.isBlockFirst(blk.key)"
+                        t-on-click.stop="() => this.onMoveBlockKey(blk.key, -1)">↑</button>
+                <button type="button"
+                        class="tp-mini-icon-btn"
+                        title="Đưa khối xuống dưới"
+                        aria-label="Đưa khối xuống dưới"
+                        t-att-disabled="this.isBlockLast(blk.key)"
+                        t-on-click.stop="() => this.onMoveBlockKey(blk.key, 1)">↓</button>
+                <button type="button"
+                        class="tp-block-edit-btn"
+                        t-att-data-edit-block="blk.key"
+                        title="Tùy chỉnh tiêu đề, kiểu dáng &amp; hiển thị"
+                        t-on-click.stop="() => this.openSectionInspector(this.isBlockFullOnly(blk.key) ? blk.key : 'block', blk.key)">
+                    ✎ Tùy chỉnh
+                </button>
+                <button t-if="blk.key !== 'apps'"
+                        type="button"
+                        class="tp-block-edit-btn is-hide"
+                        t-att-data-hide-block="blk.key"
+                        title="Ẩn khối này khỏi Trang chủ (luôn bật lại được)"
+                        t-on-click.stop="() => this.onToggleBlockVisible(blk.key)">
+                    Ẩn
+                </button>
+            </div>
+        </div>
+    </t>
+
+    <!-- ================================================== -->
+    <!-- TIER B: WELCOME BANNER (NORMAL & EDITABLE)         -->
+    <!-- ================================================== -->
+    <t t-name="tp_web_home.BannerBlock">
+        <section t-attf-class="tp-home-banner {{this.bannerConfig().style === 'compact' ? 'is-compact' : ''}} {{this.editMode() and !this.previewMode() ? 'is-editable-block' : ''}} {{this.draggingBlockKey() === 'banner' ? 'is-block-dragging' : ''}} {{this.blockDropTarget().key === 'banner' ? 'is-block-drop-' + this.blockDropTarget().side : ''}}"
+                 t-att-data-home-block-key="'banner'"
+                 t-att-data-flip-id="'blk_banner'"
+                 aria-label="Banner thương hiệu TPD Holding">
+            <t t-call="tp_web_home.BlockEditBar"/>
+            <div class="tp-home-banner-art" aria-hidden="true">
+                <img class="tp-home-banner-img"
+                     src="/tp_web_home/static/img/home_banner_art.webp?v=20261208b"
+                     alt=""
+                     loading="eager"
+                     draggable="false"/>
+                <svg class="tp-home-banner-waves" viewBox="0 0 620 210" preserveAspectRatio="none" focusable="false">
+                    <path d="M270,210 C390,205 495,152 620,76 L620,210 Z" fill="#5E95F2" fill-opacity="0.76"/>
+                    <path d="M355,210 C455,198 540,158 620,108 L620,210 Z" fill="#3B69C9" fill-opacity="0.94"/>
+                </svg>
+            </div>
+            <div class="tp-home-banner-copy">
+                <h2 class="tp-banner-brand" t-out="this.bannerConfig().title || 'TPD Holding'"/>
+                <p class="tp-banner-slogan" t-out="this.bannerConfig().subtitle || 'Vững vàng hội nhập'"/>
+            </div>
+        </section>
+    </t>
+
+    <!-- ================================================== -->
+    <!-- TIER C: KPI CARDS BAR (NORMAL & EDITABLE)          -->
+    <!-- ================================================== -->
+    <t t-name="tp_web_home.KpiBarBlock">
+        <section t-attf-class="tp-kpi-section-wrap {{this.editMode() and !this.previewMode() ? 'is-editable-block' : ''}} {{this.draggingBlockKey() === 'kpi_bar' ? 'is-block-dragging' : ''}} {{this.blockDropTarget().key === 'kpi_bar' ? 'is-block-drop-' + this.blockDropTarget().side : ''}}"
+                 t-att-data-home-block-key="'kpi_bar'"
+                 t-att-data-flip-id="'blk_kpi_bar'"
+                 aria-label="Chỉ số tổng quan">
+            <t t-call="tp_web_home.BlockEditBar"/>
+            <div t-if="this.editMode() and !this.previewMode() and this.hiddenKpiCards().length" class="tp-kpi-hidden-strip">
+                <span class="tp-kpi-hidden-label">Thẻ KPI đang ẩn:</span>
+                <button t-foreach="this.hiddenKpiCards()"
+                        t-as="hc"
+                        t-key="'hc_' + hc.key"
+                        type="button"
+                        class="tp-edit-chip-btn"
+                        t-on-click="() => this.onToggleKpiCardVisible(hc.key, true)">
+                    <span t-out="'+ Bật lại ' + hc.label"/>
+                </button>
+            </div>
+            <div t-ref="this.kpiGridRef"
+                 t-attf-class="tp-home-kpi-grid kpi-size-{{this.kpiBarConfig().size || 'md'}} {{this.kpiBarConfig().columns ? 'kpi-cols-' + this.kpiBarConfig().columns : ''}}"
+                 t-att-data-card-count="this.kpiCards().length">
+                <t t-foreach="this.kpiCards()" t-as="card" t-key="card.key">
+                    <!-- Editable KPI Card in Edit Mode -->
+                    <div t-if="this.editMode() and !this.previewMode()"
+                         role="button"
+                         tabindex="0"
+                         t-attf-class="tp-kpi-card is-editable-kpi theme-{{card.theme}} {{card.card_kind === 'status' ? 'is-status-card' : ''}} {{this.draggingKpiKey() === card.key ? 'is-drag-source' : ''}}"
+                         t-att-data-kpi="card.key"
+                         t-att-data-kpi-drag-key="card.key"
+                         t-att-data-flip-id="'kpi_' + card.key"
+                         t-att-data-kpi-status="card.status"
+                         t-att-title="'Bấm để tùy chỉnh hoặc kéo thả thẻ ' + card.label"
+                         t-on-pointerdown="(ev) => this.onKpiPointerDown(ev, card, false)"
+                         t-on-click="(ev) => this.onKpiEditOrOpen(ev, card)"
+                         t-on-keydown="(ev) => this.onKpiKeydown(ev, card)">
+                        <div class="tp-kpi-edit-chrome" data-no-drag="1">
+                            <button type="button"
+                                    class="tp-drag-handle-btn"
+                                    title="Kéo thả đổi thứ tự thẻ KPI"
+                                    aria-label="Kéo thả thẻ KPI"
+                                    t-on-pointerdown.stop="(ev) => this.onKpiPointerDown(ev, card, true)">
+                                <svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor" aria-hidden="true"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg>
+                            </button>
+                            <button type="button"
+                                    class="tp-tile-menu-btn"
+                                    t-att-data-edit-kpi="card.key"
+                                    title="Đổi tên, màu, biểu tượng thẻ KPI"
+                                    aria-label="Tùy chỉnh thẻ KPI"
+                                    t-on-click.stop="() => this.openSectionInspector('kpi_card', card.key)">⋯</button>
+                            <button type="button"
+                                    class="tp-kpi-hide-btn"
+                                    t-att-data-hide-kpi="card.key"
+                                    title="Ẩn thẻ KPI này"
+                                    aria-label="Ẩn thẻ KPI"
+                                    t-on-click.stop="() => this.onToggleKpiCardVisible(card.key, false)">×</button>
+                        </div>
+                        <span class="tp-kpi-icon" aria-hidden="true">
+                            <t t-call="tp_web_home.AdminIcon" icon="card.iconName"/>
+                        </span>
+                        <span class="tp-kpi-main">
+                            <span class="tp-kpi-label" t-out="card.label"/>
+                            <span class="tp-kpi-value-row">
+                                <t t-if="card.card_kind === 'status'">
+                                    <span t-attf-class="tp-kpi-status-value {{card.status === 'unlinked_employee' ? 'is-unlinked' : ''}}"
+                                          t-out="card.display_text || '—'"/>
+                                </t>
+                                <t t-else="">
+                                    <span class="tp-kpi-value" t-out="this.formatCount(card.count)"/>
+                                </t>
+                                <span t-if="card.badge_text"
+                                      t-attf-class="tp-kpi-pill pill-{{card.badge_kind || 'neutral'}}"
+                                      t-out="card.badge_text"/>
+                            </span>
+                        </span>
+                    </div>
+                    <!-- Normal Interactive KPI Card -->
+                    <button t-elif="(card.status === 'ok' or card.status === 'unlinked_employee') and card.can_open"
+                            type="button"
+                            t-attf-class="tp-kpi-card is-clickable theme-{{card.theme}} {{card.card_kind === 'status' ? 'is-status-card' : ''}}"
+                            t-att-data-kpi="card.key"
+                            t-att-data-kpi-status="card.status"
+                            t-att-title="card.tooltip || card.label"
+                            t-on-click="(ev) => this.onKpiEditOrOpen(ev, card)">
+                        <span class="tp-kpi-icon" aria-hidden="true">
+                            <t t-call="tp_web_home.AdminIcon" icon="card.iconName"/>
+                        </span>
+                        <span class="tp-kpi-main">
+                            <span class="tp-kpi-label" t-out="card.label"/>
+                            <span class="tp-kpi-value-row">
+                                <t t-if="card.card_kind === 'status'">
+                                    <span t-attf-class="tp-kpi-status-value {{card.status === 'unlinked_employee' ? 'is-unlinked' : ''}}"
+                                          t-out="card.display_text"/>
+                                </t>
+                                <t t-else="">
+                                    <span class="tp-kpi-value" t-out="this.formatCount(card.count)"/>
+                                </t>
+                                <span t-if="card.badge_text"
+                                      t-attf-class="tp-kpi-pill pill-{{card.badge_kind || 'neutral'}}"
+                                      t-out="card.badge_text"/>
+                            </span>
+                            <span t-if="card.card_kind === 'status' and card.status === 'unlinked_employee' and card.sub_text"
+                                  class="tp-kpi-sub-hint"
+                                  t-out="card.sub_text"/>
+                        </span>
+                    </button>
+                    <div t-else=""
+                         t-attf-class="tp-kpi-card is-disabled theme-{{card.theme}} {{card.card_kind === 'status' ? 'is-status-card' : ''}}"
+                         t-att-data-kpi="card.key"
+                         t-att-data-kpi-status="card.status"
+                         t-att-title="card.tooltip || card.label">
+                        <span class="tp-kpi-icon" aria-hidden="true">
+                            <t t-call="tp_web_home.AdminIcon" icon="card.iconName"/>
+                        </span>
+                        <span class="tp-kpi-main">
+                            <span class="tp-kpi-label" t-out="card.label"/>
+                            <span t-if="card.status === 'loading'" class="tp-kpi-skeleton" aria-busy="true"/>
+                            <span t-elif="card.card_kind === 'status'" class="tp-kpi-status-value is-unlinked" t-out="card.display_text || card.status_text || 'Không khả dụng'"/>
+                            <span t-elif="card.status === 'ok'" class="tp-kpi-value" t-out="this.formatCount(card.count)"/>
+                            <span t-else="" class="tp-kpi-restricted" t-out="card.status_text || 'Không khả dụng'"/>
+                            <span t-if="card.card_kind === 'status' and card.sub_text and card.status !== 'loading'"
+                                  class="tp-kpi-sub-hint"
+                                  t-out="card.sub_text"/>
+                        </span>
+                    </div>
+                </t>
+                <div t-if="!this.kpiCards().length and this.editMode() and !this.previewMode()" class="tp-kpi-empty-edit">
+                    Tất cả thẻ KPI hiện đang được ẩn. Bấm <strong>+ Bật lại</strong> phía trên hoặc <strong>✎ Tùy chỉnh</strong> để chọn thẻ hiển thị.
+                </div>
+            </div>
+        </section>
+    </t>
+
+    <!-- ================================================== -->
     <!-- BLOCK 1: APPS PANEL (NORMAL & EDITABLE)            -->
     <!-- ================================================== -->
     <t t-name="tp_web_home.AppsBlock">
-        <section class="tp-home-panel tp-apps-panel"
+        <section t-attf-class="tp-home-panel tp-apps-panel {{this.editMode() and !this.previewMode() ? 'is-editable-block' : ''}} {{this.draggingBlockKey() === 'apps' ? 'is-block-dragging' : ''}} {{this.blockDropTarget().key === 'apps' ? 'is-block-drop-' + this.blockDropTarget().side : ''}}"
                  t-ref="this.appsContainerRef"
+                 t-att-data-home-block-key="'apps'"
+                 t-att-data-flip-id="'blk_apps'"
                  aria-labelledby="tp_home_dept_apps_heading">
+            <t t-call="tp_web_home.BlockEditBar"/>
             <div class="tp-panel-head">
                 <h2 id="tp_home_dept_apps_heading" class="tp-panel-title" t-out="this.appsPanelTitle()"/>
                 <div class="tp-apps-panel-actions">
@@ -1257,9 +1468,13 @@
     <!-- BLOCK 2: AGENDA PANEL                              -->
     <!-- ================================================== -->
     <t t-name="tp_web_home.AgendaBlock">
-        <section class="tp-home-panel tp-agenda-panel" aria-labelledby="tp_home_today_heading">
+        <section t-attf-class="tp-home-panel tp-agenda-panel {{this.editMode() and !this.previewMode() ? 'is-editable-block' : ''}} {{this.draggingBlockKey() === 'agenda' ? 'is-block-dragging' : ''}} {{this.blockDropTarget().key === 'agenda' ? 'is-block-drop-' + this.blockDropTarget().side : ''}}"
+                 t-att-data-home-block-key="'agenda'"
+                 t-att-data-flip-id="'blk_agenda'"
+                 aria-labelledby="tp_home_today_heading">
+            <t t-call="tp_web_home.BlockEditBar"/>
             <div class="tp-panel-head">
-                <h2 id="tp_home_today_heading" class="tp-panel-title">Công việc hôm nay</h2>
+                <h2 id="tp_home_today_heading" class="tp-panel-title" t-out="this.agendaPanelTitle()"/>
                 <button type="button"
                         class="tp-see-all-btn"
                         t-ref="this.agendaAllBtn"
@@ -1274,9 +1489,9 @@
                 <div class="tp-agenda-skeleton-row"/>
                 <div class="tp-agenda-skeleton-row"/>
             </div>
-            <ul t-elif="this.dashboard().agenda?.status === 'ok' and this.dashboard().agenda?.items?.length"
+            <ul t-elif="this.dashboard().agenda?.status === 'ok' and this.agendaDisplayItems().length"
                 class="tp-agenda-list">
-                <li t-foreach="this.dashboard().agenda.items"
+                <li t-foreach="this.agendaDisplayItems()"
                     t-as="ag"
                     t-key="ag.uid_key"
                     class="tp-agenda-row">
@@ -1331,11 +1546,15 @@
     <!-- BLOCK 3: STACKED BAR CHART PANEL                   -->
     <!-- ================================================== -->
     <t t-name="tp_web_home.BarChartBlock">
-        <section class="tp-home-panel tp-chart-panel tp-bar-panel" aria-labelledby="tp_home_bar_heading">
+        <section t-attf-class="tp-home-panel tp-chart-panel tp-bar-panel {{this.editMode() and !this.previewMode() ? 'is-editable-block' : ''}} {{this.draggingBlockKey() === 'bar_chart' ? 'is-block-dragging' : ''}} {{this.blockDropTarget().key === 'bar_chart' ? 'is-block-drop-' + this.blockDropTarget().side : ''}}"
+                 t-att-data-home-block-key="'bar_chart'"
+                 t-att-data-flip-id="'blk_bar_chart'"
+                 aria-labelledby="tp_home_bar_heading">
+            <t t-call="tp_web_home.BlockEditBar"/>
             <div class="tp-panel-head tp-chart-head">
                 <div class="tp-chart-title-wrap">
                     <h2 id="tp_home_bar_heading" class="tp-panel-title" t-out="this.barChartTitle()"/>
-                    <span t-if="this.dashboard().charts?.bar?.subtitle"
+                    <span t-if="this.barChartShowSubtitle() and this.dashboard().charts?.bar?.subtitle"
                           class="tp-chart-caption"
                           t-out="this.dashboard().charts.bar.subtitle"/>
                 </div>
@@ -1427,11 +1646,15 @@
     <!-- BLOCK 4: STATUS DONUT PANEL                        -->
     <!-- ================================================== -->
     <t t-name="tp_web_home.DonutChartBlock">
-        <section class="tp-home-panel tp-chart-panel tp-donut-panel" aria-labelledby="tp_home_donut_heading">
+        <section t-attf-class="tp-home-panel tp-chart-panel tp-donut-panel {{this.editMode() and !this.previewMode() ? 'is-editable-block' : ''}} {{this.draggingBlockKey() === 'donut_chart' ? 'is-block-dragging' : ''}} {{this.blockDropTarget().key === 'donut_chart' ? 'is-block-drop-' + this.blockDropTarget().side : ''}}"
+                 t-att-data-home-block-key="'donut_chart'"
+                 t-att-data-flip-id="'blk_donut_chart'"
+                 aria-labelledby="tp_home_donut_heading">
+            <t t-call="tp_web_home.BlockEditBar"/>
             <div class="tp-panel-head tp-chart-head">
                 <div class="tp-chart-title-wrap">
                     <h2 id="tp_home_donut_heading" class="tp-panel-title" t-out="this.donutChartTitle()"/>
-                    <span t-if="this.dashboard().charts?.donut?.subtitle"
+                    <span t-if="this.donutChartShowSubtitle() and this.dashboard().charts?.donut?.subtitle"
                           class="tp-chart-caption"
                           t-att-title="this.dashboard().charts?.donut?.note || ''"
                           t-out="this.dashboard().charts.donut.subtitle"/>
@@ -1537,26 +1760,34 @@
             </section>
         </div>
 
-        <!-- Home Blocks Reorder Modal -->
+        <!-- Whole-Home Blocks & Sections Manager Modal -->
         <div t-if="this.blocksModalOpen()" class="tp-edit-modal-backdrop" t-on-click="() => this.blocksModalOpen.set(false)">
-            <section class="tp-edit-modal" role="dialog" aria-modal="true" aria-labelledby="tp_blocks_modal_title" t-on-click.stop="">
+            <section class="tp-edit-modal tp-whole-blocks-modal" role="dialog" aria-modal="true" aria-labelledby="tp_blocks_modal_title" t-on-click.stop="">
                 <header class="tp-edit-modal-head">
                     <div>
-                        <h2 id="tp_blocks_modal_title" class="tp-edit-modal-title">Sắp xếp các khối Trang chủ</h2>
-                        <p class="tp-edit-modal-sub">Thay đổi thứ tự và độ rộng 4 khối hiện có mà vẫn giữ nguyên dữ liệu, bộ lọc và quyền.</p>
+                        <h2 id="tp_blocks_modal_title" class="tp-edit-modal-title">Bố cục toàn bộ Trang chủ</h2>
+                        <p class="tp-edit-modal-sub">Bật/tắt, đổi vị trí, chỉnh độ rộng và tùy chỉnh từng thành phần Trang chủ (Banner, Thanh KPI, Ứng dụng, Công việc &amp; Biểu đồ).</p>
                     </div>
                     <button type="button" class="o_tp_web_home_panel_close" aria-label="Đóng" t-on-click="() => this.blocksModalOpen.set(false)">
                         <svg class="tp-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
                     </button>
                 </header>
                 <div class="tp-blocks-list">
-                    <div t-foreach="this.draftConfig()?.blocks || []" t-as="blk" t-key="blk.key" class="tp-block-cfg-row">
+                    <div t-foreach="this.draftConfig()?.blocks || []" t-as="blk" t-key="blk.key" t-attf-class="tp-block-cfg-row {{blk.visible === false ? 'is-hidden-row' : ''}}">
                         <div class="tp-block-cfg-info">
-                            <strong t-out="this.blockLabel(blk.key)"/>
+                            <label class="tp-block-vis-toggle">
+                                <input type="checkbox"
+                                       t-att-checked="blk.visible !== false"
+                                       t-att-disabled="blk.key === 'apps'"
+                                       t-on-change="() => this.onToggleBlockVisible(blk.key)"/>
+                                <strong t-out="blk.title || this.blockLabel(blk.key)"/>
+                            </label>
                             <span t-if="blk.key === 'apps'" class="tp-cat-type-tag">Bắt buộc</span>
+                            <span t-elif="this.isBlockFullOnly(blk.key)" class="tp-cat-type-tag">Toàn ngang</span>
                         </div>
                         <div class="tp-block-cfg-controls">
-                            <select class="tp-inspector-select"
+                            <select t-if="!this.isBlockFullOnly(blk.key)"
+                                    class="tp-inspector-select"
                                     aria-label="Độ rộng khối"
                                     t-att-value="blk.span"
                                     t-on-change="(ev) => this.onChangeBlockSpan(blk.key, ev.target.value)">
@@ -1565,6 +1796,9 @@
                                 <option value="narrow">Gọn (40%)</option>
                                 <option value="full">Toàn chiều rộng (100%)</option>
                             </select>
+                            <button type="button"
+                                    class="tp-edit-chip-btn"
+                                    t-on-click="() => { this.blocksModalOpen.set(false); this.openSectionInspector(this.isBlockFullOnly(blk.key) ? blk.key : 'block', blk.key); }">✎ Sửa</button>
                             <button type="button" class="tp-mini-icon-btn" title="Di chuyển lên" t-att-disabled="blk_index === 0" t-on-click="() => this.onMoveBlock(blk_index, -1)">↑</button>
                             <button type="button" class="tp-mini-icon-btn" title="Di chuyển xuống" t-att-disabled="blk_index === (this.draftConfig()?.blocks?.length || 1) - 1" t-on-click="() => this.onMoveBlock(blk_index, 1)">↓</button>
                         </div>

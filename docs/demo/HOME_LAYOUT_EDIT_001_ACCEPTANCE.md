@@ -123,9 +123,24 @@
 
 ---
 
-## 5. Giới hạn còn tồn tại & Lưu ý trung thực
+## 5. Mở rộng Giai đoạn 2 — Chỉnh sửa toàn bộ Trang chủ (`HOME-LAYOUT-EDIT-002`, `DEC-093`, `tp_web_home 20.0.5.0.0`)
+
+Theo yêu cầu bổ sung trực tiếp ngày 16/12/2026 (*“chỉnh cả những thanh mục này nữa tóm lại là chỉnh toàn bộ trang chủ được”*), hệ thống được nâng cấp lên **Schema v2** (tương thích ngược 100% với v1, không thay đổi cấu trúc bảng PostgreSQL):
+
+- **Banner thương hiệu (`banner`):** chuyển kiểu Đầy đủ / Thu gọn (`compact`), đổi tiêu đề (`<= 60` văn bản thuần) & khẩu hiệu (`<= 120` văn bản thuần), kéo thả vị trí toàn trang hoặc ẩn/bật lại (không đổi tên pháp nhân công ty).
+- **Thanh thẻ chỉ số KPI (`kpi_bar`):** kéo thả trực tiếp từng thẻ KPI (GPU + FLIP, `0` RPC khi kéo, bàn phím `Alt+Mũi tên`), tùy chỉnh tiêu đề từng thẻ (`<= 40`), chọn 8 màu thương hiệu WCAG (`blue`, `purple`, `green`, `amber`, `teal`, `rose`, `indigo`, `slate`) và 37 biểu tượng SVG nội bộ, ẩn/bật lại từng thẻ (hỗ trợ cả 4 thẻ Admin lẫn 4 thẻ Nhân viên trong trình quản lý), chỉnh số cột (`Tự động / 2 / 3 / 4`) và kích thước (`Nhỏ / Vừa / Lớn`) — **giữ nguyên 100% số liệu thật, công thức đếm, drilldown và tách biệt quyền backend** (nhân viên chỉ nhận đúng 4 thẻ cá nhân, không rò rỉ KPI Admin).
+- **Đủ 6 khối cấp trang (`banner`, `kpi_bar`, `apps`, `agenda`, `bar_chart`, `donut_chart`):** mỗi khối có thanh điều khiển chỉnh sửa trực tiếp (`.tp-block-edit-bar`) gồm tay nắm kéo thả `⋮⋮`, đổi độ rộng nhanh `40% / 50% / 60% / 100%`, mũi tên `↑ / ↓`, nút `✎ Tùy chỉnh` (`TpHomeSectionInspector` với `InlineErrors` + `saveError`: đổi tiêu đề, bật/tắt phụ đề, kỳ mặc định biểu đồ `Tuần/Tháng/Quý`, số mục hiển thị `Công việc hôm nay` `3..10`) và nút `Ẩn` (trừ khối `Ứng dụng` luôn bắt buộc hiển thị). Thanh công cụ bổ sung nút **Bố cục toàn trang** và menu **Đang ẩn N mục ▾** khôi phục 1 bấm.
+- **Kiểm thử tự động Giai đoạn 2 (`tp_tanphat_test`, đã dọn sạch tài khoản QA tạm & khôi phục hash gốc):**
+  - Static: `py_compile` (`10/10`), `ruff` (`0` lỗi), XML (`22/22`, `0` constructor JS trần), `node --check` (`16/16`), `git diff --check` (`0` lỗi).
+  - Odoo tests (`--test-tags "/tp_web_home"`): **`36` tests (`TestHomeLayout` 7/7 gồm `test_07_whole_home_banner_kpi_and_blocks_v2`, `TestHomeMenu`, `TestHomeDashboard`, `TestHomeHttp` + biên dịch sạch CSS/JS) — `0 failed, 0 error(s)`**.
+  - HOOT unit tests: `HOME-LAYOUT-EDIT-001` (**`5/5` tests, `36` assertions**) + hồi quy `HomeLauncher` (`3/3`) = **`8/8` tests (`69` assertions) PASS**.
+  - Playwright E2E (`scripts/tests/test_home_layout_editor_e2e.cjs`): **`24/24` checks PASS (`0` lỗi console/page, `0` lỗi log máy chủ, `0` RPC trong mọi thao tác kéo)** — bổ sung xác minh kéo thả trực tiếp thẻ KPI (`38.2 fps`), đổi tên/màu KPI `Đội ngũ TPD (teal)`, ẩn/bật KPI, Banner thu gọn + đổi tên, đổi tên & tỷ lệ `50%/50%` biểu đồ, **kéo thả trực tiếp đổi vị trí khối `Tỷ lệ công việc` ↔ `Tiến độ công việc TPD` (`61.7 fps`, `0` RPC)**, ẩn/bật `Công việc hôm nay` từ thanh công cụ, F5 bền vững và đồng bộ Bus sang Nhân viên không rò rỉ KPI Admin; xuất **17 ảnh chụp** + **2 video `.webm`** tại `.local/home-layout-edit-001/`.
+
+---
+
+## 6. Giới hạn còn tồn tại & Lưu ý trung thực
 
 1. **Cảm ứng trên thiết bị di động thật:** Kéo thả mobile `390×844` / `360×800` đã kiểm chứng qua Playwright mobile emulation (`hasTouch: true`, `isMobile: true`, kéo tay nắm và ghi video) và mã nguồn có xử lý `pointerType === 'touch'` (giữ tay nắm `70ms` / thân thẻ `220ms`, tự hủy nếu cuộn trang `> 9px`); chưa đo trực tiếp trên điện thoại vật lý iOS Safari / Android Chrome.
-2. **FPS phụ thuộc phần cứng trình duyệt:** Kết quả `82–88 fps` đo trên Chromium 159 / laptop Windows 11 kiểm thử; không suy diễn cố định cho thiết bị di động cấu hình thấp, song chuyển động hoàn toàn dùng GPU `transform/opacity` và tôn trọng `prefers-reduced-motion`.
-3. **2 bài test cũ trong `home_launcher.test.js`:** Khi chạy toàn bộ `home_launcher.test.js` trên nhánh nền `origin/dev`, có 2 test `catalog & chart specs` và 2 test `5-tier HomeLauncher` kỳ vọng thứ tự cũ trước `NAV-GROUPS-001` (không thuộc phạm vi thay đổi lần này); toàn bộ 4 test mới của `HOME-LAYOUT-EDIT-001` và các bài hồi quy `HomeLauncher` đều đạt 100%.
+2. **FPS phụ thuộc phần cứng trình duyệt:** Kết quả `54–66 fps` cho kéo thẻ/khối và `38 fps` cho kéo thẻ KPI (đo trên Chromium 159 / laptop Windows 11 khi đồng thời ghi hình video Playwright); không suy diễn cố định cho thiết bị di động cấu hình thấp, song chuyển động hoàn toàn dùng GPU `transform/opacity` và tôn trọng `prefers-reduced-motion`.
+3. **2 bài test cũ trong `home_launcher.test.js`:** Khi chạy toàn bộ `home_launcher.test.js` trên nhánh nền `origin/dev`, có 2 test `catalog & chart specs` và 2 test `5-tier HomeLauncher` kỳ vọng thứ tự cũ trước `NAV-GROUPS-001` (không thuộc phạm vi thay đổi lần này); toàn bộ 5 test mới của `HOME-LAYOUT-EDIT-001/002` và các bài hồi quy `HomeLauncher` đều đạt 100%.
 4. **Phạm vi một cấp nhóm & không cá nhân hóa theo nhân viên:** Đúng thiết kế yêu cầu (1 cấp thư mục, bố cục dùng chung toàn công ty theo quyền từng tài khoản); không mở rộng nhóm đa tầng hay bố cục riêng từng cá nhân.

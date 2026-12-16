@@ -1901,3 +1901,460 @@ body.o_tp_home_dragging {
         transform: none;
     }
 }
+
+
+// =========================================================================
+// HOME-LAYOUT-EDIT-002: WHOLE-HOME EDITING (BANNER, KPI BAR & ALL 6 BLOCKS)
+// =========================================================================
+.o_tp_web_home {
+    // 4 additional WCAG-tested KPI icon gradients matching home_launcher.scss
+    .tp-kpi-card.theme-teal .tp-kpi-icon {
+        background: linear-gradient(145deg, #2FA398 0%, #0F766E 100%);
+        box-shadow: 0 6px 13px rgba(15, 118, 110, 0.22);
+    }
+    .tp-kpi-card.theme-rose .tp-kpi-icon {
+        background: linear-gradient(145deg, #E86E87 0%, #D14361 100%);
+        box-shadow: 0 6px 13px rgba(209, 67, 97, 0.22);
+    }
+    .tp-kpi-card.theme-indigo .tp-kpi-icon {
+        background: linear-gradient(145deg, #6272D4 0%, #3F4EB0 100%);
+        box-shadow: 0 6px 13px rgba(63, 78, 176, 0.22);
+    }
+    .tp-kpi-card.theme-slate .tp-kpi-icon {
+        background: linear-gradient(145deg, #64748B 0%, #475569 100%);
+        box-shadow: 0 6px 13px rgba(71, 85, 105, 0.22);
+    }
+
+    // Compact Banner variant
+    .tp-home-banner.is-compact {
+        min-height: 68px !important;
+        padding: 12px 20px !important;
+
+        .tp-home-banner-art {
+            opacity: 0.45;
+        }
+        .tp-home-banner-copy {
+            display: flex;
+            flex-direction: row;
+            align-items: baseline;
+            gap: 12px;
+            flex-wrap: wrap;
+        }
+        .tp-banner-brand {
+            font-size: 20px !important;
+            margin: 0 !important;
+        }
+        .tp-banner-slogan {
+            font-size: 13.5px !important;
+            margin: 0 !important;
+        }
+    }
+
+    // KPI Section Wrapper (keeps 100% transparent in normal mode!)
+    .tp-kpi-section-wrap {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        min-width: 0;
+    }
+
+    // KPI Grid configurable columns (desktop >= 1024px) & card size presets
+    @media (min-width: 1024px) {
+        .tp-home-kpi-grid.kpi-cols-2 {
+            grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+        }
+        .tp-home-kpi-grid.kpi-cols-3 {
+            grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+        }
+        .tp-home-kpi-grid.kpi-cols-4 {
+            grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+        }
+    }
+
+    .tp-home-kpi-grid.kpi-size-sm .tp-kpi-card {
+        padding: 9px 12px !important;
+        min-height: 62px !important;
+        .tp-kpi-icon {
+            width: 38px !important;
+            height: 38px !important;
+        }
+        .tp-kpi-value {
+            font-size: 20px !important;
+        }
+    }
+    .tp-home-kpi-grid.kpi-size-lg .tp-kpi-card {
+        padding: 16px 18px !important;
+        min-height: 92px !important;
+        .tp-kpi-icon {
+            width: 52px !important;
+            height: 52px !important;
+        }
+        .tp-kpi-value {
+            font-size: 30px !important;
+        }
+        .tp-kpi-label {
+            font-size: 14px !important;
+        }
+    }
+
+    // Editable Block Wrapper & Sleek Top Control Strip
+    .is-editable-block {
+        position: relative;
+        outline: 1.5px dashed rgba(37, 99, 235, 0.36);
+        outline-offset: 2px;
+        border-radius: 16px;
+        transition: outline-color 140ms ease, box-shadow 140ms ease, opacity 140ms ease;
+
+        &:hover {
+            outline-color: rgba(37, 99, 235, 0.68);
+        }
+
+        &.is-block-dragging {
+            opacity: 0.42;
+            outline-color: #2563EB;
+        }
+
+        &.is-block-drop-before {
+            box-shadow: 0 -4px 0 0 #2563EB, 0 0 0 2px rgba(37, 99, 235, 0.25);
+        }
+
+        &.is-block-drop-after {
+            box-shadow: 0 4px 0 0 #2563EB, 0 0 0 2px rgba(37, 99, 235, 0.25);
+        }
+    }
+
+    // Banner holds its edit bar neatly at the top above artwork
+    .tp-home-banner.is-editable-block {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        justify-content: center;
+        padding-top: 48px !important;
+
+        .tp-block-edit-bar {
+            position: absolute;
+            top: 8px;
+            left: 10px;
+            right: 10px;
+            z-index: 6;
+            margin: 0;
+            background: rgba(255, 255, 255, 0.94);
+            backdrop-filter: blur(6px);
+        }
+    }
+
+    .tp-kpi-section-wrap.is-editable-block {
+        padding: 10px;
+        background: rgba(238, 244, 255, 0.42);
+    }
+
+    .tp-block-edit-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        flex-wrap: wrap;
+        padding: 5px 8px;
+        margin-bottom: 10px;
+        border-radius: 10px;
+        border: 1px solid #D3E1FA;
+        background: #F4F8FF;
+        color: #1E3A5F;
+        font-size: 12px;
+        user-select: none;
+    }
+
+    .tp-block-edit-bar-left,
+    .tp-block-edit-bar-right {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        flex-wrap: wrap;
+    }
+
+    .tp-block-drag-handle {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 26px;
+        height: 26px;
+        border: 1px solid #C7D8F7;
+        border-radius: 7px;
+        background: #FFFFFF;
+        color: #2563EB;
+        cursor: grab;
+        touch-action: none;
+        padding: 0;
+
+        &:active {
+            cursor: grabbing;
+        }
+    }
+
+    .tp-block-edit-tag {
+        font-weight: 700;
+        color: #1D4ED8;
+        font-size: 12px;
+        padding: 0 4px;
+    }
+
+    .tp-block-span-pills {
+        display: inline-flex;
+        align-items: center;
+        background: #E7EFFD;
+        border-radius: 8px;
+        padding: 2px;
+        gap: 2px;
+    }
+
+    .tp-span-pill {
+        border: none;
+        border-radius: 6px;
+        background: transparent;
+        color: #334E73;
+        font-size: 11px;
+        font-weight: 700;
+        padding: 3px 6px;
+        cursor: pointer;
+        line-height: 1.2;
+
+        &:hover {
+            background: rgba(255, 255, 255, 0.7);
+        }
+
+        &.is-active {
+            background: #2563EB;
+            color: #FFFFFF;
+        }
+    }
+
+    .tp-block-edit-btn {
+        border: 1px solid #CBD8EE;
+        border-radius: 7px;
+        background: #FFFFFF;
+        color: #1E3A5F;
+        font-size: 11.5px;
+        font-weight: 600;
+        padding: 3px 8px;
+        cursor: pointer;
+        line-height: 1.3;
+        transition: background-color 120ms ease, border-color 120ms ease;
+
+        &:hover {
+            background: #EEF4FF;
+            border-color: #93B4F5;
+        }
+
+        &.is-hide {
+            color: #B45309;
+            border-color: #F2D3A2;
+            background: #FFFBEB;
+
+            &:hover {
+                background: #FEF3C7;
+                border-color: #E3A74A;
+            }
+        }
+    }
+
+    // Editable KPI Cards
+    .tp-kpi-card.is-editable-kpi {
+        position: relative;
+        cursor: grab;
+        border: 1.5px dashed #93B4F5 !important;
+        padding-top: 26px !important;
+        user-select: none;
+        transition: transform 140ms ease, border-color 140ms ease, box-shadow 140ms ease, opacity 140ms ease;
+
+        &:hover {
+            border-color: #2563EB !important;
+            box-shadow: 0 8px 20px rgba(37, 99, 235, 0.12);
+        }
+
+        &.is-drag-source {
+            opacity: 0.35;
+            border-color: #2563EB !important;
+            background: #EFF6FF !important;
+        }
+
+        &:focus-visible {
+            outline: 2px solid #2563EB;
+            outline-offset: 2px;
+        }
+    }
+
+    .tp-kpi-edit-chrome {
+        position: absolute;
+        top: 6px;
+        right: 6px;
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        z-index: 3;
+
+        .tp-drag-handle-btn,
+        .tp-tile-menu-btn,
+        .tp-kpi-hide-btn {
+            width: 24px;
+            height: 24px;
+            border-radius: 7px;
+            border: 1px solid #D3DFF2;
+            background: rgba(255, 255, 255, 0.94);
+            color: #334155;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            padding: 0;
+            cursor: pointer;
+            font-size: 13px;
+            font-weight: 700;
+            line-height: 1;
+        }
+
+        .tp-drag-handle-btn {
+            cursor: grab;
+            touch-action: none;
+            color: #2563EB;
+        }
+
+        .tp-kpi-hide-btn:hover {
+            background: #FEF2F2;
+            border-color: #FCA5A5;
+            color: #DC2626;
+        }
+    }
+
+    .tp-kpi-hidden-strip {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-wrap: wrap;
+        padding: 4px 6px;
+        border-radius: 8px;
+        background: #FFFBEB;
+        border: 1px solid #FDE68A;
+    }
+
+    .tp-kpi-hidden-label {
+        font-size: 12px;
+        font-weight: 600;
+        color: #92400E;
+    }
+
+    .tp-kpi-empty-edit {
+        grid-column: 1 / -1;
+        padding: 16px;
+        border-radius: 12px;
+        border: 1.5px dashed #CBD5E1;
+        background: #FFFFFF;
+        text-align: center;
+        color: #475569;
+        font-size: 13px;
+    }
+
+    // Hidden items toolbar button (amber highlight)
+    .tp-edit-tool-btn.is-hidden-alert {
+        border-color: #F59E0B;
+        background: #FFFBEB;
+        color: #92400E;
+        font-weight: 700;
+
+        &:hover {
+            background: #FEF3C7;
+        }
+    }
+
+    .tp-edit-hidden-menu {
+        min-width: 260px;
+    }
+
+    // Section Inspector & Whole-Home Blocks Modal refinements
+    .tp-section-inspector-modal {
+        max-width: 600px;
+    }
+
+    .tp-kpi-preview-card {
+        min-width: 260px;
+        max-width: 340px;
+        pointer-events: none;
+        box-shadow: 0 8px 20px rgba(23, 43, 77, 0.08);
+    }
+
+    .tp-span-segment {
+        grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+        gap: 6px;
+    }
+
+    .tp-kpi-manage-list {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        max-height: 240px;
+        overflow-y: auto;
+        padding-right: 4px;
+    }
+
+    .tp-kpi-manage-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 7px 10px;
+        border-radius: 10px;
+        border: 1px solid #E2E8F0;
+        background: #F8FAFC;
+    }
+
+    .tp-kpi-manage-toggle,
+    .tp-block-vis-toggle {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        cursor: pointer;
+        margin: 0;
+        font-size: 13px;
+        color: #1E293B;
+    }
+
+    .tp-kpi-manage-name {
+        font-weight: 600;
+    }
+
+    .tp-block-cfg-row.is-hidden-row {
+        opacity: 0.65;
+        background: #F8FAFC;
+    }
+
+    @media (max-width: 768px) {
+        .tp-block-span-pills {
+            display: none;
+        }
+        .tp-span-segment {
+            grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+        }
+        .tp-kpi-edit-chrome {
+            .tp-drag-handle-btn,
+            .tp-tile-menu-btn,
+            .tp-kpi-hide-btn {
+                width: 32px;
+                height: 32px;
+            }
+        }
+    }
+}
+
+.tp-home-drag-ghost.is-block-ghost {
+    flex-direction: row;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 14px;
+    border-color: #2563EB;
+    background: #EFF6FF;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .o_tp_web_home .is-editable-block,
+    .o_tp_web_home .tp-kpi-card.is-editable-kpi {
+        transition: none !important;
+    }
+}

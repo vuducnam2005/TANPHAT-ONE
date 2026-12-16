@@ -26,6 +26,7 @@ import { TpAppSwitcher } from "./app_switcher";
 import { TpHomeCatalogDrawer } from "./home_catalog_drawer";
 import { TpHomeFolderPopup } from "./home_folder_popup";
 import { TpHomeHistoryModal } from "./home_history_modal";
+import { TpHomeSectionInspector } from "./home_section_inspector";
 import { TpHomeTileInspector } from "./home_tile_inspector";
 import {
     animateFlipPositions,
@@ -35,22 +36,36 @@ import {
 import {
     addCatalogItemToNewSection,
     addCatalogShortcut,
+    applyKpiLayoutToCards,
     augmentSearchWithHomeCustomLabels,
+    collectHiddenWholeHomeItems,
     collectPinnedTargets,
     createFolderWithTargets,
     createNewSectionWithItem,
     deepClone,
+    defaultBannerConfig,
+    defaultBlocksConfig,
+    defaultKpiBarConfig,
     dissolveFolder,
+    ensureWholeHomeConfig,
     findItemLocation,
     MAX_SECTIONS,
     mergeItemIntoTarget,
+    moveHomeBlockStep,
     moveItemToSection,
+    moveKpiCardStep,
     removeItem,
     renameSection,
     reorderFolderChild,
+    reorderHomeBlockRelative,
+    reorderKpiCardRelative,
     resolveLayoutSectionsForRender,
+    updateBannerConfig,
     updateGridSettings,
+    updateHomeBlock,
     updateItemMeta,
+    updateKpiBarConfig,
+    updateKpiCardMeta,
     validateClientText,
 } from "./home_layout_utils";
 import {
@@ -182,6 +197,7 @@ export class HomeLauncher extends Component {
         TpHomeCatalogDrawer,
         TpHomeFolderPopup,
         TpHomeHistoryModal,
+        TpHomeSectionInspector,
         TpHomeTileInspector,
     };
     props = useProps({ ...standardActionServiceProps });
@@ -255,6 +271,7 @@ export class HomeLauncher extends Component {
     catalogTargetFolderId = signal("");
     inspectorItemId = signal("");
     inspectorParentFolderId = signal("");
+    sectionInspectorTarget = signal(null); // { kind: 'banner'|'kpi_bar'|'kpi_card'|'block', key }
     openFolderId = signal("");
     openFolderAnchor = signal(null);
     createFolderModalOpen = signal(false);
@@ -270,6 +287,7 @@ export class HomeLauncher extends Component {
     leaveConfirmOpen = signal(false);
     sizeMenuOpen = signal(false);
     moreMenuOpen = signal(false);
+    hiddenMenuOpen = signal(false);
 
     previewMode = signal(false);
     previewViewport = signal("desktop"); // desktop | tablet | mobile
@@ -280,6 +298,9 @@ export class HomeLauncher extends Component {
 
     // Drag & Accessibility visual state
     draggingItemId = signal("");
+    draggingKpiKey = signal("");
+    draggingBlockKey = signal("");
+    blockDropTarget = signal({ key: "", side: "" });
     mergeTargetId = signal("");
     newSectionHover = signal(false);
     selectedEditItemId = signal("");
@@ -298,6 +319,8 @@ export class HomeLauncher extends Component {
     agendaCloseBtn = signal.ref();
     detailTitleRef = signal.ref();
     appsContainerRef = signal.ref();
+    kpiGridRef = signal.ref();
+    homeContentRef = signal.ref();
     homeRootRef = signal.ref();
 
     loadSequence = 0;
@@ -423,30 +446,84 @@ export class HomeLauncher extends Component {
         };
     });
 
-    activeBlockRows = computed(() => {
-        const defaultBlocks = [
-            { key: "apps", visible: true, span: "wide" },
-            { key: "agenda", visible: true, span: "narrow" },
-            { key: "bar_chart", visible: true, span: "wide" },
-            { key: "donut_chart", visible: true, span: "narrow" },
-        ];
+    bannerConfig = computed(() => {
         const cfg = this.activeLayoutConfig();
-        const isDefault =
-            !this.editMode() && !this.layoutMeta().isCustomized;
-        const blocks = (!isDefault && Array.isArray(cfg?.blocks) && cfg.blocks.length)
-            ? cfg.blocks.filter((b) => b.visible !== false || b.key === "apps")
-            : defaultBlocks;
+        const isDefault = !this.editMode() && !this.layoutMeta().isCustomized;
+        if (isDefault || !cfg?.banner) {
+            return defaultBannerConfig();
+        }
+        return {
+            visible: cfg.banner.visible !== false,
+            style: cfg.banner.style === "compact" ? "compact" : "full",
+            title: cfg.banner.title || "",
+            subtitle: cfg.banner.subtitle || "",
+        };
+    });
 
-        // Pack into responsive rows: `full` takes its own row, otherwise pair up 2 blocks per row.
+    kpiBarConfig = computed(() => {
+        const cfg = this.activeLayoutConfig();
+        const isDefault = !this.editMode() && !this.layoutMeta().isCustomized;
+        if (isDefault || !cfg?.kpi_bar) {
+            return defaultKpiBarConfig();
+        }
+        return cfg.kpi_bar;
+    });
+
+    activeBlocksMap = computed(() => {
+        const cfg = this.activeLayoutConfig();
+        const isDefault = !this.editMode() && !this.layoutMeta().isCustomized;
+        const list = !isDefault && Array.isArray(cfg?.blocks) && cfg.blocks.length
+            ? ensureWholeHomeConfig(cfg).blocks
+            : defaultBlocksConfig();
+        return Object.fromEntries(list.map((b) => [b.key, b]));
+    });
+
+    activeBlockRows = computed(() => {
+        const cfg = this.activeLayoutConfig();
+        const isDefault = !this.editMode() && !this.layoutMeta().isCustomized;
+        const allBlocks = !isDefault && Array.isArray(cfg?.blocks) && cfg.blocks.length
+            ? ensureWholeHomeConfig(cfg).blocks
+            : defaultBlocksConfig();
+        const visibleBlocks = allBlocks.filter((b) => b.visible !== false || b.key === "apps");
+
+        // Pack into responsive rows: banner & kpi_bar render as direct full tiers (preserving
+        // untouched 4-child desktop viewport grid!); `full` content blocks take their own row;
+        // narrow/wide/half content blocks pair up cleanly 2 per row.
         const rows = [];
         let pending = null;
-        for (const blk of blocks) {
-            if (blk.span === "full") {
-                if (pending) {
-                    rows.push({ key: `row_${pending.key}`, layout: "single", blocks: [pending] });
-                    pending = null;
-                }
-                rows.push({ key: `row_${blk.key}`, layout: "full", blocks: [blk] });
+        let contentRowCount = 0;
+        const flushPending = () => {
+            if (!pending) {
+                return;
+            }
+            rows.push({
+                key: `row_${pending.key}`,
+                layout: "single",
+                rowRole: contentRowCount === 0 ? "mid" : "charts",
+                blocks: [pending],
+            });
+            contentRowCount += 1;
+            pending = null;
+        };
+
+        for (const blk of visibleBlocks) {
+            if (blk.key === "banner" || blk.key === "kpi_bar") {
+                flushPending();
+                rows.push({
+                    key: `row_${blk.key}`,
+                    layout: blk.key === "banner" ? "banner" : "kpi",
+                    rowRole: blk.key,
+                    blocks: [blk],
+                });
+            } else if (blk.span === "full") {
+                flushPending();
+                rows.push({
+                    key: `row_${blk.key}`,
+                    layout: "full",
+                    rowRole: contentRowCount === 0 ? "mid" : "charts",
+                    blocks: [blk],
+                });
+                contentRowCount += 1;
             } else if (!pending) {
                 pending = blk;
             } else {
@@ -459,15 +536,22 @@ export class HomeLauncher extends Component {
                 rows.push({
                     key: `row_${pending.key}_${blk.key}`,
                     layout: pairLayout,
+                    rowRole: contentRowCount === 0 ? "mid" : "charts",
                     blocks: [pending, blk],
                 });
+                contentRowCount += 1;
                 pending = null;
             }
         }
-        if (pending) {
-            rows.push({ key: `row_${pending.key}`, layout: "single", blocks: [pending] });
-        }
+        flushPending();
         return rows;
+    });
+
+    hiddenWholeHomeSummary = computed(() => {
+        if (!this.editMode() || !this.draftConfig()) {
+            return { hiddenBlocks: [], hiddenKpis: [], total: 0 };
+        }
+        return collectHiddenWholeHomeItems(this.draftConfig());
     });
 
     isDirty = computed(() => {
@@ -594,19 +678,39 @@ export class HomeLauncher extends Component {
         return [...topShortcuts, ...unpinned];
     });
 
-    // NAV-GROUPS-001: the same 6 applications for every role (permissions filter their content).
-    appsPanelTitle = computed(() => "Ứng dụng");
+    // NAV-GROUPS-001 + HOME-LAYOUT-EDIT-002: honor optional custom block headings (plain text)
+    appsPanelTitle = computed(() => this.activeBlocksMap()?.apps?.title || "Ứng dụng");
+
+    agendaPanelTitle = computed(
+        () => this.activeBlocksMap()?.agenda?.title || "Công việc hôm nay"
+    );
+
+    agendaDisplayItems = computed(() => {
+        const items = this.dashboard().agenda?.items || [];
+        const maxItems = Number(this.activeBlocksMap()?.agenda?.max_items || 0);
+        return maxItems >= 3 ? items.slice(0, maxItems) : items;
+    });
 
     barChartTitle = computed(
         () =>
+            this.activeBlocksMap()?.bar_chart?.title ||
             this.dashboard().charts?.bar?.title ||
             (this.homeMode() === "admin" ? "Tình hình công việc" : "Công việc của tôi theo ngày")
     );
 
+    barChartShowSubtitle = computed(
+        () => this.activeBlocksMap()?.bar_chart?.show_subtitle !== false
+    );
+
     donutChartTitle = computed(
         () =>
+            this.activeBlocksMap()?.donut_chart?.title ||
             this.dashboard().charts?.donut?.title ||
             (this.homeMode() === "admin" ? "Tỷ lệ công việc" : "Tỷ lệ công việc của tôi")
+    );
+
+    donutChartShowSubtitle = computed(
+        () => this.activeBlocksMap()?.donut_chart?.show_subtitle !== false
     );
 
     drawerGroups = computed(() => buildDrawerGroups(this.catalog(), this.panelQuery()));
@@ -655,7 +759,7 @@ export class HomeLauncher extends Component {
         return this.catalog().entries.find((m) => m.key === key && !m.menu) || null;
     });
 
-    kpiCards = computed(() => {
+    rawKpiCards = computed(() => {
         const dash = this.dashboard();
         if (Array.isArray(dash?.cards) && dash.cards.length) {
             return dash.cards.map((c) => ({
@@ -685,6 +789,26 @@ export class HomeLauncher extends Component {
             { ...k.tasks, theme: "green", iconName: "kpi-tasks" },
             { ...(k.announcements || { key: "announcements", label: "Thông báo", status: "error", status_text: "Không tải được", count: null, can_open: false }), theme: "amber", iconName: "kpi-bell" },
         ];
+    });
+
+    kpiProjection = computed(() => {
+        const raw = this.rawKpiCards();
+        const isDefault = !this.editMode() && !this.layoutMeta().isCustomized;
+        if (isDefault) {
+            return { visibleCards: raw, hiddenCards: [] };
+        }
+        return applyKpiLayoutToCards(raw, this.kpiBarConfig());
+    });
+
+    kpiCards = computed(() => this.kpiProjection().visibleCards);
+    hiddenKpiCards = computed(() => this.kpiProjection().hiddenCards);
+
+    liveKpiForSectionInspector = computed(() => {
+        const tgt = this.sectionInspectorTarget();
+        if (tgt?.kind !== "kpi_card") {
+            return null;
+        }
+        return this.rawKpiCards().find((c) => c.key === tgt.key) || null;
     });
 
     setup() {
@@ -724,6 +848,9 @@ export class HomeLauncher extends Component {
             if (this.moreMenuOpen() && !ev.target?.closest?.(".tp-edit-more-wrap")) {
                 this.moreMenuOpen.set(false);
             }
+            if (this.hiddenMenuOpen() && !ev.target?.closest?.(".tp-edit-hidden-wrap")) {
+                this.hiddenMenuOpen.set(false);
+            }
         };
         this._onBeforeUnload = (ev) => {
             if (this.editMode() && this.isDirty()) {
@@ -760,15 +887,23 @@ export class HomeLauncher extends Component {
             onDragStart: (meta) => {
                 this._preDragDraft = deepClone(this.draftConfig());
                 this.draggingItemId.set(meta.itemId || "");
+                this.draggingKpiKey.set(meta.kpiKey || "");
+                this.draggingBlockKey.set(meta.blockKey || "");
+                this.blockDropTarget.set({ key: "", side: "" });
                 this.sizeMenuOpen.set(false);
                 this.moreMenuOpen.set(false);
+                this.hiddenMenuOpen.set(false);
                 if (meta.sourceType === "catalog_item") {
                     this.catalogDrawerOpen.set(false);
                 }
             },
-            onHoverState: ({ mergeTargetId, newSectionHover }) => {
+            onHoverState: ({ mergeTargetId, newSectionHover, blockDropKey, blockDropSide }) => {
                 this.mergeTargetId.set(mergeTargetId || "");
                 this.newSectionHover.set(Boolean(newSectionHover));
+                this.blockDropTarget.set({
+                    key: blockDropKey || "",
+                    side: blockDropSide || "",
+                });
             },
             onExtractOutOfFolder: () => {
                 this.openFolderId.set("");
@@ -783,21 +918,41 @@ export class HomeLauncher extends Component {
                 this.draftConfig.set(next);
                 animateFlipPositions(container, before, { excludeId: sourceId });
             },
+            onLiveKpiReorderPreview: (sourceKey, targetKey, side) => {
+                if (!this.draftConfig()) {
+                    return;
+                }
+                const container = this.kpiGridRef();
+                const before = captureFlipPositions(container);
+                const next = reorderKpiCardRelative(this.draftConfig(), sourceKey, targetKey, side);
+                this.draftConfig.set(next);
+                animateFlipPositions(container, before, { excludeId: `kpi_${sourceKey}` });
+            },
             onDrop: (intent) => this._handleDragDrop(intent),
             onCancel: () => {
                 if (this._preDragDraft) {
-                    const container = this.appsContainerRef();
+                    const container = this.draggingKpiKey()
+                        ? this.kpiGridRef()
+                        : this.draggingBlockKey()
+                        ? this.homeContentRef()
+                        : this.appsContainerRef();
                     const before = captureFlipPositions(container);
                     this.draftConfig.set(this._preDragDraft);
                     animateFlipPositions(container, before);
                 }
                 this._preDragDraft = null;
                 this.draggingItemId.set("");
+                this.draggingKpiKey.set("");
+                this.draggingBlockKey.set("");
+                this.blockDropTarget.set({ key: "", side: "" });
                 this.mergeTargetId.set("");
                 this.newSectionHover.set(false);
             },
             onDragEnd: () => {
                 this.draggingItemId.set("");
+                this.draggingKpiKey.set("");
+                this.draggingBlockKey.set("");
+                this.blockDropTarget.set({ key: "", side: "" });
                 this.mergeTargetId.set("");
                 this.newSectionHover.set(false);
             },
@@ -2089,7 +2244,23 @@ export class HomeLauncher extends Component {
                 hasDraft: Boolean(res.has_draft),
             });
             if (res.layout && Array.isArray(res.layout.sections)) {
-                this.publishedLayoutData.set(res.layout);
+                const norm = ensureWholeHomeConfig(res.layout);
+                this.publishedLayoutData.set(norm);
+                // Apply admin-configured default bar chart period if user hasn't picked one manually
+                const barBlk = norm.blocks.find((b) => b.key === "bar_chart");
+                if (
+                    res.is_customized &&
+                    barBlk?.default_period &&
+                    !this.taskFilters().period &&
+                    !this._appliedLayoutDefaultPeriod
+                ) {
+                    this._appliedLayoutDefaultPeriod = true;
+                    this.taskFilters.set({
+                        ...this.taskFilters(),
+                        period: barBlk.default_period,
+                    });
+                    this.loadDashboard({ silent: true });
+                }
             }
         } catch {
             // Safe fallback to built-in catalog default grid (never blank page!)
@@ -2147,7 +2318,7 @@ export class HomeLauncher extends Component {
             if (this.destroyed) {
                 return;
             }
-            const pubCfg = deepClone(state.published_config);
+            const pubCfg = ensureWholeHomeConfig(state.published_config);
             this.draftBaseRevision.set(Number(state.revision || 0));
             this.editorCatalog.set(state.catalog || []);
             this.editorServerMeta.set(state.meta || null);
@@ -2197,7 +2368,7 @@ export class HomeLauncher extends Component {
             return;
         }
         this._pushUndo();
-        this.draftConfig.set(deepClone(d.config));
+        this.draftConfig.set(ensureWholeHomeConfig(d.config));
         this.resumeDraftBanner.set(null);
         this.saveStatus.set("draft_saved");
         this._announce("Đã nạp lại bản nháp đã lưu trên máy chủ.");
@@ -2238,6 +2409,7 @@ export class HomeLauncher extends Component {
         this.catalogTargetFolderId.set("");
         this.inspectorItemId.set("");
         this.inspectorParentFolderId.set("");
+        this.sectionInspectorTarget.set(null);
         this.openFolderId.set("");
         this.createFolderModalOpen.set(false);
         this.blocksModalOpen.set(false);
@@ -2250,6 +2422,11 @@ export class HomeLauncher extends Component {
         this.resumeDraftBanner.set(null);
         this.sizeMenuOpen.set(false);
         this.moreMenuOpen.set(false);
+        this.hiddenMenuOpen.set(false);
+        this.draggingItemId.set("");
+        this.draggingKpiKey.set("");
+        this.draggingBlockKey.set("");
+        this.blockDropTarget.set({ key: "", side: "" });
         this.editorError.set(null);
         this.selectedEditItemId.set("");
         this._pendingLeaveCallback = null;
@@ -2385,6 +2562,37 @@ export class HomeLauncher extends Component {
         const before = captureFlipPositions(container);
         let next = deepClone(this.draftConfig());
         let msg = "";
+
+        if (intent.kind === "kpi_reorder") {
+            const kpiContainer = this.kpiGridRef();
+            const kpiBefore = captureFlipPositions(kpiContainer);
+            // `draftConfig()` already has live FLIP order; commit against `pre` for clean 1-step Undo!
+            const finalKpi = deepClone(this.draftConfig());
+            if (JSON.stringify(finalKpi) !== JSON.stringify(pre)) {
+                this._pushUndo(pre);
+                this.draftConfig.set(finalKpi);
+                animateFlipPositions(kpiContainer, kpiBefore);
+                this._announce(`Đã đổi vị trí thẻ KPI "${src.label}".`);
+            } else {
+                this.draftConfig.set(pre);
+            }
+            return;
+        }
+
+        if (intent.kind === "block_reorder") {
+            const pageContainer = this.homeContentRef();
+            const pageBefore = captureFlipPositions(pageContainer);
+            const finalBlk = reorderHomeBlockRelative(pre, intent.sourceKey, intent.targetKey, intent.side);
+            if (JSON.stringify(finalBlk) !== JSON.stringify(pre)) {
+                this._pushUndo(pre);
+                this.draftConfig.set(finalBlk);
+                animateFlipPositions(pageContainer, pageBefore);
+                this._announce(`Đã chuyển vị trí khối "${this.blockLabel(intent.sourceKey)}".`);
+            } else {
+                this.draftConfig.set(pre);
+            }
+            return;
+        }
 
         if (src.sourceType === "catalog_item") {
             const catItem = src.catalogItem;
@@ -2742,51 +2950,199 @@ export class HomeLauncher extends Component {
         this._applyDraftMutation(next, { announcement: "Đã áp dụng kích thước cho toàn bộ thẻ." });
     }
 
-    // Home Blocks Reorder Modal (Section 8)
-    onMoveBlock(idx, delta) {
-        const cfg = deepClone(this.draftConfig());
-        const blocks = [...(cfg.blocks || [])];
-        const target = idx + delta;
-        if (target < 0 || target >= blocks.length) {
+    // Home Blocks Reorder Modal & Direct Whole-Home Controls (HOME-LAYOUT-EDIT-002)
+    onKpiPointerDown(ev, card, fromHandle = false) {
+        if (!this.editMode() || this.previewMode()) {
             return;
         }
-        const [moved] = blocks.splice(idx, 1);
-        blocks.splice(target, 0, moved);
-        cfg.blocks = blocks;
-        this._applyDraftMutation(cfg, { flip: false, announcement: "Đã thay đổi vị trí khối Trang chủ." });
+        this.dragCtrl?.start(ev, {
+            sourceType: "kpi_card",
+            kpiKey: card.key,
+            label: card.label,
+            palette: card.theme === "amber" ? "technical" : card.theme === "green" ? "todo" : card.theme === "purple" ? "planning" : "office",
+            fromHandle,
+        });
     }
 
-    onChangeBlockSpan(blockKey, span) {
-        const cfg = deepClone(this.draftConfig());
-        const blk = (cfg.blocks || []).find((b) => b.key === blockKey);
+    onKpiEditOrOpen(ev, card) {
+        if (this.dragCtrl?.suppressNextClick) {
+            ev?.preventDefault?.();
+            return;
+        }
+        if (this.editMode() && !this.previewMode()) {
+            ev?.preventDefault?.();
+            this.openSectionInspector("kpi_card", card.key);
+            return;
+        }
+        if (this.previewMode()) {
+            ev?.preventDefault?.();
+            return;
+        }
+        this.onKpiClick(card);
+    }
+
+    onKpiKeydown(ev, card) {
+        if (!this.editMode() || this.previewMode()) {
+            return;
+        }
+        if (ev.altKey && (ev.key === "ArrowLeft" || ev.key === "ArrowUp")) {
+            ev.preventDefault();
+            this.onMoveKpiStep(card.key, -1, true);
+        } else if (ev.altKey && (ev.key === "ArrowRight" || ev.key === "ArrowDown")) {
+            ev.preventDefault();
+            this.onMoveKpiStep(card.key, 1, true);
+        }
+    }
+
+    onBlockPointerDown(ev, blk) {
+        if (!this.editMode() || this.previewMode() || !blk) {
+            return;
+        }
+        this.dragCtrl?.start(ev, {
+            sourceType: "home_block",
+            blockKey: blk.key,
+            label: blk.title || this.blockLabel(blk.key),
+            palette: "office",
+            fromHandle: true,
+        });
+    }
+
+    openSectionInspector(kind, key = "") {
+        this.sizeMenuOpen.set(false);
+        this.moreMenuOpen.set(false);
+        this.hiddenMenuOpen.set(false);
+        this.sectionInspectorTarget.set({ kind, key: key || kind });
+    }
+
+    closeSectionInspector() {
+        this.sectionInspectorTarget.set(null);
+    }
+
+    onSaveBanner(patch) {
+        const next = updateBannerConfig(this.draftConfig(), patch);
+        this._applyDraftMutation(next, { flip: false, announcement: "Đã cập nhật Banner Trang chủ." });
+    }
+
+    onSaveKpiBar(patch) {
+        const next = updateKpiBarConfig(this.draftConfig(), patch);
+        this._applyDraftMutation(next, { flip: false, announcement: "Đã cập nhật thanh chỉ số KPI." });
+    }
+
+    onSaveKpiCard(key, patch) {
+        const next = updateKpiCardMeta(this.draftConfig(), key, patch);
+        this._applyDraftMutation(next, { flip: false, announcement: "Đã cập nhật thẻ chỉ số KPI." });
+    }
+
+    onToggleKpiCardVisible(key, visible) {
+        const next = updateKpiCardMeta(this.draftConfig(), key, { visible: Boolean(visible) });
+        this._applyDraftMutation(next, {
+            flip: false,
+            announcement: visible ? "Đã bật lại thẻ chỉ số KPI." : "Đã ẩn thẻ chỉ số KPI.",
+        });
+    }
+
+    onMoveKpiStep(key, delta, refocus = false) {
+        const container = this.kpiGridRef();
+        const before = captureFlipPositions(container);
+        const visKeys = this.kpiCards().map((c) => c.key);
+        const next = moveKpiCardStep(this.draftConfig(), key, delta, visKeys);
+        this._applyDraftMutation(next, { flip: false, announcement: "Đã đổi thứ tự thẻ KPI." });
+        animateFlipPositions(container, before);
+        if (refocus) {
+            browser.requestAnimationFrame(() => {
+                browser.requestAnimationFrame(() => {
+                    if (!this.destroyed) {
+                        document.querySelector(`[data-kpi-drag-key="${key}"]`)?.focus?.({ preventScroll: true });
+                    }
+                });
+            });
+        }
+    }
+
+    onSaveBlock(blockKey, patch) {
+        const next = updateHomeBlock(this.draftConfig(), blockKey, patch);
+        this._applyDraftMutation(next, { flip: false, announcement: `Đã cập nhật khối "${this.blockLabel(blockKey)}".` });
+    }
+
+    onMoveBlockKey(blockKey, delta) {
+        const container = this.homeContentRef();
+        const before = captureFlipPositions(container);
+        const next = moveHomeBlockStep(this.draftConfig(), blockKey, delta);
+        this._applyDraftMutation(next, { flip: false, announcement: `Đã đổi vị trí khối "${this.blockLabel(blockKey)}".` });
+        animateFlipPositions(container, before);
+    }
+
+    onMoveBlock(idx, delta) {
+        const blocks = this.draftConfig()?.blocks || [];
+        const blk = blocks[idx];
         if (!blk) {
             return;
         }
-        blk.span = span;
-        this._applyDraftMutation(cfg, { flip: false, announcement: "Đã đổi độ rộng khối Trang chủ." });
+        this.onMoveBlockKey(blk.key, delta);
+    }
+
+    onChangeBlockSpan(blockKey, span) {
+        const next = updateHomeBlock(this.draftConfig(), blockKey, { span });
+        this._applyDraftMutation(next, { flip: false, announcement: "Đã đổi độ rộng khối Trang chủ." });
     }
 
     onToggleBlockVisible(blockKey) {
         if (blockKey === "apps") {
             return;
         }
-        const cfg = deepClone(this.draftConfig());
-        const blk = (cfg.blocks || []).find((b) => b.key === blockKey);
-        if (!blk) {
+        const cur = (this.draftConfig()?.blocks || []).find((b) => b.key === blockKey);
+        const nextVis = cur ? cur.visible === false : true;
+        const next = updateHomeBlock(this.draftConfig(), blockKey, { visible: nextVis });
+        this._applyDraftMutation(next, {
+            flip: false,
+            announcement: nextVis
+                ? `Đã hiện lại khối "${this.blockLabel(blockKey)}".`
+                : `Đã ẩn khối "${this.blockLabel(blockKey)}".`,
+        });
+    }
+
+    onRestoreHiddenItem(item) {
+        if (!item) {
             return;
         }
-        blk.visible = !blk.visible;
-        this._applyDraftMutation(cfg, { flip: false });
+        if (item.kind === "block") {
+            this.onSaveBlock(item.key, { visible: true });
+        } else if (item.kind === "kpi") {
+            this.onToggleKpiCardVisible(item.key, true);
+        }
+        if (this.hiddenWholeHomeSummary().total === 0) {
+            this.hiddenMenuOpen.set(false);
+        }
     }
 
     blockLabel(key) {
         const map = {
+            banner: "Banner thương hiệu",
+            kpi_bar: "Thanh thẻ chỉ số (KPI)",
             apps: "Ứng dụng",
             agenda: "Công việc hôm nay",
             bar_chart: "Tình hình công việc",
             donut_chart: "Tỷ lệ công việc",
         };
         return map[key] || key;
+    }
+
+    isBlockFullOnly(key) {
+        return key === "banner" || key === "kpi_bar";
+    }
+
+    blockIndexInDraft(key) {
+        return (this.draftConfig()?.blocks || []).findIndex((b) => b.key === key);
+    }
+
+    isBlockFirst(key) {
+        return this.blockIndexInDraft(key) <= 0;
+    }
+
+    isBlockLast(key) {
+        const list = this.draftConfig()?.blocks || [];
+        const idx = list.findIndex((b) => b.key === key);
+        return idx < 0 || idx >= list.length - 1;
     }
 
     // Availability Audit Cleanup
@@ -2809,6 +3165,8 @@ export class HomeLauncher extends Component {
         this.previewMode.set(next);
         this.sizeMenuOpen.set(false);
         this.moreMenuOpen.set(false);
+        this.hiddenMenuOpen.set(false);
+        this.sectionInspectorTarget.set(null);
         this.catalogDrawerOpen.set(false);
         this.inspectorItemId.set("");
         if (!next) {

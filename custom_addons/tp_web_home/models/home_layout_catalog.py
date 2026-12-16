@@ -18,14 +18,17 @@ import unicodedata
 
 from odoo.exceptions import ValidationError
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
+SUPPORTED_SCHEMA_VERSIONS = frozenset((1, 2))
 MAX_PAYLOAD_BYTES = 65536
 MAX_SECTIONS = 6
 MAX_SHORTCUTS = 60
 MAX_FOLDERS = 20
 MAX_FOLDER_CHILDREN = 24
 MAX_LABEL_LEN = 60
+MAX_KPI_LABEL_LEN = 40
 MAX_TITLE_LEN = 60
+MAX_SUBTITLE_LEN = 120
 MAX_SUMMARY_LEN = 200
 MAX_REVISIONS_PER_COMPANY = 30
 
@@ -107,13 +110,49 @@ ALLOWED_ICON_SCALES = ("sm", "md", "lg")
 ALLOWED_DENSITIES = ("compact", "comfortable", "spacious")
 ALLOWED_COLUMNS = (0, 2, 3, 4)
 
+ALLOWED_BANNER_STYLES = (
+    {"key": "full", "label": "Đầy đủ"},
+    {"key": "compact", "label": "Thu gọn"},
+)
+ALLOWED_BANNER_STYLE_KEYS = frozenset(s["key"] for s in ALLOWED_BANNER_STYLES)
+
+ALLOWED_KPI_THEMES = (
+    {"key": "blue", "label": "Xanh dương", "swatch": "#4E7DE8", "tint": "#EAF2FE"},
+    {"key": "purple", "label": "Tím", "swatch": "#9464D8", "tint": "#F2EBFE"},
+    {"key": "green", "label": "Xanh lá", "swatch": "#47A76A", "tint": "#ECF8F2"},
+    {"key": "amber", "label": "Hổ phách", "swatch": "#E8AA40", "tint": "#FEF6EC"},
+    {"key": "teal", "label": "Ngọc lục bảo", "swatch": "#0F766E", "tint": "#E8F7F4"},
+    {"key": "rose", "label": "Đỏ san hô", "swatch": "#D9536F", "tint": "#FDF0F2"},
+    {"key": "indigo", "label": "Xanh chàm", "swatch": "#4353B8", "tint": "#EEEEFD"},
+    {"key": "slate", "label": "Xám ghi", "swatch": "#475569", "tint": "#EEF2F7"},
+)
+ALLOWED_KPI_THEME_KEYS = frozenset(t["key"] for t in ALLOWED_KPI_THEMES)
+ALLOWED_KPI_COLUMNS = (0, 2, 3, 4)
+
+KPI_CARD_DEFS = (
+    {"key": "hr", "label": "Nhân sự", "scope": "admin", "default_theme": "blue", "default_icon": "kpi-hr"},
+    {"key": "requests", "label": "Yêu cầu phê duyệt", "scope": "both", "default_theme": "purple", "default_icon": "kpi-requests"},
+    {"key": "tasks", "label": "Công việc", "scope": "admin", "default_theme": "green", "default_icon": "kpi-tasks"},
+    {"key": "announcements", "label": "Thông báo", "scope": "both", "default_theme": "amber", "default_icon": "kpi-bell"},
+    {"key": "emp_tasks", "label": "Việc chưa hoàn thành", "scope": "employee", "default_theme": "blue", "default_icon": "kpi-tasks"},
+    {"key": "emp_attendance", "label": "Chấm công hôm nay", "scope": "employee", "default_theme": "amber", "default_icon": "clock"},
+    {"key": "emp_calendar", "label": "Lịch hẹn hôm nay", "scope": "employee", "default_theme": "green", "default_icon": "calendar"},
+)
+KPI_CARD_KEYS = frozenset(k["key"] for k in KPI_CARD_DEFS)
+KPI_CARD_BY_KEY = {k["key"]: k for k in KPI_CARD_DEFS}
+
+ALLOWED_DEFAULT_PERIODS = frozenset(("", "this_week", "this_month", "all"))
+
 BLOCK_DEFS = (
-    {"key": "apps", "label": "Ứng dụng", "default_span": "wide", "required": True},
-    {"key": "agenda", "label": "Công việc hôm nay", "default_span": "narrow", "required": False},
-    {"key": "bar_chart", "label": "Tình hình công việc", "default_span": "wide", "required": False},
-    {"key": "donut_chart", "label": "Tỷ lệ công việc", "default_span": "narrow", "required": False},
+    {"key": "banner", "label": "Banner thương hiệu", "default_span": "full", "required": False, "full_only": True},
+    {"key": "kpi_bar", "label": "Thanh thẻ chỉ số (KPI)", "default_span": "full", "required": False, "full_only": True},
+    {"key": "apps", "label": "Ứng dụng", "default_span": "wide", "required": True, "full_only": False},
+    {"key": "agenda", "label": "Công việc hôm nay", "default_span": "narrow", "required": False, "full_only": False},
+    {"key": "bar_chart", "label": "Tình hình công việc", "default_span": "wide", "required": False, "full_only": False},
+    {"key": "donut_chart", "label": "Tỷ lệ công việc", "default_span": "narrow", "required": False, "full_only": False},
 )
 BLOCK_KEYS = frozenset(b["key"] for b in BLOCK_DEFS)
+BLOCK_BY_KEY = {b["key"]: b for b in BLOCK_DEFS}
 ALLOWED_BLOCK_SPANS = frozenset(("wide", "narrow", "half", "full"))
 
 # Features explicitly withdrawn from Production (Category D vs Category C unreleased).
@@ -524,6 +563,51 @@ def fold_text(value):
     return re.sub(r"\s+", " ", text).strip().lower()
 
 
+def default_banner_config():
+    return {
+        "visible": True,
+        "style": "full",
+        "title": "",
+        "subtitle": "",
+    }
+
+
+def default_kpi_bar_config():
+    return {
+        "visible": True,
+        "columns": 0,
+        "size": "md",
+        "items": [
+            {
+                "key": d["key"],
+                "visible": True,
+                "label": "",
+                "icon": "",
+                "theme": "",
+            }
+            for d in KPI_CARD_DEFS
+        ],
+    }
+
+
+def default_blocks_config():
+    out = []
+    for b in BLOCK_DEFS:
+        entry = {
+            "key": b["key"],
+            "visible": True,
+            "span": b["default_span"],
+            "title": "",
+            "show_subtitle": True,
+        }
+        if b["key"] == "bar_chart":
+            entry["default_period"] = ""
+        if b["key"] == "agenda":
+            entry["max_items"] = 0
+        out.append(entry)
+    return out
+
+
 def default_home_layout_config():
     """Return canonical default config matching exact current Home layout."""
     items = []
@@ -540,6 +624,8 @@ def default_home_layout_config():
         })
     return {
         "schema_version": SCHEMA_VERSION,
+        "banner": default_banner_config(),
+        "kpi_bar": default_kpi_bar_config(),
         "grid": {
             "columns": 0,
             "density": "comfortable",
@@ -553,11 +639,124 @@ def default_home_layout_config():
                 "items": items,
             },
         ],
-        "blocks": [
-            {"key": b["key"], "visible": True, "span": b["default_span"]}
-            for b in BLOCK_DEFS
-        ],
+        "blocks": default_blocks_config(),
     }
+
+
+def upgrade_legacy_layout_config(config):
+    """Non-destructively normalize v1 or partial configs to v2 whole-home shape."""
+    if not isinstance(config, dict):
+        return default_home_layout_config()
+    out = copy.deepcopy(config)
+    defaults = default_home_layout_config()
+
+    # 1. Banner
+    raw_banner = out.get("banner") if isinstance(out.get("banner"), dict) else {}
+    banner = {
+        "visible": bool(raw_banner.get("visible", True)),
+        "style": raw_banner.get("style") if raw_banner.get("style") in ALLOWED_BANNER_STYLE_KEYS else "full",
+        "title": raw_banner.get("title") if isinstance(raw_banner.get("title"), str) else "",
+        "subtitle": raw_banner.get("subtitle") if isinstance(raw_banner.get("subtitle"), str) else "",
+    }
+
+    # 2. KPI bar
+    raw_kpi = out.get("kpi_bar") if isinstance(out.get("kpi_bar"), dict) else {}
+    kpi_items = []
+    seen_kpi = set()
+    for it in (raw_kpi.get("items") if isinstance(raw_kpi.get("items"), list) else []):
+        if isinstance(it, dict) and it.get("key") in KPI_CARD_KEYS and it["key"] not in seen_kpi:
+            seen_kpi.add(it["key"])
+            kpi_items.append({
+                "key": it["key"],
+                "visible": bool(it.get("visible", True)),
+                "label": it.get("label") if isinstance(it.get("label"), str) else "",
+                "icon": it.get("icon") if it.get("icon") in ALLOWED_ICON_KEYS else "",
+                "theme": it.get("theme") if it.get("theme") in ALLOWED_KPI_THEME_KEYS else "",
+            })
+    for d in KPI_CARD_DEFS:
+        if d["key"] not in seen_kpi:
+            kpi_items.append({"key": d["key"], "visible": True, "label": "", "icon": "", "theme": ""})
+    kpi_cols = raw_kpi.get("columns", 0)
+    kpi_bar = {
+        "visible": bool(raw_kpi.get("visible", True)),
+        "columns": kpi_cols if kpi_cols in ALLOWED_KPI_COLUMNS and not isinstance(kpi_cols, bool) else 0,
+        "size": raw_kpi.get("size") if raw_kpi.get("size") in ALLOWED_SIZE_KEYS else "md",
+        "items": kpi_items,
+    }
+
+    # 3. Blocks (prepend banner & kpi_bar if legacy v1 config only listed 4 blocks)
+    raw_blocks = out.get("blocks") if isinstance(out.get("blocks"), list) else []
+    norm_blocks = []
+    seen_blocks = set()
+    for rb in raw_blocks:
+        if not isinstance(rb, dict):
+            continue
+        bkey = rb.get("key")
+        if bkey not in BLOCK_KEYS or bkey in seen_blocks:
+            continue
+        seen_blocks.add(bkey)
+        bdef = BLOCK_BY_KEY[bkey]
+        span = "full" if bdef["full_only"] else (
+            rb.get("span") if rb.get("span") in ALLOWED_BLOCK_SPANS else bdef["default_span"]
+        )
+        entry = {
+            "key": bkey,
+            "visible": True if bdef["required"] else bool(rb.get("visible", True)),
+            "span": span,
+            "title": rb.get("title") if isinstance(rb.get("title"), str) else "",
+            "show_subtitle": bool(rb.get("show_subtitle", True)),
+        }
+        if bkey == "bar_chart":
+            dp = rb.get("default_period", "")
+            entry["default_period"] = dp if dp in ALLOWED_DEFAULT_PERIODS else ""
+        if bkey == "agenda":
+            mi = rb.get("max_items", 0)
+            entry["max_items"] = mi if isinstance(mi, int) and not isinstance(mi, bool) and (mi == 0 or 3 <= mi <= 10) else 0
+        norm_blocks.append(entry)
+
+    # Prepend missing top tiers (banner, kpi_bar) in canonical order; append any other missing blocks
+    missing_top = []
+    for top_key in ("banner", "kpi_bar"):
+        if top_key not in seen_blocks:
+            seen_blocks.add(top_key)
+            top_vis = banner["visible"] if top_key == "banner" else kpi_bar["visible"]
+            missing_top.append({
+                "key": top_key,
+                "visible": top_vis,
+                "span": "full",
+                "title": "",
+                "show_subtitle": True,
+            })
+    norm_blocks = missing_top + norm_blocks
+    for b in BLOCK_DEFS:
+        if b["key"] not in seen_blocks:
+            entry = {
+                "key": b["key"],
+                "visible": True,
+                "span": b["default_span"],
+                "title": "",
+                "show_subtitle": True,
+            }
+            if b["key"] == "bar_chart":
+                entry["default_period"] = ""
+            if b["key"] == "agenda":
+                entry["max_items"] = 0
+            norm_blocks.append(entry)
+
+    # Keep banner.visible and kpi_bar.visible synchronized with blocks
+    for blk in norm_blocks:
+        if blk["key"] == "banner":
+            banner["visible"] = bool(blk["visible"])
+        elif blk["key"] == "kpi_bar":
+            kpi_bar["visible"] = bool(blk["visible"])
+
+    out["schema_version"] = SCHEMA_VERSION
+    out["banner"] = banner
+    out["kpi_bar"] = kpi_bar
+    out["grid"] = out.get("grid") if isinstance(out.get("grid"), dict) else defaults["grid"]
+    out["sections"] = out.get("sections") if isinstance(out.get("sections"), list) and out.get("sections") else defaults["sections"]
+    out["blocks"] = norm_blocks
+    return out
 
 
 def canonical_config_json(config):
@@ -864,8 +1063,84 @@ def validate_and_normalize_layout(env, raw_config, *, user, allow_existing_keys=
         raise ValidationError("Kích thước cấu hình bố cục vượt quá giới hạn cho phép (64 KB).")
 
     schema_version = raw_config.get("schema_version", SCHEMA_VERSION)
-    if schema_version != SCHEMA_VERSION:
+    if schema_version not in SUPPORTED_SCHEMA_VERSIONS:
         raise ValidationError(f"Phiên bản schema bố cục không được hỗ trợ: {schema_version}.")
+
+    # 0a. Banner config (optional for v1 payloads)
+    raw_banner = raw_config.get("banner")
+    if raw_banner is None:
+        norm_banner = default_banner_config()
+    else:
+        if not isinstance(raw_banner, dict):
+            raise ValidationError("Cấu hình Banner Trang chủ không đúng định dạng.")
+        b_style = raw_banner.get("style", "full")
+        if b_style not in ALLOWED_BANNER_STYLE_KEYS:
+            raise ValidationError(f"Kiểu hiển thị Banner không hợp lệ: '{b_style}'.")
+        b_title = _clean_plain_text(raw_banner.get("title", ""), "Tiêu đề Banner", MAX_TITLE_LEN, required=False)
+        b_sub = _clean_plain_text(raw_banner.get("subtitle", ""), "Khẩu hiệu Banner", MAX_SUBTITLE_LEN, required=False)
+        norm_banner = {
+            "visible": bool(raw_banner.get("visible", True)),
+            "style": b_style,
+            "title": b_title,
+            "subtitle": b_sub,
+        }
+
+    # 0b. KPI bar config (optional for v1 payloads)
+    raw_kpi = raw_config.get("kpi_bar")
+    if raw_kpi is None:
+        norm_kpi_bar = default_kpi_bar_config()
+    else:
+        if not isinstance(raw_kpi, dict):
+            raise ValidationError("Cấu hình thanh thẻ chỉ số KPI không đúng định dạng.")
+        kpi_cols = raw_kpi.get("columns", 0)
+        if isinstance(kpi_cols, bool) or not isinstance(kpi_cols, int) or kpi_cols not in ALLOWED_KPI_COLUMNS:
+            raise ValidationError("Số cột thanh chỉ số KPI không hợp lệ.")
+        kpi_size = _validate_size(raw_kpi.get("size", "md"))
+        raw_kpi_items = raw_kpi.get("items")
+        if raw_kpi_items is None:
+            norm_kpi_items = default_kpi_bar_config()["items"]
+        else:
+            if not isinstance(raw_kpi_items, list):
+                raise ValidationError("Danh sách thẻ chỉ số KPI không hợp lệ.")
+            seen_kpi = set()
+            norm_kpi_items = []
+            for ki in raw_kpi_items:
+                if not isinstance(ki, dict):
+                    raise ValidationError("Thẻ chỉ số KPI không đúng định dạng.")
+                kkey = ki.get("key")
+                if kkey not in KPI_CARD_KEYS or kkey in seen_kpi:
+                    raise ValidationError(f"Khóa thẻ chỉ số KPI không hợp lệ hoặc bị trùng: '{kkey}'.")
+                seen_kpi.add(kkey)
+                klabel = _clean_plain_text(ki.get("label", ""), "Tiêu đề thẻ KPI", MAX_KPI_LABEL_LEN, required=False)
+                kicon = _validate_icon(ki.get("icon", ""))
+                ktheme = ki.get("theme", "") or ""
+                if not isinstance(ktheme, str):
+                    raise ValidationError("Màu thẻ chỉ số KPI không hợp lệ.")
+                ktheme = ktheme.strip()
+                if ktheme and ktheme not in ALLOWED_KPI_THEME_KEYS:
+                    raise ValidationError(f"Màu thẻ chỉ số KPI '{ktheme}' không thuộc bảng màu chuẩn.")
+                norm_kpi_items.append({
+                    "key": kkey,
+                    "visible": bool(ki.get("visible", True)),
+                    "label": klabel,
+                    "icon": kicon,
+                    "theme": ktheme,
+                })
+            for d in KPI_CARD_DEFS:
+                if d["key"] not in seen_kpi:
+                    norm_kpi_items.append({
+                        "key": d["key"],
+                        "visible": True,
+                        "label": "",
+                        "icon": "",
+                        "theme": "",
+                    })
+        norm_kpi_bar = {
+            "visible": bool(raw_kpi.get("visible", True)),
+            "columns": kpi_cols,
+            "size": kpi_size,
+            "items": norm_kpi_items,
+        }
 
     # 1. Grid settings
     raw_grid = raw_config.get("grid")
@@ -1023,19 +1298,15 @@ def validate_and_normalize_layout(env, raw_config, *, user, allow_existing_keys=
     if not norm_sections:
         norm_sections.append({"id": "sec_main", "title": "", "items": []})
 
-    # 3. Blocks layout (Ứng dụng, Công việc hôm nay, Tình hình công việc, Tỷ lệ công việc)
+    # 3. Whole-home blocks layout (Banner, Thanh KPI, Ứng dụng, Công việc hôm nay, Tình hình công việc, Tỷ lệ công việc)
     raw_blocks = raw_config.get("blocks")
     if raw_blocks is None:
-        norm_blocks = [
-            {"key": b["key"], "visible": True, "span": b["default_span"]}
-            for b in BLOCK_DEFS
-        ]
+        norm_blocks = default_blocks_config()
     else:
         if not isinstance(raw_blocks, list):
             raise ValidationError("Cấu hình thứ tự các khối Trang chủ không hợp lệ.")
         seen_blocks = set()
         norm_blocks = []
-        default_by_key = {b["key"]: b for b in BLOCK_DEFS}
         for rb in raw_blocks:
             if not isinstance(rb, dict):
                 raise ValidationError("Khối Trang chủ không đúng định dạng.")
@@ -1043,20 +1314,75 @@ def validate_and_normalize_layout(env, raw_config, *, user, allow_existing_keys=
             if bkey not in BLOCK_KEYS or bkey in seen_blocks:
                 raise ValidationError(f"Khóa khối Trang chủ không hợp lệ hoặc bị trùng: '{bkey}'.")
             seen_blocks.add(bkey)
+            bdef = BLOCK_BY_KEY[bkey]
             visible = bool(rb.get("visible", True))
-            if bkey == "apps" and not visible:
+            if bdef["required"] and not visible:
                 raise ValidationError("Không được ẩn khối Ứng dụng chính của Trang chủ.")
-            span = rb.get("span", default_by_key[bkey]["default_span"])
+            span = rb.get("span", bdef["default_span"])
             if span not in ALLOWED_BLOCK_SPANS:
                 raise ValidationError(f"Độ rộng khối '{bkey}' không hợp lệ.")
-            norm_blocks.append({"key": bkey, "visible": visible, "span": span})
-        if seen_blocks != BLOCK_KEYS:
-            for b in BLOCK_DEFS:
-                if b["key"] not in seen_blocks:
-                    norm_blocks.append({"key": b["key"], "visible": True, "span": b["default_span"]})
+            if bdef["full_only"]:
+                span = "full"
+            btitle = _clean_plain_text(rb.get("title", ""), "Tiêu đề khối Trang chủ", MAX_TITLE_LEN, required=False)
+            entry = {
+                "key": bkey,
+                "visible": visible,
+                "span": span,
+                "title": btitle,
+                "show_subtitle": bool(rb.get("show_subtitle", True)),
+            }
+            if bkey == "bar_chart":
+                dp = rb.get("default_period", "") or ""
+                if dp not in ALLOWED_DEFAULT_PERIODS:
+                    raise ValidationError(f"Kỳ mặc định của biểu đồ công việc không hợp lệ: '{dp}'.")
+                entry["default_period"] = dp
+            if bkey == "agenda":
+                mi = rb.get("max_items", 0)
+                if isinstance(mi, bool) or not isinstance(mi, int) or (mi != 0 and not (3 <= mi <= 10)):
+                    raise ValidationError("Số dòng tối đa của khối Công việc hôm nay phải từ 3 đến 10 (hoặc 0 mặc định).")
+                entry["max_items"] = mi
+            norm_blocks.append(entry)
+
+        # Preserve v1 compatibility: prepend missing banner/kpi_bar at top; append any other missing blocks
+        missing_top = []
+        for top_key in ("banner", "kpi_bar"):
+            if top_key not in seen_blocks:
+                seen_blocks.add(top_key)
+                top_vis = norm_banner["visible"] if top_key == "banner" else norm_kpi_bar["visible"]
+                missing_top.append({
+                    "key": top_key,
+                    "visible": top_vis,
+                    "span": "full",
+                    "title": "",
+                    "show_subtitle": True,
+                })
+        norm_blocks = missing_top + norm_blocks
+        for b in BLOCK_DEFS:
+            if b["key"] not in seen_blocks:
+                entry = {
+                    "key": b["key"],
+                    "visible": True,
+                    "span": b["default_span"],
+                    "title": "",
+                    "show_subtitle": True,
+                }
+                if b["key"] == "bar_chart":
+                    entry["default_period"] = ""
+                if b["key"] == "agenda":
+                    entry["max_items"] = 0
+                norm_blocks.append(entry)
+
+    # Synchronize banner.visible & kpi_bar.visible with their entries in blocks
+    for blk in norm_blocks:
+        if blk["key"] == "banner":
+            norm_banner["visible"] = bool(blk["visible"])
+        elif blk["key"] == "kpi_bar":
+            norm_kpi_bar["visible"] = bool(blk["visible"])
 
     return {
         "schema_version": SCHEMA_VERSION,
+        "banner": norm_banner,
+        "kpi_bar": norm_kpi_bar,
         "grid": {
             "columns": columns,
             "density": density,
@@ -1149,11 +1475,14 @@ def filter_layout_for_user(env, config, user, *, fallback_on_corrupt=True):
                 "items": sec_items,
             })
 
+    norm_cfg = upgrade_legacy_layout_config(config)
     return {
         "schema_version": SCHEMA_VERSION,
-        "grid": copy.deepcopy(config.get("grid") or default_home_layout_config()["grid"]),
+        "banner": copy.deepcopy(norm_cfg["banner"]),
+        "kpi_bar": copy.deepcopy(norm_cfg["kpi_bar"]),
+        "grid": copy.deepcopy(norm_cfg["grid"]),
         "sections": filtered_sections,
-        "blocks": copy.deepcopy(config.get("blocks") or default_home_layout_config()["blocks"]),
+        "blocks": copy.deepcopy(norm_cfg["blocks"]),
     }
 
 
@@ -1304,10 +1633,14 @@ def summarize_layout_diff(old_config, new_config):
         parts.append(f"-{removed} ứng dụng")
     if new_folders != old_folders:
         parts.append(f"{new_folders} nhóm")
+    if (old_config or {}).get("banner") != (new_config or {}).get("banner"):
+        parts.append("chỉnh Banner")
+    if (old_config or {}).get("kpi_bar") != (new_config or {}).get("kpi_bar"):
+        parts.append("chỉnh thanh thẻ KPI")
     if (old_config or {}).get("grid") != (new_config or {}).get("grid"):
         parts.append("đổi kích thước/lưới")
     if (old_config or {}).get("blocks") != (new_config or {}).get("blocks"):
-        parts.append("đổi bố cục khối")
+        parts.append("đổi bố cục/tiêu đề khối")
     if not parts:
-        parts.append("sắp xếp / đổi hiển thị ứng dụng")
+        parts.append("sắp xếp / đổi hiển thị Trang chủ")
     return "Cập nhật trang chủ: " + ", ".join(parts)

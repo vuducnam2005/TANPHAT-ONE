@@ -193,7 +193,7 @@ async function runHootSuite(browser, baseUrl, creds) {
             };
             page.on('console', onConsole);
             const url = `${baseUrl}/web/tests?headless&loglevel=2&preset=desktop&timeout=15000&filter=${encodeURIComponent(filterText)}`;
-            await page.goto(url, { waitUntil: 'domcontentloaded' });
+            await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 60000 });
 
             const deadline = Date.now() + 60000;
             while (Date.now() < deadline && !succeeded && !failed) {
@@ -658,6 +658,122 @@ async function main() {
         recordCheck('Tile Inspector + Size popover + Viewport/Role preview', 'Renamed, resized lg, teal, clock; employee preview hides admin folder');
 
         // ======================================================================
+        // 5b. Whole-Home Editing: KPI Bar, Banner & All Panels (HOME-LAYOUT-EDIT-002)
+        // ======================================================================
+        // 5b-1. KPI Card smooth drag-reorder + FLIP FPS + 0 RPCs
+        const kpiKeysBefore = await supPage.evaluate(() =>
+            Array.from(document.querySelectorAll('.tp-home-kpi-grid .tp-kpi-card')).map((el) => el.dataset.kpi)
+        );
+        const kpi0Loc = supPage.locator('.tp-home-kpi-grid .tp-kpi-card').nth(0);
+        const kpi2Loc = supPage.locator('.tp-home-kpi-grid .tp-kpi-card').nth(2);
+        await kpi0Loc.scrollIntoViewIfNeeded();
+        const kpiBox0 = await kpi0Loc.boundingBox();
+        const kpiBox2 = await kpi2Loc.boundingBox();
+        await startFpsMonitor(supPage);
+        trackingDragRpcs = true;
+        await smoothMouseDrag(supPage, kpiBox0, kpiBox2.x + kpiBox2.width * 0.85, kpiBox2.y + kpiBox2.height / 2, {
+            steps: 20,
+            holdBeforeUpMs: 60,
+        });
+        trackingDragRpcs = false;
+        const fpsKpi = await stopFpsMonitor(supPage);
+        report.fpsSamples.push({ op: 'drag_kpi_reorder', ...fpsKpi });
+        const kpiKeysAfter = await supPage.evaluate(() =>
+            Array.from(document.querySelectorAll('.tp-home-kpi-grid .tp-kpi-card')).map((el) => el.dataset.kpi)
+        );
+        assert.notEqual(kpiKeysAfter[0], kpiKeysBefore[0], `Expected KPI card ${kpiKeysBefore[0]} to move; got ${kpiKeysAfter}`);
+        assert.equal(report.dragRpcCount, 0, 'KPI drag must make ZERO RPC calls');
+
+        // 5b-2. KPI Card Inspector: rename "Nhân sự" -> "Đội ngũ TPD", theme -> teal
+        await supPage.locator('[data-edit-kpi="hr"]').click();
+        const secInsp = supPage.locator('.tp-section-inspector-modal');
+        await secInsp.waitFor({ state: 'visible', timeout: 8000 });
+        await secInsp.locator('#tp_sec_kpi_label').fill('Đội ngũ TPD');
+        await secInsp.locator('.tp-palette-swatch-btn', { hasText: 'Ngọc lục bảo' }).click();
+        await supPage.waitForTimeout(160);
+        await shot(supPage, '05b-desktop-1440-kpi-inspector.png');
+        await secInsp.locator('button[type="submit"]').click();
+        await secInsp.waitFor({ state: 'hidden', timeout: 5000 });
+        const hrKpi = supPage.locator('.tp-home-kpi-grid .tp-kpi-card[data-kpi="hr"]');
+        assert.ok((await hrKpi.innerText()).includes('Đội ngũ TPD'), 'KPI card must show custom title "Đội ngũ TPD"');
+        assert.ok(await hrKpi.evaluate((el) => el.classList.contains('theme-teal')), 'KPI card must apply theme-teal');
+
+        // 5b-3. Hide a KPI card & restore via inline KPI strip
+        await supPage.locator('[data-hide-kpi="tasks"]').click();
+        await supPage.locator('.tp-kpi-hidden-strip button', { hasText: 'Công việc' }).waitFor({ state: 'visible', timeout: 5000 });
+        await supPage.locator('[data-action="toggle-hidden-menu"]').waitFor({ state: 'visible', timeout: 5000 });
+        await supPage.locator('.tp-kpi-hidden-strip button', { hasText: 'Công việc' }).click();
+        await supPage.locator('.tp-home-kpi-grid .tp-kpi-card[data-kpi="tasks"]').waitFor({ state: 'visible', timeout: 5000 });
+        recordCheck('KPI bar direct drag, customize & hide/restore', `Reordered KPI (${kpiKeysBefore[0]} -> moved, avg=${fpsKpi.avgFps}fps), renamed to "Đội ngũ TPD" (teal), hide/restore verified`);
+
+        // 5b-4. Banner Inspector: compact mode + custom title
+        await supPage.locator('[data-edit-block="banner"]').click();
+        await secInsp.waitFor({ state: 'visible', timeout: 8000 });
+        await secInsp.locator('.tp-size-seg-btn', { hasText: 'Thu gọn' }).click();
+        await secInsp.locator('#tp_sec_banner_title').fill('TPD Holding · Điều hành');
+        await secInsp.locator('button[type="submit"]').click();
+        await secInsp.waitFor({ state: 'hidden', timeout: 5000 });
+        assert.ok(
+            await supPage.locator('.tp-home-banner').evaluate((el) => el.classList.contains('is-compact')),
+            'Banner must switch to compact style'
+        );
+        assert.ok(
+            (await supPage.locator('.tp-home-banner .tp-banner-brand').innerText()).includes('TPD Holding · Điều hành'),
+            'Banner must show custom title'
+        );
+
+        // 5b-5. Chart Blocks direct customize: rename Bar Chart & quick span 50% on Donut Chart
+        await supPage.locator('[data-edit-block="bar_chart"]').scrollIntoViewIfNeeded();
+        await supPage.locator('[data-edit-block="bar_chart"]').click();
+        await secInsp.waitFor({ state: 'visible', timeout: 8000 });
+        await secInsp.locator('#tp_sec_block_title').fill('Tiến độ công việc TPD');
+        await secInsp.locator('.tp-size-seg-btn', { hasText: 'Nửa hàng (50%)' }).click();
+        await supPage.waitForTimeout(160);
+        await shot(supPage, '05c-desktop-1440-block-inspector.png');
+        await secInsp.locator('button[type="submit"]').click();
+        await secInsp.waitFor({ state: 'hidden', timeout: 5000 });
+        assert.ok(
+            (await supPage.locator('#tp_home_bar_heading').innerText()).includes('Tiến độ công việc TPD'),
+            'Bar chart must show custom title "Tiến độ công việc TPD"'
+        );
+        await supPage.locator('[data-block-bar="donut_chart"] .tp-span-pill', { hasText: '50%' }).click();
+        await supPage.waitForTimeout(150);
+
+        // 5b-5b. Direct drag-reorder of a top-level block (drag donut_chart before bar_chart via drag handle, 0 RPCs)
+        const rpcBeforeBlockDrag = report.dragRpcCount;
+        const donutHandle = supPage.locator('[data-block-bar="donut_chart"] .tp-block-drag-handle').first();
+        const barPanel = supPage.locator('[data-home-block-key="bar_chart"]').first();
+        await donutHandle.scrollIntoViewIfNeeded();
+        const dhBox = await donutHandle.boundingBox();
+        const bpBox = await barPanel.boundingBox();
+        assert.ok(dhBox && bpBox, 'Block drag handle and bar_chart block bounding boxes required');
+        await startFpsMonitor(supPage);
+        trackingDragRpcs = true;
+        await supPage.mouse.move(dhBox.x + dhBox.width / 2, dhBox.y + dhBox.height / 2);
+        await supPage.mouse.down();
+        await supPage.mouse.move(bpBox.x + bpBox.width * 0.25, bpBox.y + 30, { steps: 16 });
+        await supPage.waitForTimeout(100);
+        await supPage.mouse.up();
+        trackingDragRpcs = false;
+        const fpsBlock = await stopFpsMonitor(supPage);
+        report.fpsSamples.push({ op: 'block_drag_reorder', ...fpsBlock });
+        await supPage.waitForTimeout(260);
+        assert.equal(report.dragRpcCount - rpcBeforeBlockDrag, 0, 'Block drag must perform 0 RPCs during drag');
+        const chartOrderAfterDrag = await supPage.evaluate(() =>
+            Array.from(document.querySelectorAll('[data-home-block-key="bar_chart"], [data-home-block-key="donut_chart"]'))
+                .map((el) => el.dataset.homeBlockKey)
+        );
+        assert.deepEqual(chartOrderAfterDrag, ['donut_chart', 'bar_chart'], `Expected donut_chart before bar_chart after direct drag, got ${JSON.stringify(chartOrderAfterDrag)}`);
+
+        // 5b-6. Hide Agenda block -> restore via toolbar "Đang ẩn 1 mục" menu
+        await supPage.locator('[data-hide-block="agenda"]').click();
+        await supPage.locator('.tp-agenda-panel').waitFor({ state: 'hidden', timeout: 5000 });
+        await supPage.locator('[data-action="toggle-hidden-menu"]').click();
+        await supPage.locator('.tp-edit-hidden-menu button', { hasText: 'Công việc hôm nay' }).click();
+        await supPage.locator('.tp-agenda-panel').waitFor({ state: 'visible', timeout: 5000 });
+        recordCheck('Whole-home Banner, Chart & Panel direct editing', `Banner compact + renamed, Bar Chart renamed & 50%/50%, direct block drag (avg=${fpsBlock.avgFps}fps, 0 RPCs), Agenda hide/restore`);
+
+        // ======================================================================
         // 6. Publish, F5 Persistence, Dual Search, Live Bus Sync & Zero Metadata Leak
         // ======================================================================
         await supPage.locator('[data-action="publish-home-layout"]').click();
@@ -674,11 +790,23 @@ async function main() {
         assert.ok(pubGeom.appsBottom <= pubGeom.barTop + 2, `Published apps panel overlaps bar chart: ${JSON.stringify(pubGeom)}`);
         await shot(supPage, '06-desktop-1440-after-publish.png');
 
-        // 6a. Reload Supreme Admin page (F5 persistence)
+        // 6a. Reload Supreme Admin page (F5 persistence — tiles, folders, banner, KPI bar & chart titles!)
         await supPage.reload({ waitUntil: 'domcontentloaded' });
         await supPage.locator('.tp-apps-panel .tp-dept-tile', { hasText: 'Chấm công nhanh' }).waitFor({ state: 'visible', timeout: 20000 });
         await supPage.locator('.tp-folder-tile', { hasText: 'Vận hành TPD' }).waitFor({ state: 'visible', timeout: 10000 });
-        recordCheck('Publish + F5 persistence', 'Custom tile & folder persisted from PostgreSQL across full reload');
+        assert.ok(
+            (await supPage.locator('.tp-home-banner .tp-banner-brand').innerText()).includes('TPD Holding · Điều hành'),
+            'Custom banner title must persist across F5'
+        );
+        assert.ok(
+            (await supPage.locator('.tp-home-kpi-grid .tp-kpi-card[data-kpi="hr"]').innerText()).includes('Đội ngũ TPD'),
+            'Custom KPI card title must persist across F5'
+        );
+        assert.ok(
+            (await supPage.locator('#tp_home_bar_heading').innerText()).includes('Tiến độ công việc TPD'),
+            'Custom chart block title must persist across F5'
+        );
+        recordCheck('Publish + F5 persistence', 'Tiles, folders, Banner, KPI bar & Chart titles all persisted across full reload');
 
         // 6b. Dual search (custom name & original name)
         const searchInput = supPage.locator('.tp-home-search .o_tp_web_home_search_input').first();
@@ -707,6 +835,19 @@ async function main() {
             state: 'visible',
             timeout: 12000,
         });
+        assert.ok(
+            (await empPage.locator('.tp-home-banner .tp-banner-brand').innerText()).includes('TPD Holding · Điều hành'),
+            'Employee tab must receive updated Banner via live Bus sync'
+        );
+        assert.ok(
+            (await empPage.locator('#tp_home_bar_heading').innerText()).includes('Tiến độ công việc TPD'),
+            'Employee tab must receive updated Chart title via live Bus sync'
+        );
+        assert.equal(
+            await empPage.locator('.tp-home-kpi-grid .tp-kpi-card[data-kpi="hr"]').count(),
+            0,
+            'Employee MUST NOT receive Admin-only HR KPI card'
+        );
         assert.equal(
             await empPage.locator('.tp-folder-tile', { hasText: 'Quản trị nhanh' }).count(),
             0,

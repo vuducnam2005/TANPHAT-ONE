@@ -1,5 +1,17 @@
 # TPD Holding — Sổ quyết định
 
+## DEC-093 — Mở rộng chỉnh sửa trực tiếp toàn bộ Trang chủ: Banner, Thanh thẻ chỉ số KPI và đủ 6 khối bố cục (`HOME-LAYOUT-EDIT-002`, `tp_web_home 20.0.5.0.0`, 16/12/2026)
+
+- **Bối cảnh:** Sau khi phát hành `HOME-LAYOUT-EDIT-001` (`DEC-092`), người dùng yêu cầu mở rộng chỉnh sửa trực tiếp cho **toàn bộ thành phần trên Trang chủ** — gồm cả Banner thương hiệu, từng thẻ trên Thanh thẻ chỉ số (`Nhân sự`, `Yêu cầu phê duyệt`, `Công việc`, `Thông báo` ở chế độ Admin và 4 thẻ cá nhân ở chế độ Nhân viên), khối `Công việc hôm nay` và hai khối biểu đồ `Tình hình công việc` / `Tỷ lệ công việc`.
+- **Quyết định:**
+  1. **Schema v2 tương thích ngược 100% với v1 (`SCHEMA_VERSION = 2`, không đổi lược đồ bảng DB):** `models/home_layout_catalog.py` hỗ trợ đọc/nâng cấp minh bạch cấu hình `v1` → `v2` (`upgrade_legacy_layout_config`). Bổ sung:
+     - `banner`: `style` (`full` | `compact`), `title` (văn bản thuần `<= 60`), `subtitle` (văn bản thuần `<= 120`) — chỉ đổi nhãn hiển thị trên Trang chủ, không đổi tên pháp nhân công ty.
+     - `kpi_bar`: `columns` (`0` tự động | `2` | `3` | `4`), `size` (`sm` | `md` | `lg`), `cards` (thứ tự, ẩn/hiện, tiêu đề tùy biến `<= 40`, 8 bảng màu WCAG `blue/purple/green/amber/teal/rose/indigo/slate`, 37 biểu tượng SVG nội bộ cho cả 4 thẻ Admin và 4 thẻ Nhân viên). **Tuyệt đối giữ nguyên số liệu thật, công thức đếm, drilldown và tách biệt quyền từ `home_dashboard.py`** (nhân viên chỉ nhận 4 thẻ cá nhân, không bao giờ rò rỉ KPI Admin).
+     - `blocks`: mở rộng đủ **6 khối cấp trang** (`banner`, `kpi_bar`, `apps`, `agenda`, `bar_chart`, `donut_chart`) hỗ trợ kéo thả trực tiếp bằng tay nắm `⋮⋮`, mũi tên `↑`/`↓`, đổi tỷ lệ chiều rộng nhanh (`40%`/`50%`/`60%`/`100%`), đổi tiêu đề thuần `<= 60`, bật/tắt phụ đề, chọn kỳ mặc định biểu đồ (`week`/`month`/`quarter`) và số dòng hiển thị `Công việc hôm nay` (`3..10`), ẩn/bật lại mọi khối **trừ `apps`** (bắt buộc hiển thị để không mất đường vào ứng dụng).
+  2. **Giao diện chỉnh sửa trực tiếp & Bảo toàn giao diện mặc định:** mỗi trong 6 khối có thanh điều khiển mảnh `.tp-block-edit-bar` và hộp tùy chỉnh hợp nhất `TpHomeSectionInspector` (`InlineErrors` + `saveError`); thanh công cụ bổ sung nút `Bố cục toàn trang` và trình đơn `Đang ẩn N mục ▾` bật lại 1 bấm. Khi chưa tùy biến và không ở chế độ chỉnh sửa, `activeBlockRows()` giữ nguyên cấu trúc 4 hàng CSS Grid cũ của Trang chủ desktop.
+  3. **Bảo toàn tuyệt đối phân quyền & phát hành:** giữ nguyên 100% cổng quyền `_tp_is_system_admin()` (`DEC-076` / `DEC-092`), lọc quyền + `release_registry.py` ở backend, khóa tương tranh `pg_advisory_xact_lock`, lịch sử 30 phiên bản và đồng bộ realtime qua Odoo Bus `tp_web_home/layout_updated`.
+- **Hệ quả:** Không cần thêm bảng hay cột PostgreSQL mới, triển khai gọn bằng nâng cấp duy nhất `tp_web_home` (`20.0.4.0.0` → `20.0.5.0.0`); bố cục Production mặc định vẫn nguyên trạng cho đến khi Admin tối cao / Admin hệ thống lưu áp dụng.
+
 ## DEC-092 — Chỉnh sửa giao diện Trang chủ trực tiếp cho Admin tối cao & Admin hệ thống (`HOME-LAYOUT-EDIT-001`, `tp_web_home 20.0.4.0.0`, 16/12/2026)
 
 - **Bối cảnh:** Lãnh đạo và Admin hệ thống cần sắp xếp trực tiếp các thẻ ứng dụng, gom nhóm kiểu thư mục điện thoại, đổi nhãn/biểu tượng/màu/kích thước thẻ, ghim thêm lối tắt chức năng (như Chấm công, Đặt phòng họp, Yêu cầu phê duyệt) hoặc sắp xếp lại 4 khối Trang chủ ngay trên giao diện Trang chủ, có lưu bền vững trên máy chủ, đồng bộ tức thời giữa thiết bị mà không phá vỡ phân quyền, release guard hay trải nghiệm mặc định ban đầu.
