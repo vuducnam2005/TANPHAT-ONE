@@ -1,22 +1,67 @@
 <?xml version='1.0' encoding='utf-8'?>
 <odoo>
+  <record id="inventory_line_form" model="ir.ui.view">
+    <field name="name">tp.inventory_line_form</field>
+    <field name="model">tp.equipment.inventory.line</field>
+    <field name="arch" type="xml">
+      <form class="tp_eq_form o_tp_eq_form_wide">
+        <sheet>
+          <group>
+            <group string="Dự kiến theo sổ">
+              <field name="inventory_state" invisible="1"/>
+              <field name="equipment_id" readonly="not is_extra or inventory_state != 'counting'" options="{'no_create': True}"/>
+              <field name="is_extra"/>
+              <field name="extra_description" readonly="inventory_state != 'counting'" invisible="not is_extra"/>
+              <field name="extra_serial" readonly="inventory_state != 'counting'" invisible="not is_extra"/>
+              <field name="expected_text" readonly="1"/>
+              <field name="expected_state" readonly="1"/>
+              <field name="result" readonly="1"/>
+              <field name="changed_after" readonly="1"/>
+              <field name="adjust_move_id" readonly="1"/>
+            </group>
+            <group string="Kết quả kiểm tra thực tế">
+              <field name="count_state" readonly="inventory_state != 'counting'"/>
+              <field name="actual_custody" readonly="inventory_state != 'counting'"/>
+              <field name="actual_employee_id" readonly="inventory_state != 'counting'" options="{'no_create': True}" context="{'form_view_ref': 'tp_hr_workspace.employee_form'}"/>
+              <field name="actual_department_id" readonly="inventory_state != 'counting'" options="{'no_create': True}" context="{'form_view_ref': 'tp_hr_workspace.department_form'}"/>
+              <field name="actual_location_id" readonly="inventory_state != 'counting'" options="{'no_create': True}"/>
+              <field name="actual_state" readonly="inventory_state != 'counting'"/>
+              <field name="actual_meter" readonly="inventory_state != 'counting'"/>
+              <field name="counted_by_id" readonly="1"/>
+              <field name="counted_date" readonly="1"/>
+            </group>
+          </group>
+          <group string="Ảnh bằng chứng và ghi chú">
+            <field name="evidence_image" widget="image" readonly="inventory_state != 'counting'" options="{'size': [320, 240]}"/>
+            <field name="evidence_note" readonly="inventory_state != 'counting'" placeholder="Ghi mô tả ảnh bằng chứng hoặc hiện trạng thực tế"/>
+            <field name="note" placeholder="Ghi chú kiểm kê"/>
+          </group>
+        </sheet>
+      </form>
+    </field>
+  </record>
+
   <record id="inventory_line_list" model="ir.ui.view">
     <field name="name">tp.inventory_line_list</field>
     <field name="model">tp.equipment.inventory.line</field>
     <field name="arch" type="xml">
-      <list js_class="tp_equipment_table" class="tp_eq_table" editable="bottom" limit="20">
+      <list js_class="tp_equipment_table" class="tp_eq_table" editable="bottom" limit="20" open_form_view="1">
         <field name="equipment_id"/>
-        <field name="extra_description"/>
-        <field name="is_extra"/>
+        <field name="extra_description" optional="hide"/>
+        <field name="is_extra" optional="hide"/>
         <field name="expected_text" optional="show"/>
         <field name="count_state" readonly="inventory_state != 'counting'" optional="show"/>
         <field name="actual_custody" readonly="inventory_state != 'counting'" optional="show"/>
         <field name="actual_employee_id" readonly="inventory_state != 'counting'" optional="show"/>
         <field name="actual_department_id" readonly="inventory_state != 'counting'" optional="show"/>
         <field name="actual_location_id" readonly="inventory_state != 'counting'" optional="show"/>
-        <field name="actual_state" readonly="inventory_state != 'counting'" optional="hide"/>
+        <field name="actual_state" readonly="inventory_state != 'counting'" optional="show"/>
+        <field name="evidence_note" readonly="inventory_state != 'counting'" optional="show"/>
+        <field name="evidence_image" widget="image" options="{'size': [40, 40]}" readonly="inventory_state != 'counting'" optional="show"/>
+        <field name="counted_by_id" optional="show"/>
+        <field name="counted_date" optional="hide"/>
         <field name="actual_meter" readonly="inventory_state != 'counting'" optional="hide"/>
-        <field name="result" optional="hide"/>
+        <field name="result" optional="show"/>
         <field name="changed_after" optional="hide"/>
         <field name="note" optional="hide"/>
         <field name="inventory_state" column_invisible="True"/>
@@ -28,6 +73,7 @@
       </list>
     </field>
   </record>
+
   <record id="inventory_line_search" model="ir.ui.view">
     <field name="name">tp.inventory_line_search</field>
     <field name="model">tp.equipment.inventory.line</field>
@@ -44,6 +90,7 @@
       </search>
     </field>
   </record>
+
   <record id="inventory_list" model="ir.ui.view">
     <field name="name">tp.inventory_list</field>
     <field name="model">tp.equipment.inventory</field>
@@ -58,10 +105,13 @@
         <field name="found_count" optional="show"/>
         <field name="pending_count" optional="show"/>
         <field name="missing_count" optional="show"/>
+        <field name="wrong_place_count" optional="show"/>
+        <field name="state_diff_count" optional="show"/>
         <field name="extra_count" optional="hide"/>
       </list>
     </field>
   </record>
+
   <record id="inventory_search" model="ir.ui.view">
     <field name="name">tp.inventory_search</field>
     <field name="model">tp.equipment.inventory</field>
@@ -78,6 +128,7 @@
       </search>
     </field>
   </record>
+
   <record id="inventory_form" model="ir.ui.view">
     <field name="name">tp.inventory_form</field>
     <field name="model">tp.equipment.inventory</field>
@@ -101,7 +152,7 @@
               <field name="name"/>
             </h2>
             <h1>
-              <field name="title"/>
+              <field name="title" placeholder="Ví dụ: Kiểm kê thiết bị văn phòng quý IV/2026"/>
             </h1>
           </div>
           <group>
@@ -120,39 +171,50 @@
               <field name="snapshot_date"/>
               <field name="closed_date"/>
               <field name="closed_by_id" options="{'no_open': True, 'no_create': True}"/>
-              <field name="cancel_reason"/>
+              <field name="cancel_reason" invisible="state != 'cancel'"/>
             </group>
           </group>
-          <group string="Kết quả">
-            <field name="expected_count"/>
-            <field name="found_count"/>
-            <field name="pending_count"/>
-            <field name="missing_count"/>
-            <field name="extra_count"/>
-            <field name="wrong_place_count"/>
-            <field name="state_diff_count"/>
-            <field name="changed_after_count"/>
+          <group string="Báo cáo tiến độ và phân loại chênh lệch">
+            <group>
+              <field name="expected_count"/>
+              <field name="found_count"/>
+              <field name="pending_count"/>
+              <field name="missing_count"/>
+            </group>
+            <group>
+              <field name="wrong_place_count"/>
+              <field name="state_diff_count"/>
+              <field name="extra_count"/>
+              <field name="changed_after_count"/>
+            </group>
           </group>
-          <div class="alert alert-info" role="status">Chốt kiểm kê chỉ giữ kết quả. Điều chỉnh cần xem trước, lý do và kiểm tra phiên bản thiết bị.</div>
-          <group invisible="state != 'counting'">
-            <field name="scan_input" placeholder="Quét QR hoặc nhập mã / serial rồi nhấn Tab"/>
-          </group>
+          <div class="alert alert-info" role="status">
+            Nhập kết quả hoặc chốt kiểm kê không tự động sửa hồ sơ tài sản gốc và không tự xóa thiết bị chưa tìm thấy. Sau khi chốt, dùng “Xem trước điều chỉnh” để đối chiếu và lập phiếu có quyền và lịch sử.
+          </div>
+          <div invisible="state != 'counting'">
+            <widget name="tp_eq_inventory_qr_scan"/>
+          </div>
           <notebook>
-            <page string="Kiểm đếm">
-              <field name="line_ids" readonly="state != 'counting'" widget="tp_equipment_relation">
-                <list js_class="tp_equipment_table" class="tp_eq_table" editable="bottom" limit="20">
+            <page string="Kiểm đếm &amp; bằng chứng">
+              <field name="line_ids" readonly="state != 'counting'" widget="tp_equipment_relation"
+                     context="{'form_view_ref': 'tp_equipment.inventory_line_form'}">
+                <list js_class="tp_equipment_table" class="tp_eq_table" editable="bottom" limit="20" open_form_view="1">
                   <field name="equipment_id" options="{'no_create': True}"/>
-                  <field name="extra_description"/>
-                  <field name="is_extra"/>
+                  <field name="extra_description" optional="hide"/>
+                  <field name="is_extra" optional="hide"/>
                   <field name="expected_text" optional="show"/>
                   <field name="count_state" readonly="inventory_state != 'counting'" optional="show"/>
                   <field name="actual_custody" readonly="inventory_state != 'counting'" optional="show"/>
                   <field name="actual_employee_id" readonly="inventory_state != 'counting'" optional="show" options="{'no_create': True}" context="{'form_view_ref': 'tp_hr_workspace.employee_form'}"/>
                   <field name="actual_department_id" readonly="inventory_state != 'counting'" optional="show" options="{'no_create': True}" context="{'form_view_ref': 'tp_hr_workspace.department_form'}"/>
                   <field name="actual_location_id" readonly="inventory_state != 'counting'" optional="show" options="{'no_create': True}"/>
-                  <field name="actual_state" readonly="inventory_state != 'counting'" optional="hide"/>
+                  <field name="actual_state" readonly="inventory_state != 'counting'" optional="show"/>
+                  <field name="evidence_note" readonly="inventory_state != 'counting'" optional="show"/>
+                  <field name="evidence_image" widget="image" options="{'size': [36, 36]}" readonly="inventory_state != 'counting'" optional="show"/>
+                  <field name="counted_by_id" optional="show"/>
+                  <field name="counted_date" optional="hide"/>
                   <field name="actual_meter" readonly="inventory_state != 'counting'" optional="hide"/>
-                  <field name="result" optional="hide"/>
+                  <field name="result" optional="show"/>
                   <field name="changed_after" optional="hide"/>
                   <field name="note" optional="hide"/>
                   <field name="inventory_state" column_invisible="True"/>
@@ -174,25 +236,37 @@
       </form>
     </field>
   </record>
+
   <record id="action_inventory_lines" model="ir.actions.act_window">
     <field name="name">Dòng kiểm kê thiết bị</field>
     <field name="res_model">tp.equipment.inventory.line</field>
     <field name="path">thiet-bi-dong-kiem-ke</field>
-    <field name="view_mode">list</field>
+    <field name="view_mode">list,form</field>
     <field name="view_id" ref="inventory_line_list"/>
     <field name="search_view_id" ref="inventory_line_search"/>
-    <field name="context">{'tp_filter_profile': 'inventory_line', 'tp_eq_leaf': 'tp_equipment.menu_inventories'}</field>
+    <field name="view_ids" eval="[(5, 0, 0), (0, 0, {'view_mode': 'list', 'view_id': ref('inventory_line_list')}), (0, 0, {'view_mode': 'form', 'view_id': ref('inventory_line_form')})]"/>
+    <field name="context">{'tp_filter_profile': 'inventory_line', 'tp_eq_leaf': 'tp_equipment.menu_inventory_reports_hub'}</field>
     <field name="group_ids" eval="[(4, ref('base.group_system'))]"/>
+    <field name="help" type="html">
+      <p class="o_view_nocontent_smiling_face">Chưa có dòng kiểm kê nào</p>
+      <p>Mở một đợt kiểm kê và bấm “Chụp sổ và bắt đầu” để tạo danh sách dự kiến kiểm đếm.</p>
+    </field>
   </record>
+
   <record id="action_inventories" model="ir.actions.act_window">
     <field name="name">Kiểm kê thiết bị</field>
     <field name="res_model">tp.equipment.inventory</field>
     <field name="view_mode">list,form</field>
     <field name="view_id" ref="inventory_list"/>
     <field name="search_view_id" ref="inventory_search"/>
-    <field name="context">{'tp_eq_leaf': 'tp_equipment.menu_inventories'}</field>
+    <field name="context">{'tp_eq_leaf': 'tp_equipment.menu_inventory_reports_hub'}</field>
     <field name="domain">[]</field>
     <field name="group_ids" eval="[(4, ref('base.group_system'))]"/>
     <field name="view_ids" eval="[(5, 0, 0), (0, 0, {'view_mode': 'list', 'view_id': ref('inventory_list')}), (0, 0, {'view_mode': 'form', 'view_id': ref('inventory_form')})]"/>
-  <field name="path">kiem-ke-thiet-bi</field></record>
+    <field name="path">kiem-ke-thiet-bi</field>
+    <field name="help" type="html">
+      <p class="o_view_nocontent_smiling_face">Chưa có đợt kiểm kê thiết bị nào</p>
+      <p>Bấm “Tạo mới” để lập đợt kiểm kê, chụp danh sách dự kiến, quét mã QR, đính kèm ảnh bằng chứng và đối chiếu chênh lệch.</p>
+    </field>
+  </record>
 </odoo>

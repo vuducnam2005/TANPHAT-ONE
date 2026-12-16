@@ -1,9 +1,34 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
+    <!-- Mục 1: Tổng quan -->
     <record id="action_dashboard" model="ir.actions.client">
-        <field name="name">Tổng quan thiết bị</field>
+        <field name="name">Tổng quan kho</field>
         <field name="tag">tp_equipment.dashboard</field>
         <field name="path">tong-quan-thiet-bi</field>
-        <field name="context">{'tp_eq_leaf': 'tp_equipment.menu_equipment_all'}</field>
+        <field name="context">{'tp_eq_leaf': 'tp_equipment.menu_overview'}</field>
+    </record>
+
+    <!-- Mục 3: Cấp phát và thu hồi -->
+    <record id="action_handover_hub" model="ir.actions.client">
+        <field name="name">Cấp phát và thu hồi</field>
+        <field name="tag">tp_equipment.handover_hub</field>
+        <field name="path">thiet-bi-cap-phat-thu-hoi</field>
+        <field name="context">{'tp_eq_leaf': 'tp_equipment.menu_handover_hub'}</field>
+    </record>
+
+    <!-- Mục 4: Yêu cầu và sửa chữa -->
+    <record id="action_requests_repairs_hub" model="ir.actions.client">
+        <field name="name">Yêu cầu và sửa chữa</field>
+        <field name="tag">tp_equipment.requests_repairs_hub</field>
+        <field name="path">thiet-bi-yeu-cau-sua-chua</field>
+        <field name="context">{'tp_eq_leaf': 'tp_equipment.menu_requests_repairs_hub'}</field>
+    </record>
+
+    <!-- Mục 5: Kiểm kê và báo cáo -->
+    <record id="action_inventory_reports_hub" model="ir.actions.client">
+        <field name="name">Kiểm kê và báo cáo</field>
+        <field name="tag">tp_equipment.inventory_reports_hub</field>
+        <field name="path">thiet-bi-kiem-ke-bao-cao</field>
+        <field name="context">{'tp_eq_leaf': 'tp_equipment.menu_inventory_reports_hub'}</field>
     </record>
 </odoo>

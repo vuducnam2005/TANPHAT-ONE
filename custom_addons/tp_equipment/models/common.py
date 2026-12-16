@@ -43,6 +43,7 @@ TP_EQUIPMENT_MODELS = (
     "tp.equipment.inventory.adjust",
     "tp.equipment.move.reverse",
     "tp.equipment.quick.action",
+    "tp.equipment.reminder.log",
 )
 
 GENERIC_DENIED = "Bạn không có quyền truy cập Kho thiết bị văn phòng. Liên hệ quản trị hệ thống nếu cần."
@@ -135,6 +136,54 @@ def is_admin(env):
         return True
     user = env.user
     return bool(user.active and not user.share and user.has_group(ADMIN_GROUP))
+
+
+def is_system_admin(env):
+    """System-admin check aligned with DEC-076 (falls back to base.group_system if delegation addon absent)."""
+    if env.su:
+        return True
+    user = env.user
+    if not (user.active and not user.share and user.has_group(ADMIN_GROUP)):
+        return False
+    checker = getattr(user, "_tp_is_system_admin", None)
+    if callable(checker):
+        return bool(checker())
+    return True
+
+
+def notify_equipment_updated(env, kind="equipment", company_ids=None):
+    """Publish a lightweight realtime invalidation ping strictly to active internal system admins.
+
+    Scheduled via postcommit so clients only refresh after the DB transaction commits.
+    """
+    if "bus.bus" not in env or env.context.get("tp_equipment_skip_bus"):
+        return
+    cids = list(company_ids) if company_ids else list(env.companies.ids)
+
+    def _send():
+        try:
+            admin_group = env.ref(ADMIN_GROUP, raise_if_not_found=False)
+            if not admin_group:
+                return
+            domain = [
+                ("active", "=", True),
+                ("share", "=", False),
+                ("all_group_ids", "in", admin_group.ids),
+            ]
+            if cids:
+                domain.append(("company_ids", "in", cids))
+            users = env["res.users"].sudo().search(domain)
+            if not users:
+                return
+            bus = env["bus.bus"].sudo()
+            payload = {"kind": kind, "company_ids": cids}
+            for u in users:
+                bus._sendone(u, "tp_equipment/updated", payload)
+        except Exception:
+            # Never break business commits if bus is unavailable (e.g. unit test context).
+            return
+
+    env.cr.postcommit.add(_send)
 
 
 def check_admin(env, records=None):

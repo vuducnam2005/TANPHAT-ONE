@@ -1,0 +1,224 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+    <t t-name="tp_equipment.BulkHandoverDialog">
+        <Dialog title="'Cấp phát, đổi máy và thu hồi thiết bị'" size="'lg'">
+            <div class="o_tp_eq_bulk_modal">
+                <div class="o_tp_eq_steps" role="list" aria-label="Các bước thực hiện">
+                    <div class="o_tp_eq_step" t-att-class="{'is-active': this.state.step === 1, 'is-done': this.state.step > 1}">
+                        <span>1</span>Chọn nghiệp vụ
+                    </div>
+                    <div class="o_tp_eq_step" t-att-class="{'is-active': this.state.step === 2, 'is-done': this.state.step > 2}">
+                        <span>2</span>Chọn người &amp; thiết bị
+                    </div>
+                    <div class="o_tp_eq_step" t-att-class="{'is-active': this.state.step === 3}">
+                        <span>3</span>Xem lại &amp; xác nhận
+                    </div>
+                </div>
+
+                <InlineErrors errors="this.state.fieldErrors"
+                              server="this.state.serverError"
+                              attempt="this.state.attempt"/>
+
+                <!-- Step 1: Choose Operation -->
+                <t t-if="this.state.step === 1">
+                    <div class="o_tp_eq_mode_grid">
+                        <button type="button" class="o_tp_eq_mode_card" t-att-class="{'is-active': this.state.mode === 'assign'}"
+                                t-on-click="() => this.selectMode('assign')">
+                            <strong>Cấp phát nhiều thiết bị</strong>
+                            <span>Chọn 1 hoặc nhiều máy từ kho giao cho nhân viên; kiểm tra điều kiện từng máy.</span>
+                        </button>
+                        <button type="button" class="o_tp_eq_mode_card" t-att-class="{'is-active': this.state.mode === 'swap'}"
+                                t-on-click="() => this.selectMode('swap')">
+                            <strong>Đổi máy nguyên tử</strong>
+                            <span>Thu hồi máy cũ và giao máy mới trong 1 giao dịch duy nhất: thành công toàn bộ hoặc không đổi gì.</span>
+                        </button>
+                        <button type="button" class="o_tp_eq_mode_card" t-att-class="{'is-active': this.state.mode === 'return'}"
+                                t-on-click="() => this.selectMode('return')">
+                            <strong>Thu hồi nhiều thiết bị</strong>
+                            <span>Thu hồi 1 hoặc nhiều thiết bị đang dùng về kho và ghi rõ lý do.</span>
+                        </button>
+                    </div>
+                    <div class="pt-2 border-top d-flex flex-wrap gap-2 align-items-center">
+                        <span class="text-muted small">Nghiệp vụ lập phiếu 2 bước (in biên bản ký trước khi hoàn tất):</span>
+                        <button type="button" class="btn btn-sm btn-light" t-on-click="() => this.openFormalMove('transfer')">Phiếu điều chuyển</button>
+                        <button type="button" class="btn btn-sm btn-light" t-on-click="() => this.openFormalMove('loan')">Phiếu cho mượn</button>
+                        <button type="button" class="btn btn-sm btn-light" t-on-click="() => this.openFormalMove('send_repair')">Phiếu gửi sửa ngoài</button>
+                        <button type="button" class="btn btn-sm btn-light" t-on-click="() => this.openReceiptForm()">Phiếu nhập thiết bị</button>
+                    </div>
+                </t>
+
+                <!-- Step 2: Select Person & Devices -->
+                <t t-elif="this.state.step === 2">
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label for="tp_eq_bulk_emp" class="form-label fw-semibold">
+                                <t t-out="this.state.mode === 'return' ? 'Lọc theo người đang giữ (tùy chọn)' : 'Nhân viên nhận thiết bị *'"/>
+                            </label>
+                            <select id="tp_eq_bulk_emp" class="form-select"
+                                    t-att-value="this.state.employeeId"
+                                    t-on-change="(ev) => this.onEmployeeChange(ev)">
+                                <option value="0">-- Chọn nhân viên --</option>
+                                <option t-foreach="this.state.employees" t-as="e" t-key="e.id" t-att-value="e.id">
+                                    <t t-out="e.name"/><t t-if="e.code"> (<t t-out="e.code"/>)</t><t t-if="e.department"> — <t t-out="e.department"/></t><t t-if="!e.active"> [Đã nghỉ]</t>
+                                </option>
+                            </select>
+                        </div>
+                        <div t-if="this.state.mode === 'return'" class="col-md-6">
+                            <label for="tp_eq_bulk_reason" class="form-label fw-semibold">Lý do thu hồi *</label>
+                            <select id="tp_eq_bulk_reason" class="form-select"
+                                    t-att-value="this.state.reason"
+                                    t-on-change="(ev) => this.state.reason = ev.target.value">
+                                <option value="leave">Nghỉ việc</option>
+                                <option value="swap">Đổi máy</option>
+                                <option value="other">Thu hồi khác</option>
+                            </select>
+                        </div>
+                        <div t-else="" class="col-md-6">
+                            <label for="tp_eq_bulk_search" class="form-label fw-semibold">Tìm thiết bị</label>
+                            <input id="tp_eq_bulk_search" type="text" class="form-control"
+                                   placeholder="Tìm theo mã TB, tên, serial, loại…"
+                                   t-att-value="this.state.query"
+                                   t-on-input="(ev) => this.onSearchInput(ev)"/>
+                        </div>
+                    </div>
+
+                    <!-- Swap: old device picker -->
+                    <div t-if="this.state.mode === 'swap' and this.state.employeeId">
+                        <label for="tp_eq_bulk_old" class="form-label fw-semibold mb-1">1. Chọn máy đang dùng cần thu hồi *</label>
+                        <div t-if="!this.state.heldItems.length" class="alert alert-warning py-2 mb-0">
+                            Nhân viên này hiện không giữ thiết bị nào đủ điều kiện đổi.
+                        </div>
+                        <div t-else="" id="tp_eq_bulk_old" class="o_tp_eq_cand_list">
+                            <label t-foreach="this.state.heldItems" t-as="item" t-key="item.id"
+                                   class="o_tp_eq_cand_row" t-att-class="{'is-blocked': !item.eligible}">
+                                <input type="radio" name="tp_eq_swap_old"
+                                       t-att-checked="this.state.oldEquipmentId === item.id"
+                                       t-att-disabled="!item.eligible"
+                                       t-on-change="() => this.selectOldSwap(item)"/>
+                                <div class="o_tp_eq_cand_info">
+                                    <div class="o_tp_eq_cand_head">
+                                        <strong t-out="item.code"/>
+                                        <span t-out="item.name"/>
+                                        <span class="o_tp_eq_pill tone-muted" t-out="item.technical_state_label"/>
+                                    </div>
+                                    <div class="o_tp_eq_cand_meta"><t t-out="item.holder_text"/> · <t t-out="item.location_text"/></div>
+                                    <div t-if="!item.eligible" class="o_tp_eq_cand_block" t-out="item.blocking_reason"/>
+                                </div>
+                            </label>
+                        </div>
+                    </div>
+
+                    <!-- Candidate devices list with eligibility & blocking reasons -->
+                    <div>
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <span class="fw-semibold">
+                                <t t-if="this.state.mode === 'return'">Chọn thiết bị thu hồi về kho (<t t-out="this.state.selectedIds.length"/> đã chọn)</t>
+                                <t t-elif="this.state.mode === 'swap'">2. Chọn máy mới trong kho</t>
+                                <t t-else="">Chọn thiết bị từ kho (<t t-out="this.state.selectedIds.length"/> đã chọn)</t>
+                            </span>
+                            <span t-if="this.state.loading" class="text-muted small">Đang tải…</span>
+                        </div>
+                        <div t-if="!this.state.loading and !this.state.items.length" class="alert alert-info py-2 mb-0">
+                            Không có thiết bị nào khớp điều kiện hiện tại.
+                        </div>
+                        <div t-else="" class="o_tp_eq_cand_list">
+                            <label t-foreach="this.state.items" t-as="item" t-key="item.id"
+                                   class="o_tp_eq_cand_row" t-att-class="{'is-blocked': !item.eligible}">
+                                <input t-if="this.state.mode === 'swap'" type="radio" name="tp_eq_swap_new"
+                                       t-att-checked="this.state.newEquipmentId === item.id"
+                                       t-att-disabled="!item.eligible"
+                                       t-on-change="() => this.toggleDevice(item)"/>
+                                <input t-else="" type="checkbox"
+                                       t-att-checked="this.state.selectedIds.includes(item.id)"
+                                       t-att-disabled="!item.eligible"
+                                       t-on-change="() => this.toggleDevice(item)"/>
+                                <div class="o_tp_eq_cand_info">
+                                    <div class="o_tp_eq_cand_head">
+                                        <strong t-out="item.code"/>
+                                        <span t-out="item.name"/>
+                                        <span t-if="item.category" class="o_tp_eq_pill tone-muted" t-out="item.category"/>
+                                        <span t-attf-class="o_tp_eq_pill tone-{{item.technical_state === 'good' ? 'success' : (item.technical_state === 'broken' ? 'danger' : 'warning')}}"
+                                              t-out="item.technical_state_label"/>
+                                        <span t-if="item.eligible" class="o_tp_eq_pill tone-teal">Đủ điều kiện</span>
+                                        <span t-else="" class="o_tp_eq_pill tone-danger">Không thể chọn</span>
+                                    </div>
+                                    <div class="o_tp_eq_cand_meta">
+                                        Hiện tại: <t t-out="item.holder_text"/> · Vị trí: <t t-out="item.location_text"/>
+                                    </div>
+                                    <div t-if="!item.eligible" class="o_tp_eq_cand_block">
+                                        Lý do chặn: <t t-out="item.blocking_reason"/>
+                                    </div>
+                                </div>
+                            </label>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label for="tp_eq_bulk_note" class="form-label fw-semibold">Ghi chú bàn giao / thu hồi</label>
+                        <textarea id="tp_eq_bulk_note" class="form-control" rows="2" placeholder="Không bắt buộc"
+                                  t-att-value="this.state.note"
+                                  t-on-input="(ev) => this.state.note = ev.target.value"/>
+                    </div>
+                </t>
+
+                <!-- Step 3: Review & Confirm -->
+                <t t-else="">
+                    <div class="o_tp_eq_policy_box">
+                        <strong class="d-block mb-1">Chính sách xử lý trước khi xác nhận</strong>
+                        <span t-out="this.state.policyNotice"/>
+                    </div>
+                    <div class="border rounded-3 p-3 bg-light">
+                        <div class="mb-2">
+                            <strong>Nghiệp vụ: </strong>
+                            <t t-out="this.state.mode === 'assign' ? 'Cấp phát thiết bị' : (this.state.mode === 'swap' ? 'Đổi máy nguyên tử' : 'Thu hồi về kho')"/>
+                        </div>
+                        <div t-if="this.selectedEmployee" class="mb-2">
+                            <strong>Nhân viên: </strong>
+                            <t t-out="this.selectedEmployee.name"/>
+                            <t t-if="this.selectedEmployee.department"> (<t t-out="this.selectedEmployee.department"/>)</t>
+                        </div>
+                        <div t-if="this.state.mode === 'swap' and this.oldSwapDevice" class="mb-2">
+                            <strong>Máy cũ thu hồi về kho: </strong>
+                            <span t-out="this.oldSwapDevice.code"/> — <span t-out="this.oldSwapDevice.name"/>
+                        </div>
+                        <div class="mb-1 fw-semibold">
+                            <t t-out="this.state.mode === 'return' ? 'Thiết bị sẽ thu hồi về kho:' : 'Thiết bị sẽ bàn giao:'"/>
+                        </div>
+                        <ul class="mb-0 ps-3">
+                            <li t-foreach="this.selectedDevices" t-as="d" t-key="d.id">
+                                <strong t-out="d.code"/> — <t t-out="d.name"/>
+                                (<t t-out="d.technical_state_label"/>
+                                <t t-if="d.is_unverified"> · Chưa kiểm tra thực tế</t>)
+                            </li>
+                        </ul>
+                        <div t-if="this.state.note" class="mt-2 small text-muted">
+                            <strong>Ghi chú:</strong> <t t-out="this.state.note"/>
+                        </div>
+                    </div>
+                    <div t-if="this.hasUnverifiedTarget" class="alert alert-warning mb-0">
+                        <label class="d-flex align-items-start gap-2 mb-0" for="tp_eq_bulk_unv">
+                            <input id="tp_eq_bulk_unv" type="checkbox" class="mt-1"
+                                   t-att-checked="this.state.confirmUnverified"
+                                   t-on-change="(ev) => this.state.confirmUnverified = ev.target.checked"/>
+                            <span>Tôi biết có thiết bị chưa xác minh tình trạng thực tế và vẫn xác nhận giao (hệ thống không tự đổi sang Đã xác minh).</span>
+                        </label>
+                    </div>
+                </t>
+            </div>
+
+            <t t-set-slot="footer">
+                <button t-if="this.state.step > 1" type="button" class="btn btn-light me-auto"
+                        t-att-disabled="this.state.submitting"
+                        t-on-click="() => this.state.step = this.state.step - 1">Quay lại</button>
+                <button type="button" class="btn btn-secondary" t-on-click="() => this.props.close()">Hủy</button>
+                <button t-if="this.state.step === 2" type="button" class="btn btn-primary"
+                        t-on-click="() => this.goReview()">Xem lại &amp; tiếp tục</button>
+                <button t-if="this.state.step === 3" type="button" class="btn btn-primary"
+                        t-att-disabled="this.state.submitting"
+                        t-on-click="() => this.confirm()">
+                    <t t-out="this.state.submitting ? 'Đang xử lý…' : 'Xác nhận thực hiện'"/>
+                </button>
+            </t>
+        </Dialog>
+    </t>
+</templates>

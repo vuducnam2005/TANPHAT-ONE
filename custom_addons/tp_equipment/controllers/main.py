@@ -162,6 +162,20 @@ class TpEquipmentExcelController(http.Controller):
         content = request.env["tp.equipment.reports"]._xlsx(model, parsed)
         return _xlsx(content, "bao-cao-thiet-bi.xlsx")
 
+    @http.route("/tp_equipment/report.xlsx", type="http", auth="user", methods=["GET", "POST"], readonly=True)
+    def report_export(self, report_key="by_department", filters="{}", **kwargs):
+        if not _can_read("maintenance.equipment"):
+            return _page("Không có quyền truy cập", GENERIC_DENIED, 403)
+        try:
+            parsed = json.loads(filters or "{}")
+            if not isinstance(parsed, dict):
+                return _page("Bộ lọc không hợp lệ", "Mở lại báo cáo và xuất theo bộ lọc đã áp dụng.", 400)
+        except (ValueError, TypeError):
+            return _page("Bộ lọc không hợp lệ", "Mở lại báo cáo và xuất theo bộ lọc đã áp dụng.", 400)
+        content = request.env["tp.equipment.reports"]._report_xlsx(report_key, parsed)
+        safe_key = re.sub(r"[^a-z0-9_-]+", "-", str(report_key or "bao-cao").lower()).strip("-") or "bao-cao"
+        return _xlsx(content, f"bao-cao-kho-{safe_key}.xlsx")
+
     @http.route("/tp_equipment/proposal/<int:proposal_id>/summary.xlsx", type="http", auth="user",
                 methods=["GET"], readonly=True)
     def proposal_summary(self, proposal_id, **kwargs):

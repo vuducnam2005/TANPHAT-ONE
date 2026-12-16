@@ -1,4 +1,4 @@
-import { Component, EventBus, proxy, useProps } from "@odoo/owl";
+import { Component, EventBus, onMounted, onWillDestroy, proxy, useProps } from "@odoo/owl";
 import { Dropdown } from "@web/core/dropdown/dropdown";
 import { DropdownItem } from "@web/core/dropdown/dropdown_item";
 import { registry } from "@web/core/registry";
@@ -110,59 +110,65 @@ const SHOW_ALL_PROFILES = ["equipment_users", "equipment_main"];
 // Tables that show no preset chips at all (EQUIP-SIMPLE-003: only search + department/user/type/condition).
 const NO_QUICK_FILTER_PROFILES = ["equipment_main"];
 const MAIN_PROFILE = "equipment_main";
-const SEGMENTS = { in_use: "seg_in_use", stock: "seg_stock" };
+const SEGMENTS = {
+    all: "seg_managed",
+    in_use: "seg_in_use",
+    available: "seg_available",
+    attention: "seg_attention",
+    retired: "seg_retired",
+    stock: "seg_stock",
+};
 
 /**
- * EQUIP-SIMPLE-003 (DEC-047) header of the single "Thiết bị" list: 3 real counts of the scope (backend
- * tp_main_summary, same action domain as the list and XLSX), the Tất cả / Đang sử dụng / Trong kho segmented
- * control (toggles the seg_* filters of the search view: backend domain, no JS filtering) and the labelled
- * "Phạm vi nâng cao" entry to drafts, retired records, services, mounted components and pending source rows.
+ * EQUIP-REDESIGN-001 header of Mục 2 "Thiết bị":
+ * - 5 quick filter segments strictly mapped to real backend search filters (Tất cả / Đang sử dụng /
+ *   Sẵn sàng cấp phát / Cần xử lý / Ngừng quản lý), plus conditional "Trong kho" indicator when drilled down.
+ * - Secondary actions dropdown (Quét QR, Cấp phát nhanh, Import Excel, Xuất Excel, Hồ sơ nháp, Tất cả hồ sơ)
+ *   replacing the old 19-item "Phạm vi nâng cao" dumping ground.
  */
 export class TpEquipmentMainHeader extends Component {
     static template = "tp_equipment.MainHeader";
     static components = { Dropdown, DropdownItem };
     props = useProps();
-    advancedScopes = [
-        { section: "Hồ sơ thiết bị" },
-        { xmlid: "tp_equipment.action_equipment_stock", label: "Thiết bị tồn kho" },
-        { xmlid: "tp_equipment.action_equipment_shared", label: "Thiết bị dùng chung & chưa xác định người" },
-        { xmlid: "tp_equipment.action_equipment_all_records", label: "Tất cả hồ sơ (gồm dịch vụ, linh kiện đã gắn)" },
-        { xmlid: "tp_equipment.action_equipment_draft", label: "Hồ sơ nháp" },
-        { xmlid: "tp_equipment.action_equipment_retired", label: "Ngừng quản lý" },
-        { section: "Nghiệp vụ kho & phiếu" },
-        { xmlid: "tp_equipment.action_moves", label: "Phiếu bàn giao / thu hồi" },
-        { xmlid: "tp_equipment.action_moves_pending", label: "Phiếu chờ bàn giao" },
-        { xmlid: "tp_equipment.action_move_lines", label: "Lịch sử bàn giao" },
-        { xmlid: "tp_equipment.action_receipts", label: "Phiếu nhập thiết bị" },
-        { xmlid: "tp_equipment.action_proposals", label: "Yêu cầu đề xuất" },
-        { xmlid: "tp_equipment.action_repairs", label: "Sửa chữa / bảo trì" },
-        { xmlid: "tp_equipment.action_inventories", label: "Kiểm kê thiết bị" },
-        { xmlid: "tp_equipment.action_scan", label: "Quét mã thiết bị (QR)" },
-        { section: "Dữ liệu nguồn & đối chiếu" },
-        { xmlid: "tp_equipment.action_import", label: "Nhập nguồn có xem trước" },
-        { xmlid: "tp_equipment.action_import_pending", label: "Dòng nguồn chờ bổ sung" },
-        { xmlid: "tp_equipment.action_import_alias", label: "Ánh xạ tên đã xác nhận" },
-        { section: "Cấu hình" },
-        { xmlid: "tp_equipment.action_category", label: "Phân loại thiết bị" },
-        { xmlid: "tp_equipment.action_location", label: "Vị trí đặt thiết bị" },
-    ];
 
     setup() {
         this.orm = useService("orm");
         this.actionService = useService("action");
-        this.state = proxy({ counts: null, failed: false });
+        this.alive = true;
+        this.loadSeq = 0;
+        this.state = proxy({ counts: null, failed: false, exporting: false });
         useBus(this.env.searchModel, "update", () => render(this));
         useBus(this.props.controller.eqBus, "reloaded", () => this.loadCounts());
+
+        const busService = this.env.services?.bus_service;
+        let unsub = null;
+        onMounted(() => {
+            if (busService) {
+                unsub = busService.subscribe("tp_equipment/updated", () => {
+                    if (this.alive && !document.hidden) this.loadCounts();
+                });
+                busService.start?.();
+            }
+        });
+        onWillDestroy(() => {
+            this.alive = false;
+            if (typeof unsub === "function") unsub();
+        });
         this.loadCounts();
     }
     get blocked() {
         return Boolean(this.props.controller.editedRecord);
     }
     async loadCounts() {
+        if (!this.alive) return;
+        const seq = ++this.loadSeq;
         try {
-            this.state.counts = await this.orm.call("maintenance.equipment", "tp_main_summary", []);
+            const counts = await this.orm.call("maintenance.equipment", "tp_main_summary", []);
+            if (!this.alive || seq !== this.loadSeq) return;
+            this.state.counts = counts;
             this.state.failed = false;
         } catch {
+            if (!this.alive || seq !== this.loadSeq) return;
             this.state.failed = true;
         }
     }
@@ -177,19 +183,25 @@ export class TpEquipmentMainHeader extends Component {
     }
     get segment() {
         const items = this.segItems;
-        const inUse = Boolean(items.seg_in_use?.isActive);
-        const stock = Boolean(items.seg_stock?.isActive);
-        if (inUse && stock) {
-            return "mixed";
+        for (const [key, filterName] of Object.entries(SEGMENTS)) {
+            if (items[filterName]?.isActive) {
+                return key;
+            }
         }
-        return inUse ? "in_use" : stock ? "stock" : "all";
+        return "all";
     }
     get segments() {
-        return [
+        const list = [
             { key: "all", label: "Tất cả", count: this.count("total") },
-            { key: "in_use", label: "Đang sử dụng", count: this.count("in_use") },
-            { key: "stock", label: "Trong kho", count: this.count("stock") },
+            { key: "in_use", label: "Đang sử dụng", count: this.count("in_use_all") },
+            { key: "available", label: "Sẵn sàng cấp phát", count: this.count("available") },
+            { key: "attention", label: "Cần xử lý", count: this.count("attention") },
+            { key: "retired", label: "Ngừng quản lý", count: this.count("retired") },
         ];
+        if (this.segment === "stock") {
+            list.splice(3, 0, { key: "stock", label: "Trong kho", count: this.count("stock") });
+        }
+        return list;
     }
     async setSegment(key) {
         if (this.blocked || key === this.segment) {
@@ -197,7 +209,8 @@ export class TpEquipmentMainHeader extends Component {
         }
         const searchModel = this.env.searchModel;
         const items = this.segItems;
-        const groupId = (items.seg_in_use || items.seg_stock)?.groupId;
+        const anyItem = Object.values(items)[0];
+        const groupId = anyItem?.groupId;
         const target = items[SEGMENTS[key]];
         const previous = searchModel.blockNotification;
         searchModel.blockNotification = true;
@@ -214,14 +227,24 @@ export class TpEquipmentMainHeader extends Component {
             await searchModel._notify();
         }
     }
-    openScope(scope) {
+    openAction(xmlid) {
         if (!this.blocked) {
-            this.actionService.doAction(scope.xmlid);
+            this.actionService.doAction(xmlid);
         }
     }
-    openScan() {
-        if (!this.blocked) {
-            this.actionService.doAction("tp_equipment.action_scan");
+    async exportXlsx() {
+        if (this.blocked || this.state.exporting) return;
+        this.state.exporting = true;
+        try {
+            await download({
+                url: "/tp_equipment/export.xlsx",
+                data: {
+                    model: this.props.controller.props.resModel,
+                    domain: JSON.stringify(this.props.controller.model.root.domain),
+                },
+            });
+        } finally {
+            if (this.alive) this.state.exporting = false;
         }
     }
 }

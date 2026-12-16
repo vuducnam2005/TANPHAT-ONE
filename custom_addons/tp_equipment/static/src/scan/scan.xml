@@ -3,25 +3,49 @@
     <t t-name="tp_equipment.Scan">
         <div class="o_action o_tp_eq_scan">
             <div class="o_tp_eq_scan_card">
-                <h1 class="o_tp_eq_scan_title">Quét mã thiết bị</h1>
+                <div class="o_tp_eq_scan_head">
+                    <div>
+                        <h1 class="o_tp_eq_scan_title">Tra cứu thiết bị bằng mã QR</h1>
+                        <p class="o_tp_eq_scan_help" id="tp_eq_scan_help">
+                            Quét nhãn QR bằng camera điện thoại (HTTPS), máy quét mã vạch, hoặc nhập trực tiếp mã thiết bị / số serial.
+                        </p>
+                    </div>
+                    <button t-if="this.allowed" type="button"
+                            t-attf-class="btn {{ this.state.cameraOpen ? 'btn-outline-danger' : 'btn-outline-primary' }} o_tp_eq_cam_btn"
+                            t-on-click="() => this.toggleCamera()">
+                        <i class="oi" t-att-data-icon="this.state.cameraOpen ? 'videocam_off' : 'qr_code_scanner'" aria-hidden="true"/>
+                        <span t-out="this.state.cameraOpen ? 'Tắt camera' : 'Quét bằng camera'"/>
+                    </button>
+                </div>
+
                 <t t-if="!this.allowed">
-                    <p class="alert alert-warning" role="alert">Bạn không có quyền truy cập Kho thiết bị văn phòng. Liên hệ quản trị hệ thống nếu cần.</p>
+                    <p class="alert alert-warning mb-0" role="alert">
+                        Bạn không có quyền truy cập Kho thiết bị văn phòng. Liên hệ quản trị hệ thống nếu cần.
+                    </p>
                 </t>
                 <t t-else="">
                     <InlineErrors errors="this.state.fieldErrors"
                                   server="this.state.serverError"
                                   attempt="this.state.attempt"/>
-                    <p class="o_tp_eq_scan_help" id="tp_eq_scan_help">
-                        Đặt con trỏ vào ô dưới rồi quét nhãn QR bằng máy quét (máy quét tự nhấn Enter),
-                        hoặc gõ mã thiết bị / serial rồi nhấn Enter.
-                    </p>
+
+                    <div t-if="this.state.cameraNotice" class="alert alert-warning py-2 px-3 small mb-3" role="status">
+                        <t t-out="this.state.cameraNotice"/>
+                    </div>
+
+                    <div t-if="this.state.cameraOpen" class="o_tp_eq_camera_box mb-3">
+                        <video t-ref="this.videoRef" class="o_tp_eq_camera_video" muted="muted" autoplay="autoplay"/>
+                        <div class="o_tp_eq_camera_caption">
+                            <t t-out="this.state.cameraStarting ? 'Đang khởi động camera…' : 'Đưa mã QR thiết bị vào khung hình để tự động tra cứu'"/>
+                        </div>
+                    </div>
+
                     <form class="o_tp_eq_scan_form" t-on-submit="(ev) => this.submit(ev)" autocomplete="off" role="search">
                         <label for="tp_eq_scan_input" class="visually-hidden">Mã QR, mã thiết bị hoặc serial</label>
                         <input id="tp_eq_scan_input" type="text"
                                t-att-class="'form-control o_tp_eq_scan_input ' + (this.hasInputError ? 'is-invalid' : '')"
                                t-ref="this.input" t-att-value="this.state.value"
                                t-on-input="(ev) => this.onInput(ev)"
-                               t-att-readonly="this.state.busy" placeholder="Quét hoặc nhập mã…"
+                               t-att-readonly="this.state.busy" placeholder="Quét QR hoặc nhập mã thiết bị / serial…"
                                maxlength="512" spellcheck="false" autocapitalize="none"
                                aria-describedby="tp_eq_scan_help"
                                t-att-aria-invalid="this.hasInputError ? 'true' : 'false'"/>
@@ -29,8 +53,9 @@
                             <t t-out="this.state.busy ? 'Đang tìm…' : 'Tìm thiết bị'"/>
                         </button>
                     </form>
+
                     <div t-if="this.state.recent.length" class="o_tp_eq_scan_recent">
-                        <h2>Vừa quét</h2>
+                        <h2>Vừa tra cứu</h2>
                         <ul>
                             <li t-foreach="this.state.recent" t-as="item" t-key="item.id">
                                 <button type="button" class="btn btn-link" t-on-click="() => this.open(item.id)" t-out="item.name"/>
@@ -38,6 +63,39 @@
                         </ul>
                     </div>
                 </t>
+            </div>
+        </div>
+    </t>
+
+    <t t-name="tp_equipment.InventoryQrWidget">
+        <div class="o_tp_eq_inv_qr">
+            <form class="o_tp_eq_inv_qr_bar" t-on-submit="(ev) => this.onSubmit(ev)" autocomplete="off">
+                <input type="text" class="form-control"
+                       placeholder="Quét mã QR hoặc nhập mã thiết bị / serial rồi nhấn Enter để điểm danh…"
+                       aria-label="Quét mã kiểm kê"
+                       t-att-value="this.state.code"
+                       t-att-disabled="this.state.busy"
+                       t-on-input="(ev) => this.onInput(ev)"/>
+                <button type="submit" class="btn btn-primary" t-att-disabled="this.state.busy || !this.state.code.trim()">
+                    <t t-out="this.state.busy ? 'Đang ghi…' : 'Điểm danh'"/>
+                </button>
+                <button type="button"
+                        t-attf-class="btn {{ this.state.cameraOpen ? 'btn-outline-danger' : 'btn-outline-primary' }}"
+                        t-on-click="() => this.toggleCamera()">
+                    <i class="oi" t-att-data-icon="this.state.cameraOpen ? 'videocam_off' : 'qr_code_scanner'" aria-hidden="true"/>
+                    <span t-out="this.state.cameraOpen ? 'Tắt camera' : 'Quét QR bằng camera'"/>
+                </button>
+            </form>
+            <div t-if="this.state.cameraOpen" class="o_tp_eq_camera_box mt-2">
+                <video t-ref="this.videoRef" class="o_tp_eq_camera_video" muted="muted" autoplay="autoplay"/>
+                <div class="o_tp_eq_camera_caption">
+                    <t t-out="this.state.cameraStarting ? 'Đang mở camera…' : 'Quét mã QR trên thiết bị — quét lặp lại sẽ không nhân đôi dòng kiểm kê'"/>
+                </div>
+            </div>
+            <div t-if="this.state.feedback"
+                 t-attf-class="alert alert-{{ this.state.feedback.tone }} py-2 px-3 small mt-2 mb-0"
+                 role="status">
+                <t t-out="this.state.feedback.text"/>
             </div>
         </div>
     </t>

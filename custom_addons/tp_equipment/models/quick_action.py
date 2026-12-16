@@ -17,7 +17,7 @@ from odoo import _, api, fields, models
 from odoo.exceptions import UserError
 from odoo.tools import clean_context
 
-from .common import HOLDING_CUSTODY, INTERNAL, TECH_STATE, check_admin, lock_records
+from .common import HOLDING_CUSTODY, INTERNAL, TECH_STATE, check_admin, lock_records, notify_equipment_updated
 
 TAKEN_MSG = "Thiết bị đã có người sử dụng hoặc không còn trong kho, vui lòng chọn thiết bị khác"
 CHANGED_MSG = "Máy đã thay đổi, vui lòng tải lại"
@@ -157,17 +157,34 @@ class MaintenanceEquipment(models.Model):
     # ------------------------------------------------------------------ list header
     @api.model
     def tp_main_summary(self):
-        """Counts of the default scope; the scope is read from the list action itself (one domain)."""
+        """Counts of the default scope; preserves legacy keys (total/in_use/stock/free/cleanup)
+        while adding the redesigned 5-segment counts (in_use_all/available/attention/retired)."""
         check_admin(self.env, self)
-        action = self.env.ref("tp_equipment.action_equipment")
-        scope = ast.literal_eval(action.domain or "[]")
+        base_phys = [("tp_asset_class", "in", ("device", "component")), ("tp_parent_id", "=", False)]
+        scope = base_phys + [("tp_lifecycle", "=", "active")]
         stock_with_holder = [("tp_custody", "=", "stock"), ("tp_employee_id", "!=", False)]
+        in_use_all_dom = [
+            "|",
+            "&", ("tp_custody", "in", ("employee", "loan")), ("tp_employee_id", "!=", False),
+            ("tp_custody", "in", ("department", "location")),
+        ]
+        attention_dom = [
+            "|", "|",
+            ("tp_availability", "in", ("check", "blocked", "repair")),
+            ("tp_technical_state", "in", ("limited", "broken")),
+            ("tp_employee_archived", "=", True),
+        ]
+        EqAll = self.with_context(active_test=False)
         return {
-            "total": self.search_count(scope),
-            "in_use": self.search_count(scope + IN_USE_DOMAIN),
-            "stock": self.search_count(scope + STOCK_DOMAIN),
-            "free": self.search_count(free_domain(self.env)),
-            "cleanup": self.search_count(scope + stock_with_holder),
+            "total": EqAll.search_count(scope),
+            "in_use": EqAll.search_count(scope + IN_USE_DOMAIN),
+            "in_use_all": EqAll.search_count(scope + in_use_all_dom),
+            "stock": EqAll.search_count(scope + STOCK_DOMAIN),
+            "available": EqAll.search_count(scope + [("tp_availability", "=", "available")]),
+            "attention": EqAll.search_count(scope + attention_dom),
+            "retired": EqAll.search_count(base_phys + [("tp_lifecycle", "=", "retired")]),
+            "free": EqAll.search_count(free_domain(self.env)),
+            "cleanup": EqAll.search_count(scope + stock_with_holder),
         }
 
     # ------------------------------------------------------------------ popup openers (nothing is saved)
@@ -292,6 +309,7 @@ class MaintenanceEquipment(models.Model):
             moves |= Move.browse(InternalMove.create(vals).ids)
         for move in moves:  # return leg first, then assign; any error rolls back the whole RPC
             move.action_done()
+        notify_equipment_updated(self.env, kind="handover", company_ids=[company.id])
         return self._tp_quick_result(data, moves)
 
     @api.model

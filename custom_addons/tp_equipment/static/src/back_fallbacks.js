@@ -29,12 +29,13 @@ backFallbacks.add("maintenance.equipment", async (data, { resId, orm } = {}) => 
 }, { force: true });
 
 for (const [model, xmlid] of Object.entries({
-    "tp.equipment.move": "tp_equipment.action_moves",
-    "maintenance.request": "tp_equipment.action_repairs",
-    "tp.equipment.proposal": "tp_equipment.action_proposals",
-    "tp.equipment.receipt": "tp_equipment.action_receipts",
-    "tp.equipment.inventory": "tp_equipment.action_inventories",
+    "tp.equipment.move": "tp_equipment.action_handover_hub",
+    "maintenance.request": "tp_equipment.action_requests_repairs_hub",
+    "tp.equipment.proposal": "tp_equipment.action_requests_repairs_hub",
+    "tp.equipment.receipt": "tp_equipment.action_handover_hub",
+    "tp.equipment.inventory": "tp_equipment.action_inventory_reports_hub",
     "tp.equipment.import.batch": "tp_equipment.action_import",
+    "tp.equipment.import.line": "tp_equipment.action_inventory_reports_hub",
     "maintenance.equipment.category": "tp_equipment.action_category",
     "tp.equipment.location": "tp_equipment.action_location",
 })) {

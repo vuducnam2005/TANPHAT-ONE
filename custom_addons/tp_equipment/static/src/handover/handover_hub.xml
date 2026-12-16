@@ -1,0 +1,174 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+    <t t-name="tp_equipment.HandoverHub">
+        <div class="o_action o_tp_eq_page" data-testid="tp-eq-handover-hub">
+            <div class="o_tp_eq_container">
+                <header class="o_tp_eq_header">
+                    <div class="o_tp_eq_title_wrap">
+                        <h1>Cấp phát và thu hồi</h1>
+                        <p class="o_tp_eq_subtitle">Quản lý tập trung mọi phiếu thay đổi nơi giữ / người giữ và nhập thiết bị vào kho.</p>
+                    </div>
+                    <div class="o_tp_eq_header_actions">
+                        <button t-if="this.state.tab === 'receipt' and this.state.data?.can_create_receipt"
+                                type="button" class="btn btn-primary"
+                                t-on-click="() => this.openNewReceipt()">
+                            <i class="oi" data-icon="add" aria-hidden="true"/>
+                            <span>Tạo phiếu nhập thiết bị</span>
+                        </button>
+                        <t t-else="">
+                            <button t-if="this.state.data?.can_create_move"
+                                    type="button" class="btn btn-light"
+                                    t-on-click="() => this.openNewMove()">
+                                <i class="oi" data-icon="description" aria-hidden="true"/>
+                                <span>Lập phiếu 2 bước</span>
+                            </button>
+                            <button t-if="this.state.data?.can_quick_handover"
+                                    type="button" class="btn btn-primary"
+                                    data-testid="tp-eq-bulk-handover-btn"
+                                    t-on-click="() => this.openCreateModal('')">
+                                <i class="oi" data-icon="swap_horiz" aria-hidden="true"/>
+                                <span>Tạo phiếu / Cấp phát nhanh</span>
+                            </button>
+                        </t>
+                    </div>
+                </header>
+
+                <InlineErrors errors="[]" server="this.state.error" attempt="this.state.attempt"/>
+
+                <!-- 3 Clean Internal Tabs -->
+                <div class="o_tp_eq_tabs" role="tablist" aria-label="Phân nhóm cấp phát và thu hồi">
+                    <button type="button" role="tab" class="o_tp_eq_tab"
+                            t-att-class="{'is-active': this.state.tab === 'handover'}"
+                            t-att-aria-selected="this.state.tab === 'handover' ? 'true' : 'false'"
+                            t-on-click="() => this.setTab('handover')">
+                        <span>Bàn giao và điều chuyển</span>
+                        <span class="o_tp_eq_tab_count" t-out="this.state.data?.counts?.handover ?? 0"/>
+                    </button>
+                    <button type="button" role="tab" class="o_tp_eq_tab"
+                            t-att-class="{'is-active': this.state.tab === 'return'}"
+                            t-att-aria-selected="this.state.tab === 'return' ? 'true' : 'false'"
+                            t-on-click="() => this.setTab('return')">
+                        <span>Thu hồi</span>
+                        <span class="o_tp_eq_tab_count" t-out="this.state.data?.counts?.return ?? 0"/>
+                    </button>
+                    <button type="button" role="tab" class="o_tp_eq_tab"
+                            t-att-class="{'is-active': this.state.tab === 'receipt'}"
+                            t-att-aria-selected="this.state.tab === 'receipt' ? 'true' : 'false'"
+                            t-on-click="() => this.setTab('receipt')">
+                        <span>Nhập thiết bị</span>
+                        <span class="o_tp_eq_tab_count" t-out="this.state.data?.counts?.receipt ?? 0"/>
+                    </button>
+                </div>
+
+                <!-- Filter Bar -->
+                <div class="o_tp_eq_filter_row">
+                    <div class="o_tp_eq_search_box">
+                        <i class="oi" data-icon="search" aria-hidden="true"/>
+                        <input type="text" placeholder="Tìm mã phiếu, thiết bị, người giao / nhận…"
+                               aria-label="Tìm phiếu"
+                               t-att-value="this.state.filters.query"
+                               t-on-input="(ev) => this.onSearchInput(ev)"/>
+                        <button t-if="this.state.filters.query" type="button" class="o_tp_eq_search_clear"
+                                aria-label="Xóa từ khóa" t-on-click="() => { this.state.filters.query = ''; this.load(true); }">
+                            <i class="oi" data-icon="close_small" aria-hidden="true"/>
+                        </button>
+                    </div>
+                    <select aria-label="Loại nghiệp vụ"
+                            t-att-value="this.state.filters.move_type"
+                            t-on-change="(ev) => this.onFilterChange('move_type', ev)">
+                        <option value="">Tất cả loại phiếu</option>
+                        <option t-foreach="this.state.data?.type_options || []" t-as="opt" t-key="opt.key"
+                                t-att-value="opt.key" t-out="opt.label"/>
+                    </select>
+                    <select aria-label="Trạng thái phiếu"
+                            t-att-value="this.state.filters.state"
+                            t-on-change="(ev) => this.onFilterChange('state', ev)">
+                        <option value="">Tất cả trạng thái</option>
+                        <option t-foreach="this.state.data?.state_options || []" t-as="st" t-key="st.key"
+                                t-att-value="st.key" t-out="st.label"/>
+                    </select>
+                    <input type="date" aria-label="Từ ngày" t-att-value="this.state.filters.date_from"
+                           t-on-change="(ev) => this.onFilterChange('date_from', ev)"/>
+                    <input type="date" aria-label="Đến ngày" t-att-value="this.state.filters.date_to"
+                           t-on-change="(ev) => this.onFilterChange('date_to', ev)"/>
+                    <button t-if="this.hasFilters" type="button" class="btn btn-sm btn-link text-decoration-none"
+                            t-on-click="() => this.clearFilters()">Xóa lọc</button>
+                    <button type="button" class="btn btn-sm btn-light ms-auto"
+                            t-att-disabled="this.state.exporting or !this.state.data"
+                            t-on-click="() => this.exportExcel()">
+                        <i class="oi" data-icon="download" aria-hidden="true"/> Xuất Excel
+                    </button>
+                </div>
+
+                <!-- Table -->
+                <div class="o_tp_eq_table_card">
+                    <div t-if="this.state.loading and !this.state.data" class="p-4 text-center text-muted" role="status">
+                        Đang tải danh sách phiếu…
+                    </div>
+                    <div t-elif="!this.state.data?.rows?.length" class="o_tp_eq_empty">
+                        <i class="oi" data-icon="inbox" aria-hidden="true"/>
+                        <h3 t-out="this.hasFilters ? 'Không có phiếu khớp bộ lọc' : 'Chưa có phiếu nào trong nhóm này'"/>
+                        <p t-out="this.hasFilters ? 'Thử xóa hoặc nới rộng điều kiện tìm kiếm.' : 'Mọi phiếu bàn giao, thu hồi hoặc nhập thiết bị sẽ được lưu tập trung tại đây.'"/>
+                        <button t-if="this.hasFilters" type="button" class="btn btn-light" t-on-click="() => this.clearFilters()">Xóa bộ lọc</button>
+                    </div>
+                    <div t-else="" class="o_tp_eq_table_scroll">
+                        <table class="o_tp_eq_data_table">
+                            <thead>
+                                <tr>
+                                    <th>Mã phiếu</th>
+                                    <th>Loại nghiệp vụ</th>
+                                    <th>Người giao → Người nhận</th>
+                                    <th>Số TB</th>
+                                    <th>Ngày thực hiện</th>
+                                    <th>Người phụ trách</th>
+                                    <th>Trạng thái</th>
+                                    <th>Thao tác tiếp theo</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr t-foreach="this.state.data.rows" t-as="row" t-key="row.res_model + '-' + row.id">
+                                    <td>
+                                        <button type="button" class="o_tp_eq_link_btn"
+                                                t-on-click="() => this.openRow(row)" t-out="row.code"/>
+                                        <span t-if="row.reversed" class="o_tp_eq_pill tone-danger ms-1">Đã đảo</span>
+                                    </td>
+                                    <td t-out="row.type_label"/>
+                                    <td>
+                                        <span t-out="row.from_text"/>
+                                        <span class="text-muted mx-1">→</span>
+                                        <strong t-out="row.to_text"/>
+                                    </td>
+                                    <td class="fw-semibold" t-out="row.line_count"/>
+                                    <td>
+                                        <span t-out="row.date_display"/>
+                                        <span t-if="row.done_display" class="o_tp_eq_cell_sub" t-out="row.done_display"/>
+                                    </td>
+                                    <td t-out="row.responsible or '—'"/>
+                                    <td>
+                                        <span t-attf-class="o_tp_eq_pill tone-{{this.stateTone(row.state)}}"
+                                              t-out="row.state_label"/>
+                                    </td>
+                                    <td>
+                                        <div class="o_tp_eq_row_btns">
+                                            <button type="button"
+                                                    t-att-class="row.next_action === 'open' ? 'btn btn-sm btn-light' : 'btn btn-sm btn-primary'"
+                                                    t-att-disabled="this.state.busyId === row.id"
+                                                    t-on-click="() => this.runNextAction(row)"
+                                                    t-out="row.next_label"/>
+                                            <button t-if="row.can_print_pdf" type="button" class="btn btn-sm btn-light"
+                                                    title="In / tải biên bản bàn giao PDF"
+                                                    t-on-click="() => this.openPdf(row)">
+                                                <i class="oi" data-icon="picture_as_pdf" aria-hidden="true"/>
+                                                <span class="d-none d-xl-inline ms-1">Biên bản</span>
+                                            </button>
+                                        </div>
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </t>
+</templates>

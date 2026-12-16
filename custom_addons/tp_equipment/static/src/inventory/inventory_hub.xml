@@ -1,0 +1,323 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+    <t t-name="tp_equipment.InventoryReportsHub">
+        <div class="o_action o_tp_eq_page">
+            <div class="o_tp_eq_container">
+                <!-- Header -->
+                <header class="o_tp_eq_header">
+                    <div class="o_tp_eq_title_wrap">
+                        <h1>Kiểm kê và báo cáo</h1>
+                        <p class="o_tp_eq_subtitle">
+                            <span>Quản lý đợt kiểm kê thực tế, báo cáo theo phạm vi quyền và đối chiếu dữ liệu nguồn</span>
+                        </p>
+                    </div>
+                    <div class="o_tp_eq_header_actions">
+                        <t t-if="this.state.tab === 'sessions'">
+                            <button t-if="this.state.data?.can_inventory" type="button" class="btn btn-primary"
+                                    t-on-click="() => this.openNewInventory()">
+                                <i class="oi" data-icon="add" aria-hidden="true"/>
+                                <span>Tạo đợt kiểm kê</span>
+                            </button>
+                        </t>
+                        <t t-elif="this.state.tab === 'reports'">
+                            <button type="button" class="btn btn-primary"
+                                    t-att-disabled="this.state.exporting || this.state.reportLoading"
+                                    t-on-click="() => this.exportReport()">
+                                <i class="oi" data-icon="download" aria-hidden="true"/>
+                                <span t-out="this.state.exporting ? 'Đang xuất Excel…' : 'Xuất Excel báo cáo'"/>
+                            </button>
+                        </t>
+                        <t t-else="">
+                            <button type="button" class="btn btn-outline-secondary"
+                                    t-on-click="() => this.openImport()">
+                                <i class="oi" data-icon="upload_file" aria-hidden="true"/>
+                                <span>Quản lý đợt nhập Excel</span>
+                            </button>
+                        </t>
+                    </div>
+                </header>
+
+                <!-- 3 Internal Tabs -->
+                <div class="o_tp_eq_tabs" role="tablist" aria-label="Phân mục kiểm kê và báo cáo">
+                    <button type="button" role="tab"
+                            t-att-aria-selected="this.state.tab === 'sessions' ? 'true' : 'false'"
+                            t-attf-class="o_tp_eq_tab {{ this.state.tab === 'sessions' ? 'is-active' : '' }}"
+                            t-on-click="() => this.setTab('sessions')">
+                        <span>Đợt kiểm kê</span>
+                        <span t-if="this.state.data" class="o_tp_eq_tab_count"
+                              t-out="this.state.data.sessions.length"/>
+                    </button>
+                    <button type="button" role="tab"
+                            t-att-aria-selected="this.state.tab === 'reports' ? 'true' : 'false'"
+                            t-attf-class="o_tp_eq_tab {{ this.state.tab === 'reports' ? 'is-active' : '' }}"
+                            t-on-click="() => this.setTab('reports')">
+                        <span>Báo cáo</span>
+                        <span class="o_tp_eq_tab_count">6</span>
+                    </button>
+                    <button type="button" role="tab"
+                            t-att-aria-selected="this.state.tab === 'reconciliation' ? 'true' : 'false'"
+                            t-attf-class="o_tp_eq_tab {{ this.state.tab === 'reconciliation' ? 'is-active' : '' }}"
+                            t-on-click="() => this.setTab('reconciliation')">
+                        <span>Đối chiếu dữ liệu</span>
+                        <span t-if="this.state.data" class="o_tp_eq_tab_count"
+                              t-out="this.state.data.reconciliation.counts.all"/>
+                    </button>
+                </div>
+
+                <InlineErrors errors="[]" server="this.state.error" attempt="this.state.attempt"/>
+
+                <div t-if="this.state.loading and !this.state.data" class="o_tp_eq_skeleton" role="status" aria-label="Đang tải dữ liệu"/>
+
+                <!-- TAB 1: ĐỢT KIỂM KÊ -->
+                <t t-elif="this.state.tab === 'sessions' and this.state.data">
+                    <div class="o_tp_eq_table_card">
+                        <div t-if="!this.state.data.sessions.length" class="o_tp_eq_empty">
+                            <i class="oi" data-icon="fact_check" aria-hidden="true"/>
+                            <h3>Chưa có đợt kiểm kê nào</h3>
+                            <p>Tạo đợt kiểm kê để chụp danh sách dự kiến, quét QR kiểm đếm thực tế, đính kèm ảnh bằng chứng và đối chiếu chênh lệch trước khi điều chỉnh.</p>
+                            <button t-if="this.state.data.can_inventory" type="button" class="btn btn-primary btn-sm"
+                                    t-on-click="() => this.openNewInventory()">Tạo đợt kiểm kê</button>
+                        </div>
+                        <div t-else="" class="o_tp_eq_table_scroll">
+                            <table class="o_tp_eq_data_table">
+                                <thead>
+                                    <tr>
+                                        <th>Đợt kiểm kê</th>
+                                        <th>Phạm vi</th>
+                                        <th>Người phụ trách</th>
+                                        <th>Thời gian</th>
+                                        <th>Tiến độ kiểm đếm</th>
+                                        <th>Trạng thái</th>
+                                        <th>Chênh lệch</th>
+                                        <th>Thao tác</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr t-foreach="this.state.data.sessions" t-as="s" t-key="s.id">
+                                        <td>
+                                            <button type="button" class="o_tp_eq_link_btn"
+                                                    t-on-click="() => this.openSession(s)"
+                                                    t-out="s.name"/>
+                                            <span class="o_tp_eq_cell_sub" t-out="s.title"/>
+                                        </td>
+                                        <td t-out="s.scope_label"/>
+                                        <td t-out="s.responsible || '—'"/>
+                                        <td>
+                                            <div t-out="s.date_display"/>
+                                            <span t-if="s.closed_display" class="o_tp_eq_cell_sub">
+                                                Chốt: <t t-out="s.closed_display"/>
+                                            </span>
+                                        </td>
+                                        <td>
+                                            <div class="o_tp_eq_progress">
+                                                <div class="o_tp_eq_progress_track">
+                                                    <div class="o_tp_eq_progress_fill"
+                                                         t-attf-style="width: {{ s.progress_pct }}%;"/>
+                                                </div>
+                                                <span t-out="s.progress_pct + '%'"/>
+                                            </div>
+                                            <span class="o_tp_eq_cell_sub">
+                                                <t t-out="s.found_count"/> / <t t-out="s.expected_count"/> có mặt
+                                                <t t-if="s.pending_count"> · <t t-out="s.pending_count"/> chưa đếm</t>
+                                            </span>
+                                        </td>
+                                        <td>
+                                            <span t-attf-class="o_tp_eq_pill tone-{{ this.sessionTone(s.state) }}"
+                                                  t-out="s.state_label"/>
+                                        </td>
+                                        <td>
+                                            <div t-if="s.discrepancy_count" class="d-flex flex-wrap gap-1">
+                                                <span t-if="s.missing_count" class="o_tp_eq_pill tone-danger">
+                                                    Thiếu: <t t-out="s.missing_count"/>
+                                                </span>
+                                                <span t-if="s.wrong_place_count" class="o_tp_eq_pill tone-warning">
+                                                    Sai vị trí/người: <t t-out="s.wrong_place_count"/>
+                                                </span>
+                                                <span t-if="s.state_diff_count" class="o_tp_eq_pill tone-warning">
+                                                    Khác tình trạng: <t t-out="s.state_diff_count"/>
+                                                </span>
+                                                <span t-if="s.extra_count" class="o_tp_eq_pill tone-info">
+                                                    Ngoài sổ: <t t-out="s.extra_count"/>
+                                                </span>
+                                            </div>
+                                            <span t-else="" class="o_tp_eq_pill tone-success">Khớp sổ</span>
+                                            <span t-if="s.adjust_count" class="o_tp_eq_cell_sub">
+                                                Đã lập <t t-out="s.adjust_count"/> phiếu điều chỉnh
+                                            </span>
+                                        </td>
+                                        <td>
+                                            <button type="button" class="btn btn-sm btn-outline-primary"
+                                                    t-on-click="() => this.openSession(s)">
+                                                <t t-out="s.state === 'counting' ? 'Kiểm đếm' : 'Mở đợt'"/>
+                                            </button>
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </t>
+
+                <!-- TAB 2: BÁO CÁO (6 MẪU) -->
+                <t t-elif="this.state.tab === 'reports' and this.state.data">
+                    <div class="o_tp_eq_report_grid" role="group" aria-label="Chọn mẫu báo cáo kho thiết bị">
+                        <button t-foreach="this.state.data.report_defs" t-as="rep" t-key="rep.key"
+                                type="button"
+                                t-attf-class="o_tp_eq_report_tile {{ this.state.selectedReport === rep.key ? 'is-active' : '' }}"
+                                t-on-click="() => this.selectReport(rep.key)">
+                            <strong t-out="rep.title"/>
+                            <span t-out="rep.description"/>
+                        </button>
+                    </div>
+
+                    <div class="o_tp_eq_filter_row">
+                        <select aria-label="Lọc theo phòng ban"
+                                t-att-value="this.state.reportFilters.department_id"
+                                t-on-change="(ev) => this.onReportFilterChange('department_id', ev)">
+                            <option value="">Tất cả phòng ban</option>
+                            <option t-foreach="this.state.data.report_options.departments" t-as="d" t-key="d.id"
+                                    t-att-value="d.id" t-out="d.name"/>
+                        </select>
+
+                        <select aria-label="Lọc theo phân loại thiết bị"
+                                t-att-value="this.state.reportFilters.category_id"
+                                t-on-change="(ev) => this.onReportFilterChange('category_id', ev)">
+                            <option value="">Tất cả loại thiết bị</option>
+                            <option t-foreach="this.state.data.report_options.categories" t-as="c" t-key="c.id"
+                                    t-att-value="c.id" t-out="c.name"/>
+                        </select>
+
+                        <select aria-label="Lọc theo vị trí kho"
+                                t-att-value="this.state.reportFilters.location_id"
+                                t-on-change="(ev) => this.onReportFilterChange('location_id', ev)">
+                            <option value="">Tất cả vị trí</option>
+                            <option t-foreach="this.state.data.report_options.locations" t-as="loc" t-key="loc.id"
+                                    t-att-value="loc.id" t-out="loc.name"/>
+                        </select>
+
+                        <t t-if="this.reportUsesDates">
+                            <input type="date" aria-label="Từ ngày"
+                                   t-att-value="this.state.reportFilters.date_from"
+                                   t-on-change="(ev) => this.onReportFilterChange('date_from', ev)"/>
+                            <input type="date" aria-label="Đến ngày"
+                                   t-att-value="this.state.reportFilters.date_to"
+                                   t-on-change="(ev) => this.onReportFilterChange('date_to', ev)"/>
+                        </t>
+
+                        <button t-if="this.hasReportFilters" type="button" class="btn btn-sm btn-outline-secondary"
+                                t-on-click="() => this.clearReportFilters()">Xóa lọc</button>
+
+                        <span t-if="this.state.reportData" class="ms-auto text-muted small fw-semibold">
+                            <t t-out="this.state.reportData.total"/> dòng đúng phạm vi đang lọc
+                        </span>
+                    </div>
+
+                    <div t-if="this.state.reportLoading" class="o_tp_eq_skeleton" role="status" aria-label="Đang tổng hợp báo cáo"/>
+
+                    <div t-elif="this.state.reportData" class="o_tp_eq_table_card">
+                        <div t-if="!this.state.reportData.rows.length" class="o_tp_eq_empty">
+                            <i class="oi" data-icon="bar_chart" aria-hidden="true"/>
+                            <h3>Không có dữ liệu phù hợp bộ lọc báo cáo</h3>
+                            <p>Thử nới lỏng phạm vi phòng ban, loại thiết bị hoặc khoảng thời gian.</p>
+                            <button t-if="this.hasReportFilters" type="button" class="btn btn-outline-secondary btn-sm"
+                                    t-on-click="() => this.clearReportFilters()">Xóa bộ lọc</button>
+                        </div>
+                        <div t-else="" class="o_tp_eq_table_scroll">
+                            <table class="o_tp_eq_data_table">
+                                <thead>
+                                    <tr>
+                                        <th t-foreach="this.state.reportData.columns" t-as="col" t-key="col_index"
+                                            t-out="col"/>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr t-foreach="this.state.reportData.rows" t-as="row" t-key="row_index">
+                                        <td t-foreach="row" t-as="cell" t-key="cell_index" t-out="cell"/>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </t>
+
+                <!-- TAB 3: ĐỐI CHIẾU DỮ LIỆU -->
+                <t t-elif="this.state.tab === 'reconciliation' and this.state.data">
+                    <div class="alert alert-info mb-0 py-2 px-3 small" role="status">
+                        Danh sách dưới đây tổng hợp các vấn đề thực sự phát hiện trên dữ liệu hiện có. Hệ thống không tự đoán thông tin còn thiếu và không tự gộp bản ghi.
+                    </div>
+
+                    <div class="o_tp_eq_filter_row">
+                        <div class="o_tp_eq_filter_chips" role="group" aria-label="Lọc nhóm vấn đề đối chiếu">
+                            <button t-foreach="this.reconCategories" t-as="cat" t-key="cat.key" type="button"
+                                    t-attf-class="o_tp_eq_chip {{ this.state.reconCategory === cat.key ? 'is-active' : '' }}"
+                                    t-on-click="() => this.setReconCategory(cat.key)">
+                                <span t-out="cat.label"/>
+                                <span class="o_tp_eq_chip_num"
+                                      t-out="this.state.data.reconciliation.counts[cat.key] || 0"/>
+                            </button>
+                        </div>
+
+                        <div class="o_tp_eq_search_box">
+                            <i class="oi" data-icon="search" aria-hidden="true"/>
+                            <input type="text" placeholder="Tìm mã thiết bị, dòng nhập, mô tả…"
+                                   aria-label="Tìm kiếm mục đối chiếu"
+                                   t-att-value="this.state.reconQuery"
+                                   t-on-input="(ev) => this.onReconQueryInput(ev)"/>
+                        </div>
+
+                        <button t-if="this.hasReconFilters" type="button" class="btn btn-sm btn-outline-secondary"
+                                t-on-click="() => this.clearReconFilters()">Xóa lọc</button>
+                    </div>
+
+                    <div class="o_tp_eq_table_card">
+                        <div t-if="!this.state.data.reconciliation.items.length" class="o_tp_eq_empty">
+                            <i class="oi" data-icon="verified" aria-hidden="true"/>
+                            <h3 t-out="this.hasReconFilters ? 'Không có vấn đề phù hợp bộ lọc' : 'Dữ liệu kho đã sạch theo nhóm kiểm tra'"/>
+                            <p t-out="this.hasReconFilters ? 'Thử chọn nhóm khác hoặc xóa từ khóa tìm kiếm.' : 'Không phát hiện dòng nhập chờ bổ sung, mâu thuẫn người giữ hay serial nghi trùng.'"/>
+                        </div>
+                        <div t-else="" class="o_tp_eq_table_scroll">
+                            <table class="o_tp_eq_data_table">
+                                <thead>
+                                    <tr>
+                                        <th>Mức độ</th>
+                                        <th>Nhóm vấn đề</th>
+                                        <th>Mô tả</th>
+                                        <th>Nguồn</th>
+                                        <th>Hướng xử lý</th>
+                                        <th>Trạng thái</th>
+                                        <th>Bản ghi</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr t-foreach="this.state.data.reconciliation.items" t-as="item" t-key="item.id">
+                                        <td>
+                                            <span t-attf-class="o_tp_eq_pill tone-{{ this.severityTone(item.severity) }}"
+                                                  t-out="this.severityLabel(item.severity)"/>
+                                        </td>
+                                        <td>
+                                            <span class="fw-semibold" t-out="item.category_label"/>
+                                        </td>
+                                        <td t-out="item.description"/>
+                                        <td>
+                                            <span class="o_tp_eq_cell_sub" t-out="item.source_label"/>
+                                        </td>
+                                        <td t-out="item.guidance"/>
+                                        <td>
+                                            <span class="o_tp_eq_pill tone-warning" t-out="item.status_label"/>
+                                        </td>
+                                        <td>
+                                            <button type="button" class="btn btn-sm btn-outline-primary"
+                                                    t-on-click="() => this.openReconRecord(item)">
+                                                Mở <t t-out="item.record_label"/>
+                                            </button>
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </t>
+            </div>
+        </div>
+    </t>
+</templates>

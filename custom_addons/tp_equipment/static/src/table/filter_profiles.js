@@ -44,14 +44,20 @@ const EQUIPMENT_SHARED_CRITERIA = [
     { key: "tp_warranty_state", field: "tp_warranty_state", label: "Bảo hành", type: "selection", multi: true },
 ];
 registerTableFilterProfile("maintenance.equipment", { criteria: EQUIPMENT_CRITERIA });
-// EQUIP-SIMPLE-003: the single "Thiết bị" list. Scope + segment live in backend domains; these criteria add
-// accent-insensitive search (tp_search: name, code, serial, model, brand, HR name/code) and 4 filters.
+// EQUIP-REDESIGN-001: full Mục 2 detailed criteria (accent-insensitive search + category, holder, department,
+// location, technical state, custody/usage status, availability, warranty, verification, purchase date).
 const EQUIPMENT_MAIN_CRITERIA = [
-    { key: "tp_search", field: "tp_search", label: "Tìm nhanh", type: "char", placeholder: "Tên, mã TB, serial, tên / mã NV…" },
-    { key: "tp_current_department_id", field: "tp_current_department_id", label: "Phòng ban", type: "many2one", allowEmpty: true },
-    { key: "tp_employee_id", field: "tp_employee_id", label: "Người sử dụng", type: "many2one", allowEmpty: true },
+    { key: "tp_search", field: "tp_search", label: "Tìm nhanh", type: "char", placeholder: "Tên, mã TB, serial, người giữ, phòng ban…" },
     { key: "category_id", field: "category_id", label: "Loại thiết bị", type: "many2one", allowEmpty: true },
-    { key: "tp_technical_state", field: "tp_technical_state", label: "Tình trạng máy", type: "selection", multi: true },
+    { key: "tp_employee_id", field: "tp_employee_id", label: "Người đang giữ", type: "many2one", allowEmpty: true },
+    { key: "tp_current_department_id", field: "tp_current_department_id", label: "Phòng ban", type: "many2one", allowEmpty: true },
+    { key: "tp_location_id", field: "tp_location_id", label: "Vị trí", type: "many2one", allowEmpty: true },
+    { key: "tp_technical_state", field: "tp_technical_state", label: "Tình trạng kỹ thuật", type: "selection", multi: true },
+    { key: "tp_custody", field: "tp_custody", label: "Trạng thái sử dụng / nơi giữ", type: "selection", multi: true },
+    { key: "tp_availability", field: "tp_availability", label: "Khả dụng", type: "selection", multi: true },
+    { key: "tp_warranty_state", field: "tp_warranty_state", label: "Bảo hành", type: "selection", multi: true },
+    { key: "tp_verification", field: "tp_verification", label: "Mức xác minh thực tế", type: "selection", multi: true },
+    { key: "tp_purchase_date", field: "tp_purchase_date", label: "Ngày mua / nhận", type: "date" },
 ];
 registerTableFilterProfile("maintenance.equipment::equipment_main", { criteria: EQUIPMENT_MAIN_CRITERIA });
 registerTableFilterProfile("maintenance.equipment::equipment_users", { criteria: EQUIPMENT_USER_CRITERIA });

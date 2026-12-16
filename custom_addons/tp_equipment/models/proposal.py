@@ -17,7 +17,7 @@ from odoo.exceptions import UserError, ValidationError
 from odoo.fields import Domain
 from odoo.tools import SQL
 
-from .common import INTERNAL, check_admin
+from .common import INTERNAL, check_admin, notify_equipment_updated
 
 REVIEW_STATES = [
     ("draft", "Nháp"),
@@ -260,6 +260,7 @@ class TpEquipmentProposal(models.Model):
             proposal._tp_log(action, reason, old, new_state)
             body = dict(REVIEW_ACTIONS)[action] + (f": {reason}" if reason else "")
             proposal.message_post(body=body, subtype_xmlid="mail.mt_note")
+        notify_equipment_updated(self.env, kind="proposal", company_ids=self.company_id.ids)
 
     def _tp_check_lines(self):
         for proposal in self:

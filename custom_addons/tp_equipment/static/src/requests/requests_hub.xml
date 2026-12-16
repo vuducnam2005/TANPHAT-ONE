@@ -1,0 +1,296 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+    <t t-name="tp_equipment.RequestsRepairsHub">
+        <div class="o_action o_tp_eq_page">
+            <div class="o_tp_eq_container">
+                <!-- Header -->
+                <header class="o_tp_eq_header">
+                    <div class="o_tp_eq_title_wrap">
+                        <h1>Yêu cầu và sửa chữa</h1>
+                        <p class="o_tp_eq_subtitle">
+                            <span>Tiếp nhận yêu cầu thiết bị từ Request, đề xuất kho và theo dõi phiếu sửa chữa / bảo trì</span>
+                        </p>
+                    </div>
+                    <div class="o_tp_eq_header_actions">
+                        <t t-if="this.state.tab === 'requests'">
+                            <button type="button" class="btn btn-outline-secondary" t-on-click="() => this.openRequestCatalog()">
+                                <i class="oi" data-icon="open_in_new" aria-hidden="true"/>
+                                <span>Tạo đề nghị (Request)</span>
+                            </button>
+                            <button t-if="this.state.data?.can_create_proposal" type="button" class="btn btn-primary"
+                                    t-on-click="() => this.openNewProposal()">
+                                <i class="oi" data-icon="add" aria-hidden="true"/>
+                                <span>Tạo đề xuất kho</span>
+                            </button>
+                        </t>
+                        <t t-else="">
+                            <button type="button" class="btn btn-outline-secondary"
+                                    t-att-disabled="this.state.exporting || this.state.loading"
+                                    t-on-click="() => this.exportRepairs()">
+                                <i class="oi" data-icon="download" aria-hidden="true"/>
+                                <span t-out="this.state.exporting ? 'Đang xuất…' : 'Xuất Excel'"/>
+                            </button>
+                            <button t-if="this.state.data?.can_create_repair" type="button" class="btn btn-primary"
+                                    t-on-click="() => this.openNewRepair()">
+                                <i class="oi" data-icon="build" aria-hidden="true"/>
+                                <span>Ghi nhận sửa chữa</span>
+                            </button>
+                        </t>
+                    </div>
+                </header>
+
+                <!-- 2 Internal Tabs -->
+                <div class="o_tp_eq_tabs" role="tablist" aria-label="Phân mục yêu cầu và sửa chữa">
+                    <button type="button" role="tab"
+                            t-att-aria-selected="this.state.tab === 'requests' ? 'true' : 'false'"
+                            t-attf-class="o_tp_eq_tab {{ this.state.tab === 'requests' ? 'is-active' : '' }}"
+                            t-on-click="() => this.setTab('requests')">
+                        <span>Yêu cầu thiết bị</span>
+                        <span t-if="this.state.data" class="o_tp_eq_tab_count"
+                              t-out="this.state.data.request_counts.all"/>
+                    </button>
+                    <button type="button" role="tab"
+                            t-att-aria-selected="this.state.tab === 'repairs' ? 'true' : 'false'"
+                            t-attf-class="o_tp_eq_tab {{ this.state.tab === 'repairs' ? 'is-active' : '' }}"
+                            t-on-click="() => this.setTab('repairs')">
+                        <span>Sửa chữa và bảo trì</span>
+                        <span t-if="this.state.data" class="o_tp_eq_tab_count"
+                              t-out="this.state.data.repair_counts.open"/>
+                    </button>
+                </div>
+
+                <InlineErrors errors="[]" server="this.state.error" attempt="this.state.attempt"/>
+
+                <!-- TAB 1: YÊU CẦU THIẾT BỊ -->
+                <t t-if="this.state.tab === 'requests'">
+                    <div class="o_tp_eq_filter_row">
+                        <div class="o_tp_eq_filter_chips" role="group" aria-label="Lọc trạng thái yêu cầu">
+                            <button t-foreach="this.requestBuckets" t-as="b" t-key="b.key" type="button"
+                                    t-attf-class="o_tp_eq_chip {{ this.state.filters.bucket === b.key ? 'is-active' : '' }}"
+                                    t-on-click="() => this.setBucket(b.key)">
+                                <span t-out="b.label"/>
+                                <span t-if="this.state.data" class="o_tp_eq_chip_num"
+                                      t-out="this.state.data.request_counts[b.key] || 0"/>
+                            </button>
+                        </div>
+
+                        <select aria-label="Loại yêu cầu"
+                                t-att-value="this.state.filters.req_type"
+                                t-on-change="(ev) => this.onFilterChange('req_type', ev)">
+                            <option t-foreach="this.requestTypes" t-as="rt" t-key="rt.key"
+                                    t-att-value="rt.key" t-out="rt.label"/>
+                        </select>
+
+                        <div class="o_tp_eq_search_box">
+                            <i class="oi" data-icon="search" aria-hidden="true"/>
+                            <input type="text" placeholder="Tìm mã yêu cầu, người gửi, phòng ban, thiết bị…"
+                                   aria-label="Tìm kiếm yêu cầu thiết bị"
+                                   t-att-value="this.state.filters.query"
+                                   t-on-input="(ev) => this.onSearchInput(ev)"/>
+                            <button t-if="this.state.filters.query" type="button" class="o_tp_eq_search_clear"
+                                    aria-label="Xóa từ khóa" t-on-click="() => this.clearSearch()">
+                                <i class="oi" data-icon="close" aria-hidden="true"/>
+                            </button>
+                        </div>
+
+                        <button t-if="this.hasFilters" type="button" class="btn btn-sm btn-outline-secondary"
+                                t-on-click="() => this.clearFilters()">Xóa lọc</button>
+                    </div>
+
+                    <div t-if="this.state.loading and !this.state.data" class="o_tp_eq_skeleton" role="status" aria-label="Đang tải yêu cầu"/>
+
+                    <div t-elif="this.state.data" class="o_tp_eq_table_card">
+                        <div t-if="!this.state.data.request_rows.length" class="o_tp_eq_empty">
+                            <i class="oi" data-icon="inbox" aria-hidden="true"/>
+                            <h3 t-out="this.hasFilters ? 'Không tìm thấy yêu cầu phù hợp' : 'Chưa có yêu cầu thiết bị nào'"/>
+                            <p t-out="this.hasFilters ? 'Thử đổi nhóm trạng thái, loại yêu cầu hoặc xóa từ khóa tìm kiếm.' : 'Các yêu cầu cấp mới, đổi máy, báo hỏng từ Request và đề xuất kho sẽ đồng bộ tại đây.'"/>
+                            <button t-if="this.hasFilters" type="button" class="btn btn-outline-secondary btn-sm"
+                                    t-on-click="() => this.clearFilters()">Xóa bộ lọc</button>
+                        </div>
+                        <div t-else="" class="o_tp_eq_table_scroll">
+                            <table class="o_tp_eq_data_table">
+                                <thead>
+                                    <tr>
+                                        <th>Mã yêu cầu</th>
+                                        <th>Loại</th>
+                                        <th>Người gửi / Phòng ban</th>
+                                        <th>Nội dung &amp; thiết bị</th>
+                                        <th>Ngày gửi / Hạn</th>
+                                        <th>Trạng thái</th>
+                                        <th>Người xử lý &amp; vai trò</th>
+                                        <th>Thao tác</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr t-foreach="this.state.data.request_rows" t-as="row" t-key="row.key">
+                                        <td>
+                                            <button type="button" class="o_tp_eq_link_btn"
+                                                    t-on-click="() => this.openRequestRow(row)"
+                                                    t-out="row.code"/>
+                                            <span class="o_tp_eq_cell_sub" t-out="row.source_label"/>
+                                        </td>
+                                        <td>
+                                            <span class="o_tp_eq_pill tone-muted" t-out="row.type_label"/>
+                                        </td>
+                                        <td>
+                                            <div class="fw-semibold" t-out="row.requester || '—'"/>
+                                            <span t-if="row.department" class="o_tp_eq_cell_sub" t-out="row.department"/>
+                                        </td>
+                                        <td>
+                                            <div t-out="row.summary"/>
+                                            <span class="o_tp_eq_cell_sub" t-out="row.equipment_text"/>
+                                        </td>
+                                        <td>
+                                            <div t-out="row.date_display || '—'"/>
+                                            <span t-if="row.deadline_display" class="o_tp_eq_cell_sub">
+                                                Hạn: <t t-out="row.deadline_display"/>
+                                            </span>
+                                            <span t-if="row.overdue" class="o_tp_eq_pill tone-danger mt-1">Quá hạn</span>
+                                        </td>
+                                        <td>
+                                            <span t-attf-class="o_tp_eq_pill tone-{{ row.status_tone }}"
+                                                  t-out="row.status_label"/>
+                                            <span t-if="row.execution_label" class="o_tp_eq_cell_sub"
+                                                  t-out="row.execution_label"/>
+                                        </td>
+                                        <td>
+                                            <div t-out="row.handler_text"/>
+                                            <span t-attf-class="o_tp_eq_pill tone-{{ this.roleTone(row.my_role) }} mt-1"
+                                                  t-out="row.my_role_label"/>
+                                        </td>
+                                        <td>
+                                            <button type="button" class="btn btn-sm btn-outline-primary"
+                                                    t-on-click="() => this.openRequestRow(row)">
+                                                <t t-out="row.needs_my_action ? 'Xử lý' : 'Xem chi tiết'"/>
+                                            </button>
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </t>
+
+                <!-- TAB 2: SỬA CHỮA VÀ BẢO TRÌ -->
+                <t t-else="">
+                    <div class="o_tp_eq_filter_row">
+                        <div class="o_tp_eq_filter_chips" role="group" aria-label="Lọc trạng thái sửa chữa">
+                            <button t-foreach="this.repairStates" t-as="rs" t-key="rs.key" type="button"
+                                    t-attf-class="o_tp_eq_chip {{ this.state.filters.repair_state === rs.key ? 'is-active' : '' }}"
+                                    t-on-click="() => this.setRepairState(rs.key)">
+                                <span t-out="rs.label"/>
+                                <span t-if="this.state.data" class="o_tp_eq_chip_num"
+                                      t-out="this.state.data.repair_counts[rs.countKey] || 0"/>
+                            </button>
+                        </div>
+
+                        <select aria-label="Phân loại bảo trì"
+                                t-att-value="this.state.filters.repair_kind"
+                                t-on-change="(ev) => this.onFilterChange('repair_kind', ev)">
+                            <option t-foreach="this.repairKinds" t-as="rk" t-key="rk.key"
+                                    t-att-value="rk.key" t-out="rk.label"/>
+                        </select>
+
+                        <div class="o_tp_eq_search_box">
+                            <i class="oi" data-icon="search" aria-hidden="true"/>
+                            <input type="text" placeholder="Tìm số phiếu, thiết bị, lỗi báo, đơn vị xử lý…"
+                                   aria-label="Tìm kiếm phiếu sửa chữa"
+                                   t-att-value="this.state.filters.query"
+                                   t-on-input="(ev) => this.onSearchInput(ev)"/>
+                            <button t-if="this.state.filters.query" type="button" class="o_tp_eq_search_clear"
+                                    aria-label="Xóa từ khóa" t-on-click="() => this.clearSearch()">
+                                <i class="oi" data-icon="close" aria-hidden="true"/>
+                            </button>
+                        </div>
+
+                        <button t-if="this.hasFilters" type="button" class="btn btn-sm btn-outline-secondary"
+                                t-on-click="() => this.clearFilters()">Xóa lọc</button>
+                    </div>
+
+                    <div t-if="this.state.loading and !this.state.data" class="o_tp_eq_skeleton" role="status" aria-label="Đang tải phiếu sửa chữa"/>
+
+                    <div t-elif="this.state.data" class="o_tp_eq_table_card">
+                        <div t-if="!this.state.data.repair_rows.length" class="o_tp_eq_empty">
+                            <i class="oi" data-icon="build" aria-hidden="true"/>
+                            <h3 t-out="this.hasFilters ? 'Không có phiếu sửa chữa phù hợp' : 'Chưa có phiếu sửa chữa / bảo trì'"/>
+                            <p t-out="this.hasFilters ? 'Thử thay đổi trạng thái lọc hoặc xóa từ khóa tìm kiếm.' : 'Khi có thiết bị báo hỏng, bảo trì hoặc gửi bảo hành, phiếu sẽ được theo dõi tại đây.'"/>
+                            <button t-if="this.hasFilters" type="button" class="btn btn-outline-secondary btn-sm"
+                                    t-on-click="() => this.clearFilters()">Xóa bộ lọc</button>
+                            <button t-elif="this.state.data.can_create_repair" type="button" class="btn btn-primary btn-sm"
+                                    t-on-click="() => this.openNewRepair()">Ghi nhận sửa chữa</button>
+                        </div>
+                        <div t-else="" class="o_tp_eq_table_scroll">
+                            <table class="o_tp_eq_data_table">
+                                <thead>
+                                    <tr>
+                                        <th>Số phiếu</th>
+                                        <th>Thiết bị &amp; lỗi báo</th>
+                                        <th>Người báo</th>
+                                        <th>Đơn vị / xử lý</th>
+                                        <th>Tiếp nhận / Hẹn xong</th>
+                                        <th>Trạng thái</th>
+                                        <th>Kết quả &amp; chi phí</th>
+                                        <th>Thao tác</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr t-foreach="this.state.data.repair_rows" t-as="row" t-key="row.id">
+                                        <td>
+                                            <button type="button" class="o_tp_eq_link_btn"
+                                                    t-on-click="() => this.openRepairRow(row)"
+                                                    t-out="row.code"/>
+                                            <span class="o_tp_eq_cell_sub" t-out="row.kind_label"/>
+                                        </td>
+                                        <td>
+                                            <button t-if="row.equipment_id" type="button" class="o_tp_eq_link_btn"
+                                                    t-on-click="() => this.openEquipment(row.equipment_id)"
+                                                    t-out="row.equipment_label"/>
+                                            <div t-else="" class="fw-semibold" t-out="row.equipment_label"/>
+                                            <span class="o_tp_eq_cell_sub" t-out="row.symptom || row.name"/>
+                                        </td>
+                                        <td t-out="row.reporter"/>
+                                        <td t-out="row.handler"/>
+                                        <td>
+                                            <div t-out="row.report_date || '—'"/>
+                                            <span t-if="row.deadline" class="o_tp_eq_cell_sub">
+                                                Hẹn: <t t-out="row.deadline"/>
+                                            </span>
+                                            <span t-if="row.overdue" class="o_tp_eq_pill tone-danger mt-1">Quá hạn</span>
+                                        </td>
+                                        <td>
+                                            <span t-attf-class="o_tp_eq_pill tone-{{ this.repairStateTone(row.state) }}"
+                                                  t-out="row.state_label"/>
+                                        </td>
+                                        <td>
+                                            <div t-if="row.result_label" t-out="row.result_label"/>
+                                            <span t-if="row.state_after_label" class="o_tp_eq_cell_sub">
+                                                Sau sửa: <t t-out="row.state_after_label"/>
+                                            </span>
+                                            <span t-if="row.cost_display" class="o_tp_eq_cell_sub fw-semibold"
+                                                  t-out="row.cost_display"/>
+                                            <span t-if="!row.result_label and !row.cost_display" class="text-muted">Chưa hoàn tất</span>
+                                        </td>
+                                        <td>
+                                            <div class="o_tp_eq_row_btns">
+                                                <button t-if="row.can_start" type="button"
+                                                        class="btn btn-sm btn-primary"
+                                                        t-att-disabled="this.state.busyRepairId === row.id"
+                                                        t-on-click="() => this.startRepair(row)">
+                                                    <t t-out="this.state.busyRepairId === row.id ? 'Đang xử lý…' : 'Bắt đầu'"/>
+                                                </button>
+                                                <button type="button" class="btn btn-sm btn-outline-secondary"
+                                                        t-on-click="() => this.openRepairRow(row)">
+                                                    Chi tiết
+                                                </button>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </t>
+            </div>
+        </div>
+    </t>
+</templates>

@@ -2,7 +2,7 @@
 <templates xml:space="preserve">
     <t t-name="tp_equipment.HolderCell">
         <div class="tp_eq_holder_cell" t-att-title="this.tooltip">
-            <t t-if="this.employee">
+            <t t-if="this.employee and this.holderKind !== 'conflict'">
                 <img class="tp_eq_holder_avatar" t-att-src="this.avatarUrl" alt="" loading="lazy" width="32" height="32"/>
                 <div class="tp_eq_holder_text">
                     <span class="tp_eq_clamp tp_eq_holder_name" t-out="this.employee.display_name"/>
@@ -10,9 +10,14 @@
                         <t t-if="this.code" t-out="this.code"/>
                         <t t-else="">Chưa có mã NV</t>
                     </span>
-                    <span t-if="this.archived" class="tp_eq_archived_chip">Người đã nghỉ/cần thu hồi</span>
+                    <span t-if="this.archived" class="tp_eq_archived_chip">Đã nghỉ · cần thu hồi</span>
                 </div>
             </t>
+            <span t-elif="this.nonPersonBadge"
+                  t-attf-class="tp_eq_holder_badge {{this.nonPersonBadge.cls}}">
+                <i class="oi" t-att-data-icon="this.nonPersonBadge.icon" aria-hidden="true"/>
+                <span class="tp_eq_holder_badge_txt" t-out="this.nonPersonBadge.text"/>
+            </span>
             <span t-elif="this.props.emptyText" class="tp_eq_cell_empty" t-out="this.props.emptyText"/>
         </div>
     </t>
@@ -22,11 +27,20 @@
     </t>
     <t t-name="tp_equipment.DeviceCell">
         <div class="tp_eq_device_cell" t-att-title="this.meta ? this.name + ' · ' + this.meta : this.name">
-            <span class="tp_eq_clamp tp_eq_device_name" t-out="this.name"/>
-            <span t-if="this.meta or this.type" class="tp_eq_device_meta">
-                <span t-if="this.type" class="tp_eq_type_badge" t-out="this.type"/>
-                <t t-if="this.meta" t-out="this.meta"/>
-            </span>
+            <div t-if="this.thumbUrl" class="tp_eq_device_thumb" aria-hidden="true">
+                <img t-att-src="this.thumbUrl" alt="" loading="lazy"
+                     onerror="this.style.display='none'; this.nextElementSibling.style.display='grid'"/>
+                <span class="tp_eq_device_thumb_ico"><i class="oi" data-icon="devices"/></span>
+            </div>
+            <div class="tp_eq_device_body">
+                <button t-if="this.props.clickable" type="button" class="tp_eq_device_link"
+                        t-on-click="(ev) => this.openDetail(ev)" t-out="this.name"/>
+                <span t-else="" class="tp_eq_clamp tp_eq_device_name" t-out="this.name"/>
+                <span t-if="this.meta or this.type" class="tp_eq_device_meta">
+                    <span t-if="this.type" class="tp_eq_type_badge" t-out="this.type"/>
+                    <t t-if="this.meta" t-out="this.meta"/>
+                </span>
+            </div>
         </div>
     </t>
     <t t-name="tp_equipment.StatusCell">
@@ -42,7 +56,10 @@
                     <i class="oi" data-icon="more_vert" aria-hidden="true"/>
                 </button>
                 <t t-set-slot="content">
+                    <DropdownItem onSelected="() => this.run('action_tp_open_detail')">Xem chi tiết</DropdownItem>
                     <DropdownItem onSelected="() => this.run('action_tp_quick_edit')">Sửa thông tin</DropdownItem>
+                    <DropdownItem t-if="this.canReturnSecondary" onSelected="() => this.run('action_tp_quick_return')">Thu hồi về kho</DropdownItem>
+                    <DropdownItem t-if="this.isActive" onSelected="() => this.run('action_tp_new_request', { tp_request_kind: 'fault' })">Báo hỏng / sửa chữa</DropdownItem>
                     <DropdownItem onSelected="() => this.run('action_tp_open_moves')">Lịch sử bàn giao</DropdownItem>
                     <DropdownItem t-if="this.canVerify" onSelected="() => this.verify()">Xác nhận đã kiểm tra thực tế</DropdownItem>
                     <DropdownItem onSelected="() => this.run('action_tp_print_labels')">In nhãn QR</DropdownItem>

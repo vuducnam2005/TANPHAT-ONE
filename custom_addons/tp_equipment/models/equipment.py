@@ -28,6 +28,7 @@ from .common import (
     guard_native_mail,
     is_admin,
     lock_records,
+    notify_equipment_updated,
 )
 
 # Fields that only a move document (bàn giao / thu hồi / điều chuyển ...) may change once the
@@ -88,6 +89,8 @@ class MaintenanceEquipment(models.Model):
     tp_pending_move_id = fields.Many2one("tp.equipment.move", "Phiếu chờ bàn giao", compute="_compute_tp_pending_move")
     tp_move_count = fields.Integer("Số phiếu bàn giao", compute="_compute_tp_pending_move")
     tp_holder_text = fields.Char("Đang ở", compute="_compute_tp_holder_text")
+    tp_holder_kind = fields.Char("Loại người / nơi giữ", compute="_compute_tp_holder_kind")
+    tp_holder_display = fields.Char("Người / nơi đang giữ", compute="_compute_tp_holder_kind")
     # Not stored on purpose: an HR department change must never write equipment rows (and HR
     # officers have no equipment rights). The department is read from HR at display time.
     tp_current_department_id = fields.Many2one(
@@ -197,6 +200,9 @@ class MaintenanceEquipment(models.Model):
             [], ["name", "tp_employee_code"])
         employee_ids = [employee.id for employee in employees
                         if needle in fold_text(employee.name) or needle in fold_text(employee.tp_employee_code)]
+        departments = self.env["hr.department"].with_context(active_test=False).search_fetch([], ["name", "complete_name"])
+        dept_ids = [dept.id for dept in departments
+                    if needle in fold_text(dept.name) or needle in fold_text(dept.complete_name)]
         records = self.with_context(active_test=False).search_fetch(
             [], ["name", "tp_code", "serial_no", "model", "tp_brand"])
         equipment_ids = [record.id for record in records
@@ -205,9 +211,44 @@ class MaintenanceEquipment(models.Model):
         leaves = []
         if employee_ids:
             leaves.append(("tp_employee_id", "in", employee_ids))
+        if dept_ids:
+            leaves.append(("tp_current_department_id", "in", dept_ids))
         if equipment_ids:
             leaves.append(("id", "in", equipment_ids))
         return leaves
+
+    @api.depends("tp_lifecycle", "tp_custody", "tp_employee_id", "tp_holder_department_id", "tp_location_id",
+                 "tp_vendor_id")
+    def _compute_tp_holder_kind(self):
+        for equipment in self:
+            custody = equipment.tp_custody
+            if equipment.tp_lifecycle == "retired" or custody == "none":
+                equipment.tp_holder_kind = "none"
+                equipment.tp_holder_display = _("Ngừng quản lý")
+            elif custody in ("employee", "loan") and equipment.tp_employee_id:
+                equipment.tp_holder_kind = "employee"
+                equipment.tp_holder_display = equipment.tp_employee_id.display_name
+            elif custody == "department" and equipment.tp_holder_department_id:
+                equipment.tp_holder_kind = "shared"
+                equipment.tp_holder_display = _("Dùng chung · %s", equipment.tp_holder_department_id.name)
+            elif custody == "location" and equipment.tp_location_id:
+                equipment.tp_holder_kind = "location"
+                equipment.tp_holder_display = _("Vị trí · %s", equipment.tp_location_id.display_name)
+            elif custody == "stock":
+                if equipment.tp_employee_id:
+                    equipment.tp_holder_kind = "conflict"
+                    equipment.tp_holder_display = _("Cần rà soát · ghi kho nhưng còn %s", equipment.tp_employee_id.name)
+                else:
+                    equipment.tp_holder_kind = "stock"
+                    loc = equipment.tp_location_id.display_name if equipment.tp_location_id else ""
+                    equipment.tp_holder_display = _("Trong kho · %s", loc) if loc else _("Trong kho")
+            elif custody == "vendor":
+                equipment.tp_holder_kind = "vendor"
+                vendor = equipment.tp_vendor_id.display_name if equipment.tp_vendor_id else _("Đơn vị ngoài")
+                equipment.tp_holder_display = _("Đơn vị sửa · %s", vendor)
+            else:
+                equipment.tp_holder_kind = "unreconciled"
+                equipment.tp_holder_display = _("Chưa đối chiếu người giữ")
 
     @api.depends("tp_custody", "tp_employee_id", "tp_holder_department_id", "tp_location_id")
     def _compute_tp_current_department(self):
@@ -616,6 +657,7 @@ class MaintenanceEquipment(models.Model):
             equipment.with_context(**reg_ctx).write(reg_vals)
             equipment._tp_after_register()
             equipment.message_post(body=_("Đăng ký vào Kho thiết bị văn phòng."), subtype_xmlid="mail.mt_note")
+        notify_equipment_updated(self.env, kind="equipment", company_ids=self.company_id.ids)
         return True
 
     def _tp_after_register(self):
@@ -627,6 +669,7 @@ class MaintenanceEquipment(models.Model):
         check_admin(self.env, self)
         lock_records(self)
         self.write({"tp_verification": "verified", "tp_verified_date": fields.Date.context_today(self)})
+        notify_equipment_updated(self.env, kind="equipment", company_ids=self.company_id.ids)
         return True
 
     def action_tp_rotate_qr(self):

@@ -1,30 +1,34 @@
-// EQUIP-001 sidebar (ported from KD-UI-002). Every rule is scoped to body.o_tp_eq_shell (set only inside the office-equipment app)
-// or to .o_tp_eq_* elements, so other apps keep the native layout.
+// EQUIP-REDESIGN-001 — 5-item TPD Holding sidebar + Thiết lập kho footer popover.
+// Strictly scoped to body.o_tp_eq_shell and .o_tp_eq_* classes.
 
 $tp-eq-navy: #17324d;
 $tp-eq-navy-2: #22476a;
-$tp-eq-accent: #7fb3d5;
+$tp-eq-accent: #60a5fa;
+$tp-eq-accent-soft: #93c5fd;
 $tp-eq-ink: #dce6f0;
 $tp-eq-muted: #9fb3c8;
 
 body.o_tp_eq_shell {
-    --tp-eq-sb-w: 264px;
+    --tp-eq-sb-w: 244px;
     --tp-eq-ease: cubic-bezier(0.2, 0, 0, 1);
 
     .o_main_navbar .o_user_menu,
-    .o_main_navbar .o_mobile_menu_toggle {
+    .o_main_navbar .o_mobile_menu_toggle,
+    .o_main_navbar .o_menu_sections {
         display: none !important;
     }
 
-    .o_main_navbar .o_menu_sections {
-        display: none !important; // the sidebar replaces the equipment section menus
+    // Prevent navbar app name & breadcrumb collision on mobile (observed in BEFORE screenshot 10).
+    .o_main_navbar .o_menu_brand {
+        gap: 8px;
+        margin-right: 10px;
     }
 
     &:not(.o_tp_eq_mobile) {
         display: grid !important;
         grid-template-columns: var(--tp-eq-sb-w) minmax(0, 1fr);
         grid-template-rows: auto minmax(0, 1fr) auto;
-        transition: grid-template-columns 200ms var(--tp-eq-ease);
+        transition: grid-template-columns 180ms var(--tp-eq-ease);
 
         > .o_navbar {
             grid-column: 1 / -1;
@@ -59,7 +63,7 @@ body.o_tp_eq_shell {
     overflow: hidden;
     background: $tp-eq-navy;
     color: $tp-eq-ink;
-    border-right: 1px solid darken($tp-eq-navy, 4%);
+    border-right: 1px solid #10253a;
     font-size: 14px;
 
     &.is-hidden {
@@ -70,89 +74,76 @@ body.o_tp_eq_shell {
         position: fixed;
         inset: 0 auto 0 0;
         z-index: 1060;
-        width: 300px;
+        width: 288px;
         max-width: 86vw;
         box-shadow: 0 12px 40px rgba(8, 20, 33, 0.35);
-        animation: tp-eq-drawer-in 200ms var(--tp-eq-ease, ease-out);
+        animation: tp-eq-drawer-in 180ms var(--tp-eq-ease, ease-out);
     }
 
     .o_tp_eq_sb_head {
         display: flex;
         align-items: center;
         gap: 10px;
-        min-height: 56px;
-        padding: 10px 12px 10px 16px;
+        min-height: 60px;
+        padding: 12px 12px 12px 14px;
         border-bottom: 1px solid rgba(255, 255, 255, 0.08);
     }
+
     .o_tp_eq_sb_mark {
-        flex: 0 0 32px;
-        height: 32px;
+        flex: 0 0 34px;
+        height: 34px;
         display: grid;
         place-items: center;
-        border-radius: 8px;
-        background: $tp-eq-accent;
-        color: $tp-eq-navy;
+        border-radius: 9px;
+        background: #2563eb;
+        color: #ffffff;
         font-weight: 700;
-        font-size: 12px;
+        font-size: 12.5px;
         letter-spacing: 0.04em;
     }
-    .o_tp_eq_sb_title {
+
+    .o_tp_eq_sb_brand {
         flex: 1 1 auto;
-        font-weight: 600;
-        color: #fff;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        line-height: 1.2;
+    }
+
+    .o_tp_eq_sb_title {
+        font-weight: 700;
+        font-size: 14.5px;
+        color: #ffffff;
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
     }
+
+    .o_tp_eq_sb_subbrand {
+        font-size: 11.5px;
+        color: $tp-eq-muted;
+        letter-spacing: 0.02em;
+    }
+
     .o_tp_eq_sb_icon {
         flex: 0 0 auto;
-        width: 36px;
-        height: 36px;
+        width: 34px;
+        height: 34px;
         display: grid;
         place-items: center;
         border: 0;
         border-radius: 8px;
         background: transparent;
         color: $tp-eq-muted;
-        transition: background-color 150ms, color 150ms;
-        &:hover {
-            background: rgba(255, 255, 255, 0.08);
-            color: #fff;
-        }
-    }
+        transition: background-color 150ms ease, color 150ms ease;
 
-    .o_tp_eq_sb_search {
-        display: flex;
-        align-items: center;
-        gap: 6px;
-        margin: 12px 12px 4px;
-        padding: 0 6px 0 10px;
-        border-radius: 8px;
-        background: rgba(255, 255, 255, 0.07);
-        border: 1px solid transparent;
-        transition: border-color 150ms, background-color 150ms;
-        &:focus-within {
-            border-color: $tp-eq-accent;
-            background: rgba(255, 255, 255, 0.1);
+        &:hover {
+            background: rgba(255, 255, 255, 0.09);
+            color: #ffffff;
         }
-        > .oi {
-            color: $tp-eq-muted;
-        }
-        input {
-            flex: 1 1 auto;
-            min-width: 0;
-            height: 36px;
-            border: 0;
-            outline: 0;
-            background: transparent;
-            color: #fff;
-            &::placeholder {
-                color: $tp-eq-muted;
-            }
-        }
-        .o_tp_eq_sb_icon {
-            width: 28px;
-            height: 28px;
+        &:focus-visible {
+            outline: 2px solid $tp-eq-accent;
+            outline-offset: -2px;
         }
     }
 
@@ -160,153 +151,125 @@ body.o_tp_eq_shell {
         flex: 1 1 auto;
         overflow-y: auto;
         overscroll-behavior: contain;
-        padding: 8px 8px 12px;
+        padding: 12px 10px;
         scrollbar-width: thin;
         scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
     }
+
     ul {
         list-style: none;
         margin: 0;
         padding: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
     }
 
-    .o_tp_eq_sb_leaf,
-    .o_tp_eq_sb_group_btn {
+    .o_tp_eq_sb_leaf {
         position: relative;
         display: flex;
         align-items: center;
-        gap: 12px;
+        gap: 11px;
         width: 100%;
-        min-height: 40px;
-        padding: 8px 12px;
+        min-height: 44px;
+        padding: 9px 12px;
         border: 0;
-        border-radius: 8px;
+        border-radius: 9px;
         background: transparent;
         color: $tp-eq-ink;
         text-align: left;
         text-decoration: none;
+        font-weight: 500;
         line-height: 1.3;
-        transition: background-color 150ms, color 150ms;
+        transition: background-color 150ms ease, color 150ms ease;
+
         &:hover {
-            background: rgba(255, 255, 255, 0.07);
-            color: #fff;
+            background: rgba(255, 255, 255, 0.08);
+            color: #ffffff;
         }
         &:focus-visible {
             outline: 2px solid $tp-eq-accent;
             outline-offset: -2px;
         }
+
+        &.is-active {
+            background: $tp-eq-navy-2;
+            color: #ffffff;
+            font-weight: 600;
+            box-shadow: inset 3px 0 0 $tp-eq-accent;
+
+            .o_tp_eq_sb_ico {
+                color: $tp-eq-accent-soft;
+                opacity: 1;
+            }
+        }
     }
+
     .o_tp_eq_sb_ico {
         flex: 0 0 20px;
+        width: 20px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
         font-size: 20px;
         color: $tp-eq-muted;
-        transition: color 150ms;
+        opacity: 0.9;
+        transition: color 150ms ease;
     }
+
     .o_tp_eq_sb_label {
         flex: 1 1 auto;
         min-width: 0;
-        overflow-wrap: anywhere;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
     }
-    .o_tp_eq_sb_group_btn {
-        margin-top: 6px;
-        font-weight: 600;
-    }
-    .o_tp_eq_sb_chev {
+
+    .o_tp_eq_sb_badge {
         flex: 0 0 auto;
-        font-size: 18px;
-        color: $tp-eq-muted;
-        transition: transform 180ms var(--tp-eq-ease, ease);
-    }
-    .o_tp_eq_sb_group.is-open > .o_tp_eq_sb_group_btn .o_tp_eq_sb_chev {
-        transform: rotate(90deg);
-    }
-    .o_tp_eq_sb_group.has-active > .o_tp_eq_sb_group_btn {
-        color: #fff;
-        .o_tp_eq_sb_ico {
-            color: $tp-eq-accent;
-        }
-    }
-
-    // Collapsed submenus are visibility:hidden, so their links never take keyboard focus.
-    .o_tp_eq_sb_sub {
-        display: grid;
-        grid-template-rows: 0fr;
-        visibility: hidden;
-        transition: grid-template-rows 180ms var(--tp-eq-ease, ease), visibility 0s linear 180ms;
-        > ul {
-            min-height: 0;
-            overflow: hidden;
-        }
-        .o_tp_eq_sb_leaf {
-            min-height: 36px;
-            padding: 7px 12px 7px 44px;
-            font-size: 13.5px;
-            color: darken($tp-eq-ink, 6%);
-        }
-    }
-    .o_tp_eq_sb_group.is-open > .o_tp_eq_sb_sub {
-        grid-template-rows: 1fr;
-        visibility: visible;
-        transition: grid-template-rows 180ms var(--tp-eq-ease, ease), visibility 0s;
-    }
-
-    .o_tp_eq_sb_leaf.is-active {
-        background: $tp-eq-navy-2;
-        color: #fff;
-        font-weight: 600;
-        &::before {
-            content: "";
-            position: absolute;
-            left: 0;
-            top: 8px;
-            bottom: 8px;
-            width: 3px;
-            border-radius: 0 3px 3px 0;
-            background: $tp-eq-accent;
-        }
-        .o_tp_eq_sb_ico {
-            color: $tp-eq-accent;
-        }
-    }
-
-    .o_tp_eq_sb_empty {
-        margin: 16px 12px;
-        color: $tp-eq-muted;
+        min-width: 22px;
+        height: 20px;
+        padding: 0 6px;
+        border-radius: 999px;
+        background: #f59e0b;
+        color: #172554;
+        font-size: 11.5px;
+        font-weight: 700;
+        line-height: 20px;
+        text-align: center;
+        font-variant-numeric: tabular-nums;
     }
 
     .o_tp_eq_sb_foot {
-        padding: 8px;
+        padding: 10px;
         border-top: 1px solid rgba(255, 255, 255, 0.08);
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+
         .o-dropdown,
         .o_tp_eq_sb_prefs {
             width: 100%;
         }
     }
 
-    // Rail: icons only, labels kept for screen readers through title/aria.
+    // Collapsed rail mode: 68px icons + native title tooltip + compact corner badge
     &.is-rail {
         .o_tp_eq_sb_head {
             flex-direction: column;
             padding: 10px 0;
             gap: 6px;
         }
-        .o_tp_eq_sb_title,
-        .o_tp_eq_sb_label,
-        .o_tp_eq_sb_chev,
-        .o_tp_eq_sb_sub {
+        .o_tp_eq_sb_brand {
             display: none;
         }
         .o_tp_eq_sb_nav {
-            padding: 8px 10px;
+            padding: 10px 10px;
         }
-        .o_tp_eq_sb_leaf,
-        .o_tp_eq_sb_group_btn {
+        .o_tp_eq_sb_leaf {
             justify-content: center;
             padding: 10px 0;
             gap: 0;
-        }
-        .o_tp_eq_sb_group.has-active > .o_tp_eq_sb_group_btn {
-            background: $tp-eq-navy-2;
         }
         .o_tp_eq_sb_label {
             position: absolute;
@@ -314,7 +277,16 @@ body.o_tp_eq_shell {
             height: 1px;
             overflow: hidden;
             clip-path: inset(50%);
-            display: block;
+        }
+        .o_tp_eq_sb_badge {
+            position: absolute;
+            top: 4px;
+            right: 4px;
+            min-width: 16px;
+            height: 16px;
+            padding: 0 4px;
+            font-size: 10px;
+            line-height: 16px;
         }
     }
 }
@@ -324,7 +296,7 @@ body.o_tp_eq_shell {
     inset: 0;
     z-index: 1055;
     background: rgba(8, 20, 33, 0.45);
-    animation: tp-eq-fade-in 200ms ease-out;
+    animation: tp-eq-fade-in 180ms ease-out;
 }
 
 .o_tp_eq_mobilebar {
@@ -332,64 +304,95 @@ body.o_tp_eq_shell {
     align-items: center;
     gap: 12px;
     min-height: 48px;
-    padding: 4px 12px;
+    padding: 6px 12px;
     background: $tp-eq-navy;
-    color: #fff;
+    color: #ffffff;
+
     .o_tp_eq_menu_toggle {
         display: inline-flex;
         align-items: center;
-        gap: 8px;
-        min-height: 40px;
+        gap: 6px;
+        min-height: 36px;
         padding: 0 12px;
         border: 1px solid rgba(255, 255, 255, 0.25);
         border-radius: 8px;
         background: transparent;
-        color: #fff;
+        color: #ffffff;
         font-weight: 600;
+        font-size: 13.5px;
+
         &:focus-visible {
             outline: 2px solid $tp-eq-accent;
             outline-offset: 2px;
         }
     }
+
     .o_tp_eq_mobilebar_title {
         min-width: 0;
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
+        font-weight: 600;
         color: $tp-eq-ink;
     }
 }
 
+.o_tp_eq_config_popover {
+    width: 288px;
+    max-width: calc(100vw - 24px);
+    padding: 6px 0;
+
+    .o_tp_eq_cfg_header {
+        padding: 6px 14px 4px;
+        font-size: 11px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        color: #64748b;
+    }
+
+    .dropdown-item {
+        display: flex;
+        align-items: center;
+        min-height: 36px;
+        padding: 6px 14px;
+        font-size: 13.5px;
+        color: #1e293b;
+    }
+}
+
 .o_tp_eq_prefs {
-    width: 300px;
-    max-width: calc(100vw - 32px);
-    padding: 8px 14px 10px;
+    padding: 8px 14px 6px;
+
     fieldset {
-        margin: 0 0 12px;
+        margin: 0 0 10px;
     }
     legend,
     .o_tp_eq_prefs_title {
-        font-size: 12px;
-        font-weight: 600;
+        font-size: 11.5px;
+        font-weight: 700;
         text-transform: uppercase;
         letter-spacing: 0.04em;
-        color: #52677d;
+        color: #64748b;
         margin-bottom: 6px;
     }
     .o_tp_eq_prefs_title {
-        font-size: 14px;
+        font-size: 13px;
         text-transform: none;
         letter-spacing: 0;
-        color: #102a43;
+        color: #0f172a;
     }
     .o_tp_eq_prefs_check {
         display: flex;
         gap: 8px;
         align-items: center;
-        margin-bottom: 8px;
+        margin-bottom: 6px;
+        font-size: 13px;
+        color: #334155;
     }
     .o_tp_eq_prefs_reset {
-        padding-left: 0;
+        padding: 2px 0;
+        font-size: 12.5px;
     }
     .o_tp_eq_seg {
         display: flex;
@@ -398,42 +401,78 @@ body.o_tp_eq_shell {
             flex: 1 1 0;
             padding: 4px 8px;
             line-height: 1.25;
+            font-size: 13px;
         }
     }
-    .o_tp_eq_prefs_note {
-        margin: 4px 0 0;
-        font-size: 12px;
-        color: #52677d;
-    }
 }
+
 .o_tp_eq_seg {
     display: inline-flex;
     padding: 3px;
     border-radius: 8px;
     background: #eef2f6;
+
     button {
-        min-height: 32px;
-        padding: 0 12px;
+        min-height: 30px;
+        padding: 0 10px;
         border: 0;
         border-radius: 6px;
         background: transparent;
         color: #334e68;
-        transition: background-color 150ms, box-shadow 150ms;
+        transition: background-color 150ms ease, box-shadow 150ms ease;
+
         &.is-on {
-            background: #fff;
-            color: #102a43;
+            background: #ffffff;
+            color: #0f172a;
             font-weight: 600;
-            box-shadow: 0 1px 2px rgba(16, 42, 67, 0.15);
+            box-shadow: 0 1px 2px rgba(15, 23, 42, 0.14);
         }
         &:focus-visible {
-            outline: 2px solid #255f85;
+            outline: 2px solid #1766c0;
+        }
+    }
+}
+
+.o_tp_eq_rem_dialog {
+    .o_tp_eq_rem_intro {
+        font-size: 13.5px;
+        color: #475569;
+        margin-bottom: 14px;
+    }
+    .o_tp_eq_rem_switch {
+        display: flex;
+        align-items: flex-start;
+        gap: 10px;
+        font-size: 14px;
+        color: #0f172a;
+        cursor: pointer;
+
+        input {
+            margin-top: 3px;
+        }
+    }
+    .o_tp_eq_rem_grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+        gap: 14px;
+        margin-top: 14px;
+    }
+    .o_tp_eq_rem_field {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+
+        label {
+            font-size: 13.5px;
+            font-weight: 600;
+            color: #1e293b;
         }
     }
 }
 
 @keyframes tp-eq-drawer-in {
     from {
-        transform: translateX(-24px);
+        transform: translateX(-20px);
         opacity: 0;
     }
 }
@@ -454,74 +493,4 @@ body.o_tp_eq_reduce_motion,
 body.o_tp_eq_reduce_motion * {
     transition-duration: 0s !important;
     animation-duration: 0s !important;
-}
-
-/* EQUIP-UI-001 sidebar refinements: crisp 4-item hierarchy + collapsible admin section */
-.o_tp_eq_sidebar {
-    .o_tp_eq_sb_nav > ul > li > .o_tp_eq_sb_leaf {
-        padding-left: 12px;
-        gap: 10px;
-        font-weight: 500;
-        border-radius: 8px;
-        margin: 2px 0;
-        transition: background-color 160ms ease, color 160ms ease, transform 160ms ease;
-
-        .o_tp_eq_sb_ico {
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            width: 20px;
-            opacity: 0.85;
-            flex-shrink: 0;
-        }
-
-        &:hover {
-            background: rgba(255, 255, 255, 0.08);
-        }
-
-        &.is-active {
-            background: linear-gradient(90deg, rgba(37, 99, 235, 0.35), rgba(37, 99, 235, 0.16));
-            box-shadow: inset 3px 0 0 #60a5fa;
-            color: #ffffff;
-            font-weight: 600;
-
-            .o_tp_eq_sb_ico {
-                opacity: 1;
-                color: #93c5fd;
-            }
-        }
-    }
-
-    .o_tp_eq_sb_nav > ul > li > .o_tp_eq_sb_group {
-        margin-top: 14px;
-        padding-top: 12px;
-        border-top: 1px solid rgba(148, 163, 184, 0.22);
-
-        .o_tp_eq_sb_group_btn {
-            border-radius: 8px;
-            font-size: 13px;
-            color: rgba(226, 232, 240, 0.85);
-            transition: background-color 160ms ease;
-
-            &:hover {
-                background: rgba(255, 255, 255, 0.07);
-            }
-        }
-
-        .o_tp_eq_sb_sub {
-            max-height: 360px;
-            overflow-y: auto;
-            padding-top: 4px;
-        }
-    }
-}
-
-.o_tp_eq_reduce_motion .o_tp_eq_sidebar * {
-    transition: none !important;
-}
-
-@media (prefers-reduced-motion: reduce) {
-    .o_tp_eq_sidebar * {
-        transition: none !important;
-    }
 }

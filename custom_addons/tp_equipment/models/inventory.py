@@ -14,7 +14,7 @@ from markupsafe import Markup, escape
 from odoo import _, api, fields, models
 from odoo.exceptions import UserError, ValidationError
 
-from .common import CUSTODY, INTERNAL, TECH_STATE, check_admin, lock_records
+from .common import CUSTODY, INTERNAL, TECH_STATE, check_admin, lock_records, notify_equipment_updated
 
 INVENTORY_STATES = [
     ("draft", "Nháp"),
@@ -200,7 +200,93 @@ class TpEquipmentInventory(models.Model):
                 "state": "counting", "snapshot_date": fields.Datetime.now()})
             inventory.message_post(body=_("Bắt đầu kiểm kê: chụp sổ %s thiết bị.", len(equipments)),
                                    subtype_xmlid="mail.mt_note")
+        notify_equipment_updated(self.env, kind="inventory", company_ids=self.company_id.ids)
         return True
+
+    @api.model
+    def tp_scan_inventory_code(self, inventory_id, raw_value):
+        """Server-authoritative QR/code scan for an active counting session (deduplicated on rescan).
+
+        Never modifies equipment master records; only updates/appends the inventory line and stamps
+        counted_by_id / counted_date.
+        """
+        check_admin(self.env)
+        inventory = self.browse(int(inventory_id or 0)).exists()
+        if not inventory:
+            return {"status": "error", "message": _("Kỳ kiểm kê không tồn tại.")}
+        lock_records(inventory)
+        if inventory.state != "counting":
+            return {"status": "error", "message": _("Kỳ kiểm kê chưa bắt đầu hoặc đã chốt.")}
+        value = (raw_value or "").strip()
+        if not value:
+            return {"status": "error", "message": _("Quét hoặc nhập mã QR / mã thiết bị / serial.")}
+        found = self.env["maintenance.equipment"].tp_scan_lookup(value)
+        if found.get("error"):
+            return {"status": "not_found", "message": found["error"]}
+        equipment = self.env["maintenance.equipment"].with_context(active_test=False).browse(found["id"]).exists()
+        if not equipment or equipment.company_id != inventory.company_id:
+            return {"status": "not_found", "message": _("Thiết bị không thuộc công ty của kỳ kiểm kê.")}
+        line = inventory.line_ids.filtered(lambda row: row.equipment_id.id == equipment.id)[:1]
+        if line:
+            if line.count_state == "found":
+                return {
+                    "status": "already_counted",
+                    "line_id": line.id,
+                    "equipment_id": equipment.id,
+                    "equipment_name": equipment.display_name,
+                    "is_extra": bool(line.is_extra),
+                    "message": _("%s đã được ghi nhận Có mặt trước đó (không nhân đôi kết quả).", equipment.display_name),
+                }
+            vals = {"count_state": "found"}
+            if not line.actual_custody and line.expected_custody in dict(COUNT_CUSTODY):
+                vals.update({
+                    "actual_custody": line.expected_custody,
+                    "actual_employee_id": line.expected_employee_id.id,
+                    "actual_department_id": line.expected_department_id.id,
+                    "actual_location_id": line.expected_location_id.id,
+                })
+            if not line.actual_state and line.expected_state in dict(ACTUAL_STATE):
+                vals["actual_state"] = line.expected_state
+            line.write(vals)
+            notify_equipment_updated(self.env, kind="inventory", company_ids=[inventory.company_id.id])
+            return {
+                "status": "counted",
+                "line_id": line.id,
+                "equipment_id": equipment.id,
+                "equipment_name": equipment.display_name,
+                "is_extra": bool(line.is_extra),
+                "message": _("Đã ghi nhận Có mặt: %s.", equipment.display_name),
+            }
+        if equipment.tp_lifecycle != "active":
+            lifecycle_lbl = dict(equipment._fields["tp_lifecycle"].selection).get(equipment.tp_lifecycle, "")
+            return {
+                "status": "warning",
+                "equipment_id": equipment.id,
+                "equipment_name": equipment.display_name,
+                "message": _("%s đang ở trạng thái %s; vui lòng ghi chú riêng trên kỳ kiểm kê nếu thấy thực tế.",
+                             equipment.display_name, lifecycle_lbl),
+            }
+        vals = dict(self._tp_expected_vals(equipment), inventory_id=inventory.id, is_extra=True, count_state="found")
+        if vals.get("expected_custody") in dict(COUNT_CUSTODY):
+            vals.update({
+                "actual_custody": vals["expected_custody"],
+                "actual_employee_id": vals["expected_employee_id"],
+                "actual_department_id": vals["expected_department_id"],
+                "actual_location_id": vals["expected_location_id"],
+            })
+        if vals.get("expected_state") in dict(ACTUAL_STATE):
+            vals["actual_state"] = vals["expected_state"]
+        new_line = self.env["tp.equipment.inventory.line"].with_context(tp_inventory_internal=INTERNAL).create(vals)
+        new_line._tp_stamp()
+        notify_equipment_updated(self.env, kind="inventory", company_ids=[inventory.company_id.id])
+        return {
+            "status": "extra_added",
+            "line_id": new_line.id,
+            "equipment_id": equipment.id,
+            "equipment_name": equipment.display_name,
+            "is_extra": True,
+            "message": _("Thiết bị ngoài phạm vi chụp sổ: đã thêm %s vào mục Thừa / ngoài danh sách.", equipment.display_name),
+        }
 
     def _compute_scan_input(self):
         for inventory in self:
@@ -270,6 +356,7 @@ class TpEquipmentInventory(models.Model):
                 found=inventory.found_count, missing=inventory.missing_count, pending=inventory.pending_count,
                 extra=inventory.extra_count, wrong=inventory.wrong_place_count, diff=inventory.state_diff_count),
                 subtype_xmlid="mail.mt_note")
+        notify_equipment_updated(self.env, kind="inventory", company_ids=self.company_id.ids)
         return True
 
     def action_open_cancel(self):
@@ -378,6 +465,9 @@ class TpEquipmentInventoryLine(models.Model):
     actual_meter = fields.Integer("Chỉ số đếm")
     actual_text = fields.Char("Thực tế", compute="_compute_texts")
     note = fields.Char("Ghi chú")
+    evidence_image = fields.Image("Ảnh bằng chứng", max_width=1280, max_height=1280,
+                                  help="Ảnh chụp thực tế thiết bị / vị trí khi kiểm kê.")
+    evidence_note = fields.Char("Mô tả bằng chứng")
     counted_date = fields.Datetime("Đếm lúc", readonly=True)
     counted_by_id = fields.Many2one("res.users", "Người ghi", readonly=True)
 
@@ -543,7 +633,7 @@ class TpEquipmentInventoryLine(models.Model):
         result = super().write(vals)
         if self.env.context.get("tp_inventory_internal") is not INTERNAL and \
                 {"count_state", "actual_custody", "actual_employee_id", "actual_department_id",
-                 "actual_location_id", "actual_state", "actual_meter"} & set(vals):
+                 "actual_location_id", "actual_state", "actual_meter", "evidence_image", "evidence_note"} & set(vals):
             self._tp_stamp()
         return result
 

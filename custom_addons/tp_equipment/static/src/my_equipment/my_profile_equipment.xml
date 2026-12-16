@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+    <t t-inherit="tp_hr_workspace.MyProfile" t-inherit-mode="extension">
+        <xpath expr="//div[@class='tab-content']" position="inside">
+            <div t-if="this.state.activeTab === 'equipment'" class="tab-pane active show o_tp_eq_my_tab">
+                <section class="o_tp_hr_card">
+                    <div class="o_tp_hr_card_title justify-content-between flex-wrap gap-2">
+                        <span>
+                            <i class="oi" data-icon="devices" aria-hidden="true"/>
+                            Thiết bị bạn đang giữ (<t t-out="this.myEquipmentItems.length"/>)
+                        </span>
+                        <div t-if="this.canOpenEquipmentRequest" class="d-flex flex-wrap gap-2">
+                            <button type="button" class="btn btn-sm btn-outline-primary"
+                                    t-on-click="() => this.openEquipmentRequestCatalog()">
+                                Báo hỏng / đổi / trả thiết bị
+                            </button>
+                        </div>
+                    </div>
+                    <div class="p-3">
+                        <div t-if="!this.myEquipmentItems.length" class="p-3 bg-light rounded">
+                            <div class="fw-semibold mb-1">Hiện bạn chưa được bàn giao thiết bị nào</div>
+                            <p class="mb-0 small text-muted">
+                                Khi Kho thiết bị hoàn tất phiếu bàn giao cho bạn, danh sách máy và cấu hình sẽ hiển thị tại đây.
+                            </p>
+                        </div>
+                        <div t-else="" class="o_tp_eq_my_grid">
+                            <article t-foreach="this.myEquipmentItems" t-as="eq" t-key="eq.id" class="o_tp_eq_my_card">
+                                <div class="d-flex align-items-center justify-content-between gap-2">
+                                    <span class="o_tp_eq_my_code" t-out="eq.code || ('TB #' + eq.id)"/>
+                                    <span class="badge text-bg-light border" t-out="eq.custody_label"/>
+                                </div>
+                                <div class="o_tp_eq_my_name" t-out="eq.name"/>
+                                <div class="o_tp_eq_my_meta">
+                                    <span t-if="eq.category_name">Phân loại: <strong t-out="eq.category_name"/></span>
+                                    <span t-if="eq.brand_model">Hãng / Model: <t t-out="eq.brand_model"/></span>
+                                    <span t-if="eq.short_config">Cấu hình: <t t-out="eq.short_config"/></span>
+                                    <span t-if="eq.technical_state_label">Tình trạng kỹ thuật: <t t-out="eq.technical_state_label"/></span>
+                                    <span t-if="eq.received_date">
+                                        Ngày nhận: <t t-out="eq.received_date"/>
+                                        <t t-if="eq.handover_code"> (<t t-out="eq.handover_code"/>)</t>
+                                    </span>
+                                </div>
+                            </article>
+                        </div>
+                    </div>
+                </section>
+
+                <section t-if="this.canOpenEquipmentRequest" class="o_tp_hr_card">
+                    <div class="o_tp_hr_card_title justify-content-between">
+                        <span>
+                            <i class="oi" data-icon="assignment" aria-hidden="true"/>
+                            Yêu cầu thiết bị gần đây của bạn
+                        </span>
+                    </div>
+                    <div class="p-3">
+                        <div t-if="!this.myEquipmentRequests.length" class="text-muted small">
+                            Bạn chưa gửi yêu cầu thiết bị nào qua hệ thống Request.
+                        </div>
+                        <div t-else="" class="table-responsive">
+                            <table class="table table-hover align-middle mb-0">
+                                <thead>
+                                    <tr>
+                                        <th>Mã yêu cầu</th>
+                                        <th>Loại</th>
+                                        <th>Tiêu đề</th>
+                                        <th>Ngày gửi</th>
+                                        <th>Trạng thái</th>
+                                        <th>Thao tác</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr t-foreach="this.myEquipmentRequests" t-as="req" t-key="req.id">
+                                        <td class="fw-semibold" t-out="req.code"/>
+                                        <td t-out="req.kind_label"/>
+                                        <td t-out="req.title"/>
+                                        <td t-out="req.date || '—'"/>
+                                        <td>
+                                            <span t-out="req.approval_label"/>
+                                            <span t-if="req.execution_label" class="small text-muted d-block" t-out="req.execution_label"/>
+                                        </td>
+                                        <td>
+                                            <button type="button" class="btn btn-sm btn-outline-primary"
+                                                    t-on-click="() => this.openMyEquipmentRequest(req.id)">
+                                                Xem
+                                            </button>
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                        <p class="o_tp_hr_note mb-0 mt-2">
+                            Dữ liệu đồng bộ trực tiếp từ hồ sơ bàn giao của bạn. Mọi đề nghị cấp mới, đổi máy, báo hỏng hoặc trả thiết bị được thực hiện theo quy trình phê duyệt của Request.
+                        </p>
+                    </div>
+                </section>
+            </div>
+        </xpath>
+    </t>
+</templates>

@@ -37,7 +37,6 @@
                 <span>Thu gọn thanh bên trên màn hình rộng</span>
             </label>
             <button type="button" class="btn btn-link o_tp_eq_prefs_reset" t-on-click="this.reset">Khôi phục mặc định</button>
-            <p class="o_tp_eq_prefs_note">Chỉ đổi cách hiển thị trên trình duyệt này; không đổi dữ liệu hoặc quyền.</p>
         </div>
     </t>
 
@@ -49,7 +48,7 @@
                         t-att-aria-expanded="(this.state.drawer) ? 'true' : 'false'"
                         t-on-click="this.openDrawer">
                     <i class="oi" data-icon="menu" aria-hidden="true"/>
-                    <span>Menu Kho thiết bị</span>
+                    <span>Menu</span>
                 </button>
                 <span class="o_tp_eq_mobilebar_title" t-out="this.activeLabel()"/>
             </div>
@@ -63,12 +62,15 @@
                    }"
                    t-att-role="this.state.drawer ? 'dialog' : null"
                    t-att-aria-modal="this.state.drawer ? 'true' : null"
-                   aria-label="Điều hướng Kho thiết bị văn phòng"
+                   aria-label="Điều hướng Kho thiết bị"
                    t-ref="this.panel"
                    t-on-keydown="this.onKeydown">
                 <div class="o_tp_eq_sb_head">
                     <span class="o_tp_eq_sb_mark" aria-hidden="true">TB</span>
-                    <span class="o_tp_eq_sb_title">Kho thiết bị văn phòng</span>
+                    <div class="o_tp_eq_sb_brand">
+                        <span class="o_tp_eq_sb_title">Kho thiết bị</span>
+                        <span class="o_tp_eq_sb_subbrand">TPD Holding</span>
+                    </div>
                     <button t-if="this.state.drawer" type="button" class="o_tp_eq_sb_icon o_tp_eq_sb_close"
                             title="Đóng menu" aria-label="Đóng menu" t-on-click="this.closeDrawer">
                         <i class="oi" data-icon="close" aria-hidden="true"/>
@@ -85,71 +87,66 @@
                     </button>
                 </div>
 
-                <div t-if="!this.rail()" class="o_tp_eq_sb_search" role="search">
-                    <i class="oi" data-icon="search" aria-hidden="true"/>
-                    <input type="text" placeholder="Tìm chức năng…" aria-label="Tìm chức năng Kho thiết bị"
-                           autocomplete="off" spellcheck="false"
-                           t-att-value="this.state.query" t-ref="this.search"
-                           t-on-input="this.onSearchInput"/>
-                    <button t-if="this.state.query" type="button" class="o_tp_eq_sb_icon"
-                            title="Xóa tìm kiếm" aria-label="Xóa tìm kiếm" t-on-click="this.clearSearch">
-                        <i class="oi" data-icon="close_small" aria-hidden="true"/>
-                    </button>
-                </div>
-
-                <nav class="o_tp_eq_sb_nav" aria-label="Chức năng Kho thiết bị">
+                <nav class="o_tp_eq_sb_nav" aria-label="5 mục chính Kho thiết bị">
                     <ul class="o_tp_eq_sb_list">
-                        <t t-foreach="this.visible()" t-as="entry" t-key="entry.id">
-                            <li t-if="entry.type === 'leaf'">
-                                <a class="o_tp_eq_sb_leaf o_tp_eq_sb_root"
-                                   t-att-class="{'is-active': entry.id === this.state.active}"
-                                   t-att-href="this.href(entry.leaf)"
-                                   t-att-title="this.rail() ? entry.name : null"
-                                   t-att-aria-current="entry.id === this.state.active ? 'page' : null"
-                                   t-on-click="(ev) => this.onLeafClick(ev, entry.leaf)">
-                                    <i class="oi o_tp_eq_sb_ico" t-att-data-icon="entry.icon" aria-hidden="true"/>
-                                    <span class="o_tp_eq_sb_label" t-out="entry.name"/>
-                                </a>
-                            </li>
-                            <li t-else="" class="o_tp_eq_sb_group"
-                                t-att-class="{'is-open': this.isOpen(entry) and !this.rail(), 'has-active': this.isGroupActive(entry)}">
-                                <button type="button" class="o_tp_eq_sb_group_btn"
-                                        t-att-aria-expanded="(this.isOpen(entry) and !this.rail()) ? 'true' : 'false'"
-                                        t-att-aria-controls="'tp_eq_g_' + entry.id"
-                                        t-att-title="this.rail() ? entry.name : null"
-                                        t-on-click="() => this.onGroupClick(entry)">
-                                    <i class="oi o_tp_eq_sb_ico" t-att-data-icon="entry.icon" aria-hidden="true"/>
-                                    <span class="o_tp_eq_sb_label" t-out="entry.name"/>
-                                    <i class="oi o_tp_eq_sb_chev" data-icon="chevron_forward" aria-hidden="true"/>
-                                </button>
-                                <div class="o_tp_eq_sb_sub" t-att-id="'tp_eq_g_' + entry.id">
-                                    <ul>
-                                        <li t-foreach="entry.leaves" t-as="leaf" t-key="leaf.id">
-                                            <a class="o_tp_eq_sb_leaf"
-                                               t-att-class="{'is-active': leaf.id === this.state.active}"
-                                               t-att-href="this.href(leaf)"
-                                               t-att-aria-current="leaf.id === this.state.active ? 'page' : null"
-                                               t-on-click="(ev) => this.onLeafClick(ev, leaf)">
-                                                <span class="o_tp_eq_sb_label" t-out="leaf.name"/>
-                                            </a>
-                                        </li>
-                                    </ul>
-                                </div>
-                            </li>
-                        </t>
+                        <li t-foreach="this.leaves()" t-as="entry" t-key="entry.id">
+                            <a class="o_tp_eq_sb_leaf o_tp_eq_sb_root"
+                               t-att-class="{'is-active': entry.id === this.state.active}"
+                               t-att-href="this.href(entry.leaf)"
+                               t-att-title="this.rail() ? (this.badgeFor(entry) ? entry.name + ' (' + this.badgeFor(entry) + ')' : entry.name) : null"
+                               t-att-data-menu-xmlid="entry.xmlid"
+                               t-att-aria-current="entry.id === this.state.active ? 'page' : null"
+                               t-on-click="(ev) => this.onLeafClick(ev, entry)">
+                                <i class="oi o_tp_eq_sb_ico" t-att-data-icon="entry.icon" aria-hidden="true"/>
+                                <span class="o_tp_eq_sb_label" t-out="entry.name"/>
+                                <span t-if="this.badgeFor(entry) > 0"
+                                      class="o_tp_eq_sb_badge"
+                                      t-att-title="this.badgeTitle(entry)"
+                                      t-out="this.badgeFor(entry) > 99 ? '99+' : this.badgeFor(entry)"/>
+                            </a>
+                        </li>
                     </ul>
-                    <p t-if="!this.visible().length" class="o_tp_eq_sb_empty" role="status">Không tìm thấy chức năng phù hợp.</p>
                 </nav>
 
                 <div class="o_tp_eq_sb_foot">
                     <TpUserAccountMenu collapsed="this.rail()" onBeforeOpenProfile="() => this.closeDrawer()" onBeforeLogout="() => this.closeDrawer()"/>
-                    <Dropdown position="'top-start'" menuClass="'o_tp_eq_prefs_menu'">
-                        <button type="button" class="o_tp_eq_sb_leaf o_tp_eq_sb_prefs" title="Tùy chọn hiển thị">
-                            <i class="oi o_tp_eq_sb_ico" data-icon="settings" aria-hidden="true"/>
-                            <span class="o_tp_eq_sb_label">Tùy chọn hiển thị</span>
+                    <Dropdown position="'top-start'" menuClass="'o_tp_eq_config_menu'">
+                        <button type="button" class="o_tp_eq_sb_leaf o_tp_eq_sb_prefs"
+                                t-att-title="this.state.canConfig ? 'Thiết lập kho' : 'Tùy chọn hiển thị'"
+                                data-testid="tp-eq-settings-btn">
+                            <i class="oi o_tp_eq_sb_ico" data-icon="tune" aria-hidden="true"/>
+                            <span class="o_tp_eq_sb_label" t-out="this.state.canConfig ? 'Thiết lập kho' : 'Tùy chọn hiển thị'"/>
                         </button>
                         <t t-set-slot="content">
-                            <TpEquipmentPrefs/>
+                            <div class="o_tp_eq_config_popover">
+                                <t t-if="this.state.canConfig">
+                                    <div class="o_tp_eq_cfg_header">Thiết lập kho</div>
+                                    <DropdownItem onSelected="() => this.openConfigAction('tp_equipment.action_category')">
+                                        <i class="oi me-2" data-icon="category" aria-hidden="true"/>Phân loại thiết bị
+                                    </DropdownItem>
+                                    <DropdownItem onSelected="() => this.openConfigAction('tp_equipment.action_location')">
+                                        <i class="oi me-2" data-icon="location_on" aria-hidden="true"/>Vị trí lưu giữ
+                                    </DropdownItem>
+                                    <DropdownItem onSelected="() => this.openReminderConfig()">
+                                        <i class="oi me-2" data-icon="notifications_active" aria-hidden="true"/>Cấu hình nhắc việc
+                                    </DropdownItem>
+                                    <t t-if="this.state.canImport">
+                                        <div class="dropdown-divider"/>
+                                        <div class="o_tp_eq_cfg_header">Dữ liệu nguồn</div>
+                                        <DropdownItem onSelected="() => this.openConfigAction('tp_equipment.action_import')">
+                                            <i class="oi me-2" data-icon="upload_file" aria-hidden="true"/>Import Excel có xem trước
+                                        </DropdownItem>
+                                        <DropdownItem onSelected="() => this.openConfigAction('tp_equipment.action_import_alias')">
+                                            <i class="oi me-2" data-icon="link" aria-hidden="true"/>Ánh xạ tên nguồn
+                                        </DropdownItem>
+                                    </t>
+                                    <DropdownItem onSelected="() => this.openConfigAction('tp_equipment.action_scan')">
+                                        <i class="oi me-2" data-icon="qr_code_scanner" aria-hidden="true"/>Quét mã QR thiết bị
+                                    </DropdownItem>
+                                    <div class="dropdown-divider"/>
+                                </t>
+                                <TpEquipmentPrefs/>
+                            </div>
                         </t>
                     </Dropdown>
                 </div>

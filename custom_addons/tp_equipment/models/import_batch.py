@@ -9,6 +9,7 @@ import unicodedata
 import zipfile
 from datetime import date, datetime
 
+from markupsafe import Markup, escape
 from openpyxl import load_workbook
 
 from odoo import _, api, fields, models
@@ -106,6 +107,11 @@ class EquipmentImportBatch(models.Model):
                              string='Trạng thái', default='draft', required=True, readonly=True, copy=False)
     proposal_title = fields.Char('Tiêu đề đề xuất xác nhận', help='Dùng cho hồ sơ đề xuất tạo từ nguồn; trống thì lấy tên đợt.')
     pending_count = fields.Integer('Dòng còn chờ', compute='_compute_pending_count')
+    total_line_count = fields.Integer('Tổng dòng đọc', compute='_compute_pending_count')
+    valid_ready_count = fields.Integer('Hợp lệ / sẵn sàng', compute='_compute_pending_count')
+    duplicate_suspect_count = fields.Integer('Nghi trùng', compute='_compute_pending_count')
+    applied_count = fields.Integer('Đã áp dụng', compute='_compute_pending_count')
+    preview_summary_html = fields.Html('Tổng hợp xem trước', compute='_compute_pending_count', sanitize=False)
     line_ids = fields.One2many('tp.equipment.import.line', 'batch_id', 'Mọi dòng nguồn')
     column_ids = fields.One2many('tp.equipment.import.column', 'batch_id', 'Ánh xạ cột')
     proposal_id = fields.Many2one('tp.equipment.proposal', 'Đề xuất đã tạo', readonly=True, ondelete='restrict', copy=False)
@@ -117,10 +123,58 @@ class EquipmentImportBatch(models.Model):
 
     _source_unique = models.Constraint('UNIQUE(company_id, kind, file_hash)', 'Nguồn này đã có đợt nhập. Mở lại đợt hiện có để tiếp tục.')
 
-    @api.depends('line_ids.disposition', 'line_ids.equipment_id', 'line_ids.proposal_line_id')
+    @api.depends('line_ids.disposition', 'line_ids.equipment_id', 'line_ids.proposal_line_id',
+                 'line_ids.applied', 'line_ids.mapping_confirmed', 'line_ids.identity_resolution',
+                 'line_ids.match_equipment_id', 'line_ids.match_proposal_line_id', 'line_ids.resolution_note')
     def _compute_pending_count(self):
         for batch in self:
-            batch.pending_count = len(batch.line_ids.filtered(lambda line: line.disposition in PENDING))
+            lines = batch.line_ids
+            data_lines = lines.filtered(lambda r: r.disposition not in ('header', 'section', 'total'))
+            pending = data_lines.filtered(lambda r: r.disposition in PENDING and not r.applied)
+            applied = data_lines.filtered('applied')
+            ready = data_lines.filtered(
+                lambda r: not r.applied and r.disposition in APPLICABLE and r.mapping_confirmed
+            )
+            suspects = data_lines.filtered(
+                lambda r: not r.applied and (
+                    r.match_equipment_id or r.match_proposal_line_id
+                    or r.identity_resolution == 'existing'
+                )
+            )
+            batch.total_line_count = len(data_lines)
+            batch.pending_count = len(pending)
+            batch.applied_count = len(applied)
+            batch.valid_ready_count = len(ready)
+            batch.duplicate_suspect_count = len(suspects)
+            if not data_lines:
+                batch.preview_summary_html = False
+                continue
+            guidance_items = []
+            for row in pending[:6]:
+                hint = row.resolution_note or row.suggestion or _('Cần bổ sung người giữ / phân loại và xác nhận ánh xạ.')
+                guidance_items.append(
+                    Markup("<li><strong>%s · dòng %s</strong> (%s): %s</li>")
+                    % (escape(row.sheet_name or ''), row.row_number, escape(row.name or _('Chưa có tên')), escape(hint))
+                )
+            more_html = (
+                Markup("<p class='mb-0 text-muted'>…và %s dòng khác cần rà soát.</p>") % (len(pending) - 6)
+                if len(pending) > 6 else Markup("")
+            )
+            guide_block = (
+                Markup("<div class='mt-2'><strong>Cần xử lý trước khi áp dụng (không tự gộp theo tên gần giống):</strong>"
+                       "<ul class='mb-1 mt-1'>%s</ul>%s</div>") % (Markup("").join(guidance_items), more_html)
+                if guidance_items else Markup("")
+            )
+            batch.preview_summary_html = Markup(
+                "<div class='o_tp_eq_import_summary'>"
+                "<div class='d-flex flex-wrap gap-3'>"
+                "<span><strong>%s</strong> dòng dữ liệu</span>"
+                "<span class='text-success'><strong>%s</strong> hợp lệ / sẵn sàng</span>"
+                "<span class='text-warning'><strong>%s</strong> lỗi / thiếu thông tin</span>"
+                "<span class='text-info'><strong>%s</strong> nghi trùng cần đối chiếu</span>"
+                "<span class='text-muted'><strong>%s</strong> đã áp dụng</span>"
+                "</div>%s</div>"
+            ) % (len(data_lines), len(ready), len(pending), len(suspects), len(applied), guide_block)
 
     @api.model_create_multi
     def create(self, vals_list):

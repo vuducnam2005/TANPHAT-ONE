@@ -9,7 +9,12 @@
         <field name="kind"/>
         <field name="file_name"/>
         <field name="state" optional="show"/>
-        <field name="file_hash" optional="show"/>
+        <field name="total_line_count" optional="show"/>
+        <field name="valid_ready_count" optional="show"/>
+        <field name="pending_count" optional="show"/>
+        <field name="duplicate_suspect_count" optional="show"/>
+        <field name="applied_count" optional="show"/>
+        <field name="file_hash" optional="hide"/>
       </list>
     </field>
   </record>
@@ -187,16 +192,29 @@
               <field name="name"/>
             </h1>
           </div>
-          <div class="alert alert-info" role="status">Đọc nguồn chỉ lập bản xem trước. Xác nhận từng ánh xạ ID, cách xử lý và nội dung trước khi áp dụng.</div>
+          <div class="alert alert-info" role="status">Đọc nguồn chỉ lập bản xem trước — không tự gộp thiết bị theo tên gần giống và không tạo trùng khi nhập lại cùng nguồn. Xác nhận từng ánh xạ ID trước khi áp dụng.</div>
           <div class="alert alert-warning" role="status" invisible="state != 'partial'">Đã áp dụng phần đủ thông tin. Dòng chờ giữ trên đợt này kèm lý do; bổ sung ID / nội dung, xác nhận rồi áp dụng tiếp. Dòng đã áp dụng không bị tạo lại.</div>
+          <div class="mb-3" invisible="not total_line_count">
+            <field name="preview_summary_html" nolabel="1" readonly="1"/>
+          </div>
           <group>
-            <field name="company_id" readonly="state != 'draft'" options="{'no_open': True, 'no_create': True}"/>
-            <field name="kind" readonly="state != 'draft'"/>
-            <field name="file_name" readonly="state != 'draft'"/>
-            <field name="file" filename="file_name" readonly="state != 'draft'"/>
-            <field name="file_hash"/>
-            <field name="proposal_title" invisible="kind != 'proposal'" readonly="state not in ('draft', 'preview')"/>
-            <field name="pending_count"/>
+            <group>
+              <field name="company_id" readonly="state != 'draft'" options="{'no_open': True, 'no_create': True}"/>
+              <field name="kind" readonly="state != 'draft'"/>
+              <field name="file_name" readonly="state != 'draft'"/>
+              <field name="file" filename="file_name" readonly="state != 'draft'"/>
+              <field name="proposal_title" invisible="kind != 'proposal'" readonly="state not in ('draft', 'preview')"/>
+            </group>
+            <group>
+              <field name="total_line_count"/>
+              <field name="valid_ready_count"/>
+              <field name="pending_count"/>
+              <field name="duplicate_suspect_count"/>
+              <field name="applied_count"/>
+              <field name="file_hash"/>
+            </group>
+          </group>
+          <group>
             <field name="previous_batch_id" readonly="state == 'applied'"/>
             <field name="identity_confirmed" readonly="state == 'applied'"/>
             <field name="proposal_id"/>
@@ -271,7 +289,12 @@
     <field name="search_view_id" ref="import_search"/>
     <field name="view_ids" eval="[(5, 0, 0), (0, 0, {'view_mode': 'list', 'view_id': ref('import_list')}), (0, 0, {'view_mode': 'form', 'view_id': ref('import_form')})]"/>
     <field name="group_ids" eval="[(4, ref('base.group_system'))]"/>
-  <field name="path">nhap-du-lieu-thiet-bi</field></record>
+    <field name="path">nhap-du-lieu-thiet-bi</field>
+    <field name="help" type="html">
+      <p class="o_view_nocontent_smiling_face">Chưa có đợt nhập Excel nào</p>
+      <p>Tải tệp XLSX để xem trước dòng hợp lệ, lỗi thiếu thông tin hoặc nghi trùng trước khi xác nhận áp dụng.</p>
+    </field>
+  </record>
   <record id="action_import_pending" model="ir.actions.act_window">
     <field name="name">Dòng nguồn chờ bổ sung</field>
     <field name="res_model">tp.equipment.import.line</field>

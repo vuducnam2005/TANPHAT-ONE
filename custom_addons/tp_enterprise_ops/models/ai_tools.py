@@ -1300,12 +1300,13 @@ class TpAiTools(models.AbstractModel):
                     'name': 'get_equipment_information',
                     'description': (
                         'Tra cứu thiết bị: MỌI nhân viên dùng scope="mine" để xem thiết bị bản thân đang giữ. '
-                        'Chỉ Admin quản lý Kho thiết bị mới được dùng overview/stock/in_use/attention/moves/proposals/repairs toàn kho.'
+                        'Chỉ Admin quản lý Kho thiết bị mới được dùng overview/stock/available/in_use/attention/moves/proposals/repairs toàn kho '
+                        '(available = máy ở kho đã xác minh và sẵn sàng cấp phát; chỉ đọc, không tự cấp phát/thu hồi).'
                     ),
                     'parameters': {
                         'type': 'object',
                         'properties': {
-                            'scope': {'type': 'string', 'enum': ['mine', 'overview', 'stock', 'in_use', 'attention', 'moves', 'proposals', 'repairs', 'survey']},
+                            'scope': {'type': 'string', 'enum': ['mine', 'overview', 'stock', 'available', 'in_use', 'attention', 'moves', 'proposals', 'repairs', 'survey']},
                             'search': {'type': 'string', 'description': 'Mã thiết bị, tên, model, serial hoặc tên người giữ'},
                             'department_name': {'type': 'string'},
                             'category_name': {'type': 'string'},
@@ -2406,6 +2407,7 @@ class TpAiTools(models.AbstractModel):
 
         in_stock = all_eq.filtered(lambda r: r.tp_custody == 'stock')
         available_stock = in_stock.filtered(lambda r: r.tp_lifecycle == 'active' and r.tp_availability == 'available')
+        stock_need_check = in_stock.filtered(lambda r: r.tp_lifecycle == 'active' and r.tp_availability != 'available')
         in_use = all_eq.filtered(lambda r: r.tp_custody in ('employee', 'loan', 'department', 'location'))
         attention = all_eq.filtered(lambda r: r.tp_availability in ('check', 'repair', 'blocked') or r.tp_technical_state in ('broken', 'limited'))
         survey_issues = all_eq.filtered(
@@ -2424,6 +2426,8 @@ class TpAiTools(models.AbstractModel):
             subset = all_eq.browse()
         elif scope == 'stock':
             subset = in_stock
+        elif scope == 'available':
+            subset = available_stock
         elif scope == 'in_use':
             subset = in_use
         elif scope == 'attention':
@@ -2484,7 +2488,8 @@ class TpAiTools(models.AbstractModel):
         proposals = []
         if 'tp.equipment.proposal' in self.env and self.env['tp.equipment.proposal'].has_access('read'):
             for prop in self.env['tp.equipment.proposal'].sudo(False).search(
-                [('company_id', '=', company.id), ('review_state', 'in', ('draft', 'submitted', 'returned', 'approved'))],
+                [('company_id', '=', company.id), ('review_state', 'in', ('draft', 'review', 'returned', 'reviewed')),
+                 ('approval_state', '!=', 'rejected'), ('progress', 'not in', ('done', 'cancel'))],
                 limit=10, order='id desc',
             ):
                 proposals.append({
@@ -2549,6 +2554,7 @@ class TpAiTools(models.AbstractModel):
                 'total_active_or_draft': len(all_eq),
                 'in_stock': len(in_stock),
                 'available_to_assign': len(available_stock),
+                'stock_need_check': len(stock_need_check),
                 'in_use': len(in_use),
                 'attention_or_broken': len(attention),
                 'survey_calibration_alerts': len(survey_issues) if survey_released else 0,

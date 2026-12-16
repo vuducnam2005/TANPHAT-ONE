@@ -43,8 +43,8 @@
     </t>
 
     <t t-name="tp_equipment.MainHeader">
-        <div class="tp_eq_main_head" role="region" aria-label="Tóm tắt thiết bị">
-            <div class="tp_eq_segmented" role="group" aria-label="Phạm vi danh sách">
+        <div class="tp_eq_main_head" role="region" aria-label="Bộ lọc nhanh và thao tác thiết bị">
+            <div class="tp_eq_segmented" role="group" aria-label="Bộ lọc nhanh thiết bị">
                 <button t-foreach="this.segments" t-as="seg" t-key="seg.key" type="button"
                         class="tp_eq_seg" t-att-class="{ 'is-active': seg.key === this.segment }"
                         t-att-aria-pressed="seg.key === this.segment ? 'true' : 'false'"
@@ -56,24 +56,32 @@
             </div>
             <span t-if="this.state.failed" class="tp_eq_main_note tp_eq_main_note_warn">Chưa tải được số liệu tóm tắt</span>
             <span t-elif="this.state.counts and this.state.counts.cleanup" class="tp_eq_main_note tp_eq_main_note_warn"
-                  title="Máy ghi trong kho nhưng vẫn còn người giữ. Cần rà soát dữ liệu; hệ thống không tự xóa người giữ.">
-                <t t-out="this.state.counts.cleanup"/> máy trong kho còn ghi người giữ — cần rà soát
+                  title="Máy ghi trong kho nhưng vẫn còn người giữ. Cần đối chiếu dữ liệu; hệ thống không tự xóa người giữ.">
+                <t t-out="this.state.counts.cleanup"/> máy xung đột kho / người giữ
             </span>
             <div class="tp_eq_main_scope d-flex align-items-center gap-2">
                 <button type="button" class="btn btn-light tp_eq_scope_btn" t-att-disabled="this.blocked"
-                        title="Quét nhãn QR hoặc tra cứu nhanh theo mã thiết bị / serial"
-                        t-on-click="() => this.openScan()">
-                    <i class="oi" data-icon="qr_code" aria-hidden="true"/>
-                    <span>Quét mã QR</span>
+                        title="Quét nhãn QR bằng camera hoặc tra cứu mã thiết bị / serial"
+                        t-on-click="() => this.openAction('tp_equipment.action_scan')">
+                    <i class="oi" data-icon="qr_code_scanner" aria-hidden="true"/>
+                    <span>Quét QR</span>
                 </button>
                 <Dropdown position="'bottom-end'" menuClass="'tp_eq_scope_menu'">
                     <button type="button" class="btn btn-light tp_eq_scope_btn" t-att-disabled="this.blocked"
-                            title="Nháp, ngừng quản lý, phiếu kho, kiểm kê, nhập nguồn và cấu hình">Phạm vi nâng cao</button>
+                            title="Import Excel, Xuất Excel, cấp phát nhanh và hồ sơ mở rộng">
+                        <i class="oi" data-icon="more_horiz" aria-hidden="true"/>
+                        <span>Thao tác phụ</span>
+                    </button>
                     <t t-set-slot="content">
-                        <t t-foreach="this.advancedScopes" t-as="scope" t-key="scope_index">
-                            <div t-if="scope.section" class="dropdown-header tp_eq_scope_section" t-out="scope.section"/>
-                            <DropdownItem t-else="" onSelected="() => this.openScope(scope)"><t t-out="scope.label"/></DropdownItem>
-                        </t>
+                        <div class="dropdown-header tp_eq_scope_section">Nhập / Xuất dữ liệu</div>
+                        <DropdownItem onSelected="() => this.exportXlsx()">Xuất Excel theo bộ lọc đang xem</DropdownItem>
+                        <DropdownItem onSelected="() => this.openAction('tp_equipment.action_import')">Import Excel có xem trước</DropdownItem>
+                        <div class="dropdown-header tp_eq_scope_section">Tác vụ nhanh</div>
+                        <DropdownItem onSelected="() => this.openAction('tp_equipment.action_quick_assign')">Cấp phát nhanh thiết bị</DropdownItem>
+                        <DropdownItem onSelected="() => this.openAction('tp_equipment.action_equipment_stock')">Chỉ xem thiết bị trong kho</DropdownItem>
+                        <div class="dropdown-header tp_eq_scope_section">Hồ sơ mở rộng</div>
+                        <DropdownItem onSelected="() => this.openAction('tp_equipment.action_equipment_draft')">Hồ sơ nháp chưa đăng ký</DropdownItem>
+                        <DropdownItem onSelected="() => this.openAction('tp_equipment.action_equipment_all_records')">Tất cả hồ sơ (gồm dịch vụ, linh kiện gắn)</DropdownItem>
                     </t>
                 </Dropdown>
             </div>

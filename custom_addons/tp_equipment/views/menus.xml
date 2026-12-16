@@ -1,24 +1,36 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
-    <!-- Admin-only app for office equipment (EQUIP-001 / EQUIP-UI-001).
-         EQUIP-SIMPLE-003 (DEC-047): only "Thiết bị" (default) and "Yêu cầu đề xuất" stay visible. Every other menu
-         is switched off with active="False" — XML IDs, actions and data are kept; advanced lists are reachable from
-         "Phạm vi nâng cao" on the Thiết bị list header and old links/paths still open their action. -->
+    <!-- EQUIP-REDESIGN-001: Exactly 5 top-level sidebar items.
+         1. Tổng quan
+         2. Thiết bị
+         3. Cấp phát và thu hồi
+         4. Yêu cầu và sửa chữa
+         5. Kiểm kê và báo cáo
+         Rare configuration tools (Phân loại, Vị trí, Cấu hình nhắc việc, Nhập nguồn, Ánh xạ nguồn)
+         live inside the permission-gated "Thiết lập kho" footer popover, NOT a 6th top-level item.
+         All legacy menu XML IDs stay defined with active="False" so old bookmarks and actions keep working. -->
     <menuitem id="menu_root" name="Kho thiết bị văn phòng" sequence="46"
               web_icon="tp_equipment,static/description/icon.svg"
-              groups="base.group_system" action="action_equipment"/>
+              groups="base.group_system" action="action_dashboard"/>
 
-    <menuitem id="menu_equipment_all" name="Thiết bị" parent="menu_root" sequence="10"
-              action="action_equipment" groups="base.group_system"/>
-    <menuitem id="menu_proposals" name="Yêu cầu đề xuất" parent="menu_root" sequence="20"
-              action="action_proposals" groups="base.group_system"/>
+    <menuitem id="menu_overview" name="Tổng quan" parent="menu_root" sequence="10"
+              action="action_dashboard" groups="base.group_system" active="True"/>
+    <menuitem id="menu_equipment_all" name="Thiết bị" parent="menu_root" sequence="20"
+              action="action_equipment" groups="base.group_system" active="True"/>
+    <menuitem id="menu_handover_hub" name="Cấp phát và thu hồi" parent="menu_root" sequence="30"
+              action="action_handover_hub" groups="base.group_system" active="True"/>
+    <menuitem id="menu_requests_repairs_hub" name="Yêu cầu và sửa chữa" parent="menu_root" sequence="40"
+              action="action_requests_repairs_hub" groups="base.group_system" active="True"/>
+    <menuitem id="menu_inventory_reports_hub" name="Kiểm kê và báo cáo" parent="menu_root" sequence="50"
+              action="action_inventory_reports_hub" groups="base.group_system" active="True"/>
 
-    <!-- Hidden (active="False"), kept for XML IDs, old deep links and last-leaf fallbacks -->
-    <menuitem id="menu_overview" name="Tổng quan" parent="menu_root" sequence="80"
-              action="action_dashboard" groups="base.group_system" active="False"/>
+    <!-- Hidden legacy menus (active="False"), kept for XML ID compatibility and deep links -->
+    <menuitem id="menu_proposals" name="Yêu cầu đề xuất" parent="menu_root" sequence="82"
+              action="action_proposals" groups="base.group_system" active="False"/>
     <menuitem id="menu_equipment_stock" name="Thiết bị tồn kho" parent="menu_root" sequence="85"
               action="action_equipment_stock" groups="base.group_system" active="False"/>
-    <menuitem id="menu_group_admin" name="Quản trị dữ liệu" parent="menu_root" sequence="90" groups="base.group_system" active="False"/>
+    <menuitem id="menu_group_admin" name="Quản trị dữ liệu" parent="menu_root" sequence="90"
+              groups="base.group_system" active="False"/>
 
     <menuitem id="menu_import" name="Nhập nguồn có xem trước" parent="menu_group_admin" sequence="10"
               action="action_import" groups="base.group_system" active="False"/>

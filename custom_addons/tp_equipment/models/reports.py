@@ -105,3 +105,28 @@ class EquipmentReports(models.AbstractModel):
                              "tax_note", "received_qty", "reserved_qty", "remaining_qty", "progress", "source_ref"])
         book.close()
         return output.getvalue()
+
+    def _report_xlsx(self, report_key, filters=None):
+        """Export one of the 6 structured Mục 5 reports matching exact active filters and permissions."""
+        data = self.env["tp.equipment.dashboard"].get_report_data(report_key, filters or {})
+        output = io.BytesIO()
+        book = xlsxwriter.Workbook(output, {"in_memory": True, "strings_to_formulas": False, "strings_to_urls": False})
+        header = book.add_format({"bold": True, "bg_color": "#17324D", "font_color": "#FFFFFF", "text_wrap": True})
+        sheet = book.add_worksheet((data.get("title") or "Báo cáo")[:31])
+        sheet.freeze_panes(1, 0)
+        cols = data.get("columns") or []
+        rows = data.get("rows") or []
+        if cols:
+            sheet.set_column(0, len(cols) - 1, 24)
+            for idx, col_label in enumerate(cols):
+                sheet.write_string(0, idx, safe_text(col_label), header)
+        for r_idx, row in enumerate(rows, 1):
+            for c_idx, cell in enumerate(row):
+                if isinstance(cell, (int, float)) and not isinstance(cell, bool):
+                    sheet.write_number(r_idx, c_idx, cell)
+                else:
+                    sheet.write_string(r_idx, c_idx, safe_text(cell))
+        if cols:
+            sheet.autofilter(0, 0, max(len(rows), 1), len(cols) - 1)
+        book.close()
+        return output.getvalue()

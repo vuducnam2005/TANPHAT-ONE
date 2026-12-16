@@ -1,0 +1,988 @@
+// EQUIP-REDESIGN-001 — Shared TPD Holding workspace styling for Mục 1, 3, 4, 5 & My Equipment.
+// Strictly scoped under .o_tp_eq_page / .o_tp_eq_modal / .o_tp_eq_my_tab (zero leak to other modules).
+
+.o_tp_eq_page {
+    height: 100%;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    background: #f4f7fb;
+    color: #1e293b;
+    padding: 20px 24px 32px;
+    font-size: 14px;
+
+    * {
+        box-sizing: border-box;
+    }
+
+    .o_tp_eq_container {
+        max-width: 1440px;
+        margin: 0 auto;
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+    }
+
+    // ---- Page Header ----
+    .o_tp_eq_header {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 12px 16px;
+    }
+
+    .o_tp_eq_title_wrap {
+        min-width: 0;
+        h1 {
+            margin: 0;
+            font-size: 24px;
+            font-weight: 700;
+            line-height: 1.25;
+            color: #0f172a;
+        }
+        .o_tp_eq_subtitle {
+            margin: 4px 0 0;
+            font-size: 13px;
+            color: #52627a;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 8px;
+        }
+    }
+
+    .o_tp_eq_header_actions {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            min-height: 38px;
+            padding: 6px 14px;
+            border-radius: 8px;
+            font-size: 13.5px;
+            font-weight: 600;
+        }
+        .btn-primary {
+            background: #1766c0;
+            border-color: #1766c0;
+            &:hover {
+                background: #12539e;
+                border-color: #12539e;
+            }
+        }
+        .btn-outline-secondary,
+        .btn-light {
+            background: #ffffff;
+            border: 1px solid #cbd5e1;
+            color: #1e293b;
+            &:hover {
+                background: #f1f5f9;
+                border-color: #94a3b8;
+            }
+        }
+    }
+
+    // ---- Tabs inside Mục 3 / 4 / 5 ----
+    .o_tp_eq_tabs {
+        display: flex;
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        gap: 4px;
+        border-bottom: 1px solid #dce4ef;
+        padding-bottom: 0;
+
+        .o_tp_eq_tab {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            min-height: 42px;
+            padding: 8px 16px;
+            border: 0;
+            border-bottom: 2px solid transparent;
+            background: transparent;
+            color: #52627a;
+            font-size: 14px;
+            font-weight: 600;
+            white-space: nowrap;
+            cursor: pointer;
+            transition: color 150ms ease, border-color 150ms ease, background-color 150ms ease;
+
+            &:hover {
+                color: #0f172a;
+                background: rgba(23, 102, 192, 0.04);
+            }
+            &.is-active {
+                color: #1766c0;
+                border-bottom-color: #1766c0;
+            }
+            &:focus-visible {
+                outline: 2px solid #1766c0;
+                outline-offset: -2px;
+            }
+        }
+
+        .o_tp_eq_tab_count {
+            min-width: 22px;
+            padding: 1px 7px;
+            border-radius: 999px;
+            background: #e2e8f0;
+            color: #334155;
+            font-size: 12px;
+            font-weight: 700;
+            font-variant-numeric: tabular-nums;
+            text-align: center;
+        }
+        .o_tp_eq_tab.is-active .o_tp_eq_tab_count {
+            background: #ebf3fc;
+            color: #1766c0;
+        }
+    }
+
+    // ---- Filter strip ----
+    .o_tp_eq_filter_row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px 10px;
+        padding: 12px 14px;
+        background: #ffffff;
+        border: 1px solid #dce4ef;
+        border-radius: 12px;
+
+        .o_tp_eq_search_box {
+            position: relative;
+            flex: 1 1 240px;
+            min-width: 200px;
+
+            .oi {
+                position: absolute;
+                left: 11px;
+                top: 50%;
+                transform: translateY(-50%);
+                color: #64748b;
+                pointer-events: none;
+            }
+            input {
+                width: 100%;
+                height: 36px;
+                padding: 6px 32px 6px 34px;
+                border: 1px solid #cbd5e1;
+                border-radius: 8px;
+                font-size: 13.5px;
+                color: #0f172a;
+                background: #ffffff;
+
+                &:focus {
+                    outline: none;
+                    border-color: #1766c0;
+                    box-shadow: 0 0 0 3px rgba(23, 102, 192, 0.14);
+                }
+            }
+            .o_tp_eq_search_clear {
+                position: absolute;
+                right: 6px;
+                top: 50%;
+                transform: translateY(-50%);
+                border: 0;
+                background: transparent;
+                color: #64748b;
+                width: 24px;
+                height: 24px;
+                display: grid;
+                place-items: center;
+                border-radius: 6px;
+                &:hover {
+                    background: #f1f5f9;
+                    color: #0f172a;
+                }
+            }
+        }
+
+        select,
+        input[type="date"] {
+            height: 36px;
+            padding: 4px 10px;
+            border: 1px solid #cbd5e1;
+            border-radius: 8px;
+            font-size: 13.5px;
+            color: #1e293b;
+            background: #ffffff;
+            max-width: 220px;
+
+            &:focus {
+                outline: none;
+                border-color: #1766c0;
+                box-shadow: 0 0 0 3px rgba(23, 102, 192, 0.14);
+            }
+        }
+
+        .o_tp_eq_filter_chips {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+        }
+        .o_tp_eq_chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            min-height: 32px;
+            padding: 4px 11px;
+            border-radius: 999px;
+            border: 1px solid #cbd5e1;
+            background: #ffffff;
+            color: #334155;
+            font-size: 13px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+
+            &:hover {
+                background: #f1f5f9;
+            }
+            &.is-active {
+                background: #ebf3fc;
+                border-color: #1766c0;
+                color: #1766c0;
+            }
+            .o_tp_eq_chip_num {
+                font-variant-numeric: tabular-nums;
+                font-size: 12px;
+                opacity: 0.85;
+            }
+        }
+    }
+
+    // ---- KPI Grid (max 4 cards) ----
+    .o_tp_eq_kpi_grid {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 14px;
+    }
+
+    .o_tp_eq_kpi_card {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        padding: 16px 18px;
+        background: #ffffff;
+        border: 1px solid #dce4ef;
+        border-radius: 12px;
+        text-align: left;
+        cursor: pointer;
+        transition: border-color 150ms ease, box-shadow 150ms ease, transform 150ms ease;
+
+        &:hover {
+            border-color: #93c5fd;
+            box-shadow: 0 4px 14px rgba(15, 23, 42, 0.06);
+            transform: translateY(-1px);
+        }
+        &:focus-visible {
+            outline: 2px solid #1766c0;
+            outline-offset: 2px;
+        }
+
+        .o_tp_eq_kpi_top {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+        }
+        .o_tp_eq_kpi_lbl {
+            font-size: 13px;
+            font-weight: 600;
+            color: #52627a;
+        }
+        .o_tp_eq_kpi_ico {
+            width: 34px;
+            height: 34px;
+            border-radius: 9px;
+            display: grid;
+            place-items: center;
+            font-size: 19px;
+            background: #ebf3fc;
+            color: #1766c0;
+        }
+        &.tone-info .o_tp_eq_kpi_ico { background: #e0f2fe; color: #0284c7; }
+        &.tone-success .o_tp_eq_kpi_ico { background: #dcfce7; color: #15803d; }
+        &.tone-warning .o_tp_eq_kpi_ico { background: #fef3c7; color: #b45309; }
+        &.tone-danger .o_tp_eq_kpi_ico { background: #fee2e2; color: #b91c1c; }
+
+        .o_tp_eq_kpi_val {
+            font-size: 30px;
+            font-weight: 700;
+            line-height: 1.1;
+            color: #0f172a;
+            font-variant-numeric: tabular-nums;
+        }
+        .o_tp_eq_kpi_sub {
+            font-size: 12.5px;
+            color: #64748b;
+            line-height: 1.35;
+        }
+    }
+
+    // ---- Transparent Stock Breakdown Strip ----
+    .o_tp_eq_strip {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+        padding: 10px 14px;
+        background: #ffffff;
+        border: 1px solid #dce4ef;
+        border-radius: 12px;
+
+        .o_tp_eq_strip_title {
+            font-size: 12.5px;
+            font-weight: 700;
+            color: #52627a;
+            text-transform: uppercase;
+            letter-spacing: 0.03em;
+            margin-right: 4px;
+        }
+        .o_tp_eq_strip_pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 4px 11px;
+            border-radius: 999px;
+            border: 1px solid #dce4ef;
+            background: #f8fafc;
+            color: #1e293b;
+            font-size: 13px;
+            cursor: pointer;
+            transition: background-color 140ms ease, border-color 140ms ease;
+
+            &:hover {
+                background: #eef2f6;
+                border-color: #94a3b8;
+            }
+            strong {
+                font-variant-numeric: tabular-nums;
+            }
+            &.tone-teal strong { color: #0f766e; }
+            &.tone-success strong { color: #15803d; }
+            &.tone-warning strong { color: #b45309; }
+            &.tone-info strong { color: #1d4ed8; }
+            &.tone-danger strong { color: #b91c1c; }
+        }
+    }
+
+    // ---- Cards & 2-col grids ----
+    .o_tp_eq_grid_2 {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 16px;
+        align-items: start;
+    }
+
+    .o_tp_eq_card {
+        background: #ffffff;
+        border: 1px solid #dce4ef;
+        border-radius: 12px;
+        overflow: hidden;
+
+        .o_tp_eq_card_head {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            padding: 14px 16px;
+            border-bottom: 1px solid #eef2f6;
+
+            h2 {
+                margin: 0;
+                font-size: 15.5px;
+                font-weight: 700;
+                color: #0f172a;
+                display: inline-flex;
+                align-items: center;
+                gap: 8px;
+            }
+        }
+        .o_tp_eq_card_body {
+            padding: 14px 16px;
+        }
+    }
+
+    // ---- Actionable Queue rows ----
+    .o_tp_eq_action_list {
+        display: flex;
+        flex-direction: column;
+    }
+    .o_tp_eq_action_row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 11px 0;
+        border-bottom: 1px solid #f1f5f9;
+
+        &:last-child {
+            border-bottom: 0;
+            padding-bottom: 2px;
+        }
+        &:first-child {
+            padding-top: 2px;
+        }
+
+        .o_tp_eq_action_info {
+            min-width: 0;
+            flex: 1 1 auto;
+            display: flex;
+            flex-direction: column;
+            gap: 3px;
+        }
+        .o_tp_eq_action_top {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 6px;
+        }
+        .o_tp_eq_action_title {
+            font-weight: 600;
+            color: #0f172a;
+            font-size: 13.5px;
+        }
+        .o_tp_eq_action_meta {
+            font-size: 12.5px;
+            color: #52627a;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 4px 10px;
+        }
+    }
+
+    // ---- Proportional horizontal bar chart ----
+    .o_tp_eq_bars {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+    }
+    .o_tp_eq_bar_row {
+        display: grid;
+        grid-template-columns: minmax(110px, 165px) minmax(0, 1fr) 54px;
+        align-items: center;
+        gap: 10px;
+        padding: 4px 6px;
+        border: 0;
+        border-radius: 8px;
+        background: transparent;
+        text-align: left;
+        cursor: pointer;
+        width: 100%;
+
+        &:hover {
+            background: #f8fafc;
+        }
+        .o_tp_eq_bar_lbl {
+            font-size: 13px;
+            font-weight: 500;
+            color: #1e293b;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .o_tp_eq_bar_track {
+            height: 10px;
+            background: #eef2f6;
+            border-radius: 999px;
+            overflow: hidden;
+        }
+        .o_tp_eq_bar_fill {
+            height: 100%;
+            border-radius: 999px;
+            background: #1766c0;
+            min-width: 4px;
+            transition: width 220ms ease;
+        }
+        .o_tp_eq_bar_val {
+            font-size: 13px;
+            font-weight: 700;
+            color: #0f172a;
+            text-align: right;
+            font-variant-numeric: tabular-nums;
+        }
+    }
+
+    // ---- Vertical monthly move chart ----
+    .o_tp_eq_vchart {
+        display: flex;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 10px;
+        height: 184px;
+        padding: 12px 6px 4px;
+        border-bottom: 1px solid #e2e8f0;
+
+        .o_tp_eq_vcol {
+            flex: 1 1 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            height: 100%;
+            justify-content: flex-end;
+            gap: 6px;
+        }
+        .o_tp_eq_vpair {
+            display: flex;
+            align-items: flex-end;
+            gap: 4px;
+            height: 134px;
+        }
+        .o_tp_eq_vbar {
+            width: 18px;
+            border-radius: 5px 5px 0 0;
+            min-height: 3px;
+            transition: height 200ms ease;
+            &.is-out { background: #1766c0; }
+            &.is-in { background: #0f766e; }
+        }
+        .o_tp_eq_vlbl {
+            font-size: 12px;
+            color: #52627a;
+            font-variant-numeric: tabular-nums;
+        }
+    }
+    .o_tp_eq_legend {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 14px;
+        margin-top: 10px;
+        font-size: 12.5px;
+        color: #475569;
+
+        span {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+        i {
+            width: 10px;
+            height: 10px;
+            border-radius: 3px;
+            display: inline-block;
+            &.is-out { background: #1766c0; }
+            &.is-in { background: #0f766e; }
+        }
+    }
+
+    // ---- Tables inside hubs & reports ----
+    .o_tp_eq_table_card {
+        background: #ffffff;
+        border: 1px solid #dce4ef;
+        border-radius: 12px;
+        overflow: hidden;
+    }
+
+    .o_tp_eq_table_scroll {
+        width: 100%;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    .o_tp_eq_data_table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 13.5px;
+
+        thead th {
+            background: #f8fafc;
+            color: #475569;
+            font-size: 12px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.02em;
+            padding: 11px 14px;
+            border-bottom: 1px solid #dce4ef;
+            text-align: left;
+            white-space: nowrap;
+        }
+
+        tbody td {
+            padding: 11px 14px;
+            border-bottom: 1px solid #eef2f6;
+            vertical-align: middle;
+            color: #1e293b;
+        }
+
+        tbody tr {
+            min-height: 48px;
+            transition: background-color 120ms ease;
+
+            &:hover {
+                background: #f8fbff;
+            }
+            &:last-child td {
+                border-bottom: 0;
+            }
+        }
+
+        .o_tp_eq_link_btn {
+            border: 0;
+            background: transparent;
+            padding: 0;
+            color: #1766c0;
+            font-weight: 700;
+            text-align: left;
+            cursor: pointer;
+
+            &:hover {
+                text-decoration: underline;
+            }
+        }
+        .o_tp_eq_cell_sub {
+            display: block;
+            font-size: 12px;
+            color: #64748b;
+            margin-top: 2px;
+        }
+        .o_tp_eq_row_btns {
+            display: inline-flex;
+            flex-wrap: nowrap;
+            align-items: center;
+            gap: 6px;
+        }
+    }
+
+    // ---- Semantic pills (ALWAYS with text) ----
+    .o_tp_eq_pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 2px 9px;
+        border-radius: 999px;
+        font-size: 12px;
+        font-weight: 600;
+        line-height: 1.4;
+        white-space: nowrap;
+        border: 1px solid transparent;
+
+        &.tone-primary, &.tone-info { color: #1d4ed8; background: #eff6ff; border-color: #bfdbfe; }
+        &.tone-success { color: #15803d; background: #f0fdf4; border-color: #bbf7d0; }
+        &.tone-teal { color: #0f766e; background: #f0fdfa; border-color: #99f6e4; }
+        &.tone-warning { color: #b45309; background: #fff7ed; border-color: #fed7aa; }
+        &.tone-danger { color: #b91c1c; background: #fef2f2; border-color: #fecaca; }
+        &.tone-muted { color: #475569; background: #f1f5f9; border-color: #cbd5e1; }
+    }
+
+    // ---- Progress bar (inventory sessions) ----
+    .o_tp_eq_progress {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-width: 120px;
+
+        .o_tp_eq_progress_track {
+            flex: 1 1 auto;
+            height: 8px;
+            border-radius: 999px;
+            background: #e2e8f0;
+            overflow: hidden;
+        }
+        .o_tp_eq_progress_fill {
+            height: 100%;
+            background: #1766c0;
+            border-radius: 999px;
+        }
+        span {
+            font-size: 12px;
+            font-weight: 600;
+            color: #475569;
+            font-variant-numeric: tabular-nums;
+        }
+    }
+
+    // ---- Report Cards Grid ----
+    .o_tp_eq_report_grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 12px;
+    }
+    .o_tp_eq_report_tile {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        padding: 13px 15px;
+        background: #ffffff;
+        border: 1px solid #dce4ef;
+        border-radius: 10px;
+        text-align: left;
+        cursor: pointer;
+        transition: border-color 140ms ease, background-color 140ms ease;
+
+        &:hover {
+            border-color: #93c5fd;
+            background: #f8fbff;
+        }
+        &.is-active {
+            border-color: #1766c0;
+            background: #ebf3fc;
+        }
+        strong {
+            font-size: 14px;
+            color: #0f172a;
+        }
+        span {
+            font-size: 12.5px;
+            color: #52627a;
+            line-height: 1.35;
+        }
+    }
+
+    // ---- Empty & Loading states ----
+    .o_tp_eq_empty {
+        padding: 36px 20px;
+        text-align: center;
+        color: #52627a;
+
+        .oi {
+            font-size: 36px;
+            color: #94a3b8;
+            margin-bottom: 8px;
+        }
+        h3 {
+            margin: 0 0 4px;
+            font-size: 15.5px;
+            font-weight: 700;
+            color: #0f172a;
+        }
+        p {
+            margin: 0 auto 12px;
+            max-width: 420px;
+            font-size: 13.5px;
+        }
+    }
+
+    .o_tp_eq_skeleton {
+        background: linear-gradient(90deg, #eef2f6 25%, #f8fafc 50%, #eef2f6 75%);
+        background-size: 200% 100%;
+        border-radius: 10px;
+        height: 92px;
+    }
+
+    // Compact mode
+    body.o_tp_eq_compact & {
+        .o_tp_eq_data_table tbody td {
+            padding: 7px 12px;
+        }
+    }
+
+    // Responsive breakpoints
+    @media (max-width: 1199.98px) {
+        .o_tp_eq_kpi_grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        .o_tp_eq_grid_2 {
+            grid-template-columns: minmax(0, 1fr);
+        }
+        .o_tp_eq_report_grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+    }
+
+    @media (max-width: 767.98px) {
+        padding: 14px 12px 28px;
+
+        .o_tp_eq_title_wrap h1 {
+            font-size: 20px;
+        }
+        .o_tp_eq_kpi_grid {
+            grid-template-columns: minmax(0, 1fr);
+        }
+        .o_tp_eq_report_grid {
+            grid-template-columns: minmax(0, 1fr);
+        }
+        .o_tp_eq_action_row {
+            flex-direction: column;
+            align-items: flex-start;
+        }
+    }
+}
+
+// ---- Multi-device handover modal (Mục 3 / 8.2) ----
+.o_tp_eq_bulk_modal {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    font-size: 14px;
+
+    .o_tp_eq_steps {
+        display: flex;
+        gap: 8px;
+        border-bottom: 1px solid #e2e8f0;
+        padding-bottom: 10px;
+
+        .o_tp_eq_step {
+            flex: 1 1 0;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 7px 10px;
+            border-radius: 8px;
+            background: #f8fafc;
+            color: #64748b;
+            font-size: 13px;
+            font-weight: 600;
+
+            span {
+                width: 22px;
+                height: 22px;
+                border-radius: 999px;
+                display: grid;
+                place-items: center;
+                background: #e2e8f0;
+                color: #334155;
+                font-size: 12px;
+            }
+            &.is-active {
+                background: #ebf3fc;
+                color: #1766c0;
+                span {
+                    background: #1766c0;
+                    color: #ffffff;
+                }
+            }
+            &.is-done {
+                color: #15803d;
+                span {
+                    background: #dcfce7;
+                    color: #15803d;
+                }
+            }
+        }
+    }
+
+    .o_tp_eq_mode_grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+        gap: 10px;
+    }
+    .o_tp_eq_mode_card {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        padding: 14px;
+        border: 1.5px solid #dce4ef;
+        border-radius: 10px;
+        background: #ffffff;
+        text-align: left;
+        cursor: pointer;
+
+        &:hover { border-color: #93c5fd; }
+        &.is-active { border-color: #1766c0; background: #ebf3fc; }
+        strong { color: #0f172a; font-size: 14px; }
+        span { color: #52627a; font-size: 12.5px; }
+    }
+
+    .o_tp_eq_cand_list {
+        max-height: 300px;
+        overflow-y: auto;
+        border: 1px solid #dce4ef;
+        border-radius: 10px;
+        background: #ffffff;
+    }
+    .o_tp_eq_cand_row {
+        display: flex;
+        align-items: flex-start;
+        gap: 10px;
+        padding: 10px 12px;
+        border-bottom: 1px solid #f1f5f9;
+
+        &:last-child { border-bottom: 0; }
+        &.is-blocked {
+            background: #fafafa;
+            opacity: 0.8;
+        }
+        input {
+            margin-top: 3px;
+        }
+        .o_tp_eq_cand_info {
+            flex: 1 1 auto;
+            min-width: 0;
+        }
+        .o_tp_eq_cand_head {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 6px;
+        }
+        .o_tp_eq_cand_meta {
+            font-size: 12.5px;
+            color: #52627a;
+            margin-top: 2px;
+        }
+        .o_tp_eq_cand_block {
+            font-size: 12.5px;
+            color: #b91c1c;
+            margin-top: 3px;
+            font-weight: 500;
+        }
+    }
+    .o_tp_eq_policy_box {
+        padding: 10px 12px;
+        border-radius: 8px;
+        background: #f0f9ff;
+        border: 1px solid #bae6fd;
+        color: #0c4a6e;
+        font-size: 13px;
+    }
+}
+
+// ---- My Equipment Tab inside Hồ sơ của tôi (8.7) ----
+.o_tp_eq_my_tab {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+
+    .o_tp_eq_my_head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+    }
+    .o_tp_eq_my_grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+        gap: 12px;
+    }
+    .o_tp_eq_my_card {
+        background: #ffffff;
+        border: 1px solid #dce4ef;
+        border-radius: 12px;
+        padding: 14px 16px;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+
+        .o_tp_eq_my_code {
+            font-family: ui-monospace, Consolas, monospace;
+            font-size: 12px;
+            font-weight: 700;
+            color: #1766c0;
+            background: #ebf3fc;
+            padding: 2px 8px;
+            border-radius: 999px;
+        }
+        .o_tp_eq_my_name {
+            font-size: 15px;
+            font-weight: 700;
+            color: #0f172a;
+        }
+        .o_tp_eq_my_meta {
+            font-size: 13px;
+            color: #52627a;
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+        }
+    }
+}

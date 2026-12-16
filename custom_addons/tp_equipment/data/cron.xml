@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo noupdate="1">
+    <record id="param_reminders_enabled" model="ir.config_parameter">
+        <field name="key">tp_equipment.reminders_enabled</field>
+        <field name="value">1</field>
+    </record>
+    <record id="param_maintenance_warning_days" model="ir.config_parameter">
+        <field name="key">tp_equipment.maintenance_warning_days</field>
+        <field name="value">7</field>
+    </record>
+    <record id="param_loan_overdue_enabled" model="ir.config_parameter">
+        <field name="key">tp_equipment.loan_overdue_enabled</field>
+        <field name="value">1</field>
+    </record>
+
+    <record id="ir_cron_equipment_reminders" model="ir.cron">
+        <field name="name">Kho thiết bị: Nhắc bảo hành, bảo trì và trả mượn (nội bộ)</field>
+        <field name="model_id" ref="model_tp_equipment_reminder_service"/>
+        <field name="state">code</field>
+        <field name="code">model.run_reminders()</field>
+        <field name="interval_number">1</field>
+        <field name="interval_type">days</field>
+        <field name="active" eval="True"/>
+    </record>
+</odoo>

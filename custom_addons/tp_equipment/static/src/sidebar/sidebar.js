@@ -1,6 +1,7 @@
 import {
     Component,
     computed,
+    onMounted,
     onPatched,
     onWillDestroy,
     proxy,
@@ -11,32 +12,63 @@ import {
 import { browser } from "@web/core/browser/browser";
 import { router } from "@web/core/browser/router";
 import { Dropdown } from "@web/core/dropdown/dropdown";
+import { DropdownItem } from "@web/core/dropdown/dropdown_item";
 import { UIPlugin } from "@web/core/ui/ui_plugin";
 import { useBus, useService } from "@web/core/utils/hooks";
 import { WebClient } from "@web/webclient/webclient";
 import { TpUserAccountMenu } from "@tp_web_home/identity/user_account_menu";
 import {
-    fold,
-    isModifiedClick,
     EQ_APP_XMLID,
-    eqPrefs,
     LAST_LEAF_KEY,
+    eqPrefs,
+    isModifiedClick,
     resetPrefs,
     savePrefs,
 } from "../prefs";
+import { TpEquipmentReminderDialog } from "./reminder_dialog";
 
-const GROUP_ICONS = {
-    "tp_equipment.menu_group_admin": "tune",
-    "tp_equipment.menu_group_equipment": "widgets",
-    "tp_equipment.menu_group_operations": "swap_horiz",
-    "tp_equipment.menu_group_service": "settings_applications",
-    "tp_equipment.menu_group_reports": "bar_chart",
-    "tp_equipment.menu_group_config": "tune",
-};
 const LEAF_ICONS = {
-    "tp_equipment.menu_equipment_all": "widgets",
-    "tp_equipment.menu_proposals": "article",
+    "tp_equipment.menu_overview": "dashboard",
+    "tp_equipment.menu_equipment_all": "devices",
+    "tp_equipment.menu_handover_hub": "swap_horiz",
+    "tp_equipment.menu_requests_repairs_hub": "build_circle",
+    "tp_equipment.menu_inventory_reports_hub": "fact_check",
 };
+
+// Map legacy/child menu XML IDs & res_models cleanly to the exact 5 top-level sidebar items.
+const LEGACY_LEAF_MAP = {
+    "tp_equipment.menu_overview": "tp_equipment.menu_overview",
+    "tp_equipment.menu_equipment_all": "tp_equipment.menu_equipment_all",
+    "tp_equipment.menu_equipment_stock": "tp_equipment.menu_equipment_all",
+    "tp_equipment.menu_equipment_shared": "tp_equipment.menu_equipment_all",
+    "tp_equipment.menu_equipment_records": "tp_equipment.menu_equipment_all",
+    "tp_equipment.menu_equipment_available": "tp_equipment.menu_equipment_all",
+    "tp_equipment.menu_equipment_in_use": "tp_equipment.menu_equipment_all",
+    "tp_equipment.menu_equipment_attention": "tp_equipment.menu_equipment_all",
+    "tp_equipment.menu_equipment_draft": "tp_equipment.menu_equipment_all",
+    "tp_equipment.menu_equipment_retired": "tp_equipment.menu_equipment_all",
+    "tp_equipment.menu_scan": "tp_equipment.menu_equipment_all",
+    "tp_equipment.menu_handover_hub": "tp_equipment.menu_handover_hub",
+    "tp_equipment.menu_moves": "tp_equipment.menu_handover_hub",
+    "tp_equipment.menu_moves_pending": "tp_equipment.menu_handover_hub",
+    "tp_equipment.menu_move_lines": "tp_equipment.menu_handover_hub",
+    "tp_equipment.menu_receipts": "tp_equipment.menu_handover_hub",
+    "tp_equipment.menu_requests_repairs_hub": "tp_equipment.menu_requests_repairs_hub",
+    "tp_equipment.menu_proposals": "tp_equipment.menu_requests_repairs_hub",
+    "tp_equipment.menu_repairs": "tp_equipment.menu_requests_repairs_hub",
+    "tp_equipment.menu_inventory_reports_hub": "tp_equipment.menu_inventory_reports_hub",
+    "tp_equipment.menu_inventories": "tp_equipment.menu_inventory_reports_hub",
+    "tp_equipment.menu_import_pending": "tp_equipment.menu_inventory_reports_hub",
+};
+
+const TAG_TO_LEAF = {
+    "tp_equipment.dashboard": "tp_equipment.menu_overview",
+    "tp_equipment.scan": "tp_equipment.menu_equipment_all",
+    "tp_equipment.handover_hub": "tp_equipment.menu_handover_hub",
+    "tp_equipment.requests_repairs_hub": "tp_equipment.menu_requests_repairs_hub",
+    "tp_equipment.inventory_reports_hub": "tp_equipment.menu_inventory_reports_hub",
+};
+
 const BODY_CLASSES = [
     "o_tp_eq_shell",
     "o_tp_eq_rail",
@@ -53,6 +85,7 @@ function readLastLeaf() {
         return 0;
     }
 }
+
 export function writeLastLeaf(id) {
     try {
         if (id) {
@@ -61,11 +94,28 @@ export function writeLastLeaf(id) {
             browser.sessionStorage.removeItem(LAST_LEAF_KEY);
         }
     } catch {
-        // sessionStorage unavailable: active leaf falls back to the first matching menu.
+        // sessionStorage unavailable
     }
 }
 
-/** Display options shared by the sidebar footer and the Overview toolbar. */
+function modelToLeafXmlid(model) {
+    if (!model) return "";
+    if (model.startsWith("tp.equipment.move") || model.startsWith("tp.equipment.receipt")) {
+        return "tp_equipment.menu_handover_hub";
+    }
+    if (model.startsWith("tp.equipment.proposal") || model === "maintenance.request") {
+        return "tp_equipment.menu_requests_repairs_hub";
+    }
+    if (model.startsWith("tp.equipment.inventory") || model === "tp.equipment.import.line") {
+        return "tp_equipment.menu_inventory_reports_hub";
+    }
+    if (model === "maintenance.equipment") {
+        return "tp_equipment.menu_equipment_all";
+    }
+    return "";
+}
+
+/** Personal display options shared inside the Thiết lập kho footer menu. */
 export class TpEquipmentPrefs extends Component {
     static template = "tp_equipment.Prefs";
     prefs = eqPrefs;
@@ -85,17 +135,23 @@ export class TpEquipmentPrefs extends Component {
 }
 
 /**
- * Left navigation for the office-equipment app (EQUIP-001, same model as KD-UI-002). The tree comes only from the native menu service (already
- * filtered by groups on the server): no RPC, no hard-coded menu ID. Navigation goes through
- * menu.selectMenu, so unsaved-form handling and breadcrumbs stay native.
+ * 5-item left sidebar for Kho thiết bị văn phòng (EQUIP-REDESIGN-001).
+ *
+ * - Strictly 5 top-level items from native server-filtered menu tree:
+ *   1. Tổng quan
+ *   2. Thiết bị
+ *   3. Cấp phát và thu hồi (meaningful badge: pending moves/draft receipts)
+ *   4. Yêu cầu và sửa chữa (meaningful badge: open equipment requests/repairs)
+ *   5. Kiểm kê và báo cáo
+ * - Rare admin/config utilities live inside the permission-gated footer button "Thiết lập kho".
+ * - Updates badges via bus_service (paused when hidden, cleaned up on destroy).
  */
 export class TpEquipmentSidebar extends Component {
     static template = "tp_equipment.Sidebar";
-    static components = { Dropdown, TpEquipmentPrefs, TpUserAccountMenu };
+    static components = { Dropdown, DropdownItem, TpEquipmentPrefs, TpUserAccountMenu };
 
     prefs = eqPrefs;
     panel = signal.ref();
-    search = signal.ref();
 
     app = computed(() => {
         const app = this.menu.getCurrentApp();
@@ -108,76 +164,101 @@ export class TpEquipmentSidebar extends Component {
     rail = computed(
         () =>
             !this.state.drawer &&
-            ((this.mode() === "tablet") || (this.mode() === "desktop" && eqPrefs.collapsed))
+            (this.mode() === "tablet" || (this.mode() === "desktop" && eqPrefs.collapsed))
     );
-    entries = computed(() => {
+    leaves = computed(() => {
         const app = this.app();
         if (!app) {
             return [];
         }
         const tree = this.menu.getMenuAsTree(app.id);
-        const entries = [];
-        for (const node of tree.childrenTree || []) {
-            const leaves = (node.childrenTree || []).filter((child) => child.actionID);
-            if (leaves.length) {
-                entries.push({
-                    type: "group",
-                    id: node.id,
-                    key: node.xmlid || String(node.id),
-                    name: node.name,
-                    icon: GROUP_ICONS[node.xmlid] || "apps",
-                    leaves,
-                });
-            } else if (node.actionID) {
-                entries.push({
-                    type: "leaf",
-                    id: node.id,
-                    name: node.name,
-                    leaf: node,
-                    icon: LEAF_ICONS[node.xmlid] || "pie_chart",
-                });
-            }
-        }
-        return entries;
-    });
-    leaves = computed(() =>
-        this.entries().flatMap((e) => (e.type === "leaf" ? [e.leaf] : e.leaves))
-    );
-    visible = computed(() => {
-        const q = fold(this.state.query);
-        if (!q) {
-            return this.entries();
-        }
-        const result = [];
-        for (const entry of this.entries()) {
-            if (entry.type === "leaf") {
-                if (fold(entry.name).includes(q)) {
-                    result.push(entry);
-                }
-                continue;
-            }
-            const groupHit = fold(entry.name).includes(q);
-            const leaves = entry.leaves.filter((l) => groupHit || fold(l.name).includes(q));
-            if (leaves.length) {
-                result.push({ ...entry, leaves });
-            }
-        }
-        return result;
+        return (tree.childrenTree || [])
+            .filter((node) => node.actionID)
+            .map((node) => ({
+                id: node.id,
+                xmlid: node.xmlid || "",
+                name: node.name,
+                leaf: node,
+                icon: LEAF_ICONS[node.xmlid] || "widgets",
+            }));
     });
 
     setup() {
         this.menu = useService("menu");
         this.action = useService("action");
-        this.ui = usePlugin(UIPlugin); // size() is a signal: the layout follows breakpoints
-        this.state = proxy({ query: "", drawer: false, active: 0 });
+        this.orm = useService("orm");
+        this.dialog = useService("dialog");
+        this.ui = usePlugin(UIPlugin);
+        this.state = proxy({
+            drawer: false,
+            active: 0,
+            badges: { handover: 0, requests_repairs: 0 },
+            canConfig: false,
+            canSystemConfig: false,
+            canImport: false,
+            showPrefs: false,
+        });
         this.focusAfterPatch = null;
-        this.lastApp = null;
+        this.lastApp = false;
         this.pendingLeaf = 0;
+        this.alive = true;
+        this.badgeSeq = 0;
+        this.badgeTimer = null;
 
         useBus(this.env.bus, "ACTION_MANAGER:UI-UPDATED", () => this.syncActive());
-        useBus(this.env.bus, "MENUS:APP-CHANGED", () => this.syncActive());
+        useBus(this.env.bus, "MENUS:APP-CHANGED", () => {
+            this.syncActive();
+            if (this.app()) {
+                this.scheduleBadgeRefresh(50);
+            }
+        });
+        useBus(this.env.bus, "TP_EQUIPMENT:REFRESH_BADGES", () => this.scheduleBadgeRefresh(80));
+        useBus(this.env.bus, "TP_REQUEST:LIVE_UPDATED", () => {
+            if (this.app()) this.scheduleBadgeRefresh(150);
+        });
         useEffect(() => this.applyBodyClasses());
-        onWillDestroy(() => document.body.classList.remove(...BODY_CLASSES));
+
+        const busService = this.env.services?.bus_service;
+        let unsubEq = null;
+        let unsubReq = null;
+        const onVisibility = () => {
+            if (!document.hidden && this.app()) {
+                this.scheduleBadgeRefresh(150);
+            }
+        };
+
+        onMounted(() => {
+            document.addEventListener("visibilitychange", onVisibility);
+            if (busService) {
+                unsubEq = busService.subscribe("tp_equipment/updated", () => {
+                    if (this.alive && this.app() && !document.hidden) {
+                        this.scheduleBadgeRefresh(200);
+                    }
+                });
+                unsubReq = busService.subscribe("tp_request/updated", () => {
+                    if (this.alive && this.app() && !document.hidden) {
+                        this.scheduleBadgeRefresh(250);
+                    }
+                });
+                busService.start?.();
+            }
+            if (this.app()) {
+                this.loadSidebarState();
+            }
+        });
+
+        onWillDestroy(() => {
+            this.alive = false;
+            if (this.badgeTimer) {
+                clearTimeout(this.badgeTimer);
+                this.badgeTimer = null;
+            }
+            document.removeEventListener("visibilitychange", onVisibility);
+            if (typeof unsubEq === "function") unsubEq();
+            if (typeof unsubReq === "function") unsubReq();
+            document.body.classList.remove(...BODY_CLASSES);
+        });
+
         onPatched(() => {
             const target = this.focusAfterPatch;
             this.focusAfterPatch = null;
@@ -189,6 +270,57 @@ export class TpEquipmentSidebar extends Component {
         });
     }
 
+    scheduleBadgeRefresh(delayMs = 150) {
+        if (!this.alive || !this.app()) return;
+        if (this.badgeTimer) {
+            clearTimeout(this.badgeTimer);
+        }
+        this.badgeTimer = setTimeout(() => {
+            this.badgeTimer = null;
+            this.loadSidebarState();
+        }, delayMs);
+    }
+
+    async loadSidebarState() {
+        if (!this.alive || !this.app()) return;
+        const seq = ++this.badgeSeq;
+        try {
+            const res = await this.orm.call("tp.equipment.dashboard", "get_sidebar_state", []);
+            if (!this.alive || seq !== this.badgeSeq || !res) return;
+            this.state.badges = {
+                handover: Number(res.badges?.handover || 0),
+                requests_repairs: Number(res.badges?.requests_repairs || 0),
+            };
+            this.state.canConfig = Boolean(res.can_config);
+            this.state.canSystemConfig = Boolean(res.can_system_config);
+            this.state.canImport = Boolean(res.can_import);
+        } catch {
+            // Keep last known badge counts on transient errors.
+        }
+    }
+
+    badgeFor(entry) {
+        if (entry.xmlid === "tp_equipment.menu_handover_hub") {
+            return this.state.badges.handover || 0;
+        }
+        if (entry.xmlid === "tp_equipment.menu_requests_repairs_hub") {
+            return this.state.badges.requests_repairs || 0;
+        }
+        return 0;
+    }
+
+    badgeTitle(entry) {
+        const count = this.badgeFor(entry);
+        if (!count) return "";
+        if (entry.xmlid === "tp_equipment.menu_handover_hub") {
+            return `${count} phiếu nháp / chờ bàn giao cần xử lý`;
+        }
+        if (entry.xmlid === "tp_equipment.menu_requests_repairs_hub") {
+            return `${count} yêu cầu thiết bị / phiếu sửa chữa đang mở`;
+        }
+        return "";
+    }
+
     applyBodyClasses() {
         const on = Boolean(this.app());
         const body = document.body;
@@ -197,79 +329,81 @@ export class TpEquipmentSidebar extends Component {
         body.classList.toggle("o_tp_eq_mobile", on && this.mode() === "mobile");
         body.classList.toggle("o_tp_eq_compact", on && eqPrefs.density === "compact");
         body.classList.toggle("o_tp_eq_reduce_motion", on && eqPrefs.motion === "reduced");
-        if (!on && this.lastApp) {
+        if (on && !this.lastApp) {
+            this.scheduleBadgeRefresh(50);
+        } else if (!on && this.lastApp) {
             writeLastLeaf(0);
         }
         this.lastApp = on;
     }
 
-    /** Active leaf = equipment leaf whose action is the current one; ties go to the last clicked leaf. */
+    /** Resolve the exact active top-level item among the 5 sidebar entries, including legacy routes. */
     syncActive() {
         this.state.drawer = false;
         if (!this.app()) {
             this.state.active = 0;
             return;
         }
-        const leaves = this.leaves();
+        const entries = this.leaves();
         const current = this.action.currentController?.action;
-        let matches = current
-            ? leaves.filter(
-                  (l) =>
-                      (current.id && l.actionID === current.id) ||
-                      (current.path && l.actionPath === current.path)
-              )
-            : [];
-        // Actions built by the server (Overview drilldowns, smart buttons, "open
-        // source") carry the leaf menu XML ID in their context; nothing is written anywhere.
-        const hint = current?.context?.tp_eq_leaf;
-        if (!matches.length && hint) {
-            matches = leaves.filter((l) => l.xmlid === hint);
+        let match = null;
+
+        if (current) {
+            // 1. Direct match by actionID or actionPath
+            match = entries.find(
+                (e) =>
+                    (current.id && e.leaf.actionID === current.id) ||
+                    (current.path && e.leaf.actionPath === current.path)
+            );
+            // 2. Match client action tag (e.g. dashboard, scan, hubs)
+            if (!match && current.tag && TAG_TO_LEAF[current.tag]) {
+                const targetXmlid = TAG_TO_LEAF[current.tag];
+                match = entries.find((e) => e.xmlid === targetXmlid);
+            }
+            // 3. Match server-passed context hint (mapped from legacy leaf XML IDs)
+            if (!match && current.context?.tp_eq_leaf) {
+                const mapped = LEGACY_LEAF_MAP[current.context.tp_eq_leaf];
+                if (mapped) {
+                    match = entries.find((e) => e.xmlid === mapped);
+                }
+            }
+            // 4. Match by model (e.g. direct deep link to move/repair/inventory/equipment)
+            if (!match && current.res_model) {
+                const mapped = modelToLeafXmlid(current.res_model);
+                if (mapped) {
+                    match = entries.find((e) => e.xmlid === mapped);
+                }
+            }
         }
-        if (!matches.length && this.pendingLeaf) {
-            // A leaf whose menu runs a server action opens another action id.
-            matches = leaves.filter((l) => l.id === this.pendingLeaf);
+        if (!match && this.pendingLeaf) {
+            match = entries.find((e) => e.id === this.pendingLeaf);
         }
-        if (!matches.length && !this.state.active) {
-            // Reload/deep link: the leaf this tab last used, else the breadcrumb root from the URL.
+        if (!match && !this.state.active) {
             const last = readLastLeaf();
-            matches = leaves.filter((l) => l.id === last);
-            if (!matches.length) {
+            match = entries.find((e) => e.id === last);
+            if (!match) {
                 const root = router.current.actionStack?.[0]?.action;
-                matches = leaves.filter(
-                    (l) => root && (l.actionPath === root || String(l.actionID) === String(root))
+                match = entries.find(
+                    (e) => root && (e.leaf.actionPath === root || String(e.leaf.actionID) === String(root))
                 );
             }
         }
-        if (!matches.length && !leaves.some((l) => l.id === this.state.active)) {
-            // EQUIP-SIMPLE-003: an old link, last-leaf or leaf hint pointing at a hidden menu
-            // (Tổng quan, Tồn kho, Quản trị dữ liệu…) falls back to one of the two visible leaves.
-            const model = current?.res_model || "";
-            const fallback = model.startsWith("tp.equipment.proposal")
-                ? "tp_equipment.menu_proposals"
-                : "tp_equipment.menu_equipment_all";
-            matches = leaves.filter((l) => l.xmlid === fallback);
+        if (!match && !entries.some((e) => e.id === this.state.active)) {
+            match = entries.find((e) => e.xmlid === "tp_equipment.menu_overview") || entries[0];
         }
-        if (!matches.length) {
-            return; // e.g. a native action reached from an equipment form keeps the current leaf
+        if (!match) {
+            return;
         }
-        const last = readLastLeaf();
-        const pick = matches.find((m) => m.id === last) || matches[0];
-        if (pick.id !== last) {
-            writeLastLeaf(pick.id);
+        if (match.id !== readLastLeaf()) {
+            writeLastLeaf(match.id);
         }
-        if (pick.id !== this.state.active) {
-            this.state.active = pick.id;
-            const group = this.entries().find(
-                (e) => e.type === "group" && e.leaves.some((l) => l.id === pick.id)
-            );
-            if (group && !this.isOpen(group)) {
-                this.toggleGroup(group);
-            }
+        if (match.id !== this.state.active) {
+            this.state.active = match.id;
         }
     }
 
     activeLabel() {
-        return this.leaves().find((l) => l.id === this.state.active)?.name || "Kho thiết bị văn phòng";
+        return this.leaves().find((e) => e.id === this.state.active)?.name || "Kho thiết bị";
     }
 
     href(leaf) {
@@ -277,58 +411,31 @@ export class TpEquipmentSidebar extends Component {
         return odoo.debug ? `${href}?debug=${encodeURIComponent(odoo.debug)}` : href;
     }
 
-    isGroupActive(group) {
-        return group.leaves.some((l) => l.id === this.state.active);
-    }
-
-    isOpen(group) {
-        if (this.state.query.trim()) {
-            return true;
-        }
-        return eqPrefs.groups !== null && eqPrefs.groups.includes(group.key);
-    }
-
-    toggleGroup(group) {
-        const open = new Set(eqPrefs.groups === null ? [] : eqPrefs.groups);
-        if (open.has(group.key)) {
-            open.delete(group.key);
-        } else {
-            open.add(group.key);
-        }
-        savePrefs({ groups: [...open] });
-    }
-
-    onGroupClick(group) {
-        if (this.rail()) {
-            // Rail shows only icons: expand the navigation and show this group.
-            if (!this.isOpen(group)) {
-                this.toggleGroup(group);
-            }
-            this.expand();
+    onLeafClick(ev, entry) {
+        if (isModifiedClick(ev)) {
             return;
         }
-        this.toggleGroup(group);
-    }
-
-    onLeafClick(ev, leaf) {
-        if (isModifiedClick(ev)) {
-            return; // new tab/window: let the browser follow the real href
-        }
         ev.preventDefault();
-        writeLastLeaf(leaf.id);
-        this.pendingLeaf = leaf.id; // read by syncActive() during this navigation only
-        Promise.resolve(this.menu.selectMenu(leaf)).finally(() => {
+        writeLastLeaf(entry.id);
+        this.pendingLeaf = entry.id;
+        this.closeDrawer();
+        Promise.resolve(this.menu.selectMenu(entry.leaf)).finally(() => {
             this.pendingLeaf = 0;
         });
     }
 
-    onSearchInput(ev) {
-        this.state.query = ev.target.value;
+    openConfigAction(xmlid) {
+        this.closeDrawer();
+        this.action.doAction(xmlid);
     }
 
-    clearSearch() {
-        this.state.query = "";
-        this.search()?.focus();
+    openReminderConfig() {
+        this.closeDrawer();
+        this.dialog.add(TpEquipmentReminderDialog, {});
+    }
+
+    togglePrefsSection() {
+        this.state.showPrefs = !this.state.showPrefs;
     }
 
     expand() {
@@ -357,25 +464,17 @@ export class TpEquipmentSidebar extends Component {
     }
 
     onKeydown(ev) {
-        if (ev.key === "Escape") {
-            if (this.state.query && ev.target === this.search()) {
-                ev.preventDefault();
-                ev.stopPropagation();
-                this.clearSearch();
-            } else if (this.state.drawer) {
-                ev.preventDefault();
-                ev.stopPropagation();
-                this.closeDrawer();
-            }
+        if (ev.key === "Escape" && this.state.drawer) {
+            ev.preventDefault();
+            ev.stopPropagation();
+            this.closeDrawer();
             return;
         }
         if (ev.key === "Tab" && this.state.drawer) {
             const items = [...this.panel().querySelectorAll(FOCUSABLE)].filter(
                 (el) => el.offsetParent !== null
             );
-            if (!items.length) {
-                return;
-            }
+            if (!items.length) return;
             const first = items[0];
             const last = items[items.length - 1];
             if (ev.shiftKey && document.activeElement === first) {

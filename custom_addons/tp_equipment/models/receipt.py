@@ -15,6 +15,7 @@ from .common import (
     WARRANTY_BASIS,
     check_admin,
     lock_records,
+    notify_equipment_updated,
 )
 
 RECEIPT_SOURCE = [
@@ -177,6 +178,7 @@ class TpEquipmentReceipt(models.Model):
             })
             receipt.message_post(body=_("Đã nhập kho %s thiết bị.", len(receipt.line_ids)),
                                  subtype_xmlid="mail.mt_note")
+        notify_equipment_updated(self.env, kind="receipt", company_ids=self.company_id.ids)
         return True
 
     def action_cancel(self):
@@ -186,6 +188,7 @@ class TpEquipmentReceipt(models.Model):
             if receipt.state == "done":
                 raise UserError(_("Phiếu đã nhập kho không hủy được; xử lý từng thiết bị bằng phiếu trả / ngừng quản lý."))
             receipt.with_context(tp_equipment_receipt_internal=INTERNAL).write({"state": "cancel"})
+        notify_equipment_updated(self.env, kind="receipt", company_ids=self.company_id.ids)
         return True
 
     def action_open_equipment(self):

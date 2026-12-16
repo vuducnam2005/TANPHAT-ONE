@@ -11,7 +11,9 @@ from . import repair
 from . import proposal
 from . import inventory
 from . import import_batch
+from . import reminders
 from . import dashboard
+from . import hub_service
 from . import reports
 from . import quick_action
 from . import employee_delete

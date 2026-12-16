@@ -25,6 +25,7 @@ from .common import (
     TECH_STATE,
     check_admin,
     lock_records,
+    notify_equipment_updated,
 )
 
 MOVE_TYPES = [
@@ -535,6 +536,7 @@ class TpEquipmentMove(models.Model):
             move._tp_snapshot_from()
             move.with_context(tp_equipment_move_internal=INTERNAL).write({"state": "pending"})
             self.env.flush_all()
+        notify_equipment_updated(self.env, kind="move", company_ids=self.company_id.ids)
         return True
 
     def action_back_to_draft(self):
@@ -542,6 +544,7 @@ class TpEquipmentMove(models.Model):
         lock_records(self)
         for move in self.filtered(lambda m: m.state == "pending"):
             move.with_context(tp_equipment_move_internal=INTERNAL).write({"state": "draft"})
+        notify_equipment_updated(self.env, kind="move", company_ids=self.company_id.ids)
         return True
 
     def action_cancel(self):
@@ -552,6 +555,7 @@ class TpEquipmentMove(models.Model):
                 raise UserError(_("Phiếu đã hoàn tất không hủy được; dùng Đảo phiếu."))
             if move.state in ("draft", "pending"):
                 move.with_context(tp_equipment_move_internal=INTERNAL).write({"state": "cancel"})
+        notify_equipment_updated(self.env, kind="move", company_ids=self.company_id.ids)
         return True
 
     def action_done(self):
@@ -606,6 +610,7 @@ class TpEquipmentMove(models.Model):
             if move.proposal_line_id:
                 move.proposal_line_id._tp_refresh_progress()
         self.env.flush_all()
+        notify_equipment_updated(self.env, kind="move", company_ids=self.company_id.ids)
         return True
 
     def action_open_reverse(self):
@@ -812,6 +817,10 @@ class TpEquipmentMoveLine(models.Model):
         lock_records(self.move_id)
         if self.filtered(lambda line: line.move_id.state != "draft"):
             raise UserError(_("Chỉ bỏ thiết bị khỏi phiếu nháp."))
+
+    def action_print_handover(self):
+        self.ensure_one()
+        return self.move_id.action_print_handover()
 
 
 class TpEquipmentMoveReverse(models.TransientModel):

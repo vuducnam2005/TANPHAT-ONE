@@ -15,7 +15,7 @@ from odoo import _, api, fields, models
 from odoo.exceptions import UserError, ValidationError
 from odoo.tools import SQL
 
-from .common import INTERNAL, TECH_STATE, check_admin
+from .common import INTERNAL, TECH_STATE, check_admin, notify_equipment_updated
 
 TP_REQUEST_KIND = [
     ("fault", "Báo hỏng / sự cố"),
@@ -224,6 +224,7 @@ class MaintenanceRequestTp(models.Model):
         requests = super().create(vals_list)
         requests._tp_schedule_deadline_activity()
         requests.equipment_id.tp_refresh_availability()
+        notify_equipment_updated(self.env, kind="repair", company_ids=requests.company_id.ids)
         return requests
 
     def write(self, vals):
@@ -280,6 +281,7 @@ class MaintenanceRequestTp(models.Model):
             if request.equipment_id.tp_lifecycle != "active":
                 raise UserError(_("%(name)s chưa đăng ký hoặc đã ngừng quản lý.", name=request.equipment_id.display_name))
             request._tp_sync_native("in_progress")
+        notify_equipment_updated(self.env, kind="repair", company_ids=self.company_id.ids)
         return True
 
     def _tp_open_move(self, move_type):
@@ -388,6 +390,7 @@ class MaintenanceRequestTp(models.Model):
             request.activity_unlink(["mail.mail_activity_data_todo"])
             if request.tp_proposal_line_id:
                 request.tp_proposal_line_id._tp_refresh_progress()
+        notify_equipment_updated(self.env, kind="repair", company_ids=self.company_id.ids)
         return True
 
     def action_tp_open_cancel(self):
@@ -413,6 +416,7 @@ class MaintenanceRequestTp(models.Model):
         self.message_post(body=_("Đã hủy. Lý do: %s", reason), subtype_xmlid="mail.mt_note")
         if self.tp_proposal_line_id:
             self.tp_proposal_line_id._tp_refresh_progress()
+        notify_equipment_updated(self.env, kind="repair", company_ids=self.company_id.ids)
         return True
 
     def action_tp_open_equipment(self):
