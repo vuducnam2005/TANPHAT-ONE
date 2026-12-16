@@ -1,5 +1,9 @@
 # TPD Holding — Nhật ký thay đổi
 
+## CHG-20261216-002 — 2026-12-16 — Biên nhận phát hành Production `rel-20261216-001 / 070225a5` (`EQUIP-REDESIGN-001`)
+
+- **Production (`https://tpdholding.vn`, `rel-20261216-001 / 070225a5`, `USER-STANDING-20261208-TPD-AUTO`):** backup xác thực `C:\TANPHAT-backups\prod-env\20261216T124654` (`11,160,417` B, SHA-256 `73B02845…E83ACE`, `17,707` TOC, filestore SHA-256 `FD24CB9E…E18AA6`); image `tanphat-one-prod:rel-20261216-001` (`08c94e30ce66`, `4.51 GB`, BuildKit); nâng cấp `-u tp_equipment,tp_branding,tp_enterprise_ops` (`95.37s`, `UPGRADE_RC=0`, `PROD_ERR_COUNT=0`, `is_neutralized=False`); `https://tpdholding.vn/web/health` `200` (`production`, `070225a5`), 5 route mới + `/tp_equipment/report.xlsx` ẩn danh đều `303` về đăng nhập; biên dịch sạch `web.assets_web.min.css` (`2,266,095` B) & `web.assets_web.min.js` (`10,950,452` B); đúng 5 menu cấp 1 hoạt động dưới `tp_equipment.menu_root`; kiểm chỉ-đọc 5 hub (`managed=56`, `in_use=47`, `available=0`, `attention=2`, `handover=3`, `return=3`, `report_dept_rows=10`); đối soát SQL `0` mất mát dữ liệu (`maintenance_equipment 57→57`, `tp_phieu_ban_giao_thiet_bi 63→63`, `tp_dong_doi_chieu_nguon_thiet_bi 120→120`, bảng mới `tp_nhat_ky_nhac_thiet_bi=0`); VPS `admin` nguyên vẹn (`Running`, `Uptime 4.20:47:46→4.22:22:37`), `Enti/ServerWatchdog/cloudflared/vmms/vmwp/tp-9router/retail_ai_*` nguyên PID, laptop `9router` `HTTP 307`, `C:` trống `34.21 GB`. Xem [EQUIP_REDESIGN_001_ACCEPTANCE.md](demo/EQUIP_REDESIGN_001_ACCEPTANCE.md).
+
 ## CHG-20261216-001 — 2026-12-16 — Thiết kế lại toàn bộ module Kho thiết bị (`EQUIP-REDESIGN-001`: `tp_equipment 20.0.2.0.0`, `tp_branding 20.0.2.13.0`, `tp_enterprise_ops 20.0.2.1.0`)
 
 - **Phạm vi:** Tái cấu trúc điều hướng Kho thiết bị thành đúng **5 mục chính** (`Tổng quan`, `Thiết bị`, `Cấp phát và thu hồi`, `Yêu cầu và sửa chữa`, `Kiểm kê và báo cáo`) + menu quản trị chân sidebar **Thiết lập kho**; thiết kế lại toàn bộ 5 trang theo ngôn ngữ TPD Holding trên nền Odoo native/OWL 3 (`hub_service.py`, `reminders.py`, `dashboard/`, `handover/`, `requests/`, `inventory/`, `scan/`, `my_equipment/`, `workspace.scss`, `equipment_views.xml`, `inventory_views.xml`, `import_views.xml`, `menus.xml`, `brand_routes.*`, `ai_tools.py`), bảo toàn 100% dữ liệu/quyền/workflow và bổ sung đủ tiện ích thực tế (QR camera HTTPS + kiểm kê chống trùng, cấp phát/đổi/thu hồi nhiều thiết bị nguyên tử, nhắc hạn bảo hành/bảo trì/mượn quá hạn nội bộ không email ngoài, PDF biên bản bàn giao, xem trước Import Excel, ảnh bằng chứng kiểm kê, tab **Thiết bị của tôi** trong Hồ sơ cá nhân, tool AI `scope="available"`).
@@ -10,10 +14,53 @@
 - **DEV (`127.0.0.1:8079`, `tp_tanphat_review`, `ae978746`):** `health=200` (`dev-review`), `tp_enterprise_ops 20.0.2.0.0 installed`, `is_neutralized=True`, `DEV_ERR_COUNT=0`, ORM rollback PASS (`CRM=223 partial`, `ORG=12`, `DOCS=1`, `ROOMS=empty`, 4-layer memory). Cold compile CSS trên bind-mount NTFS vượt `240s` do tải CPU ngoài phạm vi; bundle đã kiểm trực tiếp trên local & Production.
 - **Production (`https://tpdholding.vn`, `rel-20261215-001 / 2cdade60`, `USER-STANDING-20261208-TPD-AUTO`):** backup `C:\TANPHAT-backups\prod-env\20261215T182042` (`11,120,042` B, SHA-256 `EECAB97B…D12A53`, `17,694` TOC), image `tanphat-one-prod:rel-20261215-001` (`f1b5b8f7d371`), `-u tp_enterprise_ops` `2.81s`, `PROD_ERR_COUNT=0`, warm CSS/JS `200` (`tp-ai-context-bar=True`, `loadOlderMessages=True`); live `tp-9router` (`gemini/gemini-3.5-flash-lite`) `HTTP 200` (`2003 ms`) + 2 lượt thật (`Phòng họp VP · 15/12/2026` → `16/12/2026`, `2124–2922 ms`, `data_checked=True`, 2 citations, đã xóa hội thoại tạm); `0` mất mát dữ liệu (`tp_hoi_thoai_tro_ly_ai 3→3`, `tp_tin_nhan_tro_ly_ai 12→12`, `tp_nhat_ky_tro_ly_ai 43→48`); hạ tầng bảo vệ nguyên PID (`C:` trống `34.70 GB`, laptop `9router` `HTTP 307`). Xem [AI_UPGRADE_FULL_001_ACCEPTANCE.md](demo/AI_UPGRADE_FULL_001_ACCEPTANCE.md).
 
-## CHG-20261215-001 — 2026-12-15 — Nâng cấp Trợ lý AI TPD Holding (`AI-UPGRADE-FULL-001`, `tp_enterprise_ops 20.0.2.0.0`, `rel-20261215-001`)
+## CHG-20261215-001 — 2026-12-15 — Nâng cấp Trợ lý AI TPD Holding (`AI-UPGRADE-FULL-001`, `tp_enterprise_ops 20.0.2.0.0`)
 
 - **Phạm vi:** kết nối đầy đủ tính năng đã phát hành (nhóm A–I theo `release_registry.py`), kiểm tra phòng họp tái sử dụng logic đặt phòng thật và bảo vệ riêng tư, bộ nhớ hội thoại 4 lớp + trạng thái ngữ cảnh có cấu trúc kiểm quyền LIVE ở mọi lớp (`models/ai_memory.py`, `models/ai_tools_office_crm.py`, `models/ai_tools.py`, `models/ai_assistant.py`, `models/ai_config.py`), cập nhật giao diện OWL (`static/src/ai/`), giữ nguyên bảng tiếng Việt hiện có; sửa lỗi NLP tiếng Việt (`"hom nay"`, `"tôi"`, `"đổi sang"`, `"Phòng họp Mai hôm nay"`).
 - **Kiểm tra:** static (`py_compile`, `ruff`, XML, SCSS, `node --check`, geometry `5/5`) PASS; 5 bộ Odoo tests trên `tp_tanphat_test` **`0 failed, 0 error(s) of 25 tests`** (`30.49s`, `22630` queries, gồm 42 lượt, RBAC thu hồi, phòng họp, CRM, đọc tệp đính kèm, prompt injection); Playwright E2E desktop `1440×900` & mobile `390×844` PASS (`0` lỗi console/page, `0px` tràn ngang). Xem [AI_UPGRADE_FULL_001_ACCEPTANCE.md](demo/AI_UPGRADE_FULL_001_ACCEPTANCE.md).
+
+## CHG-20261214-015 — 2026-12-14 — Biên nhận phát hành Production `rel-20261214-006 / 5e03481e` (`ATT-ADMIN-SHEET-EDIT-001`, `tp_hr_attendance 20.0.5.3.0`)
+
+- **Phát hành Production (`https://tpdholding.vn`):**
+  - Tag `rel-20261214-006`, commit `main` `5e03481eddc9d748b64e4ae8dc70f1e254450329` (cây mã trùng `dev eb72a159` trên nền `main 466055a2` `rel-20261214-005`), căn cứ ủy quyền `USER-STANDING-20261208-TPD-AUTO`.
+  - Backup tự động trước nâng cấp: `C:\TANPHAT-backups\prod-env\20261214T183003` (`dump_bytes=11,033,948`, `toc_lines=17,640`, `pause_seconds=46.55`, dump SHA-256 `1E33FE54…6858A8B7`, filestore SHA-256 `FEF7CE6A…DC6DD3B`).
+  - Build image bất biến `tanphat-one-prod:rel-20261214-006` (`4.52 GB`, `7c74ed4b5ed5`), nâng cấp duy nhất `tp_hr_attendance` (`20.0.5.2.4` → `20.0.5.3.0`) sạch không lỗi (`0 ERROR/CRITICAL`).
+- **Kiểm tra sau phát hành:**
+  - Public `https://tpdholding.vn/web/health` `200` (`X-TP-Env: production`, `X-TP-Release: 5e03481e`); `/app/cham-cong/bang-cong` `303`; warm `/web/assets/99fb072/web.assets_web.min.css` (`200`, `2,242,122` B, `o_matrix_note_del=True`) và `/web/assets/9fa6688/web.assets_web.min.js` (`200`, `10,866,540` B, `o_matrix_note_del=True`, `tp_admin_clear_sheet_note=True`, `AdminEditSheetRowDialog=True`); log `tp-prod-odoo` 10 phút gần nhất `0 ERROR/CRITICAL`.
+  - SQL chỉ đọc `tp_tanphat_dev`: tạo bảng `tp_dieu_chinh_bang_cong` (`0` dòng) + 4 cột mới (`note_suppressed`, `late_override_set`, `late_override_minutes`, `suppress_note`), giữ nguyên `tp_cham_cong_ngay = 1715`, `tp_dieu_chinh_cham_cong = 32`, cron ENTI `id=32` `active=t`.
+  - Hạ tầng bảo vệ nguyên vẹn (đọc trước → sau): VM Hyper-V `admin` `Running / Operating normally` (uptime `3.03:58:15 → 3.04:47:03`), `Enti`, `ServerWatchdog`, `cloudflared`, `TPD-ENTI-Autostart`, `tp-9router`, `retail_ai_*`, `9router` máy cá nhân (`localhost:20128` HTTP `307`); `C:` trống `12.87 GB`.
+
+## CHG-20261214-014 — 2026-12-14 — Hạ quyền tài khoản mẫu đã lưu trữ `kd_native001_planner`
+
+- **Quyết định người dùng:** "Có, bỏ nhóm".
+- **Thay đổi:** `scripts/db_consolidate/kd_planner_demote.py` dùng ORM để thay `tp_core.group_manager` bằng `tp_core.group_user`. Chỉ giảm quyền; tài khoản vẫn lưu trữ, không bị xóa.
+- **Áp dụng:** `tp_tanphat_test` (chạy lại không đổi gì), DEV và Production (sau `rel-20261214-006`).
+- **Kiểm tra:**
+  - Tài khoản 33 không còn quyền quản trị.
+  - `group_manager` còn 1 thành viên thật.
+  - Production log 0 ERROR; health 200.
+
+## CHG-20261214-013 — 2026-12-14 — Biên nhận gỡ sổ dữ liệu mẫu KD trên DEV/REVIEW và Production `rel-20261214-005`
+
+- **DEV `e7441bae`:**
+  - Migration chạy đủ 5 bước, 0 ERROR.
+  - Snapshot 234/234 trùng khớp; ORM 186 model OK; health 200.
+- **Production `rel-20261214-005 / 466055a2`:**
+  - Tree = dev `e7441bae` với `tp_hr_attendance` giữ như `main`.
+  - Backup `prod-env\20261214T172926`, sha256 `4D2DCB3F…`.
+  - 0 ERROR; còn 234 bảng `tp_`; postcheck không lỗi.
+  - Snapshot chỉ khác `tp_phien_cham_cong`, do ENTI đồng bộ.
+  - ORM 185 OK; `X-TP-Release: 466055a2`.
+- **Dữ liệu:**
+  - 4 partner mẫu đã lưu trữ; 477 xmlid mẫu đã xóa.
+  - Tài khoản mẫu, công ty, tiền tệ và phòng ban giữ nguyên.
+- **Lưu trữ CSV:** đặt ngoài Git; vị trí và SHA ghi ở `TP_DB_CONSOLIDATE_001.md` mục 8.3.
+- **VPS `admin`:**
+  - Running suốt quá trình (uptime 3.02:58 → 3.04:00).
+  - Tiến trình Enti 12388 và ServerWatchdog 7696 không đổi.
+- **Chưa làm:**
+  - DB dev trên laptop.
+  - Bỏ nhóm "Quản trị nền tảng" khỏi tài khoản mẫu đã lưu trữ.
 
 ## CHG-20261214-012 — 2026-12-14 — ATT-ADMIN-SHEET-EDIT-001: Chỉnh sửa full bảng chấm công & xóa ghi chú cho Admin tối cao / Admin hệ thống (`tp_hr_attendance 20.0.5.3.0`)
 

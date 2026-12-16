@@ -1,13 +1,13 @@
 {
   "schema_version": 1,
   "scope_version": 1,
-  "updated_at": "2026-12-16T04:21:56.656183+00:00",
-  "last_change_id": "CHG-20261216-001",
+  "updated_at": "2026-12-16T06:03:18.513098+00:00",
+  "last_change_id": "CHG-20261216-002",
   "code_digest": "44e0e502263bfb2368f779fc984dc84d36c6d13241c8d45733213e476806fe38",
   "code_file_count": 1092,
   "documentation": {
-    "docs/PROJECT_STATUS.md": "c2ae26561d5e4f8a154088a2b91c78121903a3aa58e4f8ca2f48c8c11a8066b4",
-    "docs/CHANGELOG.md": "f1a1f4e3edcddfa85b85aa950b4f38ef171a4430dac872b19850fc9b38cceedf",
+    "docs/PROJECT_STATUS.md": "483e120954078818a33bd38a3014c77389845297250a19333aede523ba5cb114",
+    "docs/CHANGELOG.md": "c4e539eca25d117e5240f43f6c0d2a09a7cd5daa7d073828c9480475e008430d",
     "AGENTS.md": "eb518037e41db38cc7925b0ed2123f4539f36714bfd1f7a93fa1dd9a82b32124",
     "README_TANPHAT.md": "405fa341eb32b5cfa3d590f5ba8c68dc181026c7cfc2a851dbfd37fb27bc9bf2",
     "docs/AI_CHANGE_WORKFLOW.md": "4ddfe38288530a0998e9e298d567046a8365281eb59d3c5f0cb7573d3949992d",
@@ -20,6 +20,6 @@
     "docs/architecture/TP_PRODUCT_NAMING.md": "fee6aa742efdf781e2aa78ae3110630aac25b36e179b650dbe330e0577636e5c"
   },
   "reported_checks": [
-    "Static PASS; Odoo 79/79 PASS; DEV fbd26faf Playwright 16 PNGs + RBAC PASS; clean main release rel-20261216-001"
+    "Production rel-20261216-001 (070225a5) deployed & verified on https://tpdholding.vn: backup 20261216T124654, UPGRADE_RC=0, PROD_ERR_COUNT=0, 5 active menus, SQL 0 data loss, VPS admin Running"
   ]
 }

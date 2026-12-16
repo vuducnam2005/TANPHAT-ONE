@@ -62,6 +62,43 @@ Các mục quản trị ít dùng (**Phân loại thiết bị**, **Vị trí l�
 - **Tablet `768×1024`, Mobile `390×844` & `360×800`:** `overflowX = false`, drawer mở/đóng mượt, bảng cuộn ngang trong vùng bảng.
 - **RBAC Nhân viên thường (`qa_equip_redesign_staff`, đã vô hiệu hóa sau test):** không thấy Kho thiết bị trên Trang chủ (`homeHasEquip = false`), bị chặn HTTP **403** ở `/tp_equipment/report.xlsx`, mở được tab **Thiết bị của tôi** trong `Hồ sơ của tôi` (`myTabVisible = true`, `0` lỗi).
 
+## 3.4. Phát hành và kiểm chứng trực tiếp Production (`https://tpdholding.vn`, `rel-20261216-001 / 070225a5`)
+
+- **Căn cứ phát hành:** `USER-STANDING-20261208-TPD-AUTO` (cây `custom_addons/` trùng 100% bản DEV `fbd26faf` đã kiểm thử).
+- **Backup trước nâng cấp:**
+  - `C:\TANPHAT-backups\prod-env\20261216T124654` (chụp ngay trước switchover): `dump_bytes = 11,160,417`, `dump_sha256 = 73B02845A2F69E396E9991D98800BF9F1E9FA412F638C5474ED2F52056E83ACE`, `toc_lines = 17,707`, `filestore_sha256 = FD24CB9E71644408DF6E3241F8FD2014DDC607AC8E36212FA4FA8E5959E18AA6`.
+  - Bản đầu phiên: `C:\TANPHAT-backups\prod-env\20261216T112302` (`11,122,643` B, `toc_lines = 17,707`).
+- **Image & nâng cấp:** `tanphat-one-prod:rel-20261216-001` (`08c94e30ce66`, `4.51 GB`, build bằng Docker BuildKit); nâng cấp `-u tp_equipment,tp_branding,tp_enterprise_ops` hoàn tất sau `95.37s` (`UPGRADE_RC = 0`, `PROD_ERR_COUNT = 0`, `database.is_neutralized = False`).
+- **Phiên bản module sau nâng cấp:** `tp_equipment 20.0.2.0.0`, `tp_branding 20.0.2.13.0`, `tp_enterprise_ops 20.0.2.1.0` (`installed`).
+- **Kiểm công khai `https://tpdholding.vn` & bundle Production:**
+  - `/web/health`: `HTTP 200` (`X-TP-Env: production`, `X-TP-Release: 070225a5`); `/dang-nhap`: `HTTP 200`; 4 bundle frontend/login `HTTP 200`.
+  - Các route `/app/thiet-bi`, `/app/thiet-bi/tong-quan`, `/app/thiet-bi/cap-phat-thu-hoi`, `/app/thiet-bi/yeu-cau-sua-chua`, `/app/thiet-bi/kiem-ke-bao-cao` và `/tp_equipment/report.xlsx?report_key=by_department` khi chưa đăng nhập trả `HTTP 303` chuyển về đăng nhập.
+  - Bundle `web.assets_web`: CSS `/web/assets/d66002b/web.assets_web.min.css` (`2,266,095` B, đủ `o_tp_eq_kpi_card`, `o_tp_eq_my_tab`, `o_tp_eq_bar_fill`) và JS `/web/assets/18741a8/web.assets_web.min.js` (`10,950,452` B, đủ `tp_equipment.handover_hub`, `tp_equipment.requests_repairs_hub`, `tp_equipment.inventory_reports_hub`, `TpEquipmentBulkHandoverDialog`, `o_tp_eq_my_tab`).
+- **Kiểm menu & service chỉ-đọc trên `tp_tanphat_dev` (rollback, 0 ghi):**
+  - Đúng **5 menu cấp 1 hoạt động** dưới `tp_equipment.menu_root`: `Tổng quan`, `Thiết bị`, `Cấp phát và thu hồi`, `Yêu cầu và sửa chữa`, `Kiểm kê và báo cáo`; 3 menu cũ giữ nguyên XML ID với `active = False`.
+  - Chỉ số hub thực tế: `managed = 56`, `in_use = 47`, `available = 0`, `attention = 2`, `badges = {'handover': 0, 'requests_repairs': 1}`, `handover = 3`, `return = 3`, `report_dept_rows = 10`.
+- **Đối soát dữ liệu SQL trước → sau (`tp_tanphat_dev`, `0` mất mát):**
+
+| Bảng dữ liệu | Trước phát hành | Sau phát hành | Kết luận |
+| --- | ---: | ---: | --- |
+| `maintenance_equipment` | 57 | 57 | Bảo toàn 100% |
+| `maintenance_equipment_category` | 13 | 13 | Bảo toàn 100% |
+| `maintenance_request` | 0 | 0 | Bảo toàn 100% |
+| `tp_phieu_ban_giao_thiet_bi` / `_dong_` | 63 / 63 | 63 / 63 | Bảo toàn 100% |
+| `tp_de_xuat_thiet_bi` / `_dong_` | 1 / 5 | 1 / 5 | Bảo toàn 100% |
+| `tp_phan_mem_thiet_bi` | 58 | 58 | Bảo toàn 100% |
+| `tp_dot_doi_chieu_nguon_thiet_bi` / `_dong_` | 2 / 120 | 2 / 120 | Bảo toàn 100% |
+| `tp_kiem_ke_thiet_bi` / `_dong_` | 0 / 0 | 0 / 0 | Bảo toàn 100% |
+| `tp_vi_tri_thiet_bi` | 8 | 8 | Bảo toàn 100% |
+| `tp_nhat_ky_nhac_thiet_bi` (bảng mới) | — | 0 | Tạo mới sạch |
+| `tp_yeu_cau` | 44 | 44 | Bảo toàn 100% |
+| `hr_employee` | 52 | 52 | Bảo toàn 100% |
+
+- **Kiểm tra chỉ-đọc hạ tầng bảo vệ (trước → sau):**
+  - Hyper-V VM `admin`: `Running / Operating normally`, Uptime `4.20:47:46` → `4.22:22:37`, RAM `6,442,450,944` B (`6 GiB`), `2` vCPU (không gián đoạn).
+  - Tiến trình bảo vệ nguyên PID: `Enti (12388)`, `ServerWatchdog (7696)`, `cloudflared (3368, 4148)`, `vmms (2272)`, `vmwp (4760, 13176)`.
+  - Container bảo vệ: `tp-9router` (`Up 4 days healthy`), `retail_ai_*` (healthy), `tp-postgres` (`Up 4 days healthy`), `tp-dev-postgres` (`Up 4 days healthy`), `tp-prod-odoo` (`tanphat-one-prod:rel-20261216-001`, healthy); `C:` trống `34.21 GB`; laptop `9router` (`http://localhost:20128/`) trả `HTTP 307`.
+
 ## 4. Giới hạn còn lại
 
 - Tính năng giải mã QR trực tiếp bằng camera (`BarcodeDetector`) phụ thuộc trình duyệt hỗ trợ trên kết nối HTTPS (Chrome/Edge Android/Desktop); với trình duyệt chưa hỗ trợ (ví dụ Safari iOS cũ), giao diện báo rõ lý do tiếng Việt và giữ nguyên chế độ nhập mã/máy quét thủ công.
