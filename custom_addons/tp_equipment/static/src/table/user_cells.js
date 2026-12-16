@@ -148,7 +148,7 @@ export class TpEqDeviceCell extends Component {
 
     get thumbUrl() {
         const resId = this.props.record.resId;
-        if (!this.props.thumb || !resId) return "";
+        if (!this.props.thumb || !resId || !this.props.record.data.tp_has_image) return "";
         return `/web/image/maintenance.equipment/${resId}/tp_image`;
     }
 
@@ -175,6 +175,7 @@ registry.category("fields").add("tp_eq_device", {
         { name: "tp_code", type: "char", readonly: true },
         { name: "model", type: "char", readonly: true },
         { name: "category_id", type: "many2one", relation: "maintenance.equipment.category", readonly: true },
+        { name: "tp_has_image", type: "boolean", readonly: true },
     ],
 });
 

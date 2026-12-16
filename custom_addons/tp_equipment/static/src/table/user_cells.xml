@@ -30,7 +30,7 @@
             <div t-if="this.thumbUrl" class="tp_eq_device_thumb" aria-hidden="true">
                 <img t-att-src="this.thumbUrl" alt="" loading="lazy"
                      onerror="this.style.display='none'; this.nextElementSibling.style.display='grid'"/>
-                <span class="tp_eq_device_thumb_ico"><i class="oi" data-icon="devices"/></span>
+                <span class="tp_eq_device_thumb_ico"><i class="oi" data-icon="inventory_2"/></span>
             </div>
             <div class="tp_eq_device_body">
                 <button t-if="this.props.clickable" type="button" class="tp_eq_device_link"

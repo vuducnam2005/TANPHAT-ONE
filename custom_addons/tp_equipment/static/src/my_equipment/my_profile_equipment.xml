@@ -6,7 +6,7 @@
                 <section class="o_tp_hr_card">
                     <div class="o_tp_hr_card_title justify-content-between flex-wrap gap-2">
                         <span>
-                            <i class="oi" data-icon="devices" aria-hidden="true"/>
+                            <i class="oi" data-icon="inventory_2" aria-hidden="true"/>
                             Thiết bị bạn đang giữ (<t t-out="this.myEquipmentItems.length"/>)
                         </span>
                         <div t-if="this.canOpenEquipmentRequest" class="d-flex flex-wrap gap-2">

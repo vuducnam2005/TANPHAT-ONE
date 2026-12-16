@@ -148,6 +148,7 @@ class MaintenanceEquipment(models.Model):
     tp_replaces_id = fields.Many2one("maintenance.equipment", "Thay thế cho thiết bị", ondelete="set null", copy=False)
 
     tp_image = fields.Image("Ảnh thiết bị", max_width=1024, max_height=1024)
+    tp_has_image = fields.Boolean("Có ảnh thiết bị", compute="_compute_tp_has_image")
     tp_version = fields.Integer("Phiên bản dữ liệu", default=1, readonly=True, copy=False)
     tp_qr_token = fields.Char("Mã QR", readonly=True, copy=False, index=True, groups="base.group_system")
     tp_qr_url = fields.Char("Đường dẫn QR", compute="_compute_tp_qr_url", groups="base.group_system")
@@ -216,6 +217,19 @@ class MaintenanceEquipment(models.Model):
         if equipment_ids:
             leaves.append(("id", "in", equipment_ids))
         return leaves
+
+    def _compute_tp_has_image(self):
+        ids = [rid for rid in self.ids if isinstance(rid, int)]
+        has_ids = set()
+        if ids:
+            self.env.cr.execute(
+                """SELECT DISTINCT res_id FROM ir_attachment
+                   WHERE res_model = 'maintenance.equipment' AND res_field = 'tp_image' AND res_id = ANY(%s)""",
+                [ids],
+            )
+            has_ids = {row[0] for row in self.env.cr.fetchall()}
+        for equipment in self:
+            equipment.tp_has_image = equipment.id in has_ids
 
     @api.depends("tp_lifecycle", "tp_custody", "tp_employee_id", "tp_holder_department_id", "tp_location_id",
                  "tp_vendor_id")

@@ -12,7 +12,7 @@ patch(TpHrMyProfile.prototype, {
         if (Array.isArray(this.tabs) && !this.tabs.some((t) => t.id === "equipment")) {
             this.tabs = [
                 ...this.tabs,
-                { id: "equipment", label: "Thiết bị của tôi", icon: "devices" },
+                { id: "equipment", label: "Thiết bị của tôi", icon: "inventory_2" },
             ];
         }
     },

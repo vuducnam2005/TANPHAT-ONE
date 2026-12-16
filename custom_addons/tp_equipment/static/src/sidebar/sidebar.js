@@ -28,11 +28,11 @@ import {
 import { TpEquipmentReminderDialog } from "./reminder_dialog";
 
 const LEAF_ICONS = {
-    "tp_equipment.menu_overview": "dashboard",
-    "tp_equipment.menu_equipment_all": "devices",
+    "tp_equipment.menu_overview": "apps",
+    "tp_equipment.menu_equipment_all": "inventory_2",
     "tp_equipment.menu_handover_hub": "swap_horiz",
-    "tp_equipment.menu_requests_repairs_hub": "build_circle",
-    "tp_equipment.menu_inventory_reports_hub": "fact_check",
+    "tp_equipment.menu_requests_repairs_hub": "build",
+    "tp_equipment.menu_inventory_reports_hub": "task_alt",
 };
 
 // Map legacy/child menu XML IDs & res_models cleanly to the exact 5 top-level sidebar items.

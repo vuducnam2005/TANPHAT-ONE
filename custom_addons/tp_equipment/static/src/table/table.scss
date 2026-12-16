@@ -1203,7 +1203,9 @@ body.o_tp_eq_shell {
     }
     .tp_eq_device_cell {
         display: flex;
-        flex-direction: column;
+        flex-direction: row;
+        align-items: center;
+        gap: 10px;
         min-width: 0;
     }
 }

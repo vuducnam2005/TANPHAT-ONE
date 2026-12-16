@@ -491,16 +491,18 @@
             text-overflow: ellipsis;
         }
         .o_tp_eq_bar_track {
+            display: block;
             height: 10px;
             background: #eef2f6;
             border-radius: 999px;
             overflow: hidden;
         }
         .o_tp_eq_bar_fill {
+            display: block;
             height: 100%;
             border-radius: 999px;
             background: #1766c0;
-            min-width: 4px;
+            min-width: 6px;
             transition: width 220ms ease;
         }
         .o_tp_eq_bar_val {

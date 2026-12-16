@@ -220,7 +220,7 @@
                         <section class="o_tp_eq_card" aria-label="Biến động bàn giao và thu hồi">
                             <div class="o_tp_eq_card_head">
                                 <h2>
-                                    <i class="oi" data-icon="show_chart" aria-hidden="true"/>
+                                    <i class="oi" data-icon="timeline" aria-hidden="true"/>
                                     <span>Biến động bàn giao / thu hồi (6 tháng gần nhất)</span>
                                 </h2>
                             </div>

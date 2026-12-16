@@ -118,6 +118,7 @@
                 <field name="tp_employee_archived" column_invisible="True"/>
                 <field name="tp_holder_kind" column_invisible="True"/>
                 <field name="tp_holder_display" column_invisible="True"/>
+                <field name="tp_has_image" column_invisible="True"/>
                 <field name="tp_can_assign" column_invisible="True"/>
                 <field name="tp_can_swap" column_invisible="True"/>
                 <field name="tp_can_return" column_invisible="True"/>

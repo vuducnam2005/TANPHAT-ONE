@@ -864,7 +864,7 @@ ROUTE_DEFINITIONS = [
         "name": "Tổng quan kho",
         "module": "tp_equipment",
         "has_detail": False,
-        "aliases": ["/app/tong-quan-thiet-bi"],
+        "aliases": ["/app/thiet-bi", "/app/tong-quan-thiet-bi"],
     },
     {
         "url": "/app/thiet-bi/cap-phat-thu-hoi",

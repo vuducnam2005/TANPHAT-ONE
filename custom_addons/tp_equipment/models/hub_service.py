@@ -443,7 +443,7 @@ class EquipmentHubService(models.AbstractModel):
                 "sub": _("%s nháp · %s ngừng quản lý", draft_count, retired_count)
                 if (draft_count or retired_count) else _("Thiết bị vật lý đang hoạt động"),
                 "tone": "primary",
-                "icon": "devices",
+                "icon": "inventory_2",
                 "drill": "managed",
             },
             {
@@ -452,7 +452,7 @@ class EquipmentHubService(models.AbstractModel):
                 "value": in_use_total,
                 "sub": _("%s cá nhân · %s dùng chung / vị trí", emp_count, shared_count),
                 "tone": "info",
-                "icon": "person_pin",
+                "icon": "person",
                 "drill": "in_use",
             },
             {
@@ -462,7 +462,7 @@ class EquipmentHubService(models.AbstractModel):
                 "sub": _("%s ở kho (%s chờ kiểm tra thực tế)", in_stock_total, stock_unverified)
                 if in_stock_total else _("Hiện không có thiết bị trong kho"),
                 "tone": "success" if available_ready else "warning",
-                "icon": "inventory_2",
+                "icon": "check_circle",
                 "drill": "available" if available_ready else "in_stock",
             },
             {
@@ -473,7 +473,7 @@ class EquipmentHubService(models.AbstractModel):
                          pending_moves_count, open_eq_requests_count + open_proposals_count,
                          open_repairs_count, broken_count),
                 "tone": "danger" if need_action_total else "success",
-                "icon": "pending_actions",
+                "icon": "warning",
                 "drill": "attention",
             },
         ]
