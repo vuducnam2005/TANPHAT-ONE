@@ -1,4 +1,4 @@
-import { Component, onMounted, onWillStart, onWillUnmount, proxy, useProps, useRef } from "@odoo/owl";
+import { Component, onMounted, onWillStart, onWillUnmount, proxy, useProps } from "@odoo/owl";
 import { browser } from "@web/core/browser/browser";
 import { Dialog } from "@web/core/dialog/dialog";
 import { registry } from "@web/core/registry";
@@ -104,7 +104,6 @@ export class FaceAddDialog extends Component {
 
     setup() {
         this.orm = useService("orm");
-        this.fileInputRef = useRef("fileInput");
         this._destroyed = false;
 
         const preRow = this.props.preselectedRow || null;
@@ -216,7 +215,7 @@ export class FaceAddDialog extends Component {
     }
 
     triggerFilePicker() {
-        this.fileInputRef.el?.click();
+        document.getElementById("tpFaceAddFileInput")?.click();
     }
 
     onDragOver(ev) {
@@ -359,7 +358,6 @@ export class FaceEditDialog extends Component {
 
     setup() {
         this.orm = useService("orm");
-        this.fileInputRef = useRef("editFileInput");
         this._destroyed = false;
 
         this.state = proxy({
@@ -396,7 +394,7 @@ export class FaceEditDialog extends Component {
     }
 
     triggerFilePicker() {
-        this.fileInputRef.el?.click();
+        document.getElementById("tpFaceEditFileInput")?.click();
     }
 
     onDragOver(ev) {
@@ -607,7 +605,6 @@ export class AttendanceFaceData extends Component {
         this.orm = useService("orm");
         this.dialog = useService("dialog");
         this.action = useService("action");
-        this.scrollRef = useRef("scrollRoot");
         this.busService = null;
         try {
             this.busService = useService("bus_service");
@@ -837,7 +834,7 @@ export class AttendanceFaceData extends Component {
         if (this._destroyed) {
             return;
         }
-        const scrollEl = this.scrollRef.el;
+        const scrollEl = document.querySelector(".o_tp_att_face");
         const savedScrollTop = scrollEl ? scrollEl.scrollTop : 0;
         const req = ++this._reqId;
         this.state[silent ? "refreshing" : "loading"] = true;
@@ -860,10 +857,11 @@ export class AttendanceFaceData extends Component {
             if (!silent) {
                 this.state.serverError = null;
             }
-            if (silent && scrollEl && savedScrollTop > 0) {
+            if (silent && savedScrollTop > 0) {
                 browser.requestAnimationFrame(() => {
-                    if (!this._destroyed && this.scrollRef.el) {
-                        this.scrollRef.el.scrollTop = savedScrollTop;
+                    const el = !this._destroyed ? document.querySelector(".o_tp_att_face") : null;
+                    if (el) {
+                        el.scrollTop = savedScrollTop;
                     }
                 });
             }

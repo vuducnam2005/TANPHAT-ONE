@@ -2,7 +2,7 @@
 <templates xml:space="preserve">
 
 <t t-name="tp_hr_attendance.FaceData">
-<div class="o_tp_att o_tp_att_face" t-ref="scrollRoot" aria-label="Dữ liệu khuôn mặt" t-att-aria-busy="this.state.loading ? 'true' : 'false'">
+<div class="o_tp_att o_tp_att_face" aria-label="Dữ liệu khuôn mặt" t-att-aria-busy="this.state.loading ? 'true' : 'false'">
     <!-- Access Denied State (if regular employee navigates directly via URL) -->
     <div t-if="this.state.accessDenied" class="o_tp_face_denied_card" role="alert">
         <div class="o_tp_face_denied_icon" aria-hidden="true">
@@ -574,7 +574,7 @@
             </div>
 
             <input type="file"
-                   t-ref="fileInput"
+                   id="tpFaceAddFileInput"
                    class="d-none"
                    accept="image/jpeg,image/png,image/webp"
                    t-on-change="(ev) => this.onFileSelected(ev)"/>
@@ -716,7 +716,7 @@
         <InlineErrors errors="this.state.errors" server="this.state.serverError" attempt="this.state.attempt"/>
 
         <input type="file"
-               t-ref="editFileInput"
+               id="tpFaceEditFileInput"
                class="d-none"
                accept="image/jpeg,image/png,image/webp"
                t-on-change="(ev) => this.onFileSelected(ev)"/>
