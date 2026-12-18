@@ -1,7 +1,8 @@
-"""Background Odoo HTTP forwarder with bounded backoff and heartbeat reporting.
+"""Background Odoo HTTP forwarder with bounded backoff, command callbacks and heartbeat reporting.
 
 Never touches PostgreSQL directly; only sends signed JSON payloads to Odoo's
-internal device-gateway ingest and heartbeat endpoints.
+internal device-gateway ingest, heartbeat, command-result and device-data endpoints.
+Attendance ATTLOG delivery ALWAYS runs at highest priority and is never blocked by command callbacks.
 """
 from __future__ import annotations
 
@@ -42,7 +43,7 @@ def _row_to_payload(row: dict) -> dict:
 
 
 class OdooForwarder:
-    """Delivers durably queued events to Odoo immediately and sends periodic heartbeats."""
+    """Delivers durably queued events & command callbacks to Odoo and sends periodic heartbeats."""
 
     def __init__(self, config: GatewayConfig, storage: GatewayStorage, secret_store: SecretStore):
         self.config = config
@@ -51,8 +52,10 @@ class OdooForwarder:
         self._stop_event = threading.Event()
         self._wake_event = threading.Event()
         self._flush_lock = threading.Lock()
+        self._cb_lock = threading.Lock()
         self._thread: threading.Thread | None = None
         self._consecutive_errors = 0
+        self._cb_consecutive_errors = 0
         self._last_heartbeat = 0.0
 
     def start(self) -> None:
@@ -101,7 +104,7 @@ class OdooForwarder:
         return status, parsed
 
     def flush_once(self, *, max_batches: int = 20) -> dict[str, int | bool | str]:
-        """Deliver due queued events to Odoo; mark delivered only after explicit per-event ACK."""
+        """Deliver due queued attendance events to Odoo; mark delivered only after explicit per-event ACK."""
         with self._flush_lock:
             delivered_total = 0
             batches = 0
@@ -158,11 +161,67 @@ class OdooForwarder:
                 "error": last_error,
             }
 
+    def flush_command_callbacks(self, *, max_batches: int = 10) -> int:
+        """Deliver pending command status & device read-back callbacks to Odoo without blocking ATTLOG."""
+        delivered = 0
+        with self._cb_lock:
+            self.storage.expire_timed_out_commands()
+            for _ in range(max_batches):
+                if self._stop_event.is_set():
+                    break
+                cmds = self.storage.fetch_due_command_callbacks(limit=25)
+                if not cmds:
+                    break
+                payload = {
+                    "gateway_id": self.config.gateway_id,
+                    "commands": cmds,
+                }
+                try:
+                    status, resp = self._post_signed(self.config.odoo_command_result_path, payload)
+                    if status == 200 and resp.get("ok"):
+                        self.storage.mark_command_callbacks_delivered([c["command_uid"] for c in cmds])
+                        self._cb_consecutive_errors = 0
+                        delivered += len(cmds)
+                    else:
+                        raise RuntimeError(f"odoo_cmd_cb_rejected:{resp.get('error') or status}")
+                except Exception as exc:  # noqa: BLE001
+                    self._cb_consecutive_errors += 1
+                    backoff = _BACKOFF_STEPS[min(self._cb_consecutive_errors - 1, len(_BACKOFF_STEPS) - 1)]
+                    self.storage.mark_command_callbacks_retry([c["command_uid"] for c in cmds], backoff)
+                    _logger.debug("Command callback delivery deferred (%s)", redact_text(str(exc)))
+                    break
+
+            for _ in range(5):
+                if self._stop_event.is_set():
+                    break
+                items = self.storage.fetch_due_device_data(limit=10)
+                if not items:
+                    break
+                payload = {
+                    "gateway_id": self.config.gateway_id,
+                    "batches": [it["payload"] for it in items],
+                }
+                try:
+                    status, resp = self._post_signed(self.config.odoo_device_data_path, payload)
+                    if status == 200 and resp.get("ok"):
+                        self.storage.mark_device_data_delivered([it["id"] for it in items])
+                        delivered += len(items)
+                    else:
+                        raise RuntimeError(f"odoo_device_data_rejected:{resp.get('error') or status}")
+                except Exception as exc:  # noqa: BLE001
+                    backoff = _BACKOFF_STEPS[min(self._cb_consecutive_errors, len(_BACKOFF_STEPS) - 1)]
+                    self.storage.mark_device_data_retry([it["id"] for it in items], backoff)
+                    _logger.debug("Device data callback deferred (%s)", redact_text(str(exc)))
+                    break
+        return delivered
+
     def flush_now(self) -> dict[str, int | bool | str]:
-        """Force immediate replay of all pending/failed queued events."""
+        """Force immediate replay of all pending/failed queued events and callbacks."""
         requeued = self.storage.requeue_due_now()
         result = self.flush_once(max_batches=50)
+        cb_delivered = self.flush_command_callbacks(max_batches=20)
         result["requeued"] = requeued
+        result["callbacks_delivered"] = cb_delivered
         return result
 
     def send_heartbeat(self) -> bool:
@@ -195,9 +254,11 @@ class OdooForwarder:
     def _run_loop(self) -> None:
         while not self._stop_event.is_set():
             self._wake_event.clear()
+            # Priority 1: Always forward attendance ATTLOG first
             self.flush_once()
+            # Priority 2: Forward command & device-data callbacks
+            self.flush_command_callbacks()
             now = time.monotonic()
             if now - self._last_heartbeat >= self.config.heartbeat_interval_sec:
                 self.send_heartbeat()
-            # Short wait so retries and event-driven wakes stay sub-second
             self._wake_event.wait(timeout=1.0)

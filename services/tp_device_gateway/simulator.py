@@ -55,6 +55,19 @@ class SenseFaceSimulator:
         qs = urllib.parse.urlencode({"SN": self.serial})
         return self._request("POST", f"/iclock/devicecmd?{qs}", body=body_text.encode("utf-8"))
 
+    def push_querydata(self, table: str, body_text: str) -> tuple[int, str]:
+        qs = urllib.parse.urlencode({"SN": self.serial, "table": table})
+        return self._request("POST", f"/iclock/querydata?{qs}", body=body_text.encode("utf-8"))
+
+    def fetch_photo(self, photo_path_with_qs: str) -> tuple[int, bytes]:
+        headers = {"User-Agent": "iClock Proxy/1.09", "Connection": "close"}
+        req = urllib.request.Request(f"{self.base_url}{photo_path_with_qs}", headers=headers, method="GET")
+        try:
+            with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+                return int(resp.status), resp.read()
+        except urllib.error.HTTPError as exc:
+            return int(exc.code), exc.read()
+
 
 def format_attlog_row(
     pin: str,

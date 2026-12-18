@@ -17,13 +17,31 @@ _REDACT_PATTERNS = (
     re.compile(r"(?i)((?:password|passwd|pwd|secret|token|signature|x-tp-signature|x-tp-gateway-token|api[_-]?key)\s*[:=]\s*[\"']?)[^\s,;\"'&]+"),
     re.compile(r"(?i)([?&](?:token|secret|password|key|sig)=)[^&\s]+"),
     re.compile(r"(?i)(data:image/[a-z0-9.+-]+;base64,)[A-Za-z0-9+/=]{16,}"),
+    # Never leak biometric templates or base64 face photos into logs or errors
+    re.compile(r"(?i)((?:content|tmp|facetmp|photo|photo_b64|image_b64|template_b64|biodata)\s*[:=]\s*[\"']?)[A-Za-z0-9+/=_\-]{24,}"),
+    re.compile(r"(/iclock/photo/)[A-Za-z0-9_\-]{8,}"),
 )
 
-_SENSITIVE_KEY_WORDS = ("password", "passwd", "secret", "token", "signature", "authorization", "cookie", "biometric", "face_template")
+_SENSITIVE_KEY_WORDS = (
+    "password",
+    "passwd",
+    "secret",
+    "token",
+    "signature",
+    "authorization",
+    "cookie",
+    "biometric",
+    "face_template",
+    "photo_b64",
+    "image_b64",
+    "template_b64",
+    "command_text",
+    "raw_tmp",
+)
 
 
 def redact_text(text: str) -> str:
-    """Mask secrets, tokens, signatures and base64 image blobs before logging."""
+    """Mask secrets, tokens, signatures and base64 image/template blobs before logging."""
     value = str(text or "")
     for pattern in _REDACT_PATTERNS:
         value = pattern.sub(r"\1[REDACTED]", value)
@@ -41,6 +59,8 @@ def redact_mapping(data: dict) -> dict:
             out[key] = "[REDACTED]"
         elif isinstance(val, dict):
             out[key] = redact_mapping(val)
+        elif isinstance(val, list):
+            out[key] = [redact_mapping(i) if isinstance(i, dict) else (redact_text(i) if isinstance(i, str) else i) for i in val]
         elif isinstance(val, str):
             out[key] = redact_text(val)
         else:

@@ -27,6 +27,8 @@ class _MockOdooServer:
         self.fail_mode = False
         self.received_events: list[dict] = []
         self.heartbeats: list[dict] = []
+        self.command_results: list[dict] = []
+        self.device_data_batches: list[dict] = []
         self.auth_failures = 0
         self._lock = threading.Lock()
         self._server = ThreadingHTTPServer(("127.0.0.1", 0), self._handler())
@@ -75,6 +77,16 @@ class _MockOdooServer:
                 if self.path.endswith("/heartbeat"):
                     with mock._lock:
                         mock.heartbeats.append(body)
+                    self._reply(200, {"ok": True})
+                    return
+                if self.path.endswith("/command-result"):
+                    with mock._lock:
+                        mock.command_results.extend(body.get("commands") or [])
+                    self._reply(200, {"ok": True})
+                    return
+                if self.path.endswith("/device-data"):
+                    with mock._lock:
+                        mock.device_data_batches.extend(body.get("batches") or [])
                     self._reply(200, {"ok": True})
                     return
                 self._reply(404, {"ok": False, "error": "not_found"})
@@ -133,12 +145,19 @@ class TestAdmsParserAndSecurity(unittest.TestCase):
         self.assertIn("Realtime=1", resp)
 
     def test_log_redaction_strips_secrets(self):
-        raw = "Authorization: Bearer super_secret_tok password=my_pwd X-TP-Signature=deadbeef token=abc123"
+        raw = (
+            "Authorization: Bearer super_secret_tok password=my_pwd X-TP-Signature=deadbeef token=abc123 "
+            "Content=ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890abcd Tmp=ZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZ "
+            "http://192.168.1.162:8091/iclock/photo/secretToken123456789"
+        )
         clean = redact_text(raw)
         self.assertNotIn("super_secret_tok", clean)
         self.assertNotIn("my_pwd", clean)
         self.assertNotIn("deadbeef", clean)
         self.assertNotIn("abc123", clean)
+        self.assertNotIn("ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890", clean)
+        self.assertNotIn("ZZZZZZZZZZZZZZZZZZZZZZZZ", clean)
+        self.assertNotIn("secretToken123456789", clean)
 
 
 class TestGatewayEndToEnd(unittest.TestCase):
@@ -383,6 +402,243 @@ class TestGatewayEndToEnd(unittest.TestCase):
                 rt_rl.stop()
         finally:
             tmpdir2.cleanup()
+
+    def test_bidirectional_command_dispatch_info_options_and_querydata(self):
+        # 1. Capture OPTIONS table
+        st, body = self.sim.push_raw_table(
+            "OPTIONS",
+            "~DeviceName=SenseFace 7B,FWVersion=Ver 8.0.4.2,PushVersion=2.4.1,BioPhotoFun=1,MultiBioPhotoSupport=0:0:0:0:0:0:0:0:1",
+        )
+        self.assertEqual(st, 200)
+        self.assertEqual(body, "OK")
+
+        # 2. Enqueue INFO command via admin API
+        st, enq = self._admin_req("POST", "/internal/commands", body={
+            "command_uid": "cmd-info-1",
+            "device_serial": "8116244400150",
+            "operation_type": "probe_info",
+            "command_text": "INFO",
+        })
+        self.assertEqual(st, 200)
+        self.assertTrue(enq["created"])
+        cmd_id = enq["command"]["cmd_id"]
+
+        # Idempotent re-submit does NOT duplicate
+        st, enq_dup = self._admin_req("POST", "/internal/commands", body={
+            "command_uid": "cmd-info-1",
+            "device_serial": "8116244400150",
+            "operation_type": "probe_info",
+            "command_text": "INFO",
+        })
+        self.assertEqual(st, 200)
+        self.assertFalse(enq_dup["created"])
+        self.assertEqual(enq_dup["command"]["cmd_id"], cmd_id)
+
+        # 3. Device polls /iclock/getrequest -> receives C:<id>:INFO
+        st, wire = self.sim.heartbeat()
+        self.assertEqual(st, 200)
+        self.assertEqual(wire, f"C:{cmd_id}:INFO\r\n")
+
+        # While in-flight, another poll receives OK (no double-dispatch!)
+        st, wire2 = self.sim.heartbeat()
+        self.assertEqual(st, 200)
+        self.assertEqual(wire2, "OK")
+
+        # 4. Device posts /iclock/devicecmd ACK with INFO lines
+        ack_body = f"ID={cmd_id}&Return=0&CMD=INFO\nUserCount=39\nFaceCount=35\nFPCount=0\n"
+        st, resp = self.sim.devicecmd(ack_body)
+        self.assertEqual(st, 200)
+        self.assertEqual(resp, "OK")
+
+        # 5. Stale duplicate ACK must be ignored without corrupting state
+        st, _ = self.sim.devicecmd(f"ID={cmd_id}&Return=-999&CMD=INFO")
+        self.assertEqual(st, 200)
+        st, cmds_resp = self._admin_req("GET", "/internal/commands?command_uid=cmd-info-1")
+        self.assertEqual(cmds_resp["commands"][0]["status"], "succeeded")
+        self.assertEqual(cmds_resp["commands"][0]["return_code"], 0)
+
+        # 6. Device pushes querydata with BIODATA & USER metadata -> snapshot updated, raw Tmp NOT in logs
+        st, _ = self.sim.push_querydata(
+            "BIODATA",
+            "USER PIN=60\tName=Vu Duc Nam\tPri=0\n"
+            "BIODATA Pin=60\tNo=0\tIndex=0\tValid=1\tType=9\tMajorVer=58\tMinorVer=12\tTmp=SECRET_FACE_TEMPLATE_BLOB_1234567890ABCDEF",
+        )
+        self.assertEqual(st, 200)
+        st, cap_resp = self._admin_req("GET", "/internal/capabilities?device_serial=8116244400150")
+        self.assertEqual(st, 200)
+        self.assertEqual(cap_resp["capabilities"][0]["firmware_version"], "Ver 8.0.4.2")
+        self.assertEqual(cap_resp["capabilities"][0]["user_count"], 39)
+        self.assertEqual(cap_resp["capabilities"][0]["face_count"], 35)
+        self.assertEqual(cap_resp["snapshots"][0]["pin"], "60")
+        self.assertEqual(cap_resp["snapshots"][0]["biodata_face_count"], 1)
+        self.assertNotIn("SECRET_FACE_TEMPLATE_BLOB", json.dumps(cap_resp))
+
+        # 7. Callbacks reached mock Odoo
+        deadline = time.monotonic() + 4.0
+        while time.monotonic() < deadline and (not self.mock_odoo.command_results or not self.mock_odoo.device_data_batches):
+            time.sleep(0.05)
+        self.assertTrue(any(c["command_uid"] == "cmd-info-1" and c["status"] == "succeeded" for c in self.mock_odoo.command_results))
+        self.assertTrue(len(self.mock_odoo.device_data_batches) >= 1)
+
+    def test_conflict_supersede_wrong_serial_transient_retry_and_ephemeral_photo_url(self):
+        # 1. Offline add v1 then delete v2 -> v1 superseded, ONLY delete v2 dispatched!
+        st, r1 = self._admin_req("POST", "/internal/commands", body={
+            "command_uid": "face-add-v1",
+            "device_serial": "8116244400150",
+            "pin": "99",
+            "operation_type": "enroll_photo",
+            "data_version": 1,
+            "command_text": "DATA UPDATE BIOPHOTO PIN=99\tType=9\tSize=4\tContent=SECRETBASE64PHOTO12345678901234567890",
+        })
+        self.assertEqual(st, 200)
+        st, r2 = self._admin_req("POST", "/internal/commands", body={
+            "command_uid": "face-del-v2",
+            "device_serial": "8116244400150",
+            "pin": "99",
+            "operation_type": "delete_face",
+            "data_version": 2,
+            "command_text": "DATA DELETE BIOPHOTO PIN=99",
+        })
+        self.assertEqual(st, 200)
+        self.assertEqual(r2["superseded_uids"], ["face-add-v1"])
+
+        # Enqueuing stale v1 after v2 is immediately superseded
+        st, r_stale = self._admin_req("POST", "/internal/commands", body={
+            "command_uid": "face-add-v1-late",
+            "device_serial": "8116244400150",
+            "pin": "99",
+            "operation_type": "enroll_photo",
+            "data_version": 1,
+            "command_text": "DATA UPDATE BIOPHOTO PIN=99\tType=9\tSize=4\tContent=AAAA",
+        })
+        self.assertEqual(st, 200)
+        self.assertEqual(r_stale["command"]["status"], "superseded")
+
+        # Device polls -> receives ONLY delete v2!
+        st, wire = self.sim.heartbeat()
+        self.assertEqual(st, 200)
+        self.assertIn("DATA DELETE BIOPHOTO PIN=99", wire)
+        del_cmd_id = r2["command"]["cmd_id"]
+
+        # ATTLOG still succeeds while a face command is in flight!
+        row = format_attlog_row("60", "2026-12-18 16:00:00", status="0", verify="15")
+        st, att_resp = self.sim.push_attlog([row], stamp="1766000099")
+        self.assertEqual(st, 200)
+        self.assertEqual(att_resp, "OK: 1")
+        self._wait_for_delivered(1)
+
+        # Wrong serial ACK (if allowed by serial list, tested directly on storage) must be rejected
+        from services.tp_device_gateway.adms import CommandAck
+        wrong = self.runtime.storage.record_command_ack("OTHER-SN-000", CommandAck(cmd_id=del_cmd_id, return_code=0))
+        self.assertFalse(wrong["accepted"])
+        self.assertEqual(wrong["reason"], "wrong_serial")
+
+        # Transient device busy (-1005) requeues instead of permanently failing
+        st, _ = self.sim.devicecmd(f"ID={del_cmd_id}&Return=-1005&CMD=DATA DELETE")
+        self.assertEqual(st, 200)
+        st, c_check = self._admin_req("GET", "/internal/commands?command_uid=face-del-v2")
+        self.assertEqual(c_check["commands"][0]["status"], "queued")
+
+        # Complete delete command
+        self.runtime.storage._conn.execute("UPDATE device_commands SET next_retry_at='2020-01-01T00:00:00Z' WHERE id=?", (del_cmd_id,))
+        self.runtime.storage._conn.commit()
+        st, wire_retry = self.sim.heartbeat()
+        self.assertIn("DATA DELETE BIOPHOTO PIN=99", wire_retry)
+        st, _ = self.sim.devicecmd(f"ID={del_cmd_id}&Return=0&CMD=DATA DELETE")
+        self.assertEqual(st, 200)
+
+        # 2. Ephemeral photo URL token delivery
+        import base64
+        jpeg_sample = b"\xff\xd8\xff\xe0FAKEJPEGDATA"
+        st, rp = self._admin_req("POST", "/internal/commands", body={
+            "command_uid": "face-url-v3",
+            "device_serial": "8116244400150",
+            "pin": "99",
+            "operation_type": "enroll_photo",
+            "data_version": 3,
+            "command_text": "DATA UPDATE BIOPHOTO PIN=99\tType=9\tSize=16\tUrl={{PHOTO_URL}}\tFormat=0",
+            "photo_b64": base64.b64encode(jpeg_sample).decode("ascii"),
+        })
+        self.assertEqual(st, 200)
+        st, wire_url = self.sim.heartbeat()
+        self.assertIn("/iclock/photo/", wire_url)
+        url_part = [p for p in wire_url.split("\t") if p.startswith("Url=")][0].split("Url=", 1)[1]
+        photo_path = url_part.split("127.0.0.1:" + str(self.config.device_port), 1)[-1]
+        if photo_path.startswith("http://"):
+            from urllib.parse import urlsplit
+            sp = urlsplit(photo_path)
+            photo_path = f"{sp.path}?{sp.query}"
+        st_p, raw_p = self.sim.fetch_photo(photo_path)
+        self.assertEqual(st_p, 200)
+        self.assertEqual(raw_p, jpeg_sample)
+        # Logs NEVER contain raw base64 secret photo content
+        st_l, logs_resp = self._admin_req("GET", "/internal/logs?limit=200")
+        self.assertNotIn("SECRETBASE64PHOTO", json.dumps(logs_resp))
+        # Complete photo command -> pending_photo_b64 must be wiped from SQLite immediately!
+        photo_cmd_id = rp["command"]["cmd_id"]
+        st, _ = self.sim.devicecmd(f"ID={photo_cmd_id}&Return=0&CMD=DATA UPDATE")
+        self.assertEqual(st, 200)
+        row_db = self.runtime.storage._conn.execute(
+            "SELECT pending_photo_b64 FROM device_commands WHERE id = ?",
+            (photo_cmd_id,),
+        ).fetchone()
+        self.assertEqual(row_db["pending_photo_b64"], "")
+
+    def test_readback_verification_empty_vs_populated_and_snapshot_callback(self):
+        # First seed an existing snapshot saying PIN 77 had a face
+        self.sim.push_querydata(
+            "BIODATA",
+            "USER PIN=77\tName=Test User\tPri=0\n"
+            "BIODATA Pin=77\tNo=0\tIndex=0\tValid=1\tType=9\tMajorVer=40\tMinorVer=1\tTmp=RAWBLOB",
+        )
+        snaps = self.runtime.storage.get_device_snapshots(device_serial="8116244400150", pin="77")
+        self.assertEqual(snaps[0]["biodata_face_count"], 1)
+
+        # Now run verify_biodata where device sends NO BIODATA (meaning face was NOT extracted / was removed)
+        time.sleep(0.05)
+        st, v1 = self._admin_req("POST", "/internal/commands", body={
+            "command_uid": "verify-empty-77",
+            "device_serial": "8116244400150",
+            "pin": "77",
+            "operation_type": "verify_biodata",
+            "data_version": 2,
+            "command_text": "DATA QUERY BIODATA Type=9\tPin=77",
+        })
+        self.assertEqual(st, 200)
+        st, wire = self.sim.heartbeat()
+        self.assertIn("DATA QUERY BIODATA Type=9\tPin=77", wire)
+        v1_id = v1["command"]["cmd_id"]
+        # Device returns Return=0 with NO BIODATA upload
+        st, _ = self.sim.devicecmd(f"ID={v1_id}&Return=0&CMD=DATA QUERY")
+        self.assertEqual(st, 200)
+
+        st, cmds_resp = self._admin_req("GET", "/internal/commands?command_uid=verify-empty-77")
+        meta = cmds_resp["commands"][0]["response_meta"]
+        self.assertEqual(meta["pin_snapshot"]["biodata_face_count"], 0)
+        self.assertEqual(meta["pin_snapshot"]["bio_major_ver"], "")
+
+        # Now run verify_biodata where device DOES upload BIODATA 40.1 before Return=0
+        st, v2 = self._admin_req("POST", "/internal/commands", body={
+            "command_uid": "verify-ok-77",
+            "device_serial": "8116244400150",
+            "pin": "77",
+            "operation_type": "verify_biodata",
+            "data_version": 3,
+            "command_text": "DATA QUERY BIODATA Type=9\tPin=77",
+        })
+        self.assertEqual(st, 200)
+        st, _ = self.sim.heartbeat()
+        v2_id = v2["command"]["cmd_id"]
+        self.sim.push_querydata(
+            "BIODATA",
+            "BIODATA Pin=77\tNo=0\tIndex=0\tValid=1\tType=9\tMajorVer=40\tMinorVer=1\tTmp=EXTRACTED401",
+        )
+        self.sim.devicecmd(f"ID={v2_id}&Return=0&CMD=DATA QUERY")
+        st, cmds_resp2 = self._admin_req("GET", "/internal/commands?command_uid=verify-ok-77")
+        meta2 = cmds_resp2["commands"][0]["response_meta"]
+        self.assertEqual(meta2["pin_snapshot"]["biodata_face_count"], 1)
+        self.assertEqual(meta2["pin_snapshot"]["bio_major_ver"], "40")
+        self.assertEqual(meta2["pin_snapshot"]["bio_minor_ver"], "1")
 
 
 if __name__ == "__main__":

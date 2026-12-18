@@ -2,22 +2,29 @@
 
 Listener 1 (Device LAN port, default 8091):
   - Strictly accepts ZKTeco ADMS/iClock requests ONLY from allowed device IPs & serials.
-  - Verified / documented routes:
-      GET  /iclock/cdata       (handshake / options)
-      POST /iclock/cdata       (table=ATTLOG attendance events; safely ignores biometric tables)
-      GET  /iclock/getrequest  (heartbeat / command poll - verified live on SenseFace 7B)
-      POST /iclock/devicecmd   (command ACK)
-  - Enforces body size limit, socket timeout, sliding-window rate limit, optional device token.
+  - Verified / official ADMS routes:
+      GET  /iclock/cdata           (handshake / options)
+      POST /iclock/cdata           (ATTLOG events, OPTIONS capabilities, OPERLOG/BIODATA/BIOPHOTO metadata)
+      POST /iclock/querydata       (structured DATA QUERY read-back responses)
+      GET  /iclock/getrequest      (heartbeat & bidirectional command dispatch C:<id>:<cmd>)
+      POST /iclock/devicecmd       (command execution ACK & INFO payload)
+      GET  /iclock/photo/<token>   (short-lived single-device JPEG pull token, IP+serial scoped)
+  - Enforces body size limits, socket timeout, sliding-window rate limit, optional device token.
 
 Listener 2 (Internal Admin & Health port, default 8092, internal Docker net / loopback ONLY):
-  - GET  /health           (minimal unauthenticated healthcheck for Docker HEALTHCHECK)
-  - GET  /internal/status  (authenticated full status & queue telemetry for Odoo System Admin)
-  - POST /internal/flush   (authenticated immediate replay/flush trigger)
-  - GET  /internal/logs    (authenticated redacted log viewer)
-  - POST /internal/intake  (authenticated pause/resume device intake toggle)
+  - GET  /health                   (minimal unauthenticated healthcheck for Docker HEALTHCHECK)
+  - GET  /internal/status          (authenticated full status, capabilities & queue telemetry)
+  - POST /internal/flush           (authenticated immediate replay/flush trigger)
+  - GET  /internal/logs            (authenticated redacted log viewer)
+  - POST /internal/intake          (authenticated pause/resume attendance intake toggle)
+  - POST /internal/commands        (authenticated enqueue bidirectional device command)
+  - GET  /internal/commands        (authenticated redacted command status viewer)
+  - POST /internal/commands/cancel (authenticated cancel queued command)
+  - GET  /internal/capabilities    (authenticated device capabilities & PIN read-back snapshots)
 """
 from __future__ import annotations
 
+import base64
 import hmac
 import json
 import logging
@@ -26,7 +33,16 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
-from .adms import NON_BIOMETRIC_IGNORED_TABLES, build_handshake_response, parse_attlog_body
+from .adms import (
+    IGNORED_TABLES,
+    METADATA_TABLES,
+    build_handshake_response,
+    format_device_command,
+    parse_attlog_body,
+    parse_device_data_body,
+    parse_devicecmd_body,
+    parse_options_body,
+)
 from .config import GatewayConfig, SecretStore
 from .forwarder import OdooForwarder
 from .security import (
@@ -37,7 +53,7 @@ from .security import (
     redact_text,
     verify_signed_request,
 )
-from .storage import GatewayStorage
+from .storage import EphemeralPhotoStore, GatewayStorage
 
 _logger = logging.getLogger("tp_device_gateway.server")
 
@@ -46,7 +62,7 @@ class _TimeoutThreadingHTTPServer(ThreadingHTTPServer):
     allow_reuse_address = True
     daemon_threads = True
 
-    def __init__(self, server_address, handler_cls, *, socket_timeout: float = 10.0):
+    def __init__(self, server_address, handler_cls, *, socket_timeout: float = 15.0):
         self._socket_timeout = socket_timeout
         super().__init__(server_address, handler_cls)
 
@@ -56,7 +72,7 @@ class _TimeoutThreadingHTTPServer(ThreadingHTTPServer):
 
 
 class DeviceGatewayRuntime:
-    """Coordinates storage, forwarder, device HTTP server, and internal admin HTTP server."""
+    """Coordinates storage, forwarder, photo token store, device HTTP server, and internal admin HTTP server."""
 
     def __init__(self, config: GatewayConfig, *, secret_store: SecretStore | None = None):
         self.config = config
@@ -66,6 +82,7 @@ class DeviceGatewayRuntime:
             max_pending=config.max_queue_pending,
             warn_threshold=config.queue_warn_threshold,
         )
+        self.photo_store = EphemeralPhotoStore(default_ttl_sec=config.photo_token_ttl_sec)
         self.rate_limiter = SlidingWindowRateLimiter(
             max_requests=config.rate_limit_max,
             window_seconds=config.rate_limit_window_sec,
@@ -95,7 +112,17 @@ class DeviceGatewayRuntime:
                 self.end_headers()
                 self.wfile.write(raw)
 
-            def _read_bounded_body(self) -> tuple[bytes | None, int]:
+            def _send_bytes(self, status: int, content_type: str, raw: bytes) -> None:
+                self.send_response(status)
+                self.send_header("Content-Type", content_type)
+                self.send_header("Content-Length", str(len(raw)))
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Connection", "close")
+                self.end_headers()
+                self.wfile.write(raw)
+
+            def _read_bounded_body(self, *, max_bytes: int | None = None) -> tuple[bytes | None, int]:
+                limit = int(max_bytes or runtime.config.max_body_bytes)
                 cl_raw = self.headers.get("Content-Length")
                 if cl_raw is not None:
                     try:
@@ -104,10 +131,9 @@ class DeviceGatewayRuntime:
                         return None, 400
                     if cl < 0:
                         return None, 400
-                    if cl > runtime.config.max_body_bytes:
+                    if cl > limit:
                         return None, 413
                     return (self.rfile.read(cl) if cl > 0 else b""), 200
-                # Handle chunked or EOF-delimited body defensively with hard cap
                 te = (self.headers.get("Transfer-Encoding") or "").lower()
                 if "chunked" in te:
                     chunks = []
@@ -124,21 +150,21 @@ class DeviceGatewayRuntime:
                             self.rfile.readline(64)
                             break
                         total += chunk_len
-                        if total > runtime.config.max_body_bytes:
+                        if total > limit:
                             return None, 413
                         chunks.append(self.rfile.read(chunk_len))
                         self.rfile.readline(4)
                     return b"".join(chunks), 200
                 return b"", 200
 
-            def _check_device_gate(self, query: dict[str, list[str]]) -> tuple[bool, str, str]:
+            def _check_ip_and_rate(self) -> tuple[bool, str]:
                 client_ip = normalize_ip(self.client_address[0] if self.client_address else "")
                 if not is_ip_allowed(client_ip, runtime.config.allowed_device_ips):
                     msg = f"Blocked device request from unauthorized IP {client_ip} on {self.path.split('?', 1)[0]}"
                     _logger.warning("%s", msg)
                     runtime.storage.append_log("WARNING", msg)
                     self._send_text(403, "FORBIDDEN\n")
-                    return False, client_ip, ""
+                    return False, client_ip
 
                 allowed_rate, _cnt = runtime.rate_limiter.allow(client_ip)
                 if not allowed_rate:
@@ -146,6 +172,12 @@ class DeviceGatewayRuntime:
                     _logger.warning("%s", msg)
                     runtime.storage.append_log("WARNING", msg)
                     self._send_text(429, "TOO MANY REQUESTS\n")
+                    return False, client_ip
+                return True, client_ip
+
+            def _check_device_gate(self, query: dict[str, list[str]]) -> tuple[bool, str, str]:
+                ok_ip, client_ip = self._check_ip_and_rate()
+                if not ok_ip:
                     return False, client_ip, ""
 
                 serial = ""
@@ -180,6 +212,25 @@ class DeviceGatewayRuntime:
                 parts = urlsplit(self.path)
                 path = parts.path.rstrip("/") or "/"
                 query = parse_qs(parts.query, keep_blank_values=True)
+
+                # Short-lived internal device-pull photo endpoint (IP allowlist + single-use token)
+                if path.startswith("/iclock/photo/"):
+                    ok_ip, client_ip = self._check_ip_and_rate()
+                    if not ok_ip:
+                        return
+                    token = path.split("/iclock/photo/", 1)[1].strip()
+                    serial_hint = ((query.get("SN") or query.get("sn") or [""])[0]).strip()
+                    if serial_hint and not is_serial_allowed(serial_hint, runtime.config.allowed_device_serials):
+                        self._send_text(403, "FORBIDDEN\n")
+                        return
+                    data = runtime.photo_store.fetch(token, expected_serial=serial_hint)
+                    if not data:
+                        self._send_text(404, "EXPIRED OR NOT FOUND\n")
+                        return
+                    runtime.storage.append_log("INFO", f"Served ephemeral face photo to allowed IP={client_ip} ({len(data)}B)")
+                    self._send_bytes(200, "image/jpeg", data)
+                    return
+
                 ok, client_ip, serial = self._check_device_gate(query)
                 if not ok:
                     return
@@ -218,6 +269,26 @@ class DeviceGatewayRuntime:
                         user_agent=ua,
                         kind="getrequest",
                     )
+                    cmd = runtime.storage.dequeue_next_command(serial)
+                    if cmd:
+                        wire_cmd = cmd["command_text"]
+                        if "{{PHOTO_URL}}" in wire_cmd and cmd.get("pending_photo_b64"):
+                            try:
+                                jpeg_bytes = base64.b64decode("".join(cmd["pending_photo_b64"].split()), validate=True)
+                                token = runtime.photo_store.put(serial, jpeg_bytes, ttl_sec=runtime.config.photo_token_ttl_sec)
+                                base_url = runtime.config.device_public_base_url or f"http://127.0.0.1:{runtime.config.device_port}"
+                                photo_url = f"{base_url}/iclock/photo/{token}?SN={serial}"
+                                wire_cmd = wire_cmd.replace("{{PHOTO_URL}}", photo_url)
+                            except Exception:  # noqa: BLE001
+                                runtime.storage.append_log("ERROR", f"Failed decoding pending photo for C:{cmd['cmd_id']} SN={serial}")
+                        wire = format_device_command(cmd["cmd_id"], wire_cmd)
+                        runtime.storage.append_log(
+                            "INFO",
+                            f"Dispatched command C:{cmd['cmd_id']} op={cmd['operation_type']} pin={cmd['pin'] or '-'} SN={serial}",
+                        )
+                        runtime.forwarder.wake()
+                        self._send_text(200, wire)
+                        return
                     self._send_text(200, "OK")
                     return
 
@@ -230,7 +301,15 @@ class DeviceGatewayRuntime:
                 ok, client_ip, serial = self._check_device_gate(query)
                 if not ok:
                     return
-                body_bytes, read_status = self._read_bounded_body()
+
+                table = ((query.get("table") or query.get("TABLE") or [""])[0]).strip().upper()
+                # Keep ATTLOG tightly bounded; allow larger payloads only for DATA QUERY / metadata read-back
+                max_limit = (
+                    runtime.config.query_max_body_bytes
+                    if path == "/iclock/querydata" or (path == "/iclock/cdata" and table in METADATA_TABLES)
+                    else runtime.config.max_body_bytes
+                )
+                body_bytes, read_status = self._read_bounded_body(max_bytes=max_limit)
                 if read_status != 200 or body_bytes is None:
                     runtime.storage.append_log("WARNING", f"Rejected POST {path} SN={serial}: status={read_status}")
                     self._send_text(read_status, "PAYLOAD REJECTED\n")
@@ -247,14 +326,92 @@ class DeviceGatewayRuntime:
                         user_agent=ua,
                         kind="devicecmd",
                     )
+                    body_text = body_bytes.decode("utf-8", errors="replace")
+                    acks = parse_devicecmd_body(body_text)
+                    any_accepted = False
+                    for ack in acks:
+                        res = runtime.storage.record_command_ack(serial, ack)
+                        if res.get("accepted"):
+                            any_accepted = True
+                            c = res["command"]
+                            runtime.storage.append_log(
+                                "INFO",
+                                f"Command ACK C:{c['cmd_id']} op={c['operation_type']} pin={c['pin'] or '-'} "
+                                f"status={c['status']} return={c['return_code']} SN={serial}",
+                            )
+                        else:
+                            runtime.storage.append_log(
+                                "WARNING",
+                                f"Ignored devicecmd ACK C:{ack.cmd_id} SN={serial} reason={res.get('reason')}",
+                            )
+                    if any_accepted:
+                        runtime.forwarder.wake()
+                    self._send_text(200, "OK")
+                    return
+
+                if path == "/iclock/querydata":
+                    runtime.storage.record_device_contact(
+                        device_serial=serial,
+                        device_id=device_id,
+                        client_ip=client_ip,
+                        user_agent=ua,
+                        kind="querydata",
+                    )
+                    q_table = table or ((query.get("tablename") or [""])[0]).strip().upper() or "QUERYDATA"
+                    body_text = body_bytes.decode("utf-8", errors="replace")
+                    records = parse_device_data_body(q_table, body_text)
+                    summary = runtime.storage.record_device_data_records(serial, q_table, records, queue_for_odoo=True)
+                    runtime.storage.append_log(
+                        "INFO",
+                        f"Received querydata table={q_table} SN={serial} records={summary['records']} pins={summary['pins_updated']}",
+                    )
+                    if summary["pins_updated"] > 0:
+                        runtime.forwarder.wake()
                     self._send_text(200, "OK")
                     return
 
                 if path == "/iclock/cdata":
-                    table = ((query.get("table") or query.get("TABLE") or [""])[0]).strip().upper()
                     stamp = ((query.get("Stamp") or query.get("stamp") or [""])[0]).strip()
+                    if table == "OPTIONS":
+                        runtime.storage.record_device_contact(
+                            device_serial=serial,
+                            device_id=device_id,
+                            client_ip=client_ip,
+                            user_agent=ua,
+                            kind="options",
+                        )
+                        body_text = body_bytes.decode("utf-8", errors="replace")
+                        opts = parse_options_body(body_text)
+                        caps = runtime.storage.update_device_capabilities(serial, options=opts)
+                        runtime.storage.append_log(
+                            "INFO",
+                            f"Captured device OPTIONS SN={serial} keys={len(opts)} fw={caps.get('firmware_version') or '-'}",
+                        )
+                        runtime.forwarder.wake()
+                        self._send_text(200, "OK")
+                        return
+
+                    if table in METADATA_TABLES:
+                        runtime.storage.record_device_contact(
+                            device_serial=serial,
+                            device_id=device_id,
+                            client_ip=client_ip,
+                            user_agent=ua,
+                            kind="metadata_table",
+                        )
+                        body_text = body_bytes.decode("utf-8", errors="replace")
+                        records = parse_device_data_body(table, body_text)
+                        summary = runtime.storage.record_device_data_records(serial, table, records, queue_for_odoo=True)
+                        runtime.storage.append_log(
+                            "INFO",
+                            f"Parsed metadata table={table} SN={serial} records={summary['records']} pins={summary['pins_updated']}",
+                        )
+                        if summary["pins_updated"] > 0:
+                            runtime.forwarder.wake()
+                        self._send_text(200, "OK")
+                        return
+
                     if table and table != "ATTLOG":
-                        # Safely acknowledge non-attendance / biometric tables WITHOUT persisting biometric/photo data.
                         runtime.storage.record_device_contact(
                             device_serial=serial,
                             device_id=device_id,
@@ -262,7 +419,7 @@ class DeviceGatewayRuntime:
                             user_agent=ua,
                             kind="ignored_table",
                         )
-                        if table in NON_BIOMETRIC_IGNORED_TABLES:
+                        if table in IGNORED_TABLES:
                             runtime.storage.append_log("INFO", f"Ignored non-attendance table={table} SN={serial} (not stored)")
                         self._send_text(200, "OK")
                         return
@@ -351,7 +508,7 @@ class DeviceGatewayRuntime:
                     cl = int(cl_raw.strip())
                 except ValueError:
                     return None, 400
-                if cl < 0 or cl > runtime.config.max_body_bytes:
+                if cl < 0 or cl > runtime.config.admin_max_body_bytes:
                     return None, 413
                 return (self.rfile.read(cl) if cl > 0 else b""), 200
 
@@ -360,7 +517,6 @@ class DeviceGatewayRuntime:
                 if not valid:
                     self._send_json(503, {"ok": False, "error": "gateway_secret_not_configured"})
                     return False
-                # Support signed HMAC headers OR exact X-TP-Gateway-Token match over private Docker net
                 sig = (self.headers.get("X-TP-Signature") or "").strip()
                 if sig:
                     ok, reason = verify_signed_request(
@@ -394,6 +550,8 @@ class DeviceGatewayRuntime:
                         "status": snap["status"],
                         "intake_paused": snap["intake_paused"],
                         "queue_depth": snap["queue_depth"],
+                        "command_queued": snap["command_queued"],
+                        "command_sent": snap["command_sent"],
                         "uptime_sec": int(time.monotonic() - runtime.started_at),
                     })
                     return
@@ -427,6 +585,34 @@ class DeviceGatewayRuntime:
                     })
                     return
 
+                if path == "/internal/commands":
+                    uid = ((query.get("command_uid") or [""])[0]).strip()
+                    sn = ((query.get("device_serial") or [""])[0]).strip()
+                    try:
+                        lim = int((query.get("limit") or ["50"])[0])
+                    except ValueError:
+                        lim = 50
+                    self._send_json(200, {
+                        "ok": True,
+                        "gateway_id": runtime.config.gateway_id,
+                        "commands": runtime.storage.list_commands(command_uid=uid, device_serial=sn, limit=lim),
+                    })
+                    return
+
+                if path == "/internal/capabilities":
+                    sn = ((query.get("device_serial") or [""])[0]).strip()
+                    pin = ((query.get("pin") or [""])[0]).strip()
+                    caps = runtime.storage.get_all_capabilities()
+                    if sn:
+                        caps = [c for c in caps if c["device_serial"] == sn]
+                    self._send_json(200, {
+                        "ok": True,
+                        "gateway_id": runtime.config.gateway_id,
+                        "capabilities": caps,
+                        "snapshots": runtime.storage.get_device_snapshots(device_serial=sn, pin=pin),
+                    })
+                    return
+
                 self._send_json(404, {"ok": False, "error": "not_found"})
 
             def do_POST(self):  # noqa: N802
@@ -457,6 +643,76 @@ class DeviceGatewayRuntime:
                     paused = runtime.storage.set_intake_paused(bool(body["paused"]))
                     runtime.storage.append_log("INFO", f"Admin updated device intake: paused={paused}")
                     self._send_json(200, {"ok": True, "intake_paused": paused})
+                    return
+
+                if path == "/internal/commands":
+                    try:
+                        body = json.loads(raw_body.decode("utf-8")) if raw_body else {}
+                    except ValueError:
+                        self._send_json(400, {"ok": False, "error": "invalid_json"})
+                        return
+                    sn = str(body.get("device_serial") or "").strip()
+                    if not is_serial_allowed(sn, runtime.config.allowed_device_serials):
+                        self._send_json(403, {"ok": False, "error": "unauthorized_device_serial"})
+                        return
+                    cmd_uid = str(body.get("command_uid") or "").strip()
+                    op = str(body.get("operation_type") or "").strip()
+                    cmd_text = str(body.get("command_text") or "").strip()
+                    pin = str(body.get("pin") or "").strip()
+                    if not cmd_uid or not op or not cmd_text:
+                        self._send_json(400, {"ok": False, "error": "missing_command_fields"})
+                        return
+
+                    # Validate optional photo_b64 now; mint short-lived URL token JUST-IN-TIME at dequeue so offline devices never get expired tokens
+                    photo_b64 = str(body.get("photo_b64") or "").strip()
+                    stored_photo_b64 = ""
+                    if photo_b64 and "{{PHOTO_URL}}" in cmd_text:
+                        try:
+                            jpeg_bytes = base64.b64decode("".join(photo_b64.split()), validate=True)
+                            if not jpeg_bytes:
+                                raise ValueError("empty")
+                        except Exception:  # noqa: BLE001
+                            self._send_json(400, {"ok": False, "error": "invalid_photo_b64"})
+                            return
+                        stored_photo_b64 = base64.b64encode(jpeg_bytes).decode("ascii")
+
+                    res = runtime.storage.enqueue_command(
+                        command_uid=cmd_uid,
+                        device_serial=sn,
+                        pin=pin,
+                        operation_type=op,
+                        data_version=int(body.get("data_version") or 0),
+                        command_text=cmd_text,
+                        max_attempts=int(body.get("max_attempts") or runtime.config.command_max_attempts),
+                        timeout_sec=int(body.get("timeout_sec") or runtime.config.command_default_timeout_sec),
+                        pending_photo_b64=stored_photo_b64,
+                    )
+                    runtime.storage.append_log(
+                        "INFO",
+                        f"Enqueued command C:{res['command']['cmd_id']} uid={cmd_uid} op={op} pin={pin or '-'} "
+                        f"ver={res['command']['data_version']} status={res['command']['status']} SN={sn}",
+                    )
+                    if res["superseded_uids"] or res["command"]["status"] == "superseded":
+                        runtime.forwarder.wake()
+                    self._send_json(200, {"ok": True, **res})
+                    return
+
+                if path == "/internal/commands/cancel":
+                    try:
+                        body = json.loads(raw_body.decode("utf-8")) if raw_body else {}
+                    except ValueError:
+                        self._send_json(400, {"ok": False, "error": "invalid_json"})
+                        return
+                    uid = str(body.get("command_uid") or "").strip()
+                    if not uid:
+                        self._send_json(400, {"ok": False, "error": "missing_command_uid"})
+                        return
+                    cmd = runtime.storage.cancel_command(uid)
+                    if not cmd:
+                        self._send_json(404, {"ok": False, "error": "command_not_found"})
+                        return
+                    runtime.forwarder.wake()
+                    self._send_json(200, {"ok": True, "command": cmd})
                     return
 
                 self._send_json(404, {"ok": False, "error": "not_found"})
