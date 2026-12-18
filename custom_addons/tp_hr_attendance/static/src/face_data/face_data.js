@@ -43,21 +43,33 @@ function normalizeMatch(value) {
         .toLowerCase();
 }
 
-function validateImageFileClient(file) {
+function validateImageFileClient(file, inputId = "tpFaceAddFileInput") {
     if (!file) {
-        return ["Vui lòng chọn một tệp ảnh chân dung."];
+        return [{ id: inputId, label: "Ảnh khuôn mặt", message: "Vui lòng chọn một tệp ảnh chân dung." }];
     }
     const mime = String(file.type || "").toLowerCase();
     const okType = mime ? ALLOWED_MIME_TYPES.has(mime) : ALLOWED_EXT_RE.test(file.name || "");
     if (!okType) {
-        return ["Định dạng ảnh chưa được hỗ trợ. Vui lòng chọn ảnh JPG, PNG hoặc WEBP."];
+        return [{
+            id: inputId,
+            label: "Định dạng ảnh",
+            message: "Định dạng ảnh chưa được hỗ trợ. Vui lòng chọn ảnh JPG, PNG hoặc WEBP.",
+        }];
     }
     if (file.size > MAX_UPLOAD_BYTES) {
         const mb = (file.size / (1024 * 1024)).toFixed(1);
-        return [`Dung lượng ảnh quá lớn (${mb} MB). Vui lòng chọn ảnh không vượt quá 5 MB.`];
+        return [{
+            id: inputId,
+            label: "Dung lượng ảnh",
+            message: `Dung lượng ảnh quá lớn (${mb} MB). Vui lòng chọn ảnh không vượt quá 5 MB.`,
+        }];
     }
     if (file.size < 1024) {
-        return ["Tệp ảnh quá nhỏ hoặc bị hỏng. Vui lòng chọn ảnh chân dung rõ nét hơn."];
+        return [{
+            id: inputId,
+            label: "Tệp ảnh",
+            message: "Tệp ảnh quá nhỏ hoặc bị hỏng. Vui lòng chọn ảnh chân dung rõ nét hơn.",
+        }];
     }
     return [];
 }
@@ -194,19 +206,19 @@ export class FaceAddDialog extends Component {
         this.state.serverError = null;
         if (nextStep === 2) {
             if (!this.selectedEmployee) {
-                this.state.errors = ["Vui lòng chọn một nhân viên chưa có dữ liệu khuôn mặt."];
+                this.state.errors = [{ id: "tpFaceEmpSearch", label: "Nhân viên", message: "Vui lòng chọn một nhân viên chưa có dữ liệu khuôn mặt." }];
                 this.state.attempt++;
                 return;
             }
             if (this.selectedEmployee.has_active_face) {
-                this.state.errors = ["Nhân viên này đã có dữ liệu khuôn mặt. Vui lòng dùng nút Sửa để thay ảnh mới."];
+                this.state.errors = [{ id: "tpFaceEmpSearch", label: "Nhân viên", message: "Nhân viên này đã có dữ liệu khuôn mặt. Vui lòng dùng nút Sửa để thay ảnh mới." }];
                 this.state.attempt++;
                 return;
             }
         }
         if (nextStep === 3) {
             if (!this.state.previewDataUrl || !this.state.rawPhotoDataUrl) {
-                this.state.errors = ["Vui lòng tải lên ảnh khuôn mặt hợp lệ trước khi chuyển sang bước xác nhận."];
+                this.state.errors = [{ id: "tpFaceAddFileInput", label: "Ảnh khuôn mặt", message: "Vui lòng tải lên ảnh khuôn mặt hợp lệ trước khi chuyển sang bước xác nhận." }];
                 this.state.attempt++;
                 return;
             }
@@ -311,7 +323,7 @@ export class FaceAddDialog extends Component {
         }
         const emp = this.selectedEmployee;
         if (!emp || !this.state.rawPhotoDataUrl) {
-            this.state.errors = ["Vui lòng hoàn tất chọn nhân viên và tải ảnh hợp lệ."];
+            this.state.errors = [{ id: "tpFaceAddFileInput", label: "Dữ liệu khuôn mặt", message: "Vui lòng hoàn tất chọn nhân viên và tải ảnh hợp lệ." }];
             this.state.attempt++;
             return;
         }
@@ -432,7 +444,7 @@ export class FaceEditDialog extends Component {
     async processFile(file) {
         this.state.errors = [];
         this.state.serverError = null;
-        const clientErrors = validateImageFileClient(file);
+        const clientErrors = validateImageFileClient(file, "tpFaceEditFileInput");
         if (clientErrors.length) {
             this.state.rawPhotoDataUrl = "";
             this.state.previewDataUrl = "";
@@ -485,7 +497,7 @@ export class FaceEditDialog extends Component {
             return;
         }
         if (!this.state.rawPhotoDataUrl) {
-            this.state.errors = ["Vui lòng tải lên ảnh khuôn mặt mới trước khi lưu."];
+            this.state.errors = [{ id: "tpFaceEditFileInput", label: "Ảnh mới", message: "Vui lòng tải lên ảnh khuôn mặt mới trước khi lưu." }];
             this.state.attempt++;
             return;
         }

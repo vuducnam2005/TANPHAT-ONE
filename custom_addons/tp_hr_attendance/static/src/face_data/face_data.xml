@@ -232,7 +232,6 @@
                                              class="o_tp_face_avatar_img"
                                              t-att-src="this.rowAvatarUrl(row)"
                                              t-att-alt="row.employee_name"
-                                             loading="lazy"
                                              t-on-error="() => this.onAvatarError(row)"/>
                                         <span t-else="" class="o_tp_face_avatar_fallback" aria-hidden="true" t-out="row.employee_initials"/>
                                     </button>
@@ -345,7 +344,6 @@
                                      class="o_tp_face_avatar_img"
                                      t-att-src="this.rowAvatarUrl(row)"
                                      t-att-alt="row.employee_name"
-                                     loading="lazy"
                                      t-on-error="() => this.onAvatarError(row)"/>
                                 <span t-else="" class="o_tp_face_avatar_fallback" aria-hidden="true" t-out="row.employee_initials"/>
                             </button>
@@ -485,6 +483,7 @@
             <div class="o_tp_face_search_box mb-3">
                 <i class="oi o_search_icon" data-icon="search" aria-hidden="true"/>
                 <input type="search"
+                       id="tpFaceEmpSearch"
                        class="form-control"
                        placeholder="Tìm nhân viên theo tên, mã nhân viên hoặc phòng ban…"
                        t-att-value="this.state.search"
@@ -528,7 +527,6 @@
                         <img t-if="this.empAvatar(emp)"
                              t-att-src="this.empAvatar(emp)"
                              t-att-alt="emp.name"
-                             loading="lazy"
                              t-on-error="() => this.onEmpAvatarError(emp)"/>
                         <span t-else="" class="o_tp_face_avatar_fallback" aria-hidden="true" t-out="emp.initials"/>
                     </div>
