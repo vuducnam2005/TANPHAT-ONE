@@ -179,7 +179,7 @@ class OdooForwarder:
                 try:
                     status, resp = self._post_signed(self.config.odoo_command_result_path, payload)
                     if status == 200 and resp.get("ok"):
-                        self.storage.mark_command_callbacks_delivered([c["command_uid"] for c in cmds])
+                        self.storage.mark_command_callbacks_delivered(cmds)
                         self._cb_consecutive_errors = 0
                         delivered += len(cmds)
                     else:
@@ -187,7 +187,7 @@ class OdooForwarder:
                 except Exception as exc:  # noqa: BLE001
                     self._cb_consecutive_errors += 1
                     backoff = _BACKOFF_STEPS[min(self._cb_consecutive_errors - 1, len(_BACKOFF_STEPS) - 1)]
-                    self.storage.mark_command_callbacks_retry([c["command_uid"] for c in cmds], backoff)
+                    self.storage.mark_command_callbacks_retry(cmds, backoff)
                     _logger.debug("Command callback delivery deferred (%s)", redact_text(str(exc)))
                     break
 

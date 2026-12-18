@@ -640,6 +640,45 @@ class TestGatewayEndToEnd(unittest.TestCase):
         self.assertEqual(meta2["pin_snapshot"]["bio_major_ver"], "40")
         self.assertEqual(meta2["pin_snapshot"]["bio_minor_ver"], "1")
 
+    def test_in_flight_sent_callback_does_not_clobber_newer_succeeded_callback(self):
+        # Enqueue and dispatch a command so callback_status='pending' with status='sent'
+        st, enq = self._admin_req("POST", "/internal/commands", body={
+            "command_uid": "race-cb-1",
+            "device_serial": "8116244400150",
+            "pin": "88",
+            "operation_type": "probe_info",
+            "command_text": "INFO",
+        })
+        self.assertEqual(st, 200)
+        cmd_id = enq["command"]["cmd_id"]
+        st, _ = self.sim.heartbeat()
+        self.assertEqual(st, 200)
+
+        # Simulate forwarder snapshot fetched while status='sent'
+        fetched_sent = [
+            c for c in self.runtime.storage.list_commands(command_uid="race-cb-1")
+            if c["status"] == "sent"
+        ]
+        self.assertEqual(len(fetched_sent), 1)
+
+        # Before forwarder marks 'sent' delivered, device sends Return=0 ACK -> status='succeeded', callback_status='pending'
+        st, _ = self.sim.devicecmd(f"ID={cmd_id}&Return=0&CMD=INFO")
+        self.assertEqual(st, 200)
+
+        # Stale mark_command_callbacks_delivered for the 'sent' snapshot MUST NOT clobber 'succeeded'!
+        marked = self.runtime.storage.mark_command_callbacks_delivered(fetched_sent)
+        self.assertEqual(marked, 0)
+
+        due = [c for c in self.runtime.storage.fetch_due_command_callbacks(limit=25) if c["command_uid"] == "race-cb-1"]
+        self.assertEqual(len(due), 1)
+        self.assertEqual(due[0]["status"], "succeeded")
+
+        # Delivering the actual 'succeeded' snapshot marks it delivered cleanly
+        marked2 = self.runtime.storage.mark_command_callbacks_delivered(due)
+        self.assertEqual(marked2, 1)
+        due_after = [c for c in self.runtime.storage.fetch_due_command_callbacks(limit=25) if c["command_uid"] == "race-cb-1"]
+        self.assertEqual(due_after, [])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1108,36 +1108,81 @@ class GatewayStorage:
             ).fetchall()
             return [self._public_cmd_row(r) for r in rows]
 
-    def mark_command_callbacks_delivered(self, cmd_uids: list[str]) -> int:
-        if not cmd_uids:
+    def mark_command_callbacks_delivered(self, items: list[dict | str]) -> int:
+        if not items:
             return 0
         with self._lock:
             count = 0
-            for uid in cmd_uids:
-                cur = self._conn.execute(
-                    "UPDATE device_commands SET callback_status = 'delivered' WHERE command_uid = ? AND callback_status != 'none'",
-                    (uid,),
-                )
+            for item in items:
+                if isinstance(item, dict):
+                    cur = self._conn.execute(
+                        """
+                        UPDATE device_commands
+                           SET callback_status = 'delivered'
+                         WHERE command_uid = ?
+                           AND status = ?
+                           AND attempts = ?
+                           AND acked_at = ?
+                           AND updated_at = ?
+                           AND callback_status != 'none'
+                        """,
+                        (
+                            item["command_uid"],
+                            item["status"],
+                            int(item.get("attempts") or 0),
+                            item.get("acked_at") or "",
+                            item.get("updated_at") or "",
+                        ),
+                    )
+                else:
+                    cur = self._conn.execute(
+                        "UPDATE device_commands SET callback_status = 'delivered' WHERE command_uid = ? AND callback_status != 'none'",
+                        (str(item),),
+                    )
                 count += int(cur.rowcount or 0)
             self._conn.commit()
             return count
 
-    def mark_command_callbacks_retry(self, cmd_uids: list[str], backoff_sec: float) -> None:
-        if not cmd_uids:
+    def mark_command_callbacks_retry(self, items: list[dict | str], backoff_sec: float) -> None:
+        if not items:
             return
         next_try = _utc_iso(_utc_now() + timedelta(seconds=max(1.0, float(backoff_sec))))
         with self._lock:
-            for uid in cmd_uids:
-                self._conn.execute(
-                    """
-                    UPDATE device_commands
-                       SET callback_status = 'failed',
-                           callback_attempts = callback_attempts + 1,
-                           callback_next_retry_at = ?
-                     WHERE command_uid = ? AND callback_status != 'delivered'
-                    """,
-                    (next_try, uid),
-                )
+            for item in items:
+                if isinstance(item, dict):
+                    self._conn.execute(
+                        """
+                        UPDATE device_commands
+                           SET callback_status = 'failed',
+                               callback_attempts = callback_attempts + 1,
+                               callback_next_retry_at = ?
+                         WHERE command_uid = ?
+                           AND status = ?
+                           AND attempts = ?
+                           AND acked_at = ?
+                           AND updated_at = ?
+                           AND callback_status != 'delivered'
+                        """,
+                        (
+                            next_try,
+                            item["command_uid"],
+                            item["status"],
+                            int(item.get("attempts") or 0),
+                            item.get("acked_at") or "",
+                            item.get("updated_at") or "",
+                        ),
+                    )
+                else:
+                    self._conn.execute(
+                        """
+                        UPDATE device_commands
+                           SET callback_status = 'failed',
+                               callback_attempts = callback_attempts + 1,
+                               callback_next_retry_at = ?
+                         WHERE command_uid = ? AND callback_status != 'delivered'
+                        """,
+                        (next_try, str(item)),
+                    )
             self._conn.commit()
 
     def fetch_due_device_data(self, limit: int = 20) -> list[dict]:
