@@ -1,13 +1,13 @@
 {
   "schema_version": 1,
   "scope_version": 1,
-  "updated_at": "2026-12-18T09:41:17.954191+00:00",
-  "last_change_id": "CHG-20261218-003",
-  "code_digest": "34070dc3baec1fed0776cec0d984c65c463b340d3119273919c0976e8c1355bd",
-  "code_file_count": 1114,
+  "updated_at": "2026-12-18T10:21:28.367271+00:00",
+  "last_change_id": "CHG-20261218-004",
+  "code_digest": "73c19e277a7c4e677d820ae47c1c552b4218b05311fd35c916405a5aa1d378de",
+  "code_file_count": 1113,
   "documentation": {
-    "docs/PROJECT_STATUS.md": "51a1a82cbfa38f5b5618371c8e2e71693d392b344b74297b4da70c10ea298248",
-    "docs/CHANGELOG.md": "feb6b907a6347d826c08398d5efc8a2fb74dc4973f3f847192c3049d8289ef50",
+    "docs/PROJECT_STATUS.md": "7561ef5c55be9e86707de1b79499d839420666a9215c3426779c19d4b9d79eaa",
+    "docs/CHANGELOG.md": "84b7eb5760bee38879ac7613e18483098e3bdad3694aeaeac3a8c2b74d1fe746",
     "AGENTS.md": "eb518037e41db38cc7925b0ed2123f4539f36714bfd1f7a93fa1dd9a82b32124",
     "README_TANPHAT.md": "405fa341eb32b5cfa3d590f5ba8c68dc181026c7cfc2a851dbfd37fb27bc9bf2",
     "docs/AI_CHANGE_WORKFLOW.md": "4ddfe38288530a0998e9e298d567046a8365281eb59d3c5f0cb7573d3949992d",
@@ -20,6 +20,6 @@
     "docs/architecture/TP_PRODUCT_NAMING.md": "fee6aa742efdf781e2aa78ae3110630aac25b36e179b650dbe330e0577636e5c"
   },
   "reported_checks": [
-    "Static PASS (py_compile, XML, node --check, geometry 5/5, sass, git diff --check); DEV 3f43a996 deployed; Prod rel-20261218-004/d8355ae5 deployed + live /web/health 200, 4 Mẫu 1 assets ?v=20261218c 200+PIL+Chromium decode+F5, live JS 20261218c, ERR_LINES=0"
+    "Gateway unittest 13/13 PASS; Odoo tp_tanphat_test 42/42 PASS; DEV Simulator E2E PASS; DEV Playwright 4 roles ok:true (0 console/page errors); SenseFace 7B PIN=99901 empirical capability + Prod rel-20261218-005 live 39/39 read-back (38 confirmed, 1 unregistered, 48/48 existing faces preserved, ENTI stopped)"
   ]
 }

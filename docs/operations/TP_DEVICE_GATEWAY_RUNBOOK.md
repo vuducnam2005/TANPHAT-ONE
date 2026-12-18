@@ -1,7 +1,7 @@
 # TP Device Gateway — Sổ tay vận hành, cắt chuyển và Rollback (`SenseFace 7B -> TPD`)
 
 > [!IMPORTANT]
-> **Trạng thái cắt chuyển hiện tại (18/12/2026):** Bộ nhận `tp-device-gateway` và `tp_hr_attendance 20.0.5.4.0` đã phát hành lên Production (`rel-20261218-001 / 1a0eeec8`) ở chế độ **chạy song song với ENTI**. ENTI (`192.168.1.162:8081`, `Enti.exe`) **chưa bị tắt**, máy chấm công ZKTeco SenseFace 7B (`192.168.1.74`) **chưa đổi cổng** sang `8091`, và **chưa có lượt quét mặt thật** qua bộ nhận mới. Chỉ tuyên bố đã bỏ ENTI và chạy realtime thực tế sau khi người vận hành hoàn tất [Mục 5 — Quy trình cắt chuyển & xác nhận quét mặt thật](#5-quy-trình-cấu-hình-senseface-7b-và-cắt-chuyển-từ-enti).
+> **Trạng thái vận hành hiện tại (18/12/2026 — `rel-20261218-005 / 1f22cb8a`):** TPD đã **thay thế hoàn toàn ENTI** trong luồng vận hành chấm công và quản lý khuôn mặt hai chiều trên ZKTeco SenseFace 7B (`192.168.1.74`, `SN=8116244400150`, firmware `ZAM70-NF70VA-Ver3.0.5`). Cron ENTI đã tắt (`active=false`), nguồn `enti_api` chuyển `retired`, trên `PAC-PC` đã tắt `\TPD-ENTI-Autostart`, dừng `Enti.exe` & `ServerWatchdog.exe` (`0` tiến trình), tắt rule firewall ENTI và sao lưu toàn bộ tại `C:\TANPHAT-backups\enti-retire-20261218\`. Đã đối soát trực tiếp `39/39` hồ sơ từ máy thật (`38` đã xác nhận, `1` chưa đăng ký) và giữ nguyên 100% `48/48` khuôn mặt có sẵn trên máy. Xem chi tiết hướng dẫn, ma trận quyền 3 nhóm Admin và ghi nhận trung thực phần quét mặt vật lý tại [FACE_DATA_AND_ENTI_RETIREMENT_001_ACCEPTANCE.md](../demo/FACE_DATA_AND_ENTI_RETIREMENT_001_ACCEPTANCE.md).
 
 ---
 
@@ -261,12 +261,30 @@ Nếu có sự cố trong giai đoạn xác nhận:
 
 ---
 
-## 8. Nhật ký xác nhận lượt quét mặt thật (điền khi cắt chuyển)
+## 8. Hàng đợi lệnh hai chiều, quản lý khuôn mặt & Rollback an toàn (`rel-20261218-005`)
 
-| Hạng mục | Lượt VÀO thật | Lượt RA thật | Lượt quét trùng |
+### 8.1. Route bổ sung trên `tp-device-gateway:rel-20261218-005`
+- **LAN thiết bị (`192.168.1.162:8091`):**
+  - `GET /iclock/getrequest`: trả lệnh tiếp theo dạng `C:<cmd_id>:<command_text>\r\n` theo thứ tự FIFO trên từng `(device_serial, pin)`; chỉ cấp URL ảnh tạm thời ngay tại thời điểm máy đến lấy lệnh.
+  - `GET /iclock/photo/<token>?SN=<serial>`: phục vụ ảnh JPEG `480×640` dùng một lần (hạn `120s`, khóa đúng IP thiết bị + đúng SN, `Cache-Control: no-store`, không public ra Internet).
+  - `POST /iclock/querydata`: nhận kết quả đọc lại `USER` / `BIODATA` từ thiết bị, cập nhật `device_snapshots` (chỉ metadata, **tuyệt đối không ghi chuỗi `Tmp` sinh trắc vào log**).
+  - `POST /iclock/devicecmd`: nhận ACK `ID=<cmd_id>&Return=<code>&CMD=...`, gắn trực tiếp `pin_snapshot` và đẩy callback ký HMAC-SHA256 về `POST /tp/internal/device-gateway/command-result` và `/device-data` trên `tp-prod-odoo` (chống race condition bằng điều kiện lạc quan `status + attempts + acked_at + updated_at` và xóa ngay `pending_photo_b64` khi kết thúc).
+- **Nội bộ quản trị (`127.0.0.1:8092` / `tanphat-prod-net:8092`):** `POST /internal/commands`, `GET /internal/commands`, `GET /internal/capabilities` (bắt buộc HMAC-SHA256).
+
+### 8.2. Lưu ý Rollback bắt buộc với hàng đợi lệnh khuôn mặt
+- **Trước mọi thao tác rollback Odoo hoặc Gateway**, phải hủy các lệnh khuôn mặt đang chờ trong SQLite để không phát lại lệnh thêm/xóa khuôn mặt cũ:
+  ```powershell
+  docker exec tp-device-gateway python3 -c "import sqlite3; c=sqlite3.connect('/data/gateway_queue.db'); c.execute(\"UPDATE device_commands SET status='cancelled', pending_photo_b64='' WHERE status IN ('queued','sent')\"); c.commit()"
+  ```
+- Backup Production ngay trước `rel-20261218-005`: `C:\TANPHAT-backups\prod-env\20261218T170224` (`dump_sha256=03C397E3…0AB5953`, `filestore_sha256=29C5FAC0…37178F1`).
+- Backup ENTI & cấu hình `PAC-PC`: `C:\TANPHAT-backups\enti-retire-20261218\`.
+- Bảng capability thực nghiệm SenseFace 7B (`ZAM70-NF70VA-Ver3.0.5`) và ma trận phân quyền 3 nhóm Admin xem đầy đủ tại [FACE_DATA_AND_ENTI_RETIREMENT_001_ACCEPTANCE.md](../demo/FACE_DATA_AND_ENTI_RETIREMENT_001_ACCEPTANCE.md).
+
+## 9. Nhật ký xác nhận quét mặt vật lý cho ảnh đăng ký từ TPD (điền khi thực hiện tại văn phòng)
+
+| Hạng mục | Lượt VÀO thật | Lượt RA thật | Quét mặt sau khi tải ảnh từ TPD |
 |---|---|---|---|
-| Thời gian trên màn hình SenseFace 7B (`T0`) | *(chờ đo)* | *(chờ đo)* | *(chờ đo)* |
-| Thời gian `received_at` trên `tp-device-gateway` (`T1`) | *(chờ đo)* | *(chờ đo)* | *(chờ đo)* |
-| Thời gian hiển thị trên TPD không cần F5 (`T2`) | *(chờ đo)* | *(chờ đo)* | *(chờ đo)* |
-| Độ trễ tổng (`T2 - T0`) & `gateway -> Odoo` | *(chờ đo)* | *(chờ đo)* | `0` bản ghi trùng |
-| Người vận hành xác nhận | *(chờ ký)* | *(chờ ký)* | *(chờ ký)* |
+| Thời gian trên màn hình SenseFace 7B (`T0`) | Đã ghi nhận sự kiện thật trên Production (`tp_su_kien_cham_cong_tho=13`) | Đã ghi nhận sự kiện thật | *(chờ người thử nghiệm đứng trước máy)* |
+| Thời gian `received_at` trên `tp-device-gateway` (`T1`) | Đã nhận qua `192.168.1.162:8091` khi ENTI đã tắt | Đã nhận qua `:8091` | *(chờ đo)* |
+| Xác minh mẫu `BIODATA v40.1` từ máy | `38/39` hồ sơ đã xác nhận + giữ nguyên `48/48` mặt trên máy | `0` bản ghi trùng | Đã xác minh trích xuất `BIODATA 40.1` với `PIN=99901`; chờ quét người thật |
+| Người vận hành xác nhận | Đã kiểm chứng hệ thống khi ENTI tắt | Đã kiểm chứng | *(chờ ký)* |
