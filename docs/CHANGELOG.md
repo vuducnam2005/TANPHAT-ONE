@@ -1,5 +1,10 @@
 # TPD Holding — Nhật ký thay đổi
 
+## CHG-20261218-003 — 2026-12-18 — Đổi Mascot Trợ lý TPD sang Logo 3D Tấn Phát vẫy tay + chống hông (Mẫu 1, `tp_enterprise_ops 20.0.2.2.2`) — DEV `3f43a996` & Production `rel-20261218-004 / d8355ae5`
+
+- **Phạm vi:** Thay 4 tệp mascot (`custom_addons/tp_enterprise_ops/static/img/tpd_assistant_mascot_{128,256}.{webp,png}`) bằng Mascot 3D dựng trực tiếp từ logo xanh gốc Tấn Phát (`#0092DD`) thêm mắt, nụ cười, tay vẫy + chống hông và giày xanh navy-trắng (Mẫu 1 theo lựa chọn trực tiếp của người dùng, tách nền trong suốt sạch cả 2 rãnh logo, `128px` `6.2 KB`/`15.3 KB`, `256px` `14.0 KB`/`44.2 KB`), cache-bust `?v=20261218c`, căn giữa khung tròn (`ai_drawer.scss`) và đồng bộ SVG nội tuyến dự phòng (`ai_drawer.xml`).
+- **Kiểm thử & Production (`https://tpdholding.vn`, `rel-20261218-004 / d8355ae5`, `USER-STANDING-20261208-TPD-AUTO`):** Static (`py_compile`, `ET.parse`, `node --check`, `test_ai_launcher_geometry.mjs 5/5`, `sass.compile`, `git diff --check`) PASS; DEV (`3f43a996`) nâng cấp sạch & kiểm Playwright khung tròn/kéo thả/popup/F5/SVG fallback PASS; backup xác thực `C:\TANPHAT-backups\prod-env\20261218T162229` (`10,962,463` B, SHA-256 `FFB56A6C…FB3E043`, `17,864` TOC, filestore SHA-256 `0828FDDD…59B1A4`, `pause_seconds=18.44`); image `tanphat-one-prod:rel-20261218-004`, `-u tp_enterprise_ops` (`20.0.2.2.2`, `0` lỗi); `/web/health` `200` (`production`, `d8355ae5`), 4 ảnh `?v=20261218c` trả HTTP `200` đúng dung lượng + PIL/Chromium live decode PASS, bundle live `/web/assets/8a33486/web.assets_web.min.js` chứa `20261218c`, `ERR_LINES=0`, hạ tầng bảo vệ (`tp-postgres`, `tp-dev-postgres`, `tp-9router`, `tp-device-gateway`, laptop `9router` `HTTP 307`, `Get-VM -Name admin` chỉ-đọc `not found`, `C:` trống `40.48 GB`).
+
 ## CHG-20261218-002 — 2026-12-18 — Tinh gọn giao diện Tổng quan chấm công (`tp_hr_attendance 20.0.5.4.1`) & Nhân vật 3D hình người Trợ lý TPD (`tp_enterprise_ops 20.0.2.2.0`) — DEV `5fc30aa2` & Production `rel-20261218-002 / 88830ec3`
 
 - **Phạm vi:**

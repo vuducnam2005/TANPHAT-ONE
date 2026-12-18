@@ -1,13 +1,13 @@
 {
   "schema_version": 1,
   "scope_version": 1,
-  "updated_at": "2026-12-18T08:46:47.373449+00:00",
-  "last_change_id": "CHG-20261218-002",
-  "code_digest": "c7f768455dfc3f12e6caf3434b5d6057b8ef6c65a6de600b32bf7e5302f52d6c",
+  "updated_at": "2026-12-18T09:41:17.954191+00:00",
+  "last_change_id": "CHG-20261218-003",
+  "code_digest": "34070dc3baec1fed0776cec0d984c65c463b340d3119273919c0976e8c1355bd",
   "code_file_count": 1114,
   "documentation": {
-    "docs/PROJECT_STATUS.md": "a02507a684aff75127aa75618577a7d2b4b342c8be2216c7109e6dd18e16b1f2",
-    "docs/CHANGELOG.md": "022f8e41909a859b9fd44bfa2a41536a2e19dd9e15be12c06f06a2fcbde63567",
+    "docs/PROJECT_STATUS.md": "51a1a82cbfa38f5b5618371c8e2e71693d392b344b74297b4da70c10ea298248",
+    "docs/CHANGELOG.md": "feb6b907a6347d826c08398d5efc8a2fb74dc4973f3f847192c3049d8289ef50",
     "AGENTS.md": "eb518037e41db38cc7925b0ed2123f4539f36714bfd1f7a93fa1dd9a82b32124",
     "README_TANPHAT.md": "405fa341eb32b5cfa3d590f5ba8c68dc181026c7cfc2a851dbfd37fb27bc9bf2",
     "docs/AI_CHANGE_WORKFLOW.md": "4ddfe38288530a0998e9e298d567046a8365281eb59d3c5f0cb7573d3949992d",
@@ -20,6 +20,6 @@
     "docs/architecture/TP_PRODUCT_NAMING.md": "fee6aa742efdf781e2aa78ae3110630aac25b36e179b650dbe330e0577636e5c"
   },
   "reported_checks": [
-    "Static/unit PASS (py_compile 3/3, XML 4/4, node --check 5/5, geometry 5/5, sass 2/2, ruff 0, test_enti_pure 6/6); DEV Playwright 9/9 PASS (0 errors); Prod rel-20261218-002/88830ec3 deployed + live /web/health 200, 4 mascot assets 200+decode, bundles verified, SQL 0 loss"
+    "Static PASS (py_compile, XML, node --check, geometry 5/5, sass, git diff --check); DEV 3f43a996 deployed; Prod rel-20261218-004/d8355ae5 deployed + live /web/health 200, 4 Mẫu 1 assets ?v=20261218c 200+PIL+Chromium decode+F5, live JS 20261218c, ERR_LINES=0"
   ]
 }
