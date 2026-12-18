@@ -2,611 +2,846 @@
 <templates xml:space="preserve">
 
 <t t-name="tp_hr_attendance.FaceData">
-<div class="o_tp_att o_tp_att_face" aria-label="Dữ liệu khuôn mặt" t-att-aria-busy="this.state.loading ? 'true' : 'false'">
-    <header class="o_tp_face_header">
-        <div>
-            <h1>Dữ liệu khuôn mặt</h1>
-            <p class="o_tp_face_subtitle">
-                Quản lý trực tiếp dữ liệu nhận diện khuôn mặt trên máy chấm công qua TPD Device Gateway (tách biệt hoàn toàn với ảnh đại diện hồ sơ và không dùng ENTI).
-            </p>
+<div class="o_tp_att o_tp_att_face" t-ref="scrollRoot" aria-label="Dữ liệu khuôn mặt" t-att-aria-busy="this.state.loading ? 'true' : 'false'">
+    <!-- Access Denied State (if regular employee navigates directly via URL) -->
+    <div t-if="this.state.accessDenied" class="o_tp_face_denied_card" role="alert">
+        <div class="o_tp_face_denied_icon" aria-hidden="true">
+            <i class="oi" data-icon="lock"/>
         </div>
-        <div class="o_tp_face_toolbar">
-            <button type="button" class="btn btn-primary"
-                    t-att-disabled="!this.devices.length or !!this.state.busyAction"
-                    t-on-click="() => this.openAddModal(null)">
-                <i class="oi me-1" data-icon="person_add" aria-hidden="true"/>
-                Thêm dữ liệu khuôn mặt
-            </button>
-            <button type="button" class="btn btn-outline-primary"
-                    t-att-disabled="!this.devices.length or !!this.state.busyAction"
-                    t-on-click="() => this.refreshDeviceStatus()">
-                <i class="oi me-1" data-icon="refresh" aria-hidden="true"/>
-                <t t-out="this.state.busyAction === 'refresh' ? 'Đang gửi lệnh đọc…' : 'Làm mới trạng thái'"/>
-            </button>
-            <button type="button" class="btn btn-outline-warning"
-                    t-att-disabled="!this.counts.error and !this.counts.pending or !!this.state.busyAction"
-                    t-on-click="() => this.retryFailed(null)">
-                <i class="oi me-1" data-icon="replay" aria-hidden="true"/>
-                <t t-out="this.state.busyAction === 'retry_all' ? 'Đang thử lại…' : 'Thử lại thao tác lỗi'"/>
-            </button>
-        </div>
-    </header>
-
-    <InlineErrors errors="[]" server="this.state.serverError" attempt="this.state.attempt"/>
-    <div t-if="this.state.notice" class="alert alert-success d-flex justify-content-between align-items-start gap-2" role="status">
-        <span t-out="this.state.notice"/>
-        <button type="button" class="btn-close" aria-label="Đóng thông báo" t-on-click="() => this.state.notice = ''"/>
+        <h2>Không có quyền truy cập</h2>
+        <p>Chức năng quản lý dữ liệu khuôn mặt chỉ dành cho quản trị viên được phân quyền.</p>
+        <button type="button" class="btn btn-primary" t-on-click="() => this.goAttendanceOverview()">
+            Quay lại Tổng quan chấm công
+        </button>
     </div>
 
-    <p t-if="!this.data and !this.state.serverError" role="status" class="o_tp_att_loading">Đang tải dữ liệu khuôn mặt…</p>
+    <t t-else="">
+        <!-- Clean Page Header -->
+        <header class="o_tp_face_header">
+            <div class="o_tp_face_title_wrap">
+                <h1>Dữ liệu khuôn mặt</h1>
+                <p class="o_tp_face_subtitle">Quản lý ảnh khuôn mặt đồng bộ với máy chấm công theo danh sách nhân viên.</p>
+            </div>
+            <div t-if="this.data" class="o_tp_face_conn_wrap">
+                <span t-if="this.hasOnlineDevice" class="o_tp_face_conn_pill o_online" title="Máy chấm công đang kết nối ổn định">
+                    <span class="o_dot" aria-hidden="true"/>
+                    Máy chấm công đang kết nối
+                </span>
+                <span t-elif="this.hasOfflineDevice" class="o_tp_face_conn_pill o_offline" title="Máy chấm công tạm mất kết nối">
+                    <span class="o_dot" aria-hidden="true"/>
+                    Máy chấm công tạm mất kết nối
+                </span>
+                <span t-else="" class="o_tp_face_conn_pill o_muted">
+                    <span class="o_dot" aria-hidden="true"/>
+                    Chưa kết nối thiết bị
+                </span>
+            </div>
+        </header>
 
-    <t t-if="this.data">
-        <!-- Device health strip -->
-        <section class="o_tp_face_devices" aria-label="Thiết bị chấm công">
-            <div t-if="!this.devices.length" class="alert alert-warning mb-0" role="alert">
-                Chưa có thiết bị máy chấm công trực tiếp (TP Device Gateway) nào được cấu hình cho công ty này.
+        <!-- Friendly Warning Only When Device Offline -->
+        <div t-if="this.data and this.hasOfflineDevice" class="o_tp_face_offline_banner" role="alert">
+            <i class="oi" data-icon="wifi_off" aria-hidden="true"/>
+            <div>
+                <strong>Máy chấm công hiện đang mất kết nối.</strong>
+                Bạn vẫn có thể thêm, sửa hoặc xóa ảnh — hệ thống sẽ tự động gửi lại và xác nhận khi thiết bị kết nối trở lại.
             </div>
-            <div t-foreach="this.devices" t-as="dev" t-key="dev.id" class="o_tp_face_device_card">
-                <div class="d-flex flex-wrap align-items-center gap-2">
-                    <strong t-out="dev.name"/>
-                    <span class="o_tp_face_pill" t-att-class="dev.device_online ? 'o_good' : 'o_danger'">
-                        <t t-out="dev.device_online ? 'Thiết bị trực tuyến' : 'Thiết bị ngoại tuyến'"/>
-                    </span>
-                    <span class="text-muted small">SN: <strong t-out="dev.device_serial or '—'"/></span>
-                    <span class="text-muted small" t-if="dev.device_ip">IP: <strong t-out="dev.device_ip"/></span>
-                    <span class="text-muted small" t-if="dev.device_firmware">Firmware: <strong t-out="dev.device_firmware"/></span>
-                </div>
-                <div class="small text-muted d-flex flex-wrap gap-3 mt-1">
-                    <span>Trên máy: <strong t-out="dev.device_user_count"/> tài khoản · <strong t-out="dev.device_face_count"/> mẫu khuôn mặt</span>
-                    <span t-if="dev.last_device_seen_at">Tín hiệu gần nhất: <strong t-out="dev.last_device_seen_at"/></span>
-                </div>
-            </div>
-            <div t-if="this.hasOfflineDevice" class="alert alert-warning small mb-0 mt-2" role="alert">
-                <strong>Lưu ý khi máy ngoại tuyến:</strong> Các yêu cầu thêm, sửa, gỡ tạm hoặc xóa vẫn được lưu bền vững trong hàng đợi và sẽ tự động gửi xuống máy khi kết nối lại. Hệ thống không báo hoàn tất cho tới khi máy trực tuyến và xác minh đọc lại thành công.
-            </div>
-        </section>
+        </div>
 
-        <!-- KPI strip -->
-        <dl class="o_tp_face_kpis">
-            <div class="o_kpi_card" t-on-click="() => this.applyFilter({ syncState: '', needsAttention: false })">
-                <dt>Tổng hồ sơ theo dõi</dt>
-                <dd t-out="this.counts.total ?? 0"/>
-            </div>
-            <div class="o_kpi_card o_good" t-on-click="() => this.applyFilter({ syncState: 'confirmed', needsAttention: false })">
-                <dt>Đã xác nhận trên thiết bị</dt>
-                <dd t-out="this.counts.confirmed ?? 0"/>
-            </div>
-            <div class="o_kpi_card o_info" t-on-click="() => this.applyFilter({ syncState: '', needsAttention: true })">
-                <dt>Đang chờ / xử lý</dt>
-                <dd t-out="this.counts.pending ?? 0"/>
-            </div>
-            <div class="o_kpi_card o_muted" t-on-click="() => this.applyFilter({ syncState: 'suspended', needsAttention: false })">
-                <dt>Đã gỡ tạm thời</dt>
-                <dd t-out="this.counts.suspended ?? 0"/>
-            </div>
-            <div class="o_kpi_card o_danger" t-on-click="() => this.applyFilter({ syncState: 'error', needsAttention: false })">
-                <dt>Đồng bộ lỗi</dt>
-                <dd t-out="this.counts.error ?? 0"/>
-            </div>
-            <div class="o_kpi_card o_warn" t-on-click="() => this.applyFilter({ syncState: '', needsAttention: true })">
-                <dt>Bản ghi cần xử lý</dt>
-                <dd t-out="this.counts.needs_attention ?? 0"/>
-            </div>
-        </dl>
+        <InlineErrors errors="[]" server="this.state.serverError" attempt="this.state.attempt"/>
 
-        <!-- Filter bar -->
-        <section class="o_tp_face_filters" aria-label="Bộ lọc dữ liệu khuôn mặt">
-            <label class="o_tp_att_field o_grow">
-                <span>Tìm nhân viên / mã NV / PIN</span>
-                <input type="search" class="form-control form-control-sm"
-                       placeholder="Nhập họ tên, mã nhân viên TPD hoặc mã PIN…"
-                       t-att-value="this.state.search"
-                       t-on-input="(ev) => this.onSearchInput(ev)"/>
-            </label>
-            <label class="o_tp_att_field">
-                <span>Phòng ban</span>
-                <select class="form-select form-select-sm"
-                        t-on-change="(ev) => this.applyFilter({ departmentId: ev.target.value })">
-                    <option value="" t-att-selected="!this.state.departmentId">Tất cả phòng ban</option>
-                    <option t-foreach="this.data.departments or []" t-as="dept" t-key="dept.id"
-                            t-att-value="dept.id"
-                            t-att-selected="'' + dept.id === '' + this.state.departmentId"
-                            t-out="dept.name"/>
-                </select>
-            </label>
-            <label class="o_tp_att_field">
-                <span>Thiết bị</span>
-                <select class="form-select form-select-sm"
-                        t-on-change="(ev) => this.applyFilter({ sourceId: ev.target.value })">
-                    <option value="" t-att-selected="!this.state.sourceId">Tất cả thiết bị</option>
-                    <option t-foreach="this.devices" t-as="dev" t-key="dev.id"
-                            t-att-value="dev.id"
-                            t-att-selected="'' + dev.id === '' + this.state.sourceId">
-                        <t t-out="dev.name"/> (<t t-out="dev.device_serial"/>)
-                    </option>
-                </select>
-            </label>
-            <label class="o_tp_att_field">
-                <span>Trạng thái thiết bị</span>
-                <select class="form-select form-select-sm"
-                        t-on-change="(ev) => this.applyFilter({ syncState: ev.target.value })">
-                    <option value="" t-att-selected="!this.state.syncState">Tất cả trạng thái</option>
-                    <option t-foreach="this.data.sync_state_options or []" t-as="opt" t-key="opt.value"
-                            t-att-value="opt.value"
-                            t-att-selected="opt.value === this.state.syncState"
-                            t-out="opt.label"/>
-                </select>
-            </label>
-            <label class="o_tp_att_field">
-                <span>Trạng thái nhân sự</span>
-                <select class="form-select form-select-sm"
-                        t-on-change="(ev) => this.applyFilter({ employeeScope: ev.target.value })">
-                    <option value="all" t-att-selected="this.state.employeeScope === 'all'">Tất cả</option>
-                    <option value="active" t-att-selected="this.state.employeeScope === 'active'">Đang hoạt động</option>
-                    <option value="archived" t-att-selected="this.state.employeeScope === 'archived'">Đã lưu trữ</option>
-                    <option value="deleted" t-att-selected="this.state.employeeScope === 'deleted'">Hồ sơ đã xóa (chờ gỡ)</option>
-                </select>
-            </label>
-            <div class="o_tp_face_filter_checks">
-                <label class="form-check form-switch mb-0 d-inline-flex align-items-center gap-2">
-                    <input class="form-check-input" type="checkbox"
-                           t-att-checked="this.state.needsAttention"
-                           t-on-change="(ev) => this.applyFilter({ needsAttention: Boolean(ev.target.checked) })"/>
-                    <span class="form-check-label small">Chỉ bản ghi cần xử lý</span>
-                </label>
-                <button t-if="this.hasActiveFilters" type="button" class="btn btn-sm btn-link text-decoration-none px-1"
-                        t-on-click="() => this.resetFilters()">
-                    Xóa bộ lọc
+        <div t-if="this.state.notice"
+             class="o_tp_face_notice"
+             t-att-class="this.state.noticeTone === 'warning' ? 'o_warn' : 'o_success'"
+             role="status">
+            <span t-out="this.state.notice"/>
+            <button type="button" class="btn-close btn-close-sm" aria-label="Đóng thông báo" t-on-click="() => this.state.notice = ''"/>
+        </div>
+
+        <!-- Initial Loading Skeleton -->
+        <div t-if="!this.data and !this.state.serverError" class="o_tp_face_loading_card" role="status">
+            <span class="spinner-border spinner-border-sm text-primary" aria-hidden="true"/>
+            <span>Đang tải danh sách dữ liệu khuôn mặt…</span>
+        </div>
+
+        <t t-if="this.data">
+            <!-- Quick Summary Status Pills -->
+            <section class="o_tp_face_summary_strip" aria-label="Tổng quan trạng thái khuôn mặt">
+                <button type="button"
+                        class="o_tp_face_stat_chip"
+                        t-att-class="{ 'is-active': !this.state.uiSyncState }"
+                        t-on-click="() => this.applyFilter({ uiSyncState: '' })">
+                    <span class="o_stat_label">Tất cả</span>
+                    <strong class="o_stat_value" t-out="this.uiCounts.total ?? 0"/>
                 </button>
-            </div>
-        </section>
+                <button type="button"
+                        class="o_tp_face_stat_chip o_synced"
+                        t-att-class="{ 'is-active': this.state.uiSyncState === 'synced' }"
+                        t-on-click="() => this.applyFilter({ uiSyncState: this.state.uiSyncState === 'synced' ? '' : 'synced' })">
+                    <span class="o_stat_dot" aria-hidden="true"/>
+                    <span class="o_stat_label">Đã đồng bộ</span>
+                    <strong class="o_stat_value" t-out="this.uiCounts.synced ?? 0"/>
+                </button>
+                <button type="button"
+                        class="o_tp_face_stat_chip o_pending"
+                        t-att-class="{ 'is-active': this.state.uiSyncState === 'pending' }"
+                        t-on-click="() => this.applyFilter({ uiSyncState: this.state.uiSyncState === 'pending' ? '' : 'pending' })">
+                    <span class="o_stat_dot" aria-hidden="true"/>
+                    <span class="o_stat_label">Đang xử lý</span>
+                    <strong class="o_stat_value" t-out="this.pendingTotal"/>
+                </button>
+                <button type="button"
+                        class="o_tp_face_stat_chip o_empty"
+                        t-att-class="{ 'is-active': this.state.uiSyncState === 'no_data' }"
+                        t-on-click="() => this.applyFilter({ uiSyncState: this.state.uiSyncState === 'no_data' ? '' : 'no_data' })">
+                    <span class="o_stat_dot" aria-hidden="true"/>
+                    <span class="o_stat_label">Chưa có dữ liệu</span>
+                    <strong class="o_stat_value" t-out="this.uiCounts.no_data ?? 0"/>
+                </button>
+                <button type="button"
+                        class="o_tp_face_stat_chip o_error"
+                        t-att-class="{ 'is-active': this.state.uiSyncState === 'error', 'has-alert': (this.uiCounts.error or 0) > 0 }"
+                        t-on-click="() => this.applyFilter({ uiSyncState: this.state.uiSyncState === 'error' ? '' : 'error' })">
+                    <span class="o_stat_dot" aria-hidden="true"/>
+                    <span class="o_stat_label">Đồng bộ lỗi</span>
+                    <strong class="o_stat_value" t-out="this.uiCounts.error ?? 0"/>
+                </button>
+            </section>
 
-        <!-- Main table -->
-        <section class="o_tp_face_table_card" aria-label="Danh sách dữ liệu khuôn mặt">
-            <div t-if="!this.data.rows?.length" class="o_tp_face_empty">
-                <p class="mb-2">Không có bản ghi dữ liệu khuôn mặt nào khớp bộ lọc hiện tại.</p>
-                <button t-if="this.hasActiveFilters" type="button" class="btn btn-sm btn-outline-secondary"
-                        t-on-click="() => this.resetFilters()">Xem tất cả</button>
-            </div>
-            <div t-else="" class="table-responsive">
-                <table class="table table-sm table-hover align-middle mb-0 o_tp_face_table">
+            <!-- Clean Toolbar (Section 3) -->
+            <section class="o_tp_face_toolbar_card" aria-label="Tìm kiếm, bộ lọc và thao tác">
+                <div class="o_tp_face_toolbar_filters">
+                    <div class="o_tp_face_search_box">
+                        <i class="oi o_search_icon" data-icon="search" aria-hidden="true"/>
+                        <input type="search"
+                               class="form-control"
+                               aria-label="Tìm kiếm theo tên hoặc mã nhân viên"
+                               placeholder="Tìm theo tên hoặc mã nhân viên…"
+                               t-att-value="this.state.search"
+                               t-on-input="(ev) => this.onSearchInput(ev)"/>
+                    </div>
+
+                    <select class="form-select o_tp_face_select"
+                            aria-label="Lọc theo phòng ban"
+                            t-on-change="(ev) => this.applyFilter({ departmentId: ev.target.value })">
+                        <option value="" t-att-selected="!this.state.departmentId">Tất cả phòng ban</option>
+                        <option t-foreach="this.data.departments or []" t-as="dept" t-key="dept.id"
+                                t-att-value="dept.id"
+                                t-att-selected="'' + dept.id === '' + this.state.departmentId"
+                                t-out="dept.name"/>
+                    </select>
+
+                    <select class="form-select o_tp_face_select"
+                            aria-label="Lọc theo trạng thái khuôn mặt"
+                            t-on-change="(ev) => this.applyFilter({ uiSyncState: ev.target.value })">
+                        <option value="" t-att-selected="!this.state.uiSyncState">Tất cả trạng thái</option>
+                        <option t-foreach="this.data.ui_sync_options or []" t-as="opt" t-key="opt.value"
+                                t-att-value="opt.value"
+                                t-att-selected="opt.value === this.state.uiSyncState"
+                                t-out="opt.label"/>
+                    </select>
+
+                    <button t-if="this.hasActiveFilters"
+                            type="button"
+                            class="btn btn-link o_tp_face_clear_btn"
+                            t-on-click="() => this.resetFilters()">
+                        Xóa lọc
+                    </button>
+                </div>
+
+                <div class="o_tp_face_toolbar_actions">
+                    <button type="button"
+                            class="btn btn-outline-secondary o_tp_face_refresh_btn"
+                            title="Làm mới danh sách"
+                            t-att-disabled="this.state.refreshing or this.state.loading"
+                            t-on-click="() => this.refreshNow()">
+                        <i class="oi" data-icon="refresh" t-att-class="{ 'o_spin': this.state.refreshing }" aria-hidden="true"/>
+                        <span>Làm mới</span>
+                    </button>
+                    <button type="button"
+                            class="btn btn-primary o_tp_face_add_btn"
+                            t-att-disabled="!this.devices.length"
+                            t-on-click="() => this.openAddModal(null)">
+                        <i class="oi" data-icon="add_a_photo" aria-hidden="true"/>
+                        <span>Thêm khuôn mặt</span>
+                    </button>
+                </div>
+            </section>
+
+            <!-- Empty State (Section 3) -->
+            <section t-if="!this.groupedRows.length" class="o_tp_face_empty_card" aria-label="Danh sách trống">
+                <div class="o_tp_face_empty_art" aria-hidden="true">
+                    <i class="oi" data-icon="face"/>
+                </div>
+                <h3 t-out="this.hasActiveFilters ? 'Không tìm thấy nhân viên phù hợp' : 'Chưa có dữ liệu khuôn mặt'"/>
+                <p t-out="this.hasActiveFilters ? 'Thử thay đổi từ khóa tìm kiếm hoặc chọn lại phòng ban, trạng thái.' : 'Thêm ảnh khuôn mặt cho nhân viên để đồng bộ nhanh với máy chấm công.'"/>
+                <div class="o_tp_face_empty_actions">
+                    <button t-if="this.hasActiveFilters"
+                            type="button"
+                            class="btn btn-outline-secondary"
+                            t-on-click="() => this.resetFilters()">
+                        Xem toàn bộ danh sách
+                    </button>
+                    <button type="button"
+                            class="btn btn-primary o_tp_face_add_btn"
+                            t-att-disabled="!this.devices.length"
+                            t-on-click="() => this.openAddModal(null)">
+                        <i class="oi" data-icon="add_a_photo" aria-hidden="true"/>
+                        <span>Thêm khuôn mặt</span>
+                    </button>
+                </div>
+            </section>
+
+            <!-- Desktop & Tablet Table (8 exact columns, grouped by department like Danh sách nhân viên) -->
+            <section t-if="this.groupedRows.length" class="o_tp_face_table_card d-none d-md-block" aria-label="Danh sách dữ liệu khuôn mặt">
+                <table class="o_tp_face_table">
                     <thead>
                         <tr>
-                            <th>Nhân viên</th>
-                            <th>Mã NV TPD</th>
-                            <th>Phòng ban</th>
-                            <th>Mã PIN</th>
-                            <th>Thiết bị</th>
-                            <th>Trạng thái mong muốn trên TPD</th>
-                            <th>Trạng thái đã xác nhận trên thiết bị</th>
-                            <th>Đồng bộ thành công cuối</th>
-                            <th>Lỗi gần nhất</th>
-                            <th class="text-end">Thao tác</th>
+                            <th class="col_photo">Ảnh nhân viên</th>
+                            <th class="col_name">Họ và tên</th>
+                            <th class="col_code">Mã nhân viên</th>
+                            <th class="col_dept">Phòng ban</th>
+                            <th class="col_face">Trạng thái khuôn mặt</th>
+                            <th class="col_sync">Trạng thái đồng bộ máy chấm công</th>
+                            <th class="col_updated">Lần cập nhật gần nhất</th>
+                            <th class="col_actions text-end">Thao tác</th>
                         </tr>
                     </thead>
-                    <tbody t-foreach="this.groupedRows" t-as="grp" t-key="grp.key" class="o_tp_face_dept_tbody">
-                        <tr class="o_tp_face_group_row"
-                            t-att-class="{'is-collapsed': grp.collapsed, 'is-deleted-bucket': grp.isDeletedBucket}"
-                            role="button" tabindex="0"
-                            t-att-aria-expanded="grp.collapsed ? 'false' : 'true'"
-                            t-on-click="() => this.toggleGroup(grp.key)"
-                            t-on-keydown="(ev) => (ev.key === 'Enter' || ev.key === ' ') &amp;&amp; (ev.preventDefault(), this.toggleGroup(grp.key))">
-                            <td colspan="10">
-                                <div class="o_tp_face_group_bar">
-                                    <span class="o_tp_face_group_caret" aria-hidden="true">
-                                        <i class="oi" t-att-data-icon="grp.collapsed ? 'chevron_right' : 'expand_more'"/>
-                                    </span>
-                                    <span class="o_tp_face_group_name" t-out="grp.label"/>
-                                    <span t-if="grp.isVirtual" class="o_tp_face_virtual_badge">Phòng ảo</span>
-                                    <span class="o_tp_face_group_count">(<t t-out="grp.rows.length"/>)</span>
-                                    <span class="o_tp_face_group_stat">
-                                        <t t-out="grp.confirmedCount"/>/<t t-out="grp.rows.length"/> đã xác nhận trên máy
+                    <tbody t-foreach="this.groupedRows" t-as="grp" t-key="grp.key">
+                        <tr class="o_tp_face_dept_row"
+                            t-att-class="{ 'o_deleted_bucket': grp.isDeletedBucket }"
+                            t-on-click="() => this.toggleGroup(grp.key)">
+                            <td colspan="8">
+                                <div class="o_tp_face_dept_head">
+                                    <span class="o_tp_face_dept_chevron" aria-hidden="true" t-out="grp.collapsed ? '▸' : '▾'"/>
+                                    <span class="o_tp_face_dept_name" t-out="grp.label"/>
+                                    <span class="o_tp_face_dept_count">
+                                        <t t-out="grp.rows.length"/> nhân viên · <t t-out="grp.syncedCount"/> đã đồng bộ
                                     </span>
                                 </div>
                             </td>
                         </tr>
-                        <tr t-if="!grp.collapsed" t-foreach="grp.rows" t-as="row" t-key="row.id"
-                            t-att-class="{'o_row_attention': row.needs_attention}">
-                            <td data-label="Nhân viên">
-                                <div class="o_tp_face_identity">
-                                    <t t-set="avUrl" t-value="this.rowAvatarUrl(row)"/>
-                                    <img t-if="avUrl"
-                                         class="o_tp_face_avatar"
-                                         t-att-src="avUrl"
-                                         t-att-alt="row.employee_name"
-                                         loading="lazy"
-                                         t-on-error="() => this.onAvatarError(row)"/>
-                                    <span t-else="" class="o_tp_face_avatar_fallback" aria-hidden="true" t-out="row.employee_initials or '?'"/>
-                                    <div class="o_tp_face_identity_body">
-                                        <button type="button" class="btn btn-link p-0 text-start fw-semibold text-decoration-none o_emp_link"
-                                                t-on-click="() => this.openDetail(row)"
-                                                t-out="row.employee_name"/>
-                                        <div class="d-flex flex-wrap gap-1 mt-1">
-                                            <span t-if="row.is_employee_deleted" class="badge text-bg-dark">Đã xóa hồ sơ</span>
-                                            <span t-elif="row.is_employee_archived" class="badge text-bg-secondary">Đã lưu trữ trên TPD</span>
-                                            <span t-if="row.device_bio_version" class="badge text-bg-light border text-muted">VL v<t t-out="row.device_bio_version"/></span>
-                                            <span t-if="row.has_stored_photo" class="badge text-bg-info-subtle text-primary border border-primary-subtle">Có ảnh kho TPD</span>
-                                            <span t-if="!row.can_mutate" class="badge text-bg-light border text-muted" t-att-title="row.protected_note">Được bảo vệ</span>
-                                        </div>
+                        <t t-if="!grp.collapsed">
+                            <tr t-foreach="grp.rows" t-as="row" t-key="row.row_key" class="o_tp_face_row">
+                                <!-- 1. Ảnh nhân viên -->
+                                <td class="col_photo">
+                                    <button type="button"
+                                            class="o_tp_face_avatar_btn"
+                                            t-att-title="'Xem ảnh của ' + row.employee_name"
+                                            t-on-click="() => this.openPhotoLightbox(row)">
+                                        <img t-if="this.rowAvatarUrl(row)"
+                                             class="o_tp_face_avatar_img"
+                                             t-att-src="this.rowAvatarUrl(row)"
+                                             t-att-alt="row.employee_name"
+                                             loading="lazy"
+                                             t-on-error="() => this.onAvatarError(row)"/>
+                                        <span t-else="" class="o_tp_face_avatar_fallback" aria-hidden="true" t-out="row.employee_initials"/>
+                                    </button>
+                                </td>
+
+                                <!-- 2. Họ và tên -->
+                                <td class="col_name">
+                                    <div class="o_tp_face_emp_name" t-out="row.employee_name"/>
+                                    <div class="o_tp_face_emp_tags" t-if="row.is_employee_archived or row.is_employee_deleted">
+                                        <span t-if="row.is_employee_archived and !row.is_employee_deleted" class="o_mini_tag o_warn">Đã lưu trữ</span>
+                                        <span t-if="row.is_employee_deleted" class="o_mini_tag o_error">Tài khoản đã xóa</span>
                                     </div>
-                                </div>
-                            </td>
-                            <td data-label="Mã NV TPD" class="font-monospace small" t-out="row.employee_code or '—'"/>
-                            <td data-label="Phòng ban" class="small" t-out="row.department_name or '—'"/>
-                            <td data-label="Mã PIN" class="font-monospace fw-semibold" t-out="row.pin"/>
-                            <td data-label="Thiết bị" class="small">
-                                <div t-out="row.device_name"/>
-                                <div class="text-muted font-monospace" t-out="row.device_serial"/>
-                            </td>
-                            <td data-label="Trạng thái mong muốn">
-                                <span class="o_tp_face_pill" t-att-class="'o_' + this.desiredTone(row.desired_state)"
-                                      t-out="row.desired_state_label"/>
-                            </td>
-                            <td data-label="Trạng thái trên thiết bị">
-                                <span class="o_tp_face_pill" t-att-class="'o_' + this.syncTone(row.sync_state)"
-                                      t-out="row.sync_state_label"/>
-                                <div t-if="row.device_biodata_count &gt; 0" class="small text-muted mt-1">
-                                    <t t-out="row.device_biodata_count"/> mẫu sinh trắc
-                                </div>
-                            </td>
-                            <td data-label="Đồng bộ cuối" class="small text-nowrap" t-out="row.last_synced_at or '—'"/>
-                            <td data-label="Lỗi gần nhất" class="small o_error_cell">
-                                <span t-if="row.last_error" class="text-danger" t-out="row.last_error"/>
-                                <span t-else="" class="text-muted">—</span>
-                            </td>
-                            <td data-label="Thao tác" class="text-end">
-                                <div class="o_tp_face_row_actions">
-                                    <div class="o_tp_face_routine_btns">
-                                        <button type="button" class="btn btn-sm btn-outline-secondary"
-                                                t-on-click="() => this.openDetail(row)">
-                                            Chi tiết
-                                        </button>
-                                        <button t-if="row.can_mutate and !row.is_employee_archived and !row.is_employee_deleted"
-                                                type="button" class="btn btn-sm btn-outline-primary"
-                                                t-on-click="() => this.openAddModal(row)">
-                                            <t t-out="row.sync_state === 'confirmed' ? 'Đổi ảnh' : 'Đăng ký'"/>
-                                        </button>
-                                        <button t-if="row.can_mutate and (row.sync_state === 'error' or row.active_task_state === 'failed' or row.active_task_state === 'timeout')"
-                                                type="button" class="btn btn-sm btn-outline-warning"
+                                </td>
+
+                                <!-- 3. Mã nhân viên -->
+                                <td class="col_code">
+                                    <span class="o_tp_face_code" t-out="row.employee_code or '—'"/>
+                                </td>
+
+                                <!-- 4. Phòng ban -->
+                                <td class="col_dept">
+                                    <span class="o_tp_face_dept_text" t-out="row.department_name or '—'"/>
+                                </td>
+
+                                <!-- 5. Trạng thái khuôn mặt -->
+                                <td class="col_face">
+                                    <span class="o_tp_face_badge" t-att-class="'o_' + this.faceTone(row.ui_face_state)">
+                                        <span class="o_badge_dot" aria-hidden="true"/>
+                                        <t t-out="row.ui_face_state_label"/>
+                                    </span>
+                                </td>
+
+                                <!-- 6. Trạng thái đồng bộ máy chấm công -->
+                                <td class="col_sync">
+                                    <div class="o_tp_face_sync_wrap">
+                                        <span class="o_tp_face_badge" t-att-class="'o_' + this.syncTone(row.ui_sync_state)">
+                                            <span t-if="this.isSyncingRow(row)" class="o_badge_spinner" aria-hidden="true"/>
+                                            <span t-else="" class="o_badge_dot" aria-hidden="true"/>
+                                            <t t-out="row.ui_sync_state_label"/>
+                                        </span>
+                                        <div t-if="row.ui_sync_hint" class="o_tp_face_sub_hint" t-out="row.ui_sync_hint"/>
+                                        <div t-if="row.ui_last_error and row.ui_sync_state === 'error'" class="o_tp_face_err_hint" t-out="row.ui_last_error"/>
+                                    </div>
+                                </td>
+
+                                <!-- 7. Lần cập nhật gần nhất -->
+                                <td class="col_updated">
+                                    <span class="o_tp_face_time" t-out="row.last_updated_at or '—'"/>
+                                </td>
+
+                                <!-- 8. Thao tác -->
+                                <td class="col_actions">
+                                    <div t-if="!row.can_mutate" class="o_tp_face_protected">
+                                        <i class="oi" data-icon="shield" aria-hidden="true"/>
+                                        <span>Được bảo vệ</span>
+                                    </div>
+                                    <div t-else="" class="o_tp_face_row_actions">
+                                        <button t-if="row.ui_sync_state === 'error' and row.id"
+                                                type="button"
+                                                class="btn btn-sm o_btn_retry"
                                                 t-att-disabled="!!this.state.busyAction"
-                                                t-on-click="() => this.retryFailed([row.id])">
+                                                t-on-click="() => this.retryRow(row)">
                                             Thử lại
                                         </button>
-                                        <button t-if="row.can_mutate and row.sync_state === 'suspended' and row.has_stored_photo and !row.is_employee_archived and !row.is_employee_deleted and !row.permanently_deleted"
-                                                type="button" class="btn btn-sm btn-outline-success"
-                                                t-att-disabled="!!this.state.busyAction"
-                                                t-on-click="() => this.restoreFace(row)">
-                                            Khôi phục
+
+                                        <button t-if="this.canEditRow(row)"
+                                                type="button"
+                                                class="btn btn-sm o_btn_edit"
+                                                t-on-click="() => this.openEditModal(row)">
+                                            Sửa
                                         </button>
-                                        <button t-if="row.can_mutate and row.sync_state === 'confirmed' and !row.is_employee_deleted"
-                                                type="button" class="btn btn-sm btn-outline-secondary"
-                                                t-on-click="() => this.confirmSuspend(row)">
-                                            Gỡ tạm
+
+                                        <button t-elif="!row.is_employee_archived and !row.is_employee_deleted"
+                                                type="button"
+                                                class="btn btn-sm o_btn_add_row"
+                                                t-att-disabled="!this.devices.length"
+                                                t-on-click="() => this.openAddModal(row)">
+                                            Thêm
+                                        </button>
+
+                                        <button t-if="this.canDeleteRow(row)"
+                                                type="button"
+                                                class="btn btn-sm o_btn_delete"
+                                                t-on-click="() => this.openDeleteModal(row)">
+                                            Xóa
                                         </button>
                                     </div>
-                                    <!-- Delete button intentionally separated from routine buttons to prevent accidental clicks -->
-                                    <div t-if="row.can_mutate and !row.is_employee_deleted and row.sync_state !== 'deleted_confirmed' and row.sync_state !== 'unregistered'"
-                                         class="o_tp_face_danger_zone">
-                                        <button type="button" class="btn btn-sm btn-outline-danger"
-                                                title="Xóa vĩnh viễn dữ liệu khuôn mặt trên thiết bị"
-                                                t-on-click="() => this.confirmDeleteFace(row)">
-                                            Xóa mặt
-                                        </button>
-                                    </div>
-                                </div>
-                            </td>
-                        </tr>
+                                </td>
+                            </tr>
+                        </t>
                     </tbody>
                 </table>
-            </div>
+            </section>
 
-            <!-- Pagination -->
-            <footer t-if="this.data.pagination and this.data.pagination.total &gt; 0" class="o_tp_face_pager">
-                <span class="small text-muted">
-                    Hiển thị <strong t-out="this.data.rows.length"/> / <strong t-out="this.data.pagination.total"/> hồ sơ
-                    (trang <t t-out="this.data.pagination.page"/> / <t t-out="this.data.pagination.page_count"/>)
+            <!-- Mobile Card List (<= 767px: Avatar left, info middle, actions right, zero horizontal overflow) -->
+            <section t-if="this.groupedRows.length" class="o_tp_face_mobile_list d-md-none" aria-label="Danh sách dữ liệu khuôn mặt di động">
+                <div t-foreach="this.groupedRows" t-as="grp" t-key="grp.key" class="o_tp_face_mobile_group">
+                    <button type="button" class="o_tp_face_mobile_group_head" t-on-click="() => this.toggleGroup(grp.key)">
+                        <span class="o_tp_face_dept_chevron" aria-hidden="true" t-out="grp.collapsed ? '▸' : '▾'"/>
+                        <span class="o_tp_face_dept_name" t-out="grp.label"/>
+                        <span class="o_tp_face_dept_count"><t t-out="grp.syncedCount"/>/<t t-out="grp.rows.length"/></span>
+                    </button>
+                    <div t-if="!grp.collapsed" class="o_tp_face_mobile_cards">
+                        <article t-foreach="grp.rows" t-as="row" t-key="row.row_key" class="o_tp_face_mcard">
+                            <button type="button"
+                                    class="o_tp_face_avatar_btn o_mobile"
+                                    t-att-title="'Xem ảnh của ' + row.employee_name"
+                                    t-on-click="() => this.openPhotoLightbox(row)">
+                                <img t-if="this.rowAvatarUrl(row)"
+                                     class="o_tp_face_avatar_img"
+                                     t-att-src="this.rowAvatarUrl(row)"
+                                     t-att-alt="row.employee_name"
+                                     loading="lazy"
+                                     t-on-error="() => this.onAvatarError(row)"/>
+                                <span t-else="" class="o_tp_face_avatar_fallback" aria-hidden="true" t-out="row.employee_initials"/>
+                            </button>
+
+                            <div class="o_mcard_info">
+                                <div class="o_mcard_name" t-out="row.employee_name"/>
+                                <div class="o_mcard_meta">
+                                    <span t-if="row.employee_code" class="o_tp_face_code" t-out="row.employee_code"/>
+                                    <span t-if="row.last_updated_at" class="o_mcard_time" t-out="row.last_updated_at"/>
+                                </div>
+                                <div class="o_mcard_badges">
+                                    <span class="o_tp_face_badge o_compact" t-att-class="'o_' + this.syncTone(row.ui_sync_state)">
+                                        <span t-if="this.isSyncingRow(row)" class="o_badge_spinner" aria-hidden="true"/>
+                                        <span t-else="" class="o_badge_dot" aria-hidden="true"/>
+                                        <t t-out="row.ui_sync_state_label"/>
+                                    </span>
+                                    <span t-if="row.is_employee_archived and !row.is_employee_deleted" class="o_mini_tag o_warn">Đã lưu trữ</span>
+                                    <span t-if="row.is_employee_deleted" class="o_mini_tag o_error">Đã xóa TK</span>
+                                </div>
+                                <div t-if="row.ui_sync_hint" class="o_tp_face_sub_hint" t-out="row.ui_sync_hint"/>
+                                <div t-if="row.ui_last_error and row.ui_sync_state === 'error'" class="o_tp_face_err_hint" t-out="row.ui_last_error"/>
+                            </div>
+
+                            <div class="o_mcard_actions">
+                                <span t-if="!row.can_mutate" class="o_tp_face_protected_sm" title="Được bảo vệ">
+                                    <i class="oi" data-icon="shield" aria-hidden="true"/>
+                                </span>
+                                <t t-else="">
+                                    <button t-if="row.ui_sync_state === 'error' and row.id"
+                                            type="button"
+                                            class="btn btn-sm o_btn_retry"
+                                            t-att-disabled="!!this.state.busyAction"
+                                            t-on-click="() => this.retryRow(row)">
+                                        Thử lại
+                                    </button>
+                                    <button t-if="this.canEditRow(row)"
+                                            type="button"
+                                            class="btn btn-sm o_btn_edit"
+                                            t-on-click="() => this.openEditModal(row)">
+                                        Sửa
+                                    </button>
+                                    <button t-elif="!row.is_employee_archived and !row.is_employee_deleted"
+                                            type="button"
+                                            class="btn btn-sm o_btn_add_row"
+                                            t-att-disabled="!this.devices.length"
+                                            t-on-click="() => this.openAddModal(row)">
+                                        Thêm
+                                    </button>
+                                    <button t-if="this.canDeleteRow(row)"
+                                            type="button"
+                                            class="btn btn-sm o_btn_delete"
+                                            t-on-click="() => this.openDeleteModal(row)">
+                                        Xóa
+                                    </button>
+                                </t>
+                            </div>
+                        </article>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Pagination Footer -->
+            <footer t-if="this.data.pagination and this.data.pagination.page_count > 1" class="o_tp_face_pager">
+                <span class="o_pager_info">
+                    Hiển thị <strong t-out="this.data.rows.length"/> / <strong t-out="this.data.pagination.total"/> nhân viên
                 </span>
-                <div class="d-flex align-items-center gap-2">
-                    <select class="form-select form-select-sm w-auto" aria-label="Số dòng mỗi trang"
-                            t-on-change="(ev) => this.applyFilter({ pageSize: Number(ev.target.value) || 100 })">
-                        <option value="50" t-att-selected="this.state.pageSize === 50">50 / trang</option>
-                        <option value="100" t-att-selected="this.state.pageSize === 100">100 / trang</option>
-                        <option value="200" t-att-selected="this.state.pageSize === 200">200 / trang</option>
-                    </select>
+                <div class="o_pager_btns">
                     <button type="button" class="btn btn-sm btn-outline-secondary"
                             t-att-disabled="this.data.pagination.page &lt;= 1"
-                            t-on-click="() => this.goPage(this.data.pagination.page - 1)">Trước</button>
+                            t-on-click="() => this.goPage(this.data.pagination.page - 1)">
+                        Trang trước
+                    </button>
+                    <span class="o_pager_page">Trang <t t-out="this.data.pagination.page"/> / <t t-out="this.data.pagination.page_count"/></span>
                     <button type="button" class="btn btn-sm btn-outline-secondary"
                             t-att-disabled="this.data.pagination.page &gt;= this.data.pagination.page_count"
-                            t-on-click="() => this.goPage(this.data.pagination.page + 1)">Sau</button>
+                            t-on-click="() => this.goPage(this.data.pagination.page + 1)">
+                        Trang sau
+                    </button>
                 </div>
             </footer>
-        </section>
+        </t>
     </t>
 </div>
 </t>
 
-<!-- Upload / Replace Face Modal -->
-<t t-name="tp_hr_attendance.FaceUploadDialog">
-    <Dialog title="this.isReplace ? 'Thay đổi ảnh dữ liệu khuôn mặt' : 'Thêm dữ liệu khuôn mặt lên máy chấm công'" size="'lg'" contentClass="'o_tp_att_dialog'">
+<!-- 1. Avatar / Face Photo Enlarged Lightbox Popup -->
+<t t-name="tp_hr_attendance.FacePhotoLightboxDialog">
+<Dialog title="this.props.employeeName or 'Ảnh nhân viên'" size="'sm'">
+    <div class="o_tp_face_lightbox">
+        <div class="o_lightbox_frame">
+            <img t-if="this.hasPhoto"
+                 t-att-src="this.props.photoUrl"
+                 t-att-alt="this.props.employeeName"
+                 t-on-error="() => this.onImgError()"/>
+            <div t-else="" class="o_lightbox_monogram" aria-hidden="true" t-out="this.props.initials or '?'"/>
+        </div>
+        <div class="o_lightbox_info">
+            <div class="o_lightbox_name" t-out="this.props.employeeName"/>
+            <div class="o_lightbox_meta">
+                <span t-if="this.props.employeeCode" t-out="this.props.employeeCode"/>
+                <span t-if="this.props.employeeCode and this.props.departmentName"> · </span>
+                <span t-if="this.props.departmentName" t-out="this.props.departmentName"/>
+            </div>
+            <div class="o_lightbox_caption" t-out="this.props.photoCaption"/>
+        </div>
+    </div>
+    <t t-set-slot="footer">
+        <button type="button" class="btn btn-outline-secondary" t-on-click="() => this.props.close()">Đóng</button>
+    </t>
+</Dialog>
+</t>
+
+<!-- 2. 3-Step Add Face Modal (Section 4) -->
+<t t-name="tp_hr_attendance.FaceAddDialog">
+<Dialog title="'Thêm dữ liệu khuôn mặt'" size="'md'">
+    <div class="o_tp_face_modal">
+        <!-- Stepper -->
+        <ol class="o_tp_face_stepper" aria-label="Các bước thêm khuôn mặt">
+            <li t-att-class="{ 'is-active': this.state.step === 1, 'is-done': this.state.step > 1 }">
+                <span class="o_step_num">1</span>
+                <span class="o_step_lbl">Chọn nhân viên</span>
+            </li>
+            <li t-att-class="{ 'is-active': this.state.step === 2, 'is-done': this.state.step > 2 }">
+                <span class="o_step_num">2</span>
+                <span class="o_step_lbl">Tải ảnh</span>
+            </li>
+            <li t-att-class="{ 'is-active': this.state.step === 3 }">
+                <span class="o_step_num">3</span>
+                <span class="o_step_lbl">Xác nhận</span>
+            </li>
+        </ol>
+
         <InlineErrors errors="this.state.errors" server="this.state.serverError" attempt="this.state.attempt"/>
 
-        <div class="alert alert-info small mb-3" role="note">
-            <strong>Phân biệt ảnh nhận diện và ảnh đại diện:</strong>
-            Ảnh đăng ký tại đây chỉ dùng cho nhận diện khuôn mặt trên máy chấm công và được lưu trong kho bảo vệ riêng.
-            Thao tác này <strong>không ghi đè ảnh đại diện hồ sơ</strong> và đổi avatar cũng không tự thay khuôn mặt trên máy.
-        </div>
-
-        <div class="row g-3">
-            <div class="col-md-7">
-                <div class="mb-3" t-if="!this.isReplace">
-                    <label class="form-label small fw-semibold" for="tp_face_emp_search">Tìm nhanh nhân viên</label>
-                    <input id="tp_face_emp_search" type="search" class="form-control form-control-sm mb-2"
-                           placeholder="Lọc theo tên, mã NV hoặc PIN…"
-                           t-model.proxy="this.state.employeeFilter"/>
-                    <label class="form-label small fw-semibold" for="tp_face_emp_select">Chọn nhân viên *</label>
-                    <select id="tp_face_emp_select" class="form-select form-select-sm"
-                            t-on-change="(ev) => this.onEmployeeChange(ev)">
-                        <option value="">— Chọn nhân viên —</option>
-                        <option t-foreach="this.filteredEmployees" t-as="emp" t-key="emp.id"
-                                t-att-value="emp.id"
-                                t-att-selected="'' + emp.id === '' + this.state.employeeId">
-                            <t t-out="emp.name"/>
-                            <t t-if="emp.code"> (<t t-out="emp.code"/>)</t>
-                            <t t-if="emp.pin"> · PIN <t t-out="emp.pin"/></t>
-                        </option>
-                    </select>
-                </div>
-
-                <div t-if="this.selectedEmployee" class="o_tp_face_identity_box mb-3">
-                    <div><span class="text-muted">Nhân viên:</span> <strong t-out="this.selectedEmployee.name"/></div>
-                    <div><span class="text-muted">Mã nhân viên TPD:</span> <strong class="font-monospace" t-out="this.selectedEmployee.code or 'Chưa có'"/></div>
-                    <div><span class="text-muted">Phòng ban:</span> <span t-out="this.selectedEmployee.department_name or '—'"/></div>
-                    <div>
-                        <span class="text-muted">Mã PIN trên máy:</span>
-                        <strong class="font-monospace" t-out="this.selectedEmployee.pin or 'Tự động cấp mã PIN mới chưa sử dụng'"/>
-                    </div>
-                </div>
-
-                <div class="mb-3">
-                    <label class="form-label small fw-semibold" for="tp_face_device_select">Thiết bị đích *</label>
-                    <select id="tp_face_device_select" class="form-select form-select-sm"
-                            t-att-disabled="this.isReplace"
-                            t-on-change="(ev) => { this.state.sourceId = ev.target.value; }">
-                        <option t-foreach="this.props.devices or []" t-as="dev" t-key="dev.id"
-                                t-att-value="dev.id"
-                                t-att-selected="'' + dev.id === '' + this.state.sourceId">
-                            <t t-out="dev.name"/> · SN <t t-out="dev.device_serial"/> (<t t-out="dev.device_online ? 'Trực tuyến' : 'Ngoại tuyến'"/>)
-                        </option>
-                    </select>
-                </div>
-
-                <div class="mb-2">
-                    <label class="form-label small fw-semibold" for="tp_face_file_input">Tải ảnh chân dung đăng ký *</label>
-                    <input id="tp_face_file_input" type="file" class="form-control form-control-sm"
-                           accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
-                           t-att-disabled="this.state.validating or this.state.submitting"
-                           t-on-change="(ev) => this.onFileChange(ev)"/>
-                    <div class="form-text">
-                        Yêu cầu thiết bị SenseFace 7B: ảnh chân dung chính diện rõ mắt/mũi/miệng, đủ sáng, nền sáng; định dạng JPG/PNG/WEBP, tối thiểu 320×320 px, tối đa 5 MB (hệ thống tự chuẩn hóa 480×640 JPEG).
-                    </div>
-                </div>
+        <!-- Bước 1: Chọn nhân viên -->
+        <div t-if="this.state.step === 1" class="o_step_body">
+            <div class="o_tp_face_search_box mb-3">
+                <i class="oi o_search_icon" data-icon="search" aria-hidden="true"/>
+                <input type="search"
+                       class="form-control"
+                       placeholder="Tìm nhân viên theo tên, mã nhân viên hoặc phòng ban…"
+                       t-att-value="this.state.search"
+                       t-on-input="(ev) => this.state.search = ev.target.value"/>
             </div>
 
-            <div class="col-md-5">
-                <div class="o_tp_face_preview_box">
-                    <div class="small fw-semibold mb-2">Xem trước ảnh gửi xuống máy</div>
-                    <p t-if="this.state.validating" class="text-muted small my-4">Đang kiểm tra định dạng &amp; chuẩn hóa 480×640…</p>
-                    <t t-elif="this.state.previewDataUrl">
-                        <img t-att-src="this.state.previewDataUrl" alt="Xem trước ảnh khuôn mặt chuẩn hóa" class="o_tp_face_preview_img"/>
-                        <div t-if="this.state.previewMeta" class="small text-muted mt-2 text-center">
-                            Đã chuẩn hóa: <strong t-out="this.state.previewMeta.width"/>×<strong t-out="this.state.previewMeta.height"/> px ·
-                            <strong t-out="Math.round((this.state.previewMeta.size || 0) / 1024)"/> KB (JPEG)
+            <!-- Quick preview of selected/inspected employee's current photo -->
+            <div t-if="this.state.quickPreviewEmp" class="o_quick_preview_box mb-3">
+                <img t-if="this.state.quickPreviewEmp.current_photo_url"
+                     t-att-src="this.state.quickPreviewEmp.current_photo_url"
+                     t-att-alt="this.state.quickPreviewEmp.name"
+                     class="o_quick_preview_img"/>
+                <div t-else="" class="o_tp_face_avatar_fallback o_lg" t-out="this.state.quickPreviewEmp.initials"/>
+                <div class="o_quick_preview_meta">
+                    <strong t-out="this.state.quickPreviewEmp.name"/>
+                    <div class="text-muted small">
+                        <t t-out="this.state.quickPreviewEmp.code or 'Chưa có mã'"/> · <t t-out="this.state.quickPreviewEmp.department_name or 'Chưa phân phòng'"/>
+                    </div>
+                    <div class="small mt-1" t-out="this.state.quickPreviewEmp.current_photo_url ? 'Ảnh hiện tại của nhân viên' : 'Nhân viên chưa có ảnh đại diện'"/>
+                </div>
+                <button type="button" class="btn-close" aria-label="Đóng xem nhanh" t-on-click="() => this.state.quickPreviewEmp = null"/>
+            </div>
+
+            <div class="o_emp_picker_list" role="listbox" aria-label="Danh sách nhân viên">
+                <div t-if="!this.filteredEmployees.length" class="o_emp_picker_empty">
+                    Không tìm thấy nhân viên phù hợp.
+                </div>
+                <div t-foreach="this.filteredEmployees"
+                     t-as="emp"
+                     t-key="emp.id"
+                     class="o_emp_pick_item"
+                     t-att-class="{
+                        'is-selected': this.state.selectedEmployeeId === emp.id,
+                        'is-disabled': emp.has_active_face
+                     }"
+                     role="option"
+                     t-att-aria-selected="this.state.selectedEmployeeId === emp.id ? 'true' : 'false'"
+                     t-att-aria-disabled="emp.has_active_face ? 'true' : 'false'"
+                     t-on-click="() => this.selectEmployee(emp)">
+                    <div class="o_emp_pick_avatar">
+                        <img t-if="this.empAvatar(emp)"
+                             t-att-src="this.empAvatar(emp)"
+                             t-att-alt="emp.name"
+                             loading="lazy"
+                             t-on-error="() => this.onEmpAvatarError(emp)"/>
+                        <span t-else="" class="o_tp_face_avatar_fallback" aria-hidden="true" t-out="emp.initials"/>
+                    </div>
+                    <div class="o_emp_pick_info">
+                        <div class="o_emp_pick_name" t-out="emp.name"/>
+                        <div class="o_emp_pick_sub">
+                            <span t-if="emp.code" class="o_tp_face_code" t-out="emp.code"/>
+                            <span t-if="emp.department_name" t-out="emp.department_name"/>
                         </div>
-                    </t>
-                    <div t-else="" class="o_tp_face_preview_empty">
-                        <i class="oi mb-2" data-icon="face" aria-hidden="true"/>
-                        <span class="small text-muted">Chưa chọn ảnh chân dung hợp lệ</span>
+                    </div>
+                    <div class="o_emp_pick_right">
+                        <button type="button"
+                                class="btn btn-sm btn-link o_quick_eye_btn"
+                                title="Xem nhanh ảnh hiện tại"
+                                t-on-click="(ev) => this.toggleQuickPreview(emp, ev)">
+                            Xem ảnh
+                        </button>
+                        <span t-if="emp.has_active_face" class="o_tp_face_badge o_synced o_compact" title="Dùng nút Sửa trong danh sách để thay ảnh">
+                            Đã có dữ liệu
+                        </span>
+                        <span t-elif="this.state.selectedEmployeeId === emp.id" class="o_pick_check" aria-hidden="true">✓</span>
                     </div>
                 </div>
             </div>
         </div>
 
-        <t t-set-slot="footer">
-            <button type="button" class="btn btn-outline-secondary"
-                    t-att-disabled="this.state.submitting"
-                    t-on-click="() => this.props.close()">Hủy</button>
-            <button type="button" class="btn btn-primary"
-                    t-att-disabled="this.state.submitting or this.state.validating or !this.state.previewDataUrl"
-                    t-on-click="() => this.submit()">
-                <t t-if="this.state.submitting">Đang gửi hàng đợi…</t>
-                <t t-elif="this.isReplace">Cập nhật lên máy</t>
-                <t t-else="">Đăng ký lên máy</t>
-            </button>
-        </t>
-    </Dialog>
+        <!-- Bước 2: Tải ảnh -->
+        <div t-if="this.state.step === 2" class="o_step_body">
+            <div t-if="this.selectedEmployee" class="o_selected_emp_bar mb-3">
+                <div class="o_emp_pick_avatar">
+                    <img t-if="this.empAvatar(this.selectedEmployee)"
+                         t-att-src="this.empAvatar(this.selectedEmployee)"
+                         t-att-alt="this.selectedEmployee.name"/>
+                    <span t-else="" class="o_tp_face_avatar_fallback" t-out="this.selectedEmployee.initials"/>
+                </div>
+                <div class="o_emp_pick_info">
+                    <strong t-out="this.selectedEmployee.name"/>
+                    <div class="o_emp_pick_sub">
+                        <span t-if="this.selectedEmployee.code" class="o_tp_face_code" t-out="this.selectedEmployee.code"/>
+                        <span t-if="this.selectedEmployee.department_name" t-out="this.selectedEmployee.department_name"/>
+                    </div>
+                </div>
+            </div>
+
+            <input type="file"
+                   t-ref="fileInput"
+                   class="d-none"
+                   accept="image/jpeg,image/png,image/webp"
+                   t-on-change="(ev) => this.onFileSelected(ev)"/>
+
+            <div t-if="!this.state.previewDataUrl"
+                 class="o_tp_face_dropzone"
+                 t-att-class="{ 'is-dragging': this.state.dragging }"
+                 t-on-dragover="(ev) => this.onDragOver(ev)"
+                 t-on-dragleave="(ev) => this.onDragLeave(ev)"
+                 t-on-drop="(ev) => this.onDropFile(ev)"
+                 t-on-click="() => this.triggerFilePicker()">
+                <div class="o_drop_icon" aria-hidden="true">
+                    <i class="oi" data-icon="cloud_upload"/>
+                </div>
+                <div class="o_drop_title">Kéo thả ảnh khuôn mặt vào đây</div>
+                <div class="o_drop_sub">Hỗ trợ ảnh JPG, PNG, WEBP · tối đa 5 MB · chụp thẳng, rõ mặt và đủ sáng</div>
+                <button type="button" class="btn btn-outline-primary btn-sm mt-2" t-on-click.stop="() => this.triggerFilePicker()">
+                    Chọn ảnh từ máy
+                </button>
+            </div>
+
+            <div t-else="" class="o_tp_face_preview_card">
+                <div class="o_preview_img_wrap">
+                    <img t-att-src="this.state.previewDataUrl" alt="Xem trước ảnh khuôn mặt"/>
+                    <div t-if="this.state.validating" class="o_preview_overlay">
+                        <span class="spinner-border spinner-border-sm text-light" aria-hidden="true"/>
+                        <span>Đang kiểm tra ảnh…</span>
+                    </div>
+                </div>
+                <div class="o_preview_footer">
+                    <span class="o_preview_name" t-out="this.state.fileName"/>
+                    <div class="d-flex gap-2">
+                        <button type="button" class="btn btn-sm btn-outline-primary"
+                                t-att-disabled="this.state.validating"
+                                t-on-click="() => this.triggerFilePicker()">
+                            Chọn ảnh khác
+                        </button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary"
+                                t-att-disabled="this.state.validating"
+                                t-on-click="() => this.clearPhoto()">
+                            Bỏ chọn
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Bước 3: Xác nhận -->
+        <div t-if="this.state.step === 3" class="o_step_body">
+            <div class="o_confirm_summary_card">
+                <div class="o_confirm_photo_col">
+                    <img t-att-src="this.state.previewDataUrl" alt="Ảnh khuôn mặt sẽ đăng ký"/>
+                </div>
+                <div class="o_confirm_details_col">
+                    <div class="o_confirm_field">
+                        <span>Nhân viên được chọn</span>
+                        <strong t-out="this.selectedEmployee?.name"/>
+                        <div class="small text-muted">
+                            <t t-out="this.selectedEmployee?.code or 'Chưa có mã'"/>
+                            <t t-if="this.selectedEmployee?.department_name"> · <t t-out="this.selectedEmployee.department_name"/></t>
+                        </div>
+                    </div>
+                    <div class="o_confirm_field">
+                        <span>Thiết bị sẽ nhận dữ liệu</span>
+                        <strong t-out="this.selectedDevice?.name or 'Máy chấm công'"/>
+                    </div>
+                    <div class="o_confirm_notice_box">
+                        Ảnh sẽ được gửi tới máy chấm công để đăng ký nhận diện.
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <t t-set-slot="footer">
+        <div class="o_tp_face_modal_footer">
+            <div>
+                <button t-if="this.state.step > 1"
+                        type="button"
+                        class="btn btn-outline-secondary"
+                        t-att-disabled="this.state.submitting"
+                        t-on-click="() => this.goToStep(this.state.step - 1)">
+                    Quay lại
+                </button>
+            </div>
+            <div class="d-flex gap-2">
+                <button type="button"
+                        class="btn btn-outline-secondary"
+                        t-att-disabled="this.state.submitting"
+                        t-on-click="() => this.props.close()">
+                    Hủy
+                </button>
+                <button t-if="this.state.step === 1"
+                        type="button"
+                        class="btn btn-primary"
+                        t-att-disabled="!this.selectedEmployee"
+                        t-on-click="() => this.goToStep(2)">
+                    Tiếp tục
+                </button>
+                <button t-if="this.state.step === 2"
+                        type="button"
+                        class="btn btn-primary"
+                        t-att-disabled="!this.state.rawPhotoDataUrl or this.state.validating"
+                        t-on-click="() => this.goToStep(3)">
+                    Tiếp tục
+                </button>
+                <button t-if="this.state.step === 3"
+                        type="button"
+                        class="btn btn-primary"
+                        t-att-disabled="this.state.submitting"
+                        t-on-click="() => this.submit()">
+                    <span t-if="this.state.submitting" class="spinner-border spinner-border-sm me-1" aria-hidden="true"/>
+                    <t t-out="this.state.submitting ? 'Đang gửi…' : 'Thêm và đồng bộ'"/>
+                </button>
+            </div>
+        </div>
+    </t>
+</Dialog>
 </t>
 
-<!-- Confirmation Dialog -->
-<t t-name="tp_hr_attendance.FaceConfirmDialog">
-    <Dialog title="this.props.title" size="'md'" contentClass="'o_tp_att_dialog'">
-        <InlineErrors errors="[]" server="this.state.serverError" attempt="this.state.attempt"/>
-        <dl class="o_tp_face_confirm_meta">
-            <div><dt>Nhân viên</dt><dd><strong t-out="this.props.employeeName"/> <span t-if="this.props.employeeCode" class="text-muted">(<t t-out="this.props.employeeCode"/>)</span></dd></div>
-            <div><dt>Mã PIN trên máy</dt><dd class="font-monospace fw-semibold" t-out="this.props.pin"/></div>
-            <div><dt>Thiết bị</dt><dd><t t-out="this.props.deviceName"/> · SN <span class="font-monospace" t-out="this.props.deviceSerial"/></dd></div>
-        </dl>
-        <div class="alert alert-warning small mb-0" role="alert">
-            <strong>Phạm vi tác động:</strong>
-            <div class="mt-1" t-out="this.props.scopeSummary"/>
+<!-- 3. Side-by-Side Edit Face Modal (Section 5) -->
+<t t-name="tp_hr_attendance.FaceEditDialog">
+<Dialog title="'Sửa ảnh khuôn mặt'" size="'md'">
+    <div class="o_tp_face_modal">
+        <div class="o_selected_emp_bar mb-3">
+            <div class="o_emp_pick_avatar">
+                <img t-if="this.row.avatar_url" t-att-src="this.row.avatar_url" t-att-alt="this.row.employee_name"/>
+                <span t-else="" class="o_tp_face_avatar_fallback" t-out="this.row.employee_initials"/>
+            </div>
+            <div class="o_emp_pick_info">
+                <strong t-out="this.row.employee_name"/>
+                <div class="o_emp_pick_sub">
+                    <span t-if="this.row.employee_code" class="o_tp_face_code" t-out="this.row.employee_code"/>
+                    <span t-if="this.row.department_name" t-out="this.row.department_name"/>
+                </div>
+            </div>
         </div>
-        <t t-set-slot="footer">
-            <button type="button" class="btn btn-outline-secondary"
-                    t-att-disabled="this.state.busy"
-                    t-on-click="() => this.props.close()">Hủy</button>
-            <button type="button" class="btn" t-att-class="this.props.confirmClass || 'btn-danger'"
-                    t-att-disabled="this.state.busy"
-                    t-on-click="() => this.confirm()">
-                <t t-out="this.state.busy ? 'Đang xử lý…' : (this.props.confirmLabel || 'Xác nhận')"/>
-            </button>
-        </t>
-    </Dialog>
+
+        <InlineErrors errors="this.state.errors" server="this.state.serverError" attempt="this.state.attempt"/>
+
+        <input type="file"
+               t-ref="editFileInput"
+               class="d-none"
+               accept="image/jpeg,image/png,image/webp"
+               t-on-change="(ev) => this.onFileSelected(ev)"/>
+
+        <div class="o_compare_grid">
+            <!-- Left: Current photo -->
+            <div class="o_compare_col">
+                <div class="o_compare_label">Ảnh hiện tại</div>
+                <div class="o_compare_box">
+                    <img t-if="this.currentPhotoUrl"
+                         t-att-src="this.currentPhotoUrl"
+                         t-att-alt="this.row.employee_name"
+                         t-on-error="() => this.onCurrentImgError()"/>
+                    <div t-else="" class="o_compare_monogram" t-out="this.row.employee_initials"/>
+                </div>
+                <div class="o_compare_note"
+                     t-out="this.row.photo_is_face_vault ? 'Ảnh khuôn mặt đang hoạt động' : 'Đã đăng ký trực tiếp trên máy chấm công'"/>
+            </div>
+
+            <!-- Right: New photo -->
+            <div class="o_compare_col">
+                <div class="o_compare_label">Ảnh mới</div>
+                <div t-if="!this.state.previewDataUrl"
+                     class="o_tp_face_dropzone o_compact"
+                     t-att-class="{ 'is-dragging': this.state.dragging }"
+                     t-on-dragover="(ev) => this.onDragOver(ev)"
+                     t-on-dragleave="(ev) => this.onDragLeave(ev)"
+                     t-on-drop="(ev) => this.onDropFile(ev)"
+                     t-on-click="() => this.triggerFilePicker()">
+                    <i class="oi o_drop_icon_sm" data-icon="cloud_upload" aria-hidden="true"/>
+                    <div class="o_drop_title_sm">Kéo thả ảnh mới vào đây</div>
+                    <button type="button" class="btn btn-outline-primary btn-sm mt-2" t-on-click.stop="() => this.triggerFilePicker()">
+                        Chọn ảnh từ máy
+                    </button>
+                </div>
+                <div t-else="" class="o_compare_box o_new">
+                    <img t-att-src="this.state.previewDataUrl" alt="Ảnh khuôn mặt mới"/>
+                    <div t-if="this.state.validating" class="o_preview_overlay">
+                        <span class="spinner-border spinner-border-sm text-light" aria-hidden="true"/>
+                    </div>
+                </div>
+                <div class="o_compare_actions" t-if="this.state.previewDataUrl">
+                    <button type="button" class="btn btn-sm btn-link p-0" t-on-click="() => this.triggerFilePicker()">Chọn ảnh khác</button>
+                    <button type="button" class="btn btn-sm btn-link text-muted p-0" t-on-click="() => this.clearPhoto()">Bỏ chọn</button>
+                </div>
+                <div t-else="" class="o_compare_note">JPG, PNG hoặc WEBP · tối đa 5 MB</div>
+            </div>
+        </div>
+
+        <div class="o_confirm_notice_box mt-3">
+            Ảnh khuôn mặt hiện tại vẫn tiếp tục hoạt động cho tới khi ảnh mới được máy chấm công xác nhận thành công.
+        </div>
+    </div>
+
+    <t t-set-slot="footer">
+        <button type="button" class="btn btn-outline-secondary"
+                t-att-disabled="this.state.submitting"
+                t-on-click="() => this.props.close()">
+            Hủy
+        </button>
+        <button type="button" class="btn btn-primary"
+                t-att-disabled="!this.state.rawPhotoDataUrl or this.state.validating or this.state.submitting"
+                t-on-click="() => this.submit()">
+            <span t-if="this.state.submitting" class="spinner-border spinner-border-sm me-1" aria-hidden="true"/>
+            <t t-out="this.state.submitting ? 'Đang gửi…' : 'Lưu và đồng bộ'"/>
+        </button>
+    </t>
+</Dialog>
 </t>
 
-<!-- Profile Detail & History Dialog -->
-<t t-name="tp_hr_attendance.FaceDetailDialog">
-    <Dialog title="'Chi tiết dữ liệu khuôn mặt &amp; lịch sử đồng bộ'" size="'xl'" contentClass="'o_tp_att_dialog'">
+<!-- 4. Safe Delete Confirmation Dialog (Section 6) -->
+<t t-name="tp_hr_attendance.FaceDeleteDialog">
+<Dialog title="'Xóa dữ liệu khuôn mặt'" size="'sm'">
+    <div class="o_tp_face_modal">
+        <div class="o_selected_emp_bar mb-3">
+            <div class="o_emp_pick_avatar">
+                <img t-if="this.row.avatar_url and !this.state.avatarFailed"
+                     t-att-src="this.row.avatar_url"
+                     t-att-alt="this.row.employee_name"
+                     t-on-error="() => this.state.avatarFailed = true"/>
+                <span t-else="" class="o_tp_face_avatar_fallback" t-out="this.row.employee_initials"/>
+            </div>
+            <div class="o_emp_pick_info">
+                <strong t-out="this.row.employee_name"/>
+                <div class="o_emp_pick_sub">
+                    <span t-if="this.row.employee_code" class="o_tp_face_code" t-out="this.row.employee_code"/>
+                    <span t-if="this.row.department_name" t-out="this.row.department_name"/>
+                </div>
+            </div>
+        </div>
+
+        <div class="o_delete_warning_box">
+            Dữ liệu khuôn mặt sẽ bị xóa khỏi máy chấm công. Lịch sử chấm công của nhân viên vẫn được giữ nguyên.
+        </div>
+
+        <label class="o_delete_confirm_field mt-3">
+            <span>
+                Nhập <strong t-out="this.expectedHint"/> (hoặc họ tên nhân viên) để xác nhận:
+            </span>
+            <input type="text"
+                   class="form-control mt-1"
+                   autocomplete="off"
+                   t-att-placeholder="this.expectedHint"
+                   t-att-value="this.state.confirmText"
+                   t-on-input="(ev) => this.state.confirmText = ev.target.value"
+                   t-on-keydown="(ev) => this.onKeydown(ev)"/>
+        </label>
+
         <InlineErrors errors="[]" server="this.state.serverError" attempt="this.state.attempt"/>
-        <div t-if="this.state.notice" class="alert alert-success small py-2 mb-3" role="status" t-out="this.state.notice"/>
-        <p t-if="this.state.loading" class="text-muted">Đang tải hồ sơ khuôn mặt…</p>
-        <t t-elif="this.state.detail">
-            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
-                <div>
-                    <h4 class="mb-1">
-                        <t t-out="this.state.detail.employee_name"/>
-                        <span t-if="this.state.detail.employee_code" class="text-muted fs-6 ms-1">(<t t-out="this.state.detail.employee_code"/>)</span>
-                    </h4>
-                    <div class="d-flex flex-wrap gap-2 small">
-                        <span class="o_tp_face_pill" t-att-class="'o_' + this.desiredTone(this.state.detail.desired_state)">
-                            TPD: <t t-out="this.state.detail.desired_state_label"/>
-                        </span>
-                        <span class="o_tp_face_pill" t-att-class="'o_' + this.syncTone(this.state.detail.sync_state)">
-                            Máy: <t t-out="this.state.detail.sync_state_label"/>
-                        </span>
-                        <span class="text-muted">PIN: <strong class="font-monospace" t-out="this.state.detail.pin"/></span>
-                        <span class="text-muted">Phiên bản: <strong>v<t t-out="this.state.detail.data_version"/></strong></span>
-                    </div>
-                </div>
-                <div class="d-flex flex-wrap gap-2">
-                    <button type="button" class="btn btn-sm btn-outline-primary"
-                            t-att-disabled="this.state.busy"
-                            t-on-click="() => this.refreshSingle()">
-                        Đọc lại từ máy
-                    </button>
-                    <button t-if="this.state.detail.can_mutate and this.state.detail.has_rollback_photo and this.state.detail.sync_state === 'error'"
-                            type="button" class="btn btn-sm btn-warning"
-                            t-att-disabled="this.state.busy"
-                            t-on-click="() => this.rollbackPhoto()">
-                        Khôi phục phiên bản trước
-                    </button>
-                </div>
-            </div>
+    </div>
 
-            <div class="btn-group btn-group-sm mb-3" role="tablist">
-                <button type="button" class="btn" t-att-class="this.state.tab === 'overview' ? 'btn-primary' : 'btn-outline-secondary'"
-                        t-on-click="() => this.state.tab = 'overview'">Tổng quan &amp; Xác minh</button>
-                <button type="button" class="btn" t-att-class="this.state.tab === 'tasks' ? 'btn-primary' : 'btn-outline-secondary'"
-                        t-on-click="() => this.state.tab = 'tasks'">Lịch sử tác vụ (<t t-out="this.state.detail.tasks.length"/>)</button>
-                <button type="button" class="btn" t-att-class="this.state.tab === 'audits' ? 'btn-primary' : 'btn-outline-secondary'"
-                        t-on-click="() => this.state.tab = 'audits'">Nhật ký thao tác (<t t-out="this.state.detail.audits.length"/>)</button>
-            </div>
-
-            <div t-if="this.state.tab === 'overview'" class="row g-3">
-                <div class="col-md-4">
-                    <div class="o_tp_face_preview_box">
-                        <div class="small fw-semibold mb-2">Ảnh đăng ký trong kho bảo vệ</div>
-                        <img t-if="this.state.detail.photo_preview_url"
-                             t-att-src="this.state.detail.photo_preview_url"
-                             alt="Ảnh đăng ký khuôn mặt bảo vệ"
-                             class="o_tp_face_preview_img"/>
-                        <div t-else="" class="o_tp_face_preview_empty">
-                            <span class="small text-muted text-center">
-                                <t t-if="this.state.detail.permanently_deleted">Đã xóa vĩnh viễn ảnh khỏi kho bảo vệ.</t>
-                                <t t-elif="!this.state.detail.can_mutate">Ẩn theo chính sách bảo vệ tài khoản Admin.</t>
-                                <t t-else="">Chưa có ảnh đăng ký lưu trên TPD (có thể đăng ký trực tiếp trên máy trước đây).</t>
-                            </span>
-                        </div>
-                        <div t-if="this.state.detail.photo_meta?.width" class="small text-muted mt-2 text-center">
-                            <t t-out="this.state.detail.photo_meta.width"/>×<t t-out="this.state.detail.photo_meta.height"/> px ·
-                            <t t-out="Math.round((this.state.detail.photo_meta.size || 0) / 1024)"/> KB ·
-                            SHA <span class="font-monospace" t-out="this.state.detail.photo_meta.sha256_short"/>
-                        </div>
-                    </div>
-                </div>
-                <div class="col-md-8">
-                    <dl class="o_tp_face_detail_grid">
-                        <div><dt>Thiết bị</dt><dd><t t-out="this.state.detail.device_name"/> (<span class="font-monospace" t-out="this.state.detail.device_serial"/>)</dd></div>
-                        <div><dt>Phòng ban</dt><dd t-out="this.state.detail.department_name or '—'"/></div>
-                        <div><dt>Tài khoản trên máy</dt><dd t-out="this.state.detail.device_user_exists ? 'Đã xác nhận tồn tại' : 'Chưa có / Đã xóa'"/></div>
-                        <div><dt>Mẫu khuôn mặt (BIODATA)</dt><dd><strong t-out="this.state.detail.device_biodata_count"/> mẫu <t t-if="this.state.detail.device_bio_version">(v<t t-out="this.state.detail.device_bio_version"/>)</t></dd></div>
-                        <div><dt>Đồng bộ thành công cuối</dt><dd t-out="this.state.detail.last_synced_at or 'Chưa có'"/></div>
-                        <div><dt>Xác minh thiết bị cuối</dt><dd t-out="this.state.detail.last_verified_at or 'Chưa có'"/></div>
-                    </dl>
-                    <div t-if="this.state.detail.last_error" class="alert alert-danger small mt-3 mb-0" role="alert">
-                        <strong>Lỗi gần nhất:</strong> <t t-out="this.state.detail.last_error"/>
-                    </div>
-                    <div t-if="this.state.detail.is_employee_deleted" class="alert alert-secondary small mt-3 mb-0">
-                        <strong>Bản ghi chờ gỡ (Tombstone):</strong> <t t-out="this.state.detail.tombstone_reason or 'Hồ sơ nhân viên đã bị xóa.'"/>
-                    </div>
-                </div>
-            </div>
-
-            <div t-elif="this.state.tab === 'tasks'" class="table-responsive o_tp_face_history_box">
-                <p t-if="!this.state.detail.tasks.length" class="text-muted small">Chưa có tác vụ đồng bộ nào.</p>
-                <table t-else="" class="table table-sm table-striped align-middle small mb-0">
-                    <thead>
-                        <tr>
-                            <th>Thời điểm tạo</th>
-                            <th>Thao tác</th>
-                            <th>Phiên bản</th>
-                            <th>Trạng thái</th>
-                            <th>Người thực hiện</th>
-                            <th>Gửi / Phản hồi / Xác minh</th>
-                            <th>Lỗi / Ghi chú</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <tr t-foreach="this.state.detail.tasks" t-as="t" t-key="t.id">
-                            <td class="text-nowrap" t-out="t.created_at"/>
-                            <td t-out="t.operation_label"/>
-                            <td class="font-monospace">v<t t-out="t.data_version"/></td>
-                            <td><span class="badge text-bg-secondary" t-out="t.state_label"/></td>
-                            <td t-out="t.actor"/>
-                            <td class="small text-muted">
-                                <div>Gửi: <t t-out="t.sent_at or '—'"/></div>
-                                <div>ACK: <t t-out="t.acked_at or '—'"/> <t t-if="t.return_code !== false and t.return_code !== null">(RC=<t t-out="t.return_code"/>)</t></div>
-                                <div>Xác minh: <t t-out="t.verified_at or '—'"/></div>
-                            </td>
-                            <td class="text-danger" t-out="t.error_message or '—'"/>
-                        </tr>
-                    </tbody>
-                </table>
-            </div>
-
-            <div t-else="" class="table-responsive o_tp_face_history_box">
-                <p t-if="!this.state.detail.audits.length" class="text-muted small">Chưa có nhật ký thao tác nào.</p>
-                <table t-else="" class="table table-sm table-striped align-middle small mb-0">
-                    <thead>
-                        <tr>
-                            <th>Thời điểm</th>
-                            <th>Người thực hiện</th>
-                            <th>Thao tác</th>
-                            <th>Phiên bản</th>
-                            <th>Kết quả</th>
-                            <th>Chi tiết (chỉ metadata)</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <tr t-foreach="this.state.detail.audits" t-as="a" t-key="a.id">
-                            <td class="text-nowrap" t-out="a.at"/>
-                            <td t-out="a.actor"/>
-                            <td t-out="a.action"/>
-                            <td class="font-monospace">v<t t-out="a.version"/></td>
-                            <td>
-                                <span class="badge"
-                                      t-att-class="a.result === 'ok' ? 'text-bg-success' : (a.result === 'error' ? 'text-bg-danger' : 'text-bg-info')"
-                                      t-out="a.result === 'ok' ? 'Thành công' : (a.result === 'error' ? 'Thất bại' : 'Đang chờ')"/>
-                            </td>
-                            <td t-out="a.summary"/>
-                        </tr>
-                    </tbody>
-                </table>
-            </div>
-        </t>
-        <t t-set-slot="footer">
-            <button type="button" class="btn btn-outline-secondary" t-on-click="() => this.props.close()">Đóng</button>
-        </t>
-    </Dialog>
+    <t t-set-slot="footer">
+        <button type="button" class="btn btn-outline-secondary"
+                t-att-disabled="this.state.busy"
+                t-on-click="() => this.props.close()">
+            Hủy
+        </button>
+        <button type="button" class="btn o_btn_delete_confirm"
+                t-att-disabled="!this.isConfirmedMatch or this.state.busy"
+                t-on-click="() => this.confirm()">
+            <span t-if="this.state.busy" class="spinner-border spinner-border-sm me-1" aria-hidden="true"/>
+            <t t-out="this.state.busy ? 'Đang gửi lệnh xóa…' : 'Xóa dữ liệu khuôn mặt'"/>
+        </button>
+    </t>
+</Dialog>
 </t>
 
 </templates>

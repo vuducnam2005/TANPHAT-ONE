@@ -974,11 +974,16 @@ class AttendanceFaceProfile(models.Model):
         existing_cur = Blob.search([("profile_id", "=", self.id), ("slot", "=", "current")], limit=1)
         existing_rb = Blob.search([("profile_id", "=", self.id), ("slot", "=", "rollback")], limit=1)
         if keep_rollback and existing_cur:
-            if existing_rb:
-                internal(existing_rb).unlink()
+            if self.sync_state != "confirmed" and existing_rb:
+                # Preserve the last confirmed working photo in rollback when retrying a failed/pending replace
+                internal(existing_cur).unlink()
                 Blob.flush_model()
-            internal(existing_cur).write({"slot": "rollback"})
-            Blob.flush_model()
+            else:
+                if existing_rb:
+                    internal(existing_rb).unlink()
+                    Blob.flush_model()
+                internal(existing_cur).write({"slot": "rollback"})
+                Blob.flush_model()
         else:
             if existing_cur:
                 internal(existing_cur).unlink()
@@ -1054,21 +1059,84 @@ class AttendanceFaceProfile(models.Model):
                 "photo_requirement_note": "Ảnh chân dung chính diện JPG/PNG/WEBP, tối thiểu 320×320 px (tự chuẩn hóa 480×640 JPEG), tối đa 5 MB.",
             })
 
+        # Human-friendly non-technical status mapping for the main Face Data UI
+        UI_SYNC_OPTIONS = [
+            {"value": "no_data", "label": "Chưa có dữ liệu"},
+            {"value": "pending", "label": "Đang chờ đồng bộ"},
+            {"value": "updating", "label": "Đang cập nhật"},
+            {"value": "synced", "label": "Đã đồng bộ"},
+            {"value": "deleted", "label": "Đã xóa khỏi máy"},
+            {"value": "error", "label": "Đồng bộ lỗi"},
+        ]
+
+        def _friendly_error(raw_err):
+            txt = sanitize_face_error(raw_err or "")
+            if not txt:
+                return ""
+            low = txt.lower()
+            if "biodata = 0" in low or "không trích xuất được mẫu" in low:
+                return "Máy chấm công chưa nhận diện được khuôn mặt từ ảnh này. Vui lòng chọn ảnh chụp thẳng, rõ nét và đủ sáng."
+            if "không phản hồi" in low or "timeout" in low:
+                return "Máy chấm công chưa phản hồi. Vui lòng kiểm tra kết nối máy rồi bấm Thử lại."
+            if "từ chối" in low or "mã trả về" in low:
+                return "Máy chấm công chưa chấp nhận ảnh này. Vui lòng thử lại hoặc chọn ảnh chân dung khác."
+            if "vẫn báo còn" in low:
+                return "Máy chấm công chưa hoàn tất xóa khuôn mặt. Vui lòng bấm Thử lại."
+            return re.sub(r"\s*\((?:BIODATA[^)]*|PIN=[^)]*|mã trả về[^)]*)\)", "", txt).strip()
+
+        def _compute_ui_status(sync_state, active_op, has_face_on_device, device_online):
+            if sync_state == "confirmed":
+                return ("registered", "Đã có dữ liệu", "synced", "Đã đồng bộ", "")
+            if sync_state == "deleted_confirmed" or sync_state == "suspended":
+                return ("deleted", "Chưa có dữ liệu", "deleted", "Đã xóa khỏi máy", "")
+            if sync_state == "processing":
+                if active_op == "delete_face":
+                    return ("updating", "Đang xóa khuôn mặt", "updating", "Đang cập nhật", "Đang gửi yêu cầu xóa tới máy chấm công")
+                return ("updating", "Đang cập nhật", "updating", "Đang cập nhật", "Đang gửi ảnh tới máy chấm công")
+            if sync_state in ("pending_send", "pending_suspend", "pending_delete"):
+                hint = "Đang chờ máy chấm công xác nhận" if (not device_online or sync_state == "pending_delete") else "Đang chờ máy chấm công nhận dữ liệu"
+                if sync_state == "pending_delete":
+                    return ("updating", "Đang chờ xóa", "pending", "Đang chờ đồng bộ", hint)
+                if active_op == "replace_photo" or has_face_on_device:
+                    return ("updating", "Đang cập nhật", "pending", "Đang chờ đồng bộ", hint)
+                return ("no_data", "Chưa có dữ liệu", "pending", "Đang chờ đồng bộ", hint)
+            if sync_state == "error":
+                if has_face_on_device:
+                    return ("registered", "Đã có dữ liệu", "error", "Đồng bộ lỗi", "Ảnh khuôn mặt cũ vẫn đang hoạt động")
+                return ("no_data", "Chưa có dữ liệu", "error", "Đồng bộ lỗi", "")
+            # unregistered / unverified
+            return ("no_data", "Chưa có dữ liệu", "no_data", "Chưa có dữ liệu", "")
+
         all_profiles = self.sudo().search([("company_id", "=", company.id)])
         desired_labels = dict(DESIRED_STATES)
         sync_labels = dict(SYNC_STATES)
+        primary_source = sources[:1]
 
-        # Aggregate KPI counts over all profiles in company
+        # Build complete company roster: all existing profiles + active employees without any face profile yet
+        emp_recs = self.env["hr.employee"].sudo().search([("company_id", "=", company.id), ("active", "=", True)])
+        profiled_emp_ids = {p.employee_id.id for p in all_profiles if p.employee_id}
+        unprofiled_active_emps = emp_recs.filtered(lambda e: e.id not in profiled_emp_ids)
+
+        # Aggregate KPI counts over ALL tracked rows (profiles + active employees without face data)
         counts = {
-            "total": len(all_profiles),
+            "total": len(all_profiles) + len(unprofiled_active_emps),
             "confirmed": 0,
             "pending": 0,
             "suspended": 0,
             "error": 0,
             "unverified": 0,
-            "unregistered": 0,
+            "unregistered": len(unprofiled_active_emps),
             "deleted_confirmed": 0,
             "needs_attention": 0,
+        }
+        ui_counts = {
+            "total": len(all_profiles) + len(unprofiled_active_emps),
+            "synced": 0,
+            "pending": 0,
+            "updating": 0,
+            "no_data": len(unprofiled_active_emps),
+            "deleted": 0,
+            "error": 0,
         }
         for p in all_profiles:
             st = p.sync_state
@@ -1089,11 +1157,22 @@ class AttendanceFaceProfile(models.Model):
             if st in NEEDS_ATTENTION_SYNC_STATES:
                 counts["needs_attention"] += 1
 
+            p_task = p.active_task_id.sudo()
+            _, _, u_sync, _, _ = _compute_ui_status(
+                st,
+                p_task.operation_type if p_task else "",
+                bool(p.device_biodata_count and p.device_biodata_count > 0),
+                device_online_map.get(p.source_id.id, False),
+            )
+            if u_sync in ui_counts:
+                ui_counts[u_sync] += 1
+
         # Apply filters (TP_TABLE_FILTER_STANDARD compliant)
         search_q = fold(params.get("search") or "")
         dept_filter = int(params.get("department_id") or 0)
         source_filter = int(params.get("source_id") or 0)
         state_filter = str(params.get("sync_state") or "").strip()
+        ui_state_filter = str(params.get("ui_sync_state") or "").strip()
         emp_scope = str(params.get("employee_scope") or "all").strip()
         only_attention = bool(params.get("needs_attention"))
 
@@ -1118,6 +1197,34 @@ class AttendanceFaceProfile(models.Model):
         has_emp_seq = "sequence" in self.env["hr.employee"]._fields
         has_avatar_ver = "tp_avatar_version" in self.env["hr.employee"]._fields
 
+        # Detect employees with an actual uploaded raster photo (ignoring Odoo's default SVG placeholder)
+        all_emp_ids = list({
+            *(p.employee_id.id for p in all_profiles if p.employee_id),
+            *emp_recs.ids,
+        })
+        real_avatar_emp_ids = set(
+            self.env["ir.attachment"].sudo().search([
+                ("res_model", "=", "hr.employee"),
+                ("res_field", "in", ("image_1920", "image_128")),
+                ("res_id", "in", all_emp_ids),
+                ("mimetype", "not in", ("image/svg+xml", False, "")),
+                ("file_size", ">", 0),
+            ]).mapped("res_id"),
+        ) if all_emp_ids else set()
+
+        def _emp_avatar(emp_rec, deleted=False):
+            if not emp_rec or deleted or emp_rec.id not in real_avatar_emp_ids:
+                return "", "", ""
+            av = str(getattr(emp_rec, "tp_avatar_version", "") or "") if has_avatar_ver else ""
+            if not av and emp_rec.write_date:
+                av = str(int(emp_rec.write_date.timestamp()))
+            qs = f"?unique={av}" if av else ""
+            return (
+                f"/web/image/hr.employee.public/{emp_rec.id}/avatar_128{qs}",
+                f"/web/image/hr.employee.public/{emp_rec.id}/image_512{qs}",
+                av,
+            )
+
         raw_rows = []
         for prof in all_profiles:
             emp = prof.employee_id.sudo().with_context(active_test=False)
@@ -1132,11 +1239,23 @@ class AttendanceFaceProfile(models.Model):
             is_deleted = bool(prof.is_employee_deleted or not emp)
             is_archived = bool((emp and not emp.active) or prof.is_employee_archived)
 
+            task = prof.active_task_id.sudo()
+            dev_online = device_online_map.get(prof.source_id.id, False)
+            has_face_dev = bool((prof.device_biodata_count or 0) > 0)
+            ui_face_st, ui_face_lbl, ui_sync_st, ui_sync_lbl, ui_sync_hint = _compute_ui_status(
+                prof.sync_state,
+                task.operation_type if task else "",
+                has_face_dev,
+                dev_online,
+            )
+
             if source_filter and prof.source_id.id != source_filter:
                 continue
             if dept_filter and dept_id != dept_filter:
                 continue
             if state_filter and prof.sync_state != state_filter:
+                continue
+            if ui_state_filter and ui_sync_st != ui_state_filter:
                 continue
             if emp_scope == "active" and (is_archived or is_deleted):
                 continue
@@ -1147,20 +1266,19 @@ class AttendanceFaceProfile(models.Model):
             if only_attention and prof.sync_state not in NEEDS_ATTENTION_SYNC_STATES:
                 continue
             if search_q:
-                hay = fold(f"{emp_name} {emp_code} {prof.pin} {dept_name} {prof.device_serial}")
+                hay = fold(f"{emp_name} {emp_code} {prof.pin} {dept_name}")
                 if search_q not in hay:
                     continue
 
             can_mutate = True if is_deleted else can_manage_face_target(self.env, emp, allow_self=True)
-            task = prof.active_task_id.sudo()
-            avatar_ver = ""
-            avatar_url = ""
-            if emp and not is_deleted:
-                avatar_ver = str(getattr(emp, "tp_avatar_version", "") or "") if has_avatar_ver else ""
-                if not avatar_ver and emp.write_date:
-                    avatar_ver = str(int(emp.write_date.timestamp()))
-                qs = f"?unique={avatar_ver}" if avatar_ver else ""
-                avatar_url = f"/web/image/hr.employee.public/{emp.id}/avatar_128{qs}"
+            avatar_url, avatar_large_url, avatar_ver = _emp_avatar(emp, deleted=is_deleted)
+            has_rb = prof.id in rb_profile_ids
+            vault_slot = "active" if (has_rb and prof.sync_state != "confirmed") else "current"
+            vault_url = (
+                f"/tp/attendance/face/photo/{prof.id}?v={prof.data_version}&slot={vault_slot}"
+                if (prof.has_stored_photo and can_mutate)
+                else ""
+            )
 
             sort_key = (
                 1 if is_deleted else 0,
@@ -1175,11 +1293,16 @@ class AttendanceFaceProfile(models.Model):
             )
             raw_rows.append((sort_key, {
                 "id": prof.id,
+                "row_key": f"prof_{prof.id}",
                 "employee_id": emp.id if emp else False,
                 "employee_name": emp_name,
                 "employee_initials": _initials(emp_name),
                 "avatar_url": avatar_url,
+                "avatar_large_url": avatar_large_url,
+                "has_real_avatar": bool(avatar_url),
                 "avatar_version": avatar_ver,
+                "current_photo_url": vault_url or avatar_large_url,
+                "photo_is_face_vault": bool(vault_url),
                 "employee_code": emp_code,
                 "department_id": dept_id or False,
                 "department_name": dept_name,
@@ -1192,29 +1315,136 @@ class AttendanceFaceProfile(models.Model):
                 "source_id": prof.source_id.id,
                 "device_name": prof.source_id.name,
                 "device_serial": prof.device_serial,
-                "device_online": device_online_map.get(prof.source_id.id, False),
+                "device_online": dev_online,
                 "data_version": prof.data_version,
                 "desired_state": prof.desired_state,
                 "desired_state_label": desired_labels.get(prof.desired_state, prof.desired_state),
                 "sync_state": prof.sync_state,
                 "sync_state_label": sync_labels.get(prof.sync_state, prof.sync_state),
+                "ui_face_state": ui_face_st,
+                "ui_face_state_label": ui_face_lbl,
+                "ui_sync_state": ui_sync_st,
+                "ui_sync_state_label": ui_sync_lbl,
+                "ui_sync_hint": ui_sync_hint,
+                "ui_last_error": _friendly_error(prof.last_error),
+                "has_active_face": bool(prof.sync_state == "confirmed" or (prof.sync_state == "error" and has_face_dev)),
                 "device_user_exists": bool(prof.device_user_exists),
                 "device_biodata_count": prof.device_biodata_count or 0,
                 "device_biophoto_count": prof.device_biophoto_count or 0,
                 "device_bio_version": prof.device_bio_version or "",
                 "last_synced_at": _fmt(prof.last_synced_at),
                 "last_verified_at": _fmt(prof.last_verified_at),
+                "last_updated_at": _fmt(prof.last_synced_at or prof.write_date),
                 "last_error": prof.last_error or "",
                 "has_stored_photo": bool(prof.has_stored_photo),
                 "has_rollback_photo": prof.id in rb_profile_ids,
                 "permanently_deleted": bool(prof.permanently_deleted),
                 "can_mutate": can_mutate,
-                "protected_note": "" if can_mutate else "Được bảo vệ theo chính sách tài khoản Admin",
+                "protected_note": "" if can_mutate else "Tài khoản được bảo vệ theo phân quyền quản trị",
                 "active_task_id": task.id if task else False,
                 "active_task_state": task.state if task else "",
+                "active_task_op": task.operation_type if task else "",
                 "active_task_label": dict(TASK_STATES).get(task.state, "") if task else "",
                 "needs_attention": prof.sync_state in NEEDS_ATTENTION_SYNC_STATES,
             }))
+
+        # Add active employees without any face profile yet so they appear clearly as "Chưa có dữ liệu"
+        if primary_source and emp_scope not in ("archived", "deleted"):
+            prim_online = device_online_map.get(primary_source.id, False)
+            for emp in unprofiled_active_emps:
+                emp_name = emp.name or ""
+                emp_code = emp.tp_employee_code or ""
+                dept_rec = emp.department_id
+                dept_id = dept_rec.id if dept_rec else 0
+                dept_name = dept_rec.name if dept_rec else ""
+                dept_seq = int(getattr(dept_rec, "tp_sequence", 10) or 0) if (dept_rec and has_dept_seq) else 999999
+                dept_is_virtual = bool(dept_rec and has_dept_kind and getattr(dept_rec, "tp_department_kind", "") == "virtual")
+                emp_seq = int(getattr(emp, "sequence", 10) or 0) if has_emp_seq else 999999
+
+                if source_filter and primary_source.id != source_filter:
+                    continue
+                if dept_filter and dept_id != dept_filter:
+                    continue
+                if state_filter and state_filter != "unregistered":
+                    continue
+                if ui_state_filter and ui_state_filter != "no_data":
+                    continue
+                if only_attention:
+                    continue
+                if search_q:
+                    hay = fold(f"{emp_name} {emp_code} {dept_name}")
+                    if search_q not in hay:
+                        continue
+
+                can_mutate = can_manage_face_target(self.env, emp, allow_self=True)
+                avatar_url, avatar_large_url, avatar_ver = _emp_avatar(emp, deleted=False)
+                sort_key = (
+                    0,
+                    0 if dept_id else 1,
+                    dept_seq,
+                    dept_id or 999999,
+                    0,
+                    emp_seq,
+                    fold(emp_name),
+                    emp.id,
+                    0,
+                )
+                raw_rows.append((sort_key, {
+                    "id": False,
+                    "row_key": f"emp_{emp.id}",
+                    "employee_id": emp.id,
+                    "employee_name": emp_name,
+                    "employee_initials": _initials(emp_name),
+                    "avatar_url": avatar_url,
+                    "avatar_large_url": avatar_large_url,
+                    "has_real_avatar": bool(avatar_url),
+                    "avatar_version": avatar_ver,
+                    "current_photo_url": avatar_large_url,
+                    "photo_is_face_vault": False,
+                    "employee_code": emp_code,
+                    "department_id": dept_id or False,
+                    "department_name": dept_name,
+                    "department_sequence": dept_seq,
+                    "department_is_virtual": dept_is_virtual,
+                    "is_employee_archived": False,
+                    "is_employee_deleted": False,
+                    "tombstone_reason": "",
+                    "pin": "",
+                    "source_id": primary_source.id,
+                    "device_name": primary_source.name,
+                    "device_serial": primary_source.device_serial or "",
+                    "device_online": prim_online,
+                    "data_version": 0,
+                    "desired_state": "none",
+                    "desired_state_label": desired_labels.get("none", "Chưa đăng ký"),
+                    "sync_state": "unregistered",
+                    "sync_state_label": sync_labels.get("unregistered", "Chưa đăng ký"),
+                    "ui_face_state": "no_data",
+                    "ui_face_state_label": "Chưa có dữ liệu",
+                    "ui_sync_state": "no_data",
+                    "ui_sync_state_label": "Chưa có dữ liệu",
+                    "ui_sync_hint": "",
+                    "ui_last_error": "",
+                    "has_active_face": False,
+                    "device_user_exists": False,
+                    "device_biodata_count": 0,
+                    "device_biophoto_count": 0,
+                    "device_bio_version": "",
+                    "last_synced_at": "",
+                    "last_verified_at": "",
+                    "last_updated_at": "",
+                    "last_error": "",
+                    "has_stored_photo": False,
+                    "has_rollback_photo": False,
+                    "permanently_deleted": False,
+                    "can_mutate": can_mutate,
+                    "protected_note": "" if can_mutate else "Tài khoản được bảo vệ theo phân quyền quản trị",
+                    "active_task_id": False,
+                    "active_task_state": "",
+                    "active_task_op": "",
+                    "active_task_label": "",
+                    "needs_attention": False,
+                }))
 
         raw_rows.sort(key=lambda pair: pair[0])
         rows = [item for _, item in raw_rows]
@@ -1228,8 +1458,7 @@ class AttendanceFaceProfile(models.Model):
         page = min(max(1, int(params.get("page") or 1)), page_count)
         paged_rows = rows[(page - 1) * page_size : page * page_size]
 
-        # Selectable employees for Add/Replace modal (active company employees in HR department/sequence order)
-        primary_source = sources[:1]
+        # Selectable employees for Add modal (active company employees in HR department/sequence order)
         pin_by_emp = {}
         if primary_source:
             for code in primary_source.sudo().code_ids:
@@ -1237,7 +1466,6 @@ class AttendanceFaceProfile(models.Model):
             for prof in all_profiles.filtered(lambda p: p.source_id == primary_source and p.employee_id):
                 pin_by_emp.setdefault(prof.employee_id.id, prof.pin)
 
-        emp_recs = self.env["hr.employee"].sudo().search([("company_id", "=", company.id), ("active", "=", True)])
         emp_recs = emp_recs.sorted(
             key=lambda e: (
                 0 if e.department_id else 1,
@@ -1253,9 +1481,23 @@ class AttendanceFaceProfile(models.Model):
             if not can_manage_face_target(self.env, e, allow_self=True):
                 continue
             prof_match = all_profiles.filtered(lambda p: p.employee_id.id == e.id and (not primary_source or p.source_id == primary_source))[:1]
+            av_url, av_large_url, av_ver = _emp_avatar(e, deleted=False)
+            has_active = bool(prof_match and (prof_match.sync_state == "confirmed" or (prof_match.sync_state == "error" and (prof_match.device_biodata_count or 0) > 0)))
+            vault_url = (
+                f"/tp/attendance/face/photo/{prof_match.id}?v={prof_match.data_version}&slot=active"
+                if (prof_match and prof_match.has_stored_photo)
+                else ""
+            )
             selectable_employees.append({
                 "id": e.id,
                 "name": e.name or "",
+                "initials": _initials(e.name or ""),
+                "avatar_url": av_url,
+                "avatar_large_url": av_large_url,
+                "has_real_avatar": bool(av_url),
+                "avatar_version": av_ver,
+                "current_photo_url": vault_url or av_large_url,
+                "photo_is_face_vault": bool(vault_url),
                 "code": e.tp_employee_code or "",
                 "department_id": e.department_id.id or False,
                 "department_name": e.department_id.name or "",
@@ -1263,7 +1505,7 @@ class AttendanceFaceProfile(models.Model):
                 "profile_id": prof_match.id if prof_match else False,
                 "data_version": prof_match.data_version if prof_match else 0,
                 "sync_state": prof_match.sync_state if prof_match else "unregistered",
-                "has_active_face": bool(prof_match and prof_match.sync_state == "confirmed"),
+                "has_active_face": has_active,
             })
 
         departments = self.env["tp.hr.attendance.day"]._tp_departments(company)
@@ -1272,6 +1514,7 @@ class AttendanceFaceProfile(models.Model):
             "devices": devices,
             "departments": departments,
             "counts": counts,
+            "ui_counts": ui_counts,
             "rows": paged_rows,
             "pagination": {
                 "page": page,
@@ -1281,6 +1524,7 @@ class AttendanceFaceProfile(models.Model):
             },
             "employees": selectable_employees,
             "sync_state_options": [{"value": k, "label": v} for k, v in SYNC_STATES],
+            "ui_sync_options": UI_SYNC_OPTIONS,
         }
 
     @api.model
@@ -1393,7 +1637,7 @@ class AttendanceFaceProfile(models.Model):
         }
 
     @api.model
-    def tp_face_register_photo(self, employee_id, photo_b64, source_id=False, pin_override=None, expected_version=None):
+    def tp_face_register_photo(self, employee_id, photo_b64, source_id=False, pin_override=None, expected_version=None, mode=None):
         """Register or replace an employee's face photo on the device (strictly separated from profile avatar!)."""
         company = self.env.company
         require_face_admin(self.env, company)
@@ -1407,19 +1651,28 @@ class AttendanceFaceProfile(models.Model):
 
         sources = self._tp_gateway_sources(company, source_id=source_id)
         if not sources:
-            raise UserError(self.env._("Chưa cấu hình máy chấm công trực tiếp (TP Device Gateway) cho công ty này."))
+            raise UserError(self.env._("Chưa cấu hình máy chấm công trực tiếp cho công ty này."))
         source = sources[0]
 
         jpeg_bytes, meta = validate_and_normalize_face_photo(photo_b64)
         prof = self._tp_get_or_create_profile(source, emp, pin_override=pin_override)
 
+        if str(mode or "").strip().lower() == "add" and (
+            prof.sync_state == "confirmed" or (prof.sync_state == "error" and (prof.device_biodata_count or 0) > 0)
+        ):
+            raise ValidationError(
+                self.env._(
+                    "Nhân viên %(emp)s đã có dữ liệu khuôn mặt trên máy chấm công. Vui lòng dùng nút Sửa để thay ảnh mới.",
+                    emp=emp.name,
+                ),
+            )
+
         if expected_version is not None and int(expected_version) != int(prof.data_version):
             raise ValidationError(
                 self.env._(
-                    "Dữ liệu khuôn mặt của %(emp)s vừa được quản trị viên khác cập nhật (v%(cur)s). "
+                    "Dữ liệu khuôn mặt của %(emp)s vừa được quản trị viên khác cập nhật. "
                     "Vui lòng làm mới danh sách trước khi gửi lại.",
                     emp=emp.name,
-                    cur=prof.data_version,
                 ),
             )
 
@@ -1458,7 +1711,7 @@ class AttendanceFaceProfile(models.Model):
             "pin": prof.pin,
             "data_version": prof.data_version,
             "sync_state": prof.sync_state,
-            "message": f"Đã đưa yêu cầu đăng ký khuôn mặt của {emp.name} (PIN {prof.pin}) vào hàng đợi gửi xuống {source.name}.",
+            "message": f"Đã gửi yêu cầu {'cập nhật' if is_replace else 'thêm'} khuôn mặt của {emp.name} tới {source.name}.",
         }
 
     @api.model
@@ -1538,7 +1791,7 @@ class AttendanceFaceProfile(models.Model):
             "task_id": task.id,
             "data_version": prof.data_version,
             "sync_state": prof.sync_state,
-            "message": f"Đã tạo yêu cầu xóa dữ liệu khuôn mặt của {prof.employee_name_snap} (PIN {prof.pin}) trên {prof.source_id.name}.",
+            "message": f"Đã gửi yêu cầu xóa dữ liệu khuôn mặt của {prof.employee_name_snap} tới {prof.source_id.name}.",
         }
 
     @api.model

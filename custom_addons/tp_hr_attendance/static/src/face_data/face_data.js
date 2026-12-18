@@ -1,4 +1,4 @@
-import { Component, onMounted, onWillStart, onWillUnmount, proxy, useProps } from "@odoo/owl";
+import { Component, onMounted, onWillStart, onWillUnmount, proxy, useProps, useRef } from "@odoo/owl";
 import { browser } from "@web/core/browser/browser";
 import { Dialog } from "@web/core/dialog/dialog";
 import { registry } from "@web/core/registry";
@@ -8,184 +8,260 @@ import { saveError } from "@tp_web_home/validation/validation";
 
 const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
 const ALLOWED_MIME_TYPES = new Set(["image/jpeg", "image/jpg", "image/png", "image/webp"]);
-
-const SYNC_TONE = {
-    confirmed: "good",
-    pending_send: "info",
-    processing: "info",
-    pending_suspend: "warn",
-    suspended: "muted",
-    pending_delete: "warn",
-    deleted_confirmed: "muted",
-    error: "danger",
-    unverified: "warn",
-    unregistered: "neutral",
-};
-
-const DESIRED_TONE = {
-    active: "good",
-    archived_suspended: "warn",
-    deleted: "danger",
-    unregistered: "neutral",
-};
-
+const ALLOWED_EXT_RE = /\.(jpe?g|png|webp)$/i;
 const ACTIVE_SYNC_STATES = new Set(["pending_send", "processing", "pending_suspend", "pending_delete"]);
+
+const UI_SYNC_TONE = {
+    synced: "synced",
+    pending: "pending",
+    updating: "pending",
+    no_data: "empty",
+    deleted: "deleted",
+    error: "error",
+};
+
+const UI_FACE_TONE = {
+    registered: "synced",
+    updating: "pending",
+    deleted: "empty",
+    no_data: "empty",
+};
 
 function readFileAsDataUrl(file) {
     return new Promise((resolve, reject) => {
         const reader = new FileReader();
         reader.onload = () => resolve(String(reader.result || ""));
-        reader.onerror = () => reject(new Error("Không thể đọc tệp ảnh từ máy tính."));
+        reader.onerror = () => reject(new Error("Không thể đọc tệp ảnh từ máy tính. Vui lòng thử lại."));
         reader.readAsDataURL(file);
     });
 }
 
+function normalizeMatch(value) {
+    return String(value || "")
+        .trim()
+        .replace(/\s+/g, " ")
+        .toLowerCase();
+}
+
+function validateImageFileClient(file) {
+    if (!file) {
+        return ["Vui lòng chọn một tệp ảnh chân dung."];
+    }
+    const mime = String(file.type || "").toLowerCase();
+    const okType = mime ? ALLOWED_MIME_TYPES.has(mime) : ALLOWED_EXT_RE.test(file.name || "");
+    if (!okType) {
+        return ["Định dạng ảnh chưa được hỗ trợ. Vui lòng chọn ảnh JPG, PNG hoặc WEBP."];
+    }
+    if (file.size > MAX_UPLOAD_BYTES) {
+        const mb = (file.size / (1024 * 1024)).toFixed(1);
+        return [`Dung lượng ảnh quá lớn (${mb} MB). Vui lòng chọn ảnh không vượt quá 5 MB.`];
+    }
+    if (file.size < 1024) {
+        return ["Tệp ảnh quá nhỏ hoặc bị hỏng. Vui lòng chọn ảnh chân dung rõ nét hơn."];
+    }
+    return [];
+}
+
+function isAccessDeniedError(error) {
+    const cls = String(error?.data?.name || error?.exceptionName || "");
+    const msg = String(error?.data?.message || error?.message || "").toLowerCase();
+    return cls.includes("AccessError") || msg.includes("không có quyền") || msg.includes("truy cập bị từ chối");
+}
+
 /**
- * Confirmation modal explicitly displaying employee, PIN, device, and exact deletion/suspension scope.
+ * Lightbox popup to view an employee's photo enlarged without ever exposing technical file URLs.
  */
-export class FaceConfirmDialog extends Component {
-    static template = "tp_hr_attendance.FaceConfirmDialog";
-    static components = { Dialog, InlineErrors };
+export class FacePhotoLightboxDialog extends Component {
+    static template = "tp_hr_attendance.FacePhotoLightboxDialog";
+    static components = { Dialog };
     props = useProps();
 
     setup() {
         this.state = proxy({
-            busy: false,
-            serverError: null,
-            attempt: 0,
+            imgFailed: false,
         });
     }
 
-    async confirm() {
-        if (this.state.busy) {
-            return;
-        }
-        this.state.busy = true;
-        this.state.serverError = null;
-        try {
-            await this.props.onConfirm();
-            this.props.close();
-        } catch (error) {
-            this.state.serverError = saveError(error, { verb: this.props.verb || "thực hiện thao tác" });
-            this.state.attempt++;
-        } finally {
-            this.state.busy = false;
-        }
+    get hasPhoto() {
+        return Boolean(this.props.photoUrl && !this.state.imgFailed);
+    }
+
+    onImgError() {
+        this.state.imgFailed = true;
     }
 }
 
 /**
- * Add or replace portrait photo modal with client+server validation, normalized 480x640 preview,
- * strict avatar separation notice, and optimistic version lock.
+ * 3-step Add Face Data wizard:
+ *   1. Chọn nhân viên (search, avatar/code/dept, blocks employees who already have active face data)
+ *   2. Tải ảnh (drag & drop + file picker + instant preview + client/server InlineErrors)
+ *   3. Xác nhận (employee + photo + device + exact notice -> Thêm và đồng bộ)
  */
-export class FaceUploadDialog extends Component {
-    static template = "tp_hr_attendance.FaceUploadDialog";
+export class FaceAddDialog extends Component {
+    static template = "tp_hr_attendance.FaceAddDialog";
     static components = { Dialog, InlineErrors };
     props = useProps();
 
     setup() {
         this.orm = useService("orm");
-        const initialRow = this.props.row || null;
-        const defaultDeviceId = initialRow?.source_id || this.props.devices?.[0]?.id || "";
+        this.fileInputRef = useRef("fileInput");
+        this._destroyed = false;
+
+        const preRow = this.props.preselectedRow || null;
+        const employees = this.props.employees || [];
+        const preEmp = preRow?.employee_id
+            ? employees.find((e) => e.id === preRow.employee_id && !e.has_active_face) || null
+            : null;
+        const defaultDeviceId = preRow?.source_id || this.props.devices?.[0]?.id || "";
+
         this.state = proxy({
-            employeeId: initialRow?.employee_id ? String(initialRow.employee_id) : "",
-            employeeFilter: "",
+            step: preEmp ? 2 : 1,
+            search: "",
+            selectedEmployeeId: preEmp ? preEmp.id : 0,
             sourceId: defaultDeviceId ? String(defaultDeviceId) : "",
-            pinOverride: initialRow?.pin || "",
+            quickPreviewEmp: null,
+            dragging: false,
             rawPhotoDataUrl: "",
             previewDataUrl: "",
-            previewMeta: null,
             fileName: "",
             validating: false,
             submitting: false,
             errors: [],
             serverError: null,
             attempt: 0,
+            brokenEmpAvatars: {},
         });
-    }
 
-    get isReplace() {
-        return Boolean(this.props.row?.id);
+        onWillUnmount(() => {
+            this._destroyed = true;
+        });
     }
 
     get filteredEmployees() {
         const list = this.props.employees || [];
-        const q = (this.state.employeeFilter || "").trim().toLowerCase();
+        const q = normalizeMatch(this.state.search);
         if (!q) {
             return list;
         }
         return list.filter((e) => {
-            const hay = `${e.name || ""} ${e.code || ""} ${e.pin || ""} ${e.department_name || ""}`.toLowerCase();
+            const hay = normalizeMatch(`${e.name || ""} ${e.code || ""} ${e.department_name || ""}`);
             return hay.includes(q);
         });
     }
 
     get selectedEmployee() {
-        const id = Number(this.state.employeeId || 0);
-        if (!id) {
-            return null;
-        }
-        if (this.props.row && this.props.row.employee_id === id) {
-            return {
-                id,
-                name: this.props.row.employee_name,
-                code: this.props.row.employee_code,
-                department_name: this.props.row.department_name,
-                pin: this.props.row.pin,
-                data_version: this.props.row.data_version,
-                has_active_face: this.props.row.sync_state === "confirmed",
-            };
-        }
-        return (this.props.employees || []).find((e) => e.id === id) || null;
+        return (this.props.employees || []).find((e) => e.id === this.state.selectedEmployeeId) || null;
     }
 
     get selectedDevice() {
-        const id = Number(this.state.sourceId || 0);
-        return (this.props.devices || []).find((d) => d.id === id) || null;
+        const id = Number(this.state.sourceId);
+        return (this.props.devices || []).find((d) => d.id === id) || (this.props.devices || [])[0] || null;
     }
 
-    onEmployeeChange(ev) {
-        this.state.employeeId = ev.target.value;
-        const emp = this.selectedEmployee;
-        this.state.pinOverride = emp?.pin || "";
+    empAvatar(emp) {
+        if (!emp || !emp.avatar_url || this.state.brokenEmpAvatars[emp.id]) {
+            return "";
+        }
+        return emp.avatar_url;
+    }
+
+    onEmpAvatarError(emp) {
+        if (emp?.id) {
+            this.state.brokenEmpAvatars[emp.id] = true;
+        }
+    }
+
+    selectEmployee(emp) {
+        if (!emp || emp.has_active_face) {
+            return;
+        }
+        this.state.selectedEmployeeId = emp.id;
+        this.state.quickPreviewEmp = null;
         this.state.errors = [];
         this.state.serverError = null;
     }
 
-    async onFileChange(ev) {
-        const file = ev.target.files?.[0];
+    toggleQuickPreview(emp, ev) {
+        ev?.stopPropagation();
+        if (this.state.quickPreviewEmp?.id === emp.id) {
+            this.state.quickPreviewEmp = null;
+        } else {
+            this.state.quickPreviewEmp = emp;
+        }
+    }
+
+    goToStep(nextStep) {
         this.state.errors = [];
         this.state.serverError = null;
-        this.state.previewDataUrl = "";
-        this.state.previewMeta = null;
-        this.state.rawPhotoDataUrl = "";
-        this.state.fileName = file ? file.name : "";
+        if (nextStep === 2) {
+            if (!this.selectedEmployee) {
+                this.state.errors = ["Vui lòng chọn một nhân viên chưa có dữ liệu khuôn mặt."];
+                this.state.attempt++;
+                return;
+            }
+            if (this.selectedEmployee.has_active_face) {
+                this.state.errors = ["Nhân viên này đã có dữ liệu khuôn mặt. Vui lòng dùng nút Sửa để thay ảnh mới."];
+                this.state.attempt++;
+                return;
+            }
+        }
+        if (nextStep === 3) {
+            if (!this.state.previewDataUrl || !this.state.rawPhotoDataUrl) {
+                this.state.errors = ["Vui lòng tải lên ảnh khuôn mặt hợp lệ trước khi chuyển sang bước xác nhận."];
+                this.state.attempt++;
+                return;
+            }
+        }
+        this.state.step = nextStep;
+    }
 
-        if (!file) {
-            return;
+    triggerFilePicker() {
+        this.fileInputRef.el?.click();
+    }
+
+    onDragOver(ev) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        if (!this.state.dragging) {
+            this.state.dragging = true;
         }
-        const mime = (file.type || "").toLowerCase();
-        if (mime && !ALLOWED_MIME_TYPES.has(mime)) {
-            this.state.errors = [
-                {
-                    id: "tp_face_file_input",
-                    label: "Ảnh chân dung",
-                    message:
-                        "Định dạng ảnh không được hỗ trợ. Vui lòng chọn tệp JPG, PNG hoặc WEBP rõ khuôn mặt chính diện.",
-                },
-            ];
-            this.state.attempt++;
-            return;
+    }
+
+    onDragLeave(ev) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        this.state.dragging = false;
+    }
+
+    async onDropFile(ev) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        this.state.dragging = false;
+        const file = ev.dataTransfer?.files?.[0];
+        if (file) {
+            await this.processFile(file);
         }
-        if (file.size > MAX_UPLOAD_BYTES) {
-            const mb = (file.size / (1024 * 1024)).toFixed(2);
-            this.state.errors = [
-                {
-                    id: "tp_face_file_input",
-                    label: "Ảnh chân dung",
-                    message: `Dung lượng tệp quá lớn (${mb} MB, tối đa 5 MB). Vui lòng nén nhẹ hoặc chọn ảnh dưới 5 MB.`,
-                },
-            ];
+    }
+
+    async onFileSelected(ev) {
+        const file = ev.target?.files?.[0];
+        if (ev.target) {
+            ev.target.value = "";
+        }
+        if (file) {
+            await this.processFile(file);
+        }
+    }
+
+    async processFile(file) {
+        this.state.errors = [];
+        this.state.serverError = null;
+        const clientErrors = validateImageFileClient(file);
+        if (clientErrors.length) {
+            this.state.rawPhotoDataUrl = "";
+            this.state.previewDataUrl = "";
+            this.state.fileName = "";
+            this.state.errors = clientErrors;
             this.state.attempt++;
             return;
         }
@@ -193,161 +269,334 @@ export class FaceUploadDialog extends Component {
         this.state.validating = true;
         try {
             const dataUrl = await readFileAsDataUrl(file);
-            const res = await this.orm.call("tp.hr.attendance.face.profile", "tp_face_validate_preview", [dataUrl]);
-            if (res?.ok) {
-                this.state.rawPhotoDataUrl = dataUrl;
-                this.state.previewDataUrl = res.preview_data_url || "";
-                this.state.previewMeta = res.meta || null;
+            if (this._destroyed) {
+                return;
             }
+            // Instant local preview while server verifies resolution & lighting quality
+            this.state.previewDataUrl = dataUrl;
+            this.state.fileName = file.name || "anh-khuon-mat.jpg";
+            const res = await this.orm.call("tp.hr.attendance.face.profile", "tp_face_validate_preview", [dataUrl]);
+            if (this._destroyed) {
+                return;
+            }
+            this.state.rawPhotoDataUrl = dataUrl;
+            this.state.previewDataUrl = res.preview_data_url || dataUrl;
+            this.state.errors = [];
         } catch (error) {
+            if (this._destroyed) {
+                return;
+            }
+            this.state.rawPhotoDataUrl = "";
+            this.state.previewDataUrl = "";
+            this.state.fileName = "";
             this.state.serverError = saveError(error, { verb: "kiểm tra ảnh khuôn mặt" });
             this.state.attempt++;
         } finally {
-            this.state.validating = false;
+            if (!this._destroyed) {
+                this.state.validating = false;
+            }
         }
+    }
+
+    clearPhoto() {
+        this.state.rawPhotoDataUrl = "";
+        this.state.previewDataUrl = "";
+        this.state.fileName = "";
+        this.state.errors = [];
+        this.state.serverError = null;
     }
 
     async submit() {
         if (this.state.submitting || this.state.validating) {
             return;
         }
-        const errs = [];
-        if (!this.state.employeeId) {
-            errs.push({ id: "tp_face_emp_select", label: "Nhân viên", message: "Vui lòng chọn nhân viên cần đăng ký khuôn mặt." });
-        }
-        if (!this.state.sourceId) {
-            errs.push({ id: "tp_face_device_select", label: "Thiết bị", message: "Vui lòng chọn máy chấm công." });
-        }
-        if (!this.state.rawPhotoDataUrl || !this.state.previewDataUrl) {
-            errs.push({
-                id: "tp_face_file_input",
-                label: "Ảnh chân dung",
-                message: "Vui lòng chọn một ảnh chân dung hợp lệ đã kiểm tra xem trước trước khi gửi lên máy.",
-            });
-        }
-        if (errs.length) {
-            this.state.errors = errs;
-            this.state.serverError = null;
+        const emp = this.selectedEmployee;
+        if (!emp || !this.state.rawPhotoDataUrl) {
+            this.state.errors = ["Vui lòng hoàn tất chọn nhân viên và tải ảnh hợp lệ."];
             this.state.attempt++;
             return;
         }
-
         this.state.submitting = true;
         this.state.errors = [];
         this.state.serverError = null;
         try {
-            const expectedVersion = this.props.row ? this.props.row.data_version : null;
             const res = await this.orm.call("tp.hr.attendance.face.profile", "tp_face_register_photo", [
-                Number(this.state.employeeId),
+                emp.id,
                 this.state.rawPhotoDataUrl,
                 Number(this.state.sourceId) || false,
-                (this.state.pinOverride || "").trim() || null,
-                expectedVersion,
+                null,
+                emp.profile_id ? emp.data_version : null,
+                "add",
             ]);
+            if (this._destroyed) {
+                return;
+            }
             this.props.onSubmitted?.(res);
             this.props.close();
         } catch (error) {
-            this.state.serverError = saveError(error, { verb: "đăng ký dữ liệu khuôn mặt lên máy" });
+            if (this._destroyed) {
+                return;
+            }
+            this.state.serverError = saveError(error, { verb: "thêm dữ liệu khuôn mặt" });
             this.state.attempt++;
         } finally {
-            this.state.submitting = false;
+            if (!this._destroyed) {
+                this.state.submitting = false;
+            }
         }
     }
 }
 
 /**
- * Detail drawer/modal showing verified device telemetry, protected photo preview,
- * sync task timeline, and immutable metadata audit trail.
+ * Side-by-side Edit Face Data modal:
+ *   Left: current active photo (kept active on device until the new photo is confirmed)
+ *   Right: new photo dropzone + instant preview + validation
  */
-export class FaceDetailDialog extends Component {
-    static template = "tp_hr_attendance.FaceDetailDialog";
+export class FaceEditDialog extends Component {
+    static template = "tp_hr_attendance.FaceEditDialog";
     static components = { Dialog, InlineErrors };
     props = useProps();
 
     setup() {
         this.orm = useService("orm");
+        this.fileInputRef = useRef("editFileInput");
+        this._destroyed = false;
+
         this.state = proxy({
-            loading: true,
-            busy: false,
-            tab: "overview",
-            detail: null,
+            dragging: false,
+            rawPhotoDataUrl: "",
+            previewDataUrl: "",
+            fileName: "",
+            validating: false,
+            submitting: false,
+            currentImgFailed: false,
+            errors: [],
             serverError: null,
-            notice: "",
             attempt: 0,
         });
-        onWillStart(() => this.load());
+
+        onWillUnmount(() => {
+            this._destroyed = true;
+        });
     }
 
-    syncTone(st) {
-        return SYNC_TONE[st] || "neutral";
+    get row() {
+        return this.props.row || {};
     }
 
-    desiredTone(st) {
-        return DESIRED_TONE[st] || "neutral";
+    get currentPhotoUrl() {
+        if (this.state.currentImgFailed) {
+            return "";
+        }
+        return this.row.current_photo_url || this.row.avatar_url || "";
     }
 
-    async load() {
-        this.state.loading = true;
-        this.state.serverError = null;
-        try {
-            this.state.detail = await this.orm.call("tp.hr.attendance.face.profile", "tp_face_profile_detail", [
-                this.props.profileId,
-            ]);
-        } catch (error) {
-            this.state.serverError = saveError(error, { verb: "tải chi tiết dữ liệu khuôn mặt", write: false });
-            this.state.attempt++;
-        } finally {
-            this.state.loading = false;
+    onCurrentImgError() {
+        this.state.currentImgFailed = true;
+    }
+
+    triggerFilePicker() {
+        this.fileInputRef.el?.click();
+    }
+
+    onDragOver(ev) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        this.state.dragging = true;
+    }
+
+    onDragLeave(ev) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        this.state.dragging = false;
+    }
+
+    async onDropFile(ev) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        this.state.dragging = false;
+        const file = ev.dataTransfer?.files?.[0];
+        if (file) {
+            await this.processFile(file);
         }
     }
 
-    async rollbackPhoto() {
-        if (this.state.busy || !this.state.detail?.id) {
+    async onFileSelected(ev) {
+        const file = ev.target?.files?.[0];
+        if (ev.target) {
+            ev.target.value = "";
+        }
+        if (file) {
+            await this.processFile(file);
+        }
+    }
+
+    async processFile(file) {
+        this.state.errors = [];
+        this.state.serverError = null;
+        const clientErrors = validateImageFileClient(file);
+        if (clientErrors.length) {
+            this.state.rawPhotoDataUrl = "";
+            this.state.previewDataUrl = "";
+            this.state.fileName = "";
+            this.state.errors = clientErrors;
+            this.state.attempt++;
             return;
         }
-        this.state.busy = true;
-        this.state.serverError = null;
+        this.state.validating = true;
         try {
-            const res = await this.orm.call("tp.hr.attendance.face.profile", "tp_face_rollback_photo", [
-                this.state.detail.id,
-            ]);
-            this.state.notice = res?.message || "Đã gửi lệnh khôi phục phiên bản ảnh trước.";
-            await this.load();
-            this.props.onChanged?.();
+            const dataUrl = await readFileAsDataUrl(file);
+            if (this._destroyed) {
+                return;
+            }
+            this.state.previewDataUrl = dataUrl;
+            this.state.fileName = file.name || "anh-moi.jpg";
+            const res = await this.orm.call("tp.hr.attendance.face.profile", "tp_face_validate_preview", [dataUrl]);
+            if (this._destroyed) {
+                return;
+            }
+            this.state.rawPhotoDataUrl = dataUrl;
+            this.state.previewDataUrl = res.preview_data_url || dataUrl;
+            this.state.errors = [];
         } catch (error) {
-            this.state.serverError = saveError(error, { verb: "khôi phục phiên bản ảnh trước" });
+            if (this._destroyed) {
+                return;
+            }
+            this.state.rawPhotoDataUrl = "";
+            this.state.previewDataUrl = "";
+            this.state.fileName = "";
+            this.state.serverError = saveError(error, { verb: "kiểm tra ảnh mới" });
             this.state.attempt++;
         } finally {
-            this.state.busy = false;
+            if (!this._destroyed) {
+                this.state.validating = false;
+            }
         }
     }
 
-    async refreshSingle() {
-        if (this.state.busy || !this.state.detail?.id) {
+    clearPhoto() {
+        this.state.rawPhotoDataUrl = "";
+        this.state.previewDataUrl = "";
+        this.state.fileName = "";
+        this.state.errors = [];
+        this.state.serverError = null;
+    }
+
+    async submit() {
+        if (this.state.submitting || this.state.validating) {
             return;
         }
-        this.state.busy = true;
+        if (!this.state.rawPhotoDataUrl) {
+            this.state.errors = ["Vui lòng tải lên ảnh khuôn mặt mới trước khi lưu."];
+            this.state.attempt++;
+            return;
+        }
+        this.state.submitting = true;
+        this.state.errors = [];
         this.state.serverError = null;
         try {
-            const res = await this.orm.call("tp.hr.attendance.face.profile", "tp_face_refresh_status", [
-                [this.state.detail.id],
-                this.state.detail.source_id || false,
+            const res = await this.orm.call("tp.hr.attendance.face.profile", "tp_face_register_photo", [
+                this.row.employee_id,
+                this.state.rawPhotoDataUrl,
+                this.row.source_id || false,
+                null,
+                this.row.id ? this.row.data_version : null,
+                "edit",
             ]);
-            this.state.notice = res?.message || "Đã gửi lệnh đọc lại trạng thái thiết bị.";
-            await this.load();
-            this.props.onChanged?.();
+            if (this._destroyed) {
+                return;
+            }
+            this.props.onSubmitted?.(res);
+            this.props.close();
         } catch (error) {
-            this.state.serverError = saveError(error, { verb: "đọc lại trạng thái thiết bị" });
+            if (this._destroyed) {
+                return;
+            }
+            this.state.serverError = saveError(error, { verb: "cập nhật ảnh khuôn mặt" });
             this.state.attempt++;
         } finally {
-            this.state.busy = false;
+            if (!this._destroyed) {
+                this.state.submitting = false;
+            }
         }
     }
 }
 
 /**
- * Main "Dữ liệu khuôn mặt" tab in the Chấm công sidebar.
- * Accessible to Admin tối cao, Admin hệ thống, and Admin phân quyền.
+ * Safe Delete Confirmation modal with employee avatar/identity + typed code/name confirmation gate.
+ */
+export class FaceDeleteDialog extends Component {
+    static template = "tp_hr_attendance.FaceDeleteDialog";
+    static components = { Dialog, InlineErrors };
+    props = useProps();
+
+    setup() {
+        this._destroyed = false;
+        this.state = proxy({
+            confirmText: "",
+            busy: false,
+            avatarFailed: false,
+            serverError: null,
+            attempt: 0,
+        });
+        onWillUnmount(() => {
+            this._destroyed = true;
+        });
+    }
+
+    get row() {
+        return this.props.row || {};
+    }
+
+    get expectedHint() {
+        return this.row.employee_code || this.row.employee_name || "";
+    }
+
+    get isConfirmedMatch() {
+        const typed = normalizeMatch(this.state.confirmText);
+        if (!typed) {
+            return false;
+        }
+        const code = normalizeMatch(this.row.employee_code);
+        const name = normalizeMatch(this.row.employee_name);
+        return Boolean((code && typed === code) || (name && typed === name));
+    }
+
+    onKeydown(ev) {
+        if (ev.key === "Enter" && this.isConfirmedMatch && !this.state.busy) {
+            ev.preventDefault();
+            this.confirm();
+        }
+    }
+
+    async confirm() {
+        if (this.state.busy || !this.isConfirmedMatch) {
+            return;
+        }
+        this.state.busy = true;
+        this.state.serverError = null;
+        try {
+            await this.props.onConfirm();
+            if (!this._destroyed) {
+                this.props.close();
+            }
+        } catch (error) {
+            if (!this._destroyed) {
+                this.state.serverError = saveError(error, { verb: "xóa dữ liệu khuôn mặt" });
+                this.state.attempt++;
+            }
+        } finally {
+            if (!this._destroyed) {
+                this.state.busy = false;
+            }
+        }
+    }
+}
+
+/**
+ * Redesigned TPD Holding "Dữ liệu khuôn mặt" main view.
+ * Clean 8-column department-grouped table (desktop/tablet) + mobile card list + 3 core actions
+ * (Thêm, Sửa, Xóa) + Odoo Bus realtime updates preserving scroll & filters.
  */
 export class AttendanceFaceData extends Component {
     static template = "tp_hr_attendance.FaceData";
@@ -357,31 +606,44 @@ export class AttendanceFaceData extends Component {
     setup() {
         this.orm = useService("orm");
         this.dialog = useService("dialog");
-        this.busService = this.env.services?.bus_service || null;
-        this.tpIdentity = this.env.services?.tp_identity || null;
+        this.action = useService("action");
+        this.scrollRef = useRef("scrollRoot");
+        this.busService = null;
+        try {
+            this.busService = useService("bus_service");
+        } catch {
+            this.busService = null;
+        }
+        this.tpIdentity = null;
+        try {
+            this.tpIdentity = useService("tp_identity");
+        } catch {
+            this.tpIdentity = null;
+        }
 
         this.state = proxy({
             loading: true,
             refreshing: false,
             busyAction: "",
+            accessDenied: false,
             data: null,
             serverError: null,
             notice: "",
+            noticeTone: "success",
             attempt: 0,
             search: "",
             departmentId: "",
-            sourceId: "",
-            syncState: "",
-            employeeScope: "all",
-            needsAttention: false,
+            uiSyncState: "",
             page: 1,
             pageSize: 100,
             collapsedGroups: {},
             brokenAvatarIds: {},
         });
 
+        this._destroyed = false;
         this._reqId = 0;
         this._searchTimer = null;
+        this._busDebounce = null;
         this._pollTimer = null;
         this._unsubBus = null;
 
@@ -390,7 +652,15 @@ export class AttendanceFaceData extends Component {
             if (this.busService && typeof this.busService.subscribe === "function") {
                 try {
                     this._unsubBus = this.busService.subscribe("tp_hr_attendance/face_updated", () => {
-                        this.load({ silent: true });
+                        if (this._destroyed) {
+                            return;
+                        }
+                        browser.clearTimeout(this._busDebounce);
+                        this._busDebounce = browser.setTimeout(() => {
+                            if (!this._destroyed) {
+                                this.load({ silent: true });
+                            }
+                        }, 220);
                     });
                     this.busService.start?.();
                 } catch {
@@ -400,8 +670,10 @@ export class AttendanceFaceData extends Component {
             this._schedulePoll();
         });
         onWillUnmount(() => {
+            this._destroyed = true;
             this._reqId++;
             browser.clearTimeout(this._searchTimer);
+            browser.clearTimeout(this._busDebounce);
             browser.clearInterval(this._pollTimer);
             if (typeof this._unsubBus === "function") {
                 this._unsubBus();
@@ -412,7 +684,7 @@ export class AttendanceFaceData extends Component {
     _schedulePoll() {
         browser.clearInterval(this._pollTimer);
         this._pollTimer = browser.setInterval(() => {
-            if (document.hidden || this.state.loading || this.state.refreshing) {
+            if (this._destroyed || document.hidden || this.state.loading || this.state.refreshing) {
                 return;
             }
             const hasPending = (this.state.data?.rows || []).some((r) => ACTIVE_SYNC_STATES.has(r.sync_state));
@@ -426,35 +698,58 @@ export class AttendanceFaceData extends Component {
         return this.state.data;
     }
 
-    get counts() {
-        return this.data?.counts || {};
+    get uiCounts() {
+        return this.data?.ui_counts || {};
+    }
+
+    get pendingTotal() {
+        return (this.uiCounts.pending || 0) + (this.uiCounts.updating || 0);
     }
 
     get devices() {
         return this.data?.devices || [];
     }
 
+    get primaryDevice() {
+        return this.devices[0] || null;
+    }
+
+    get hasOnlineDevice() {
+        return this.devices.some((d) => d.device_online);
+    }
+
     get hasOfflineDevice() {
-        return this.devices.some((d) => !d.device_online);
+        return this.devices.length > 0 && this.devices.some((d) => !d.device_online);
     }
 
     get hasActiveFilters() {
-        return Boolean(
-            (this.state.search || "").trim() ||
-                this.state.departmentId ||
-                this.state.sourceId ||
-                this.state.syncState ||
-                this.state.employeeScope !== "all" ||
-                this.state.needsAttention
-        );
+        return Boolean((this.state.search || "").trim() || this.state.departmentId || this.state.uiSyncState);
     }
 
-    syncTone(st) {
-        return SYNC_TONE[st] || "neutral";
+    syncTone(uiState) {
+        return UI_SYNC_TONE[uiState] || "empty";
     }
 
-    desiredTone(st) {
-        return DESIRED_TONE[st] || "neutral";
+    faceTone(uiState) {
+        return UI_FACE_TONE[uiState] || "empty";
+    }
+
+    isSyncingRow(row) {
+        return row?.ui_sync_state === "pending" || row?.ui_sync_state === "updating";
+    }
+
+    canEditRow(row) {
+        if (!row?.can_mutate || row.is_employee_deleted || row.is_employee_archived) {
+            return false;
+        }
+        return Boolean(row.has_active_face || (row.id && row.ui_sync_state !== "no_data" && row.ui_sync_state !== "deleted"));
+    }
+
+    canDeleteRow(row) {
+        if (!row?.can_mutate || !row.id) {
+            return false;
+        }
+        return Boolean(row.ui_sync_state !== "no_data" && row.ui_sync_state !== "deleted");
     }
 
     /** Group rows by department in exact Danh sách nhân viên (tp_sequence, sequence) order. */
@@ -468,7 +763,7 @@ export class AttendanceFaceData extends Component {
             let isDeletedBucket = false;
             if (row.is_employee_deleted) {
                 key = "__deleted__";
-                label = "Hồ sơ đã xóa (chờ gỡ trên thiết bị)";
+                label = "Tài khoản đã xóa (chờ gỡ khuôn mặt)";
                 isDeletedBucket = true;
             } else if (row.department_id) {
                 key = `dept_${row.department_id}`;
@@ -481,20 +776,18 @@ export class AttendanceFaceData extends Component {
             if (!grp) {
                 grp = {
                     key,
-                    departmentId: row.department_id || 0,
                     label,
-                    isVirtual: Boolean(row.department_is_virtual && !isDeletedBucket),
                     isDeletedBucket,
                     rows: [],
-                    confirmedCount: 0,
+                    syncedCount: 0,
                     collapsed: Boolean(this.state.collapsedGroups[key]),
                 };
                 byKey.set(key, grp);
                 groups.push(grp);
             }
             grp.rows.push(row);
-            if (row.sync_state === "confirmed") {
-                grp.confirmedCount += 1;
+            if (row.ui_sync_state === "synced") {
+                grp.syncedCount += 1;
             }
         }
         return groups;
@@ -505,13 +798,13 @@ export class AttendanceFaceData extends Component {
     }
 
     rowAvatarUrl(row) {
-        if (!row?.employee_id || row.is_employee_deleted || this.state.brokenAvatarIds[row.employee_id]) {
+        if (!row?.employee_id || row.is_employee_deleted || !row.has_real_avatar || this.state.brokenAvatarIds[row.employee_id]) {
             return "";
         }
         if (this.tpIdentity && typeof this.tpIdentity.versionedUrl === "function") {
             return this.tpIdentity.versionedUrl("hr.employee.public", row.employee_id, "avatar_128", row.avatar_version || "");
         }
-        return row.avatar_url || `/web/image/hr.employee.public/${row.employee_id}/avatar_128`;
+        return row.avatar_url || "";
     }
 
     onAvatarError(row) {
@@ -520,7 +813,32 @@ export class AttendanceFaceData extends Component {
         }
     }
 
+    openPhotoLightbox(row) {
+        const photoUrl = row.photo_is_face_vault
+            ? row.current_photo_url
+            : row.has_real_avatar && !this.state.brokenAvatarIds[row.employee_id]
+              ? row.avatar_large_url || row.avatar_url
+              : "";
+        this.dialog.add(FacePhotoLightboxDialog, {
+            employeeName: row.employee_name,
+            employeeCode: row.employee_code,
+            departmentName: row.department_name,
+            initials: row.employee_initials,
+            photoUrl,
+            photoCaption: row.photo_is_face_vault
+                ? "Ảnh khuôn mặt dùng cho máy chấm công"
+                : photoUrl
+                  ? "Ảnh đại diện nhân viên"
+                  : "Nhân viên chưa có ảnh đại diện",
+        });
+    }
+
     async load({ silent = false } = {}) {
+        if (this._destroyed) {
+            return;
+        }
+        const scrollEl = this.scrollRef.el;
+        const savedScrollTop = scrollEl ? scrollEl.scrollTop : 0;
         const req = ++this._reqId;
         this.state[silent ? "refreshing" : "loading"] = true;
         try {
@@ -529,27 +847,39 @@ export class AttendanceFaceData extends Component {
                 {
                     search: (this.state.search || "").trim(),
                     department_id: Number(this.state.departmentId) || 0,
-                    source_id: Number(this.state.sourceId) || 0,
-                    sync_state: this.state.syncState || "",
-                    employee_scope: this.state.employeeScope || "all",
-                    needs_attention: Boolean(this.state.needsAttention),
+                    ui_sync_state: this.state.uiSyncState || "",
                     page: this.state.page,
                     page_size: this.state.pageSize,
                 },
             ]);
-            if (req === this._reqId) {
-                this.state.data = res;
-                if (!silent) {
-                    this.state.serverError = null;
-                }
+            if (this._destroyed || req !== this._reqId) {
+                return;
+            }
+            this.state.data = res;
+            this.state.accessDenied = false;
+            if (!silent) {
+                this.state.serverError = null;
+            }
+            if (silent && scrollEl && savedScrollTop > 0) {
+                browser.requestAnimationFrame(() => {
+                    if (!this._destroyed && this.scrollRef.el) {
+                        this.scrollRef.el.scrollTop = savedScrollTop;
+                    }
+                });
             }
         } catch (error) {
-            if (req === this._reqId && !silent) {
-                this.state.serverError = saveError(error, { verb: "tải danh sách dữ liệu khuôn mặt", write: false });
+            if (this._destroyed || req !== this._reqId) {
+                return;
+            }
+            if (isAccessDeniedError(error)) {
+                this.state.accessDenied = true;
+                this.state.serverError = null;
+            } else if (!silent) {
+                this.state.serverError = saveError(error, { verb: "tải dữ liệu khuôn mặt", write: false });
                 this.state.attempt++;
             }
         } finally {
-            if (req === this._reqId) {
+            if (!this._destroyed && req === this._reqId) {
                 this.state.loading = false;
                 this.state.refreshing = false;
             }
@@ -560,25 +890,33 @@ export class AttendanceFaceData extends Component {
         this.state.search = ev.target.value;
         this.state.page = 1;
         browser.clearTimeout(this._searchTimer);
-        this._searchTimer = browser.setTimeout(() => this.load(), 260);
+        this._searchTimer = browser.setTimeout(() => {
+            if (!this._destroyed) {
+                this.load({ silent: true });
+            }
+        }, 220);
     }
 
     applyFilter(patch) {
         Object.assign(this.state, patch, { page: 1 });
-        return this.load();
+        return this.load({ silent: Boolean(this.state.data) });
     }
 
     resetFilters() {
         Object.assign(this.state, {
             search: "",
             departmentId: "",
-            sourceId: "",
-            syncState: "",
-            employeeScope: "all",
-            needsAttention: false,
+            uiSyncState: "",
             page: 1,
         });
-        return this.load();
+        return this.load({ silent: Boolean(this.state.data) });
+    }
+
+    async refreshNow() {
+        if (this.state.refreshing || this.state.loading) {
+            return;
+        }
+        await this.load({ silent: true });
     }
 
     goPage(nextPage) {
@@ -586,153 +924,110 @@ export class AttendanceFaceData extends Component {
         const clamped = Math.min(Math.max(1, Number(nextPage) || 1), total);
         if (clamped !== this.state.page) {
             this.state.page = clamped;
-            this.load();
+            this.load({ silent: true });
         }
     }
 
-    openAddModal(row = null) {
+    goAttendanceOverview() {
+        this.action.doAction("tp_hr_attendance.action_attendance_overview");
+    }
+
+    openAddModal(preselectedRow = null) {
         if (!this.devices.length) {
             this.state.serverError = {
-                title: "Chưa cấu hình thiết bị",
-                message: "Chưa có máy chấm công trực tiếp (TP Device Gateway) để đăng ký dữ liệu khuôn mặt.",
+                title: "Chưa kết nối máy chấm công",
+                message: "Hiện chưa có máy chấm công nào được thiết lập để đồng bộ khuôn mặt.",
             };
             this.state.attempt++;
             return;
         }
-        this.dialog.add(FaceUploadDialog, {
-            row,
+        this.dialog.add(FaceAddDialog, {
+            preselectedRow,
             devices: this.devices,
             employees: this.data?.employees || [],
             onSubmitted: (res) => {
-                this.state.notice = res?.message || "Đã đưa yêu cầu đăng ký khuôn mặt vào hàng đợi.";
+                if (this._destroyed) {
+                    return;
+                }
+                const offline = this.hasOfflineDevice;
+                this.state.noticeTone = offline ? "warning" : "success";
+                this.state.notice = offline
+                    ? "Đã lưu ảnh khuôn mặt. Yêu cầu đang chờ máy chấm công kết nối lại để hoàn tất đồng bộ."
+                    : res?.message || "Đã gửi ảnh khuôn mặt tới máy chấm công. Trạng thái sẽ tự cập nhật khi hoàn tất.";
                 this.load({ silent: true });
             },
         });
     }
 
-    openDetail(row) {
-        if (!row?.id) {
+    openEditModal(row) {
+        if (!row || !this.canEditRow(row)) {
             return;
         }
-        this.dialog.add(FaceDetailDialog, {
-            profileId: row.id,
-            onChanged: () => this.load({ silent: true }),
-        });
-    }
-
-    async refreshDeviceStatus() {
-        if (this.state.busyAction) {
-            return;
-        }
-        this.state.busyAction = "refresh";
-        this.state.serverError = null;
-        this.state.notice = "";
-        try {
-            const res = await this.orm.call("tp.hr.attendance.face.profile", "tp_face_refresh_status", [
-                null,
-                Number(this.state.sourceId) || false,
-            ]);
-            this.state.notice = res?.message || "Đã gửi yêu cầu đọc lại trạng thái từ máy chấm công.";
-            await this.load({ silent: true });
-        } catch (error) {
-            this.state.serverError = saveError(error, { verb: "làm mới trạng thái máy chấm công" });
-            this.state.attempt++;
-        } finally {
-            this.state.busyAction = "";
-        }
-    }
-
-    async retryFailed(profileIds = null) {
-        if (this.state.busyAction) {
-            return;
-        }
-        this.state.busyAction = profileIds ? `retry:${profileIds[0]}` : "retry_all";
-        this.state.serverError = null;
-        this.state.notice = "";
-        try {
-            const res = await this.orm.call("tp.hr.attendance.face.profile", "tp_face_retry", [profileIds]);
-            this.state.notice = res?.message || "Đã gửi thử lại các thao tác lỗi.";
-            await this.load({ silent: true });
-        } catch (error) {
-            this.state.serverError = saveError(error, { verb: "thử lại thao tác đồng bộ khuôn mặt" });
-            this.state.attempt++;
-        } finally {
-            this.state.busyAction = "";
-        }
-    }
-
-    confirmSuspend(row) {
-        this.dialog.add(FaceConfirmDialog, {
-            title: "Xác nhận gỡ tạm thời dữ liệu khuôn mặt",
-            confirmLabel: "Gỡ tạm thời trên máy",
-            confirmClass: "btn-warning",
-            verb: "gỡ tạm thời khuôn mặt",
-            employeeName: row.employee_name,
-            employeeCode: row.employee_code,
-            pin: row.pin,
-            deviceName: row.device_name,
-            deviceSerial: row.device_serial,
-            scopeSummary:
-                "Chỉ gỡ mẫu khuôn mặt khỏi máy chấm công để tạm ngừng nhận diện. " +
-                "Ảnh đăng ký vẫn được giữ an toàn trong kho bảo vệ TPD để có thể khôi phục khi bỏ lưu trữ. " +
-                "Giữ nguyên thẻ/vân tay khác và toàn bộ lịch sử chấm công.",
-            onConfirm: async () => {
-                const res = await this.orm.call("tp.hr.attendance.face.profile", "tp_face_suspend", [
-                    row.id,
-                    row.data_version,
-                ]);
-                this.state.notice = res?.message || "Đã tạo yêu cầu gỡ tạm thời khuôn mặt.";
-                await this.load({ silent: true });
+        this.dialog.add(FaceEditDialog, {
+            row,
+            onSubmitted: (res) => {
+                if (this._destroyed) {
+                    return;
+                }
+                const offline = this.hasOfflineDevice;
+                this.state.noticeTone = offline ? "warning" : "success";
+                this.state.notice = offline
+                    ? "Đã lưu ảnh khuôn mặt mới. Ảnh cũ vẫn đang hoạt động cho tới khi máy kết nối lại và xác nhận ảnh mới."
+                    : res?.message || "Đã gửi ảnh khuôn mặt mới tới máy chấm công.";
+                this.load({ silent: true });
             },
         });
     }
 
-    async restoreFace(row) {
-        if (this.state.busyAction) {
+    openDeleteModal(row) {
+        if (!row || !this.canDeleteRow(row)) {
             return;
         }
-        this.state.busyAction = `restore:${row.id}`;
-        this.state.serverError = null;
-        this.state.notice = "";
-        try {
-            const res = await this.orm.call("tp.hr.attendance.face.profile", "tp_face_restore", [
-                row.id,
-                row.data_version,
-            ]);
-            this.state.notice = res?.message || "Đã đưa yêu cầu khôi phục khuôn mặt vào hàng đợi.";
-            await this.load({ silent: true });
-        } catch (error) {
-            this.state.serverError = saveError(error, { verb: "khôi phục dữ liệu khuôn mặt" });
-            this.state.attempt++;
-        } finally {
-            this.state.busyAction = "";
-        }
-    }
-
-    confirmDeleteFace(row) {
-        this.dialog.add(FaceConfirmDialog, {
-            title: "Xác nhận xóa vĩnh viễn dữ liệu khuôn mặt",
-            confirmLabel: "Xóa vĩnh viễn khuôn mặt",
-            confirmClass: "btn-danger",
-            verb: "xóa dữ liệu khuôn mặt",
-            employeeName: row.employee_name,
-            employeeCode: row.employee_code,
-            pin: row.pin,
-            deviceName: row.device_name,
-            deviceSerial: row.device_serial,
-            scopeSummary:
-                "Gỡ toàn bộ mẫu khuôn mặt của nhân viên này trên máy chấm công VÀ xóa vĩnh viễn bản ảnh đăng ký lưu trong kho bảo vệ TPD " +
-                "(sẽ KHÔNG tự khôi phục khi bỏ lưu trữ). " +
-                "KHÔNG xóa thẻ từ/vân tay khác (nếu có) và GIỮ NGUYÊN toàn bộ lịch sử chấm công, đơn từ, bảng công đã tính và ảnh đại diện hồ sơ.",
+        this.dialog.add(FaceDeleteDialog, {
+            row,
             onConfirm: async () => {
                 const res = await this.orm.call("tp.hr.attendance.face.profile", "tp_face_delete", [
                     row.id,
                     row.data_version,
                 ]);
-                this.state.notice = res?.message || "Đã tạo yêu cầu xóa dữ liệu khuôn mặt trên máy.";
+                if (this._destroyed) {
+                    return;
+                }
+                const offline = !row.device_online;
+                this.state.noticeTone = offline ? "warning" : "success";
+                this.state.notice = offline
+                    ? "Đã tạo yêu cầu xóa khuôn mặt — đang chờ máy chấm công xác nhận khi kết nối lại."
+                    : res?.message || "Đã gửi yêu cầu xóa dữ liệu khuôn mặt tới máy chấm công.";
                 await this.load({ silent: true });
             },
         });
+    }
+
+    async retryRow(row) {
+        if (!row?.id || this.state.busyAction) {
+            return;
+        }
+        this.state.busyAction = `retry:${row.id}`;
+        this.state.serverError = null;
+        this.state.notice = "";
+        try {
+            const res = await this.orm.call("tp.hr.attendance.face.profile", "tp_face_retry", [[row.id]]);
+            if (this._destroyed) {
+                return;
+            }
+            this.state.noticeTone = "success";
+            this.state.notice = res?.message || "Đã gửi lại yêu cầu đồng bộ tới máy chấm công.";
+            await this.load({ silent: true });
+        } catch (error) {
+            if (!this._destroyed) {
+                this.state.serverError = saveError(error, { verb: "thử lại đồng bộ khuôn mặt" });
+                this.state.attempt++;
+            }
+        } finally {
+            if (!this._destroyed) {
+                this.state.busyAction = "";
+            }
+        }
     }
 }
 

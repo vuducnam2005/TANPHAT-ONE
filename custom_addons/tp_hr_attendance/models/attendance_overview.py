@@ -1217,11 +1217,39 @@ class AttendanceDayOverview(models.Model):
         return 'start' if start > today else 'latest'
 
     @api.model
+    def _tp_apply_no_face_flag(self, company, people, cells, day, today):
+        """Mark today's unpunched scheduled cells as ``no_face_data`` for employees without confirmed face data."""
+        if day != today or not people or 'tp.hr.attendance.face.profile' not in self.env:
+            return
+        FaceProf = self.env['tp.hr.attendance.face.profile'].sudo()
+        # Only activate once gateway face status has been verified for this company
+        if FaceProf.search_count([('company_id', '=', company.id), ('sync_state', '!=', 'unverified')]) == 0:
+            return
+        confirmed_ids = set(
+            FaceProf.search([
+                ('company_id', '=', company.id),
+                ('employee_id', 'in', list(people)),
+                ('sync_state', '=', 'confirmed'),
+            ]).mapped('employee_id').ids,
+        )
+        no_face_emp_ids = set(people) - confirmed_ids
+        for employee_id in no_face_emp_ids:
+            cell = cells.get((employee_id, day))
+            if (
+                cell
+                and not cell.get('in')
+                and not cell.get('out')
+                and cell.get('state') not in (*UNDRAWN, LEAVE, 'rest')
+            ):
+                cell['no_face_data'] = True
+
+    @api.model
     def _tp_groups(self, people, cells, day, today, strip, basis='day'):
         """Dashboard groups of the people in scope for one classification day (one group per person)."""
         live_ok = self._tp_live_ok(strip, day, today)
-        counts, reasons, excluded = group_counts([cells[employee_id, day] for employee_id in people
-                                                  if (employee_id, day) in cells], live_ok)
+        self._tp_apply_no_face_flag(self.env.company, people, cells, day, today)
+        day_cells = [cells[employee_id, day] for employee_id in people if (employee_id, day) in cells]
+        counts, reasons, excluded = group_counts(day_cells, live_ok)
         notes = {
             'today': 'Thẻ tính theo hôm nay',
             'latest': 'Thẻ tính theo ngày gần nhất có chấm công trong kỳ',

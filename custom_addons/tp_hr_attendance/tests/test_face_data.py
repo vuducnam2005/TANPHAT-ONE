@@ -446,6 +446,7 @@ class TestFaceDataManagement(AttendanceCase):
             "department_id": dept_first.id,
             "tp_source_code": "911",
             "tp_employee_code": "TP911",
+            "image_1920": _make_portrait_b64(width=320, height=320),
         })
         emp_second = Emp.create({
             "name": "Alpha Tech Emp",
@@ -465,6 +466,114 @@ class TestFaceDataManagement(AttendanceCase):
         idx_second = next(i for i, r in enumerate(rows) if r["employee_id"] == emp_second.id)
         self.assertLess(idx_first, idx_second, "Department with smaller tp_sequence must appear before alphabetically earlier employee in later department!")
         row_first = rows[idx_first]
+        row_second = rows[idx_second]
+        self.assertTrue(row_first["has_real_avatar"])
         self.assertIn(f"/web/image/hr.employee.public/{emp_first.id}/avatar_128", row_first["avatar_url"])
         self.assertEqual(row_first["employee_initials"], "ZE")
         self.assertEqual(row_first["department_sequence"], 1)
+        self.assertFalse(row_second["has_real_avatar"])
+        self.assertEqual(row_second["avatar_url"], "")
+        self.assertEqual(row_second["employee_initials"], "AE")
+
+    def test_07_redesign_ui_statuses_add_guard_and_no_face_attendance_notice(self):
+        """Verify 6 clean UI statuses, unprofiled active employees, mode='add' guard, rollback preservation, and no_face overview notice."""
+        portrait1 = _make_portrait_b64(color=(175, 135, 110))
+        portrait2 = _make_portrait_b64(color=(155, 115, 90))
+        Emp = self.env["hr.employee"].with_company(self.company).with_context(_tp_roster_write=_ROSTER_WRITE)
+        emp_unprof = Emp.create({
+            "name": "Chua Co Mat Emp",
+            "company_id": self.company.id,
+            "department_id": self.dept.id,
+            "tp_source_code": "919",
+            "tp_employee_code": "TP919",
+        })
+
+        # 1. Unprofiled active employee appears in tp_face_overview as "Chưa có dữ liệu"
+        ov0 = self.env_for(self.delegated_admin)["tp.hr.attendance.face.profile"].tp_face_overview({})
+        unprof_row = next((r for r in ov0["rows"] if r["employee_id"] == emp_unprof.id), None)
+        self.assertIsNotNone(unprof_row)
+        self.assertEqual(unprof_row["ui_sync_state"], "no_data")
+        self.assertEqual(unprof_row["ui_sync_state_label"], "Chưa có dữ liệu")
+        self.assertEqual(unprof_row["ui_face_state_label"], "Chưa có dữ liệu")
+
+        dispatched, gw_patch = self._mock_gw()
+        with gw_patch:
+            # 2. Register & confirm emp_a
+            r1 = self.env_for(self.delegated_admin)["tp.hr.attendance.face.profile"].tp_face_register_photo(
+                self.emp_a.id, portrait1, self.gw_source.id, mode="add",
+            )
+            prof_a = self.env["tp.hr.attendance.face.profile"].sudo().browse(r1["profile_id"])
+            t1 = self.env["tp.hr.attendance.face.task"].sudo().browse(r1["task_id"])
+            self._deliver_step_ack(t1)
+            self._deliver_step_ack(t1)
+            self._deliver_step_ack(t1, pin_snapshot={"pin": "60", "user_exists": True, "biodata_face_count": 1, "bio_major_ver": "40", "bio_minor_ver": "1"})
+            self.assertEqual(prof_a.sync_state, "confirmed")
+
+            # 3. mode='add' MUST reject adding again for employee with active face data!
+            with self.assertRaises(ValidationError):
+                self.env_for(self.delegated_admin)["tp.hr.attendance.face.profile"].tp_face_register_photo(
+                    self.emp_a.id, portrait2, self.gw_source.id, mode="add",
+                )
+
+            # 4. Edit (replace) failure preserves working face + friendly Vietnamese error (no BIODATA/PIN jargon)
+            r2 = self.env_for(self.delegated_admin)["tp.hr.attendance.face.profile"].tp_face_register_photo(
+                self.emp_a.id, portrait2, self.gw_source.id, expected_version=prof_a.data_version, mode="edit",
+            )
+            t2 = self.env["tp.hr.attendance.face.task"].sudo().browse(r2["task_id"])
+            self._deliver_step_ack(t2, status="failed", return_code=-1001)
+            ov_err = self.env_for(self.delegated_admin)["tp.hr.attendance.face.profile"].tp_face_overview({"ui_sync_state": "error"})
+            row_a = next((r for r in ov_err["rows"] if r["employee_id"] == self.emp_a.id), None)
+            self.assertIsNotNone(row_a)
+            self.assertEqual(row_a["ui_sync_state"], "error")
+            self.assertEqual(row_a["ui_face_state_label"], "Đã có dữ liệu")
+            self.assertTrue(row_a["has_active_face"])
+            self.assertIn("slot=active", row_a["current_photo_url"])
+            self.assertNotIn("BIODATA", row_a["ui_last_error"])
+            self.assertNotIn("mã trả về", row_a["ui_last_error"])
+
+            # 5. Today's attendance overview flags employees without face data (or deleted face) as reason='no_face'
+            #    while preserving past days and confirmed face employees!
+            r3 = self.env_for(self.delegated_admin)["tp.hr.attendance.face.profile"].tp_face_register_photo(
+                self.emp_a.id, portrait1, self.gw_source.id, mode="edit",
+            )
+            t3 = self.env["tp.hr.attendance.face.task"].sudo().browse(r3["task_id"])
+            self._deliver_step_ack(t3)
+            self._deliver_step_ack(t3)
+            self._deliver_step_ack(t3, pin_snapshot={"pin": "60", "user_exists": True, "biodata_face_count": 1})
+
+            r_b = self.env_for(self.delegated_admin)["tp.hr.attendance.face.profile"].tp_face_register_photo(
+                self.emp_b.id, portrait1, self.gw_source.id, mode="add",
+            )
+            prof_b = self.env["tp.hr.attendance.face.profile"].sudo().browse(r_b["profile_id"])
+            t_b_del = self.env["tp.hr.attendance.face.task"].sudo().browse(
+                self.env_for(self.delegated_admin)["tp.hr.attendance.face.profile"].tp_face_delete(prof_b.id)["task_id"],
+            )
+            self._deliver_step_ack(t_b_del)
+            self._deliver_step_ack(t_b_del)
+            self._deliver_step_ack(t_b_del, pin_snapshot={"pin": "37", "user_exists": True, "biodata_face_count": 0})
+            self.assertEqual(prof_b.sync_state, "deleted_confirmed")
+
+            # Verify _tp_groups + day_group classification on a workday (today)
+            from odoo.addons.tp_hr_attendance.models.attendance_figures import day_group
+            test_workday = date(2026, 12, 18)  # Friday
+            people = {self.emp_a.id: {"id": self.emp_a.id}, self.emp_b.id: {"id": self.emp_b.id}, emp_unprof.id: {"id": emp_unprof.id}}
+            cells = {
+                (eid, test_workday): {"state": "no_punch", "in": "", "out": "", "scheduled": True, "covered": True}
+                for eid in people
+            }
+            strip = {"connected": True, "auto": True, "health": "ok"}
+            summary = self.env_for(self.delegated_admin)["tp.hr.attendance.day"]._tp_groups(
+                people, cells, test_workday, test_workday, strip,
+            )
+            self.assertEqual(summary["reasons"].get("no_face"), 2)
+            self.assertEqual(day_group(cells[self.emp_b.id, test_workday], True), ("unknown", "no_face"))
+            self.assertEqual(day_group(cells[emp_unprof.id, test_workday], True), ("unknown", "no_face"))
+            # emp_a HAS confirmed face -> classified as not_started (NOT no_face)!
+            self.assertEqual(day_group(cells[self.emp_a.id, test_workday], True), ("not_started", ""))
+            # Past day MUST NOT be tagged no_face!
+            past_day = date(2026, 12, 17)
+            past_cells = {(self.emp_b.id, past_day): {"state": "absent", "in": "", "out": "", "scheduled": True}}
+            self.env_for(self.delegated_admin)["tp.hr.attendance.day"]._tp_groups(
+                {self.emp_b.id: {"id": self.emp_b.id}}, past_cells, past_day, test_workday, strip,
+            )
+            self.assertFalse(past_cells[self.emp_b.id, past_day].get("no_face_data"))

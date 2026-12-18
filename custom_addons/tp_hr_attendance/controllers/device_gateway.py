@@ -161,10 +161,13 @@ class DeviceGatewayController(http.Controller):
                 return request.make_response(b"Not Found", status=404)
             if prof.employee_id and not prof.is_employee_deleted:
                 require_face_target_access(request.env, prof.employee_id, allow_self=True)
-            blob = request.env["tp.hr.attendance.face.blob"].sudo().search([
-                ("profile_id", "=", prof.id),
-                ("slot", "=", "current"),
-            ], limit=1)
+            Blob = request.env["tp.hr.attendance.face.blob"].sudo()
+            want_slot = str(request.params.get("slot") or "current").strip().lower()
+            blob = False
+            if want_slot == "active" and prof.sync_state != "confirmed":
+                blob = Blob.search([("profile_id", "=", prof.id), ("slot", "=", "rollback")], limit=1)
+            if not blob:
+                blob = Blob.search([("profile_id", "=", prof.id), ("slot", "=", "current")], limit=1)
             if not blob or not blob.image_b64:
                 return request.make_response(b"Not Found", status=404)
             raw = _blob_to_bytes(blob.image_b64)

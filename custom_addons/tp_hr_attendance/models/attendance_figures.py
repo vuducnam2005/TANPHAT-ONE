@@ -147,6 +147,7 @@ GROUP_HINTS = {
 }
 UNKNOWN_REASONS = {
     'no_source': 'Chưa có dữ liệu nguồn cho ngày này (chưa ghép mã hoặc nguồn chưa trả)',
+    'no_face': 'Chưa có dữ liệu khuôn mặt trên máy chấm công',
     'source_down': 'Chưa nhận được dữ liệu mới từ nguồn chấm công; chưa xác định được',
     'review': 'Dữ liệu ngày cần kiểm tra',
 }
@@ -166,6 +167,8 @@ def day_group(cell, live_ok=True):
         return 'done', ''
     if cell.get('in'):
         return 'working', ''
+    if cell.get('no_face_data'):
+        return 'unknown', 'no_face'
     if state == 'review':
         return 'unknown', 'review'
     if not cell.get('covered'):
