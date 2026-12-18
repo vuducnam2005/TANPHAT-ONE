@@ -358,6 +358,7 @@ export class AttendanceFaceData extends Component {
         this.orm = useService("orm");
         this.dialog = useService("dialog");
         this.busService = this.env.services?.bus_service || null;
+        this.tpIdentity = this.env.services?.tp_identity || null;
 
         this.state = proxy({
             loading: true,
@@ -374,7 +375,9 @@ export class AttendanceFaceData extends Component {
             employeeScope: "all",
             needsAttention: false,
             page: 1,
-            pageSize: 50,
+            pageSize: 100,
+            collapsedGroups: {},
+            brokenAvatarIds: {},
         });
 
         this._reqId = 0;
@@ -452,6 +455,69 @@ export class AttendanceFaceData extends Component {
 
     desiredTone(st) {
         return DESIRED_TONE[st] || "neutral";
+    }
+
+    /** Group rows by department in exact Danh sách nhân viên (tp_sequence, sequence) order. */
+    get groupedRows() {
+        const rows = this.data?.rows || [];
+        const groups = [];
+        const byKey = new Map();
+        for (const row of rows) {
+            let key;
+            let label;
+            let isDeletedBucket = false;
+            if (row.is_employee_deleted) {
+                key = "__deleted__";
+                label = "Hồ sơ đã xóa (chờ gỡ trên thiết bị)";
+                isDeletedBucket = true;
+            } else if (row.department_id) {
+                key = `dept_${row.department_id}`;
+                label = row.department_name || `Phòng ban #${row.department_id}`;
+            } else {
+                key = "__unassigned__";
+                label = "Chưa phân phòng ban";
+            }
+            let grp = byKey.get(key);
+            if (!grp) {
+                grp = {
+                    key,
+                    departmentId: row.department_id || 0,
+                    label,
+                    isVirtual: Boolean(row.department_is_virtual && !isDeletedBucket),
+                    isDeletedBucket,
+                    rows: [],
+                    confirmedCount: 0,
+                    collapsed: Boolean(this.state.collapsedGroups[key]),
+                };
+                byKey.set(key, grp);
+                groups.push(grp);
+            }
+            grp.rows.push(row);
+            if (row.sync_state === "confirmed") {
+                grp.confirmedCount += 1;
+            }
+        }
+        return groups;
+    }
+
+    toggleGroup(groupKey) {
+        this.state.collapsedGroups[groupKey] = !this.state.collapsedGroups[groupKey];
+    }
+
+    rowAvatarUrl(row) {
+        if (!row?.employee_id || row.is_employee_deleted || this.state.brokenAvatarIds[row.employee_id]) {
+            return "";
+        }
+        if (this.tpIdentity && typeof this.tpIdentity.versionedUrl === "function") {
+            return this.tpIdentity.versionedUrl("hr.employee.public", row.employee_id, "avatar_128", row.avatar_version || "");
+        }
+        return row.avatar_url || `/web/image/hr.employee.public/${row.employee_id}/avatar_128`;
+    }
+
+    onAvatarError(row) {
+        if (row?.employee_id) {
+            this.state.brokenAvatarIds[row.employee_id] = true;
+        }
     }
 
     async load({ silent = false } = {}) {

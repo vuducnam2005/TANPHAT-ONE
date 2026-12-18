@@ -1105,13 +1105,30 @@ class AttendanceFaceProfile(models.Model):
             ]).mapped("profile_id").ids,
         )
 
-        rows = []
+        def _initials(full_name):
+            parts = [p for p in str(full_name or "").strip().split() if p]
+            if not parts:
+                return "?"
+            if len(parts) == 1:
+                return parts[0][:2].upper()
+            return (parts[0][0] + parts[-1][0]).upper()
+
+        has_dept_seq = "tp_sequence" in self.env["hr.department"]._fields
+        has_dept_kind = "tp_department_kind" in self.env["hr.department"]._fields
+        has_emp_seq = "sequence" in self.env["hr.employee"]._fields
+        has_avatar_ver = "tp_avatar_version" in self.env["hr.employee"]._fields
+
+        raw_rows = []
         for prof in all_profiles:
             emp = prof.employee_id.sudo().with_context(active_test=False)
             emp_name = (emp.name if emp else "") or prof.employee_name_snap or ""
             emp_code = (emp.tp_employee_code if emp else "") or prof.employee_code_snap or ""
-            dept_id = (emp.department_id.id if emp and emp.department_id else (prof.department_id.id if prof.department_id else 0))
-            dept_name = (emp.department_id.name if emp and emp.department_id else "") or prof.department_name_snap or ""
+            dept_rec = (emp.department_id if emp and emp.department_id else prof.department_id)
+            dept_id = dept_rec.id if dept_rec else 0
+            dept_name = (dept_rec.name if dept_rec else "") or prof.department_name_snap or ""
+            dept_seq = int(getattr(dept_rec, "tp_sequence", 10) or 0) if (dept_rec and has_dept_seq) else 999999
+            dept_is_virtual = bool(dept_rec and has_dept_kind and getattr(dept_rec, "tp_department_kind", "") == "virtual")
+            emp_seq = int(getattr(emp, "sequence", 10) or 0) if (emp and has_emp_seq) else 999999
             is_deleted = bool(prof.is_employee_deleted or not emp)
             is_archived = bool((emp and not emp.active) or prof.is_employee_archived)
 
@@ -1136,13 +1153,38 @@ class AttendanceFaceProfile(models.Model):
 
             can_mutate = True if is_deleted else can_manage_face_target(self.env, emp, allow_self=True)
             task = prof.active_task_id.sudo()
-            rows.append({
+            avatar_ver = ""
+            avatar_url = ""
+            if emp and not is_deleted:
+                avatar_ver = str(getattr(emp, "tp_avatar_version", "") or "") if has_avatar_ver else ""
+                if not avatar_ver and emp.write_date:
+                    avatar_ver = str(int(emp.write_date.timestamp()))
+                qs = f"?unique={avatar_ver}" if avatar_ver else ""
+                avatar_url = f"/web/image/hr.employee.public/{emp.id}/avatar_128{qs}"
+
+            sort_key = (
+                1 if is_deleted else 0,
+                0 if dept_id else 1,
+                dept_seq,
+                dept_id or 999999,
+                1 if is_archived else 0,
+                emp_seq,
+                fold(emp_name),
+                emp.id if emp else 999999,
+                prof.id,
+            )
+            raw_rows.append((sort_key, {
                 "id": prof.id,
                 "employee_id": emp.id if emp else False,
                 "employee_name": emp_name,
+                "employee_initials": _initials(emp_name),
+                "avatar_url": avatar_url,
+                "avatar_version": avatar_ver,
                 "employee_code": emp_code,
                 "department_id": dept_id or False,
                 "department_name": dept_name,
+                "department_sequence": dept_seq,
+                "department_is_virtual": dept_is_virtual,
                 "is_employee_archived": is_archived,
                 "is_employee_deleted": is_deleted,
                 "tombstone_reason": prof.tombstone_reason or "",
@@ -1172,18 +1214,21 @@ class AttendanceFaceProfile(models.Model):
                 "active_task_state": task.state if task else "",
                 "active_task_label": dict(TASK_STATES).get(task.state, "") if task else "",
                 "needs_attention": prof.sync_state in NEEDS_ATTENTION_SYNC_STATES,
-            })
+            }))
 
-        # Pagination
-        page_size = int(params.get("page_size") or 50)
-        if page_size not in (20, 50, 100):
-            page_size = 50
+        raw_rows.sort(key=lambda pair: pair[0])
+        rows = [item for _, item in raw_rows]
+
+        # Pagination (default 100 so department groups stay intact like Danh sách nhân viên)
+        page_size = int(params.get("page_size") or 100)
+        if page_size not in (20, 50, 100, 200):
+            page_size = 100
         total_filtered = len(rows)
         page_count = max(1, -(-total_filtered // page_size))
         page = min(max(1, int(params.get("page") or 1)), page_count)
         paged_rows = rows[(page - 1) * page_size : page * page_size]
 
-        # Selectable employees for Add/Replace modal (active company employees caller is allowed to manage)
+        # Selectable employees for Add/Replace modal (active company employees in HR department/sequence order)
         primary_source = sources[:1]
         pin_by_emp = {}
         if primary_source:
@@ -1192,7 +1237,17 @@ class AttendanceFaceProfile(models.Model):
             for prof in all_profiles.filtered(lambda p: p.source_id == primary_source and p.employee_id):
                 pin_by_emp.setdefault(prof.employee_id.id, prof.pin)
 
-        emp_recs = self.env["hr.employee"].sudo().search([("company_id", "=", company.id), ("active", "=", True)], order="name asc, id asc")
+        emp_recs = self.env["hr.employee"].sudo().search([("company_id", "=", company.id), ("active", "=", True)])
+        emp_recs = emp_recs.sorted(
+            key=lambda e: (
+                0 if e.department_id else 1,
+                int(getattr(e.department_id, "tp_sequence", 10) or 0) if (e.department_id and has_dept_seq) else 999999,
+                e.department_id.id or 999999,
+                int(getattr(e, "sequence", 10) or 0) if has_emp_seq else 999999,
+                fold(e.name or ""),
+                e.id,
+            ),
+        )
         selectable_employees = []
         for e in emp_recs:
             if not can_manage_face_target(self.env, e, allow_self=True):

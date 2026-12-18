@@ -2,7 +2,7 @@
 <templates xml:space="preserve">
 
 <t t-name="tp_hr_attendance.FaceData">
-<div class="o_tp_att o_tp_att_face o_tp_att_admin" aria-label="Dữ liệu khuôn mặt" t-att-aria-busy="this.state.loading ? 'true' : 'false'">
+<div class="o_tp_att o_tp_att_face" aria-label="Dữ liệu khuôn mặt" t-att-aria-busy="this.state.loading ? 'true' : 'false'">
     <header class="o_tp_face_header">
         <div>
             <h1>Dữ liệu khuôn mặt</h1>
@@ -184,18 +184,51 @@
                             <th class="text-end">Thao tác</th>
                         </tr>
                     </thead>
-                    <tbody>
-                        <tr t-foreach="this.data.rows" t-as="row" t-key="row.id"
+                    <tbody t-foreach="this.groupedRows" t-as="grp" t-key="grp.key" class="o_tp_face_dept_tbody">
+                        <tr class="o_tp_face_group_row"
+                            t-att-class="{'is-collapsed': grp.collapsed, 'is-deleted-bucket': grp.isDeletedBucket}"
+                            role="button" tabindex="0"
+                            t-att-aria-expanded="grp.collapsed ? 'false' : 'true'"
+                            t-on-click="() => this.toggleGroup(grp.key)"
+                            t-on-keydown="(ev) => (ev.key === 'Enter' || ev.key === ' ') &amp;&amp; (ev.preventDefault(), this.toggleGroup(grp.key))">
+                            <td colspan="10">
+                                <div class="o_tp_face_group_bar">
+                                    <span class="o_tp_face_group_caret" aria-hidden="true">
+                                        <i class="oi" t-att-data-icon="grp.collapsed ? 'chevron_right' : 'expand_more'"/>
+                                    </span>
+                                    <span class="o_tp_face_group_name" t-out="grp.label"/>
+                                    <span t-if="grp.isVirtual" class="o_tp_face_virtual_badge">Phòng ảo</span>
+                                    <span class="o_tp_face_group_count">(<t t-out="grp.rows.length"/>)</span>
+                                    <span class="o_tp_face_group_stat">
+                                        <t t-out="grp.confirmedCount"/>/<t t-out="grp.rows.length"/> đã xác nhận trên máy
+                                    </span>
+                                </div>
+                            </td>
+                        </tr>
+                        <tr t-if="!grp.collapsed" t-foreach="grp.rows" t-as="row" t-key="row.id"
                             t-att-class="{'o_row_attention': row.needs_attention}">
                             <td data-label="Nhân viên">
-                                <button type="button" class="btn btn-link p-0 text-start fw-semibold text-decoration-none o_emp_link"
-                                        t-on-click="() => this.openDetail(row)"
-                                        t-out="row.employee_name"/>
-                                <div class="d-flex flex-wrap gap-1 mt-1">
-                                    <span t-if="row.is_employee_deleted" class="badge text-bg-dark">Đã xóa hồ sơ</span>
-                                    <span t-elif="row.is_employee_archived" class="badge text-bg-secondary">Đã lưu trữ trên TPD</span>
-                                    <span t-if="row.device_bio_version" class="badge text-bg-light border text-muted">VL v<t t-out="row.device_bio_version"/></span>
-                                    <span t-if="!row.can_mutate" class="badge text-bg-light border text-muted" t-att-title="row.protected_note">Được bảo vệ</span>
+                                <div class="o_tp_face_identity">
+                                    <t t-set="avUrl" t-value="this.rowAvatarUrl(row)"/>
+                                    <img t-if="avUrl"
+                                         class="o_tp_face_avatar"
+                                         t-att-src="avUrl"
+                                         t-att-alt="row.employee_name"
+                                         loading="lazy"
+                                         t-on-error="() => this.onAvatarError(row)"/>
+                                    <span t-else="" class="o_tp_face_avatar_fallback" aria-hidden="true" t-out="row.employee_initials or '?'"/>
+                                    <div class="o_tp_face_identity_body">
+                                        <button type="button" class="btn btn-link p-0 text-start fw-semibold text-decoration-none o_emp_link"
+                                                t-on-click="() => this.openDetail(row)"
+                                                t-out="row.employee_name"/>
+                                        <div class="d-flex flex-wrap gap-1 mt-1">
+                                            <span t-if="row.is_employee_deleted" class="badge text-bg-dark">Đã xóa hồ sơ</span>
+                                            <span t-elif="row.is_employee_archived" class="badge text-bg-secondary">Đã lưu trữ trên TPD</span>
+                                            <span t-if="row.device_bio_version" class="badge text-bg-light border text-muted">VL v<t t-out="row.device_bio_version"/></span>
+                                            <span t-if="row.has_stored_photo" class="badge text-bg-info-subtle text-primary border border-primary-subtle">Có ảnh kho TPD</span>
+                                            <span t-if="!row.can_mutate" class="badge text-bg-light border text-muted" t-att-title="row.protected_note">Được bảo vệ</span>
+                                        </div>
+                                    </div>
                                 </div>
                             </td>
                             <td data-label="Mã NV TPD" class="font-monospace small" t-out="row.employee_code or '—'"/>
@@ -275,10 +308,10 @@
                 </span>
                 <div class="d-flex align-items-center gap-2">
                     <select class="form-select form-select-sm w-auto" aria-label="Số dòng mỗi trang"
-                            t-on-change="(ev) => this.applyFilter({ pageSize: Number(ev.target.value) || 50 })">
-                        <option value="20" t-att-selected="this.state.pageSize === 20">20 / trang</option>
+                            t-on-change="(ev) => this.applyFilter({ pageSize: Number(ev.target.value) || 100 })">
                         <option value="50" t-att-selected="this.state.pageSize === 50">50 / trang</option>
                         <option value="100" t-att-selected="this.state.pageSize === 100">100 / trang</option>
+                        <option value="200" t-att-selected="this.state.pageSize === 200">200 / trang</option>
                     </select>
                     <button type="button" class="btn btn-sm btn-outline-secondary"
                             t-att-disabled="this.data.pagination.page &lt;= 1"

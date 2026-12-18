@@ -433,3 +433,38 @@ class TestFaceDataManagement(AttendanceCase):
 
             # Now PIN 88 is reconciled and safe to reuse if needed!
             self.env["tp.hr.attendance.face.profile"].sudo()._tp_check_pin_reuse_safe(self.gw_source, "88", target_employee_id=self.emp_b.id)
+
+    def test_06_department_ordering_and_avatar_fields(self):
+        """Rows follow Danh sách nhân viên (department tp_sequence, employee sequence) and expose avatar metadata."""
+        Dept = self.env["hr.department"].sudo()
+        dept_first = Dept.create({"name": "Ban Giam Doc Face Test", "company_id": self.company.id, "tp_sequence": 1})
+        dept_second = Dept.create({"name": "Phong Ky Thuat Face Test", "company_id": self.company.id, "tp_sequence": 20})
+        Emp = self.env["hr.employee"].with_company(self.company).with_context(_tp_roster_write=_ROSTER_WRITE)
+        emp_first = Emp.create({
+            "name": "Zed Exec Emp",
+            "company_id": self.company.id,
+            "department_id": dept_first.id,
+            "tp_source_code": "911",
+            "tp_employee_code": "TP911",
+        })
+        emp_second = Emp.create({
+            "name": "Alpha Tech Emp",
+            "company_id": self.company.id,
+            "department_id": dept_second.id,
+            "tp_source_code": "912",
+            "tp_employee_code": "TP912",
+        })
+        internal(self.env["tp.hr.attendance.source.code"]).create([
+            {"source_id": self.gw_source.id, "external_code": "911", "employee_id": emp_first.id},
+            {"source_id": self.gw_source.id, "external_code": "912", "employee_id": emp_second.id},
+        ])
+
+        ov = self.env_for(self.delegated_admin)["tp.hr.attendance.face.profile"].tp_face_overview({})
+        rows = ov["rows"]
+        idx_first = next(i for i, r in enumerate(rows) if r["employee_id"] == emp_first.id)
+        idx_second = next(i for i, r in enumerate(rows) if r["employee_id"] == emp_second.id)
+        self.assertLess(idx_first, idx_second, "Department with smaller tp_sequence must appear before alphabetically earlier employee in later department!")
+        row_first = rows[idx_first]
+        self.assertIn(f"/web/image/hr.employee.public/{emp_first.id}/avatar_128", row_first["avatar_url"])
+        self.assertEqual(row_first["employee_initials"], "ZE")
+        self.assertEqual(row_first["department_sequence"], 1)
