@@ -12,7 +12,7 @@
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
                 </svg>
-                <span>Trợ lý AI</span>
+                <span>Trợ lý TPD</span>
             </button>
             <button t-if="this.data?.can_export" type="button" class="btn btn-primary o_tp_att_ov_export" t-att-disabled="this.state.exporting"
                     t-on-click="() => this.exportExcel()">
@@ -129,15 +129,6 @@
                     <span class="o_more">Xem danh sách <i class="oi" data-icon="chevron_forward" aria-hidden="true"/></span>
                 </button>
             </div>
-            <p t-if="!this.groups.live_ok" class="o_tp_att_ov_live_warn" role="status">
-                <i class="oi me-1" data-icon="schedule" aria-hidden="true"/>Chưa nhận được dữ liệu mới từ nguồn chấm công. Người chưa có lượt chấm hôm nay được tính là Chưa xác định, không tính là Chưa đi làm.
-            </p>
-            <button t-if="this.groups.counts.unknown" type="button" class="o_tp_att_ov_unknown" aria-haspopup="dialog"
-                    t-att-class="{'o_fresh': this.isFresh('group:unknown')}" t-on-click="() => this.openGroup('unknown')">
-                <i class="oi" data-icon="help" aria-hidden="true"/>
-                <span><b><t t-out="this.groups.counts.unknown"/> nhân viên chưa xác định</b> · <t t-out="this.unknownText"/></span>
-                <span class="o_more">Xem danh sách <i class="oi" data-icon="chevron_forward" aria-hidden="true"/></span>
-            </button>
         </section>
 
         <div class="o_tp_att_ov_grid o_tp_att_ov_main">
@@ -148,12 +139,12 @@
                         <p class="o_tp_att_muted">Ngày <t t-out="this.groups.date_label"/> · bấm một nhóm để xem danh sách</p>
                     </div>
                 </header>
-                <div t-if="!this.groups.total" class="o_tp_att_ov_empty">Chưa có nhân viên nào được tính trong ngày này.</div>
+                <div t-if="!this.donutTotal" class="o_tp_att_ov_empty">Chưa có dữ liệu chấm công trong ngày này.</div>
                 <div t-else="" class="o_tp_att_ov_donut_row">
                     <div class="o_tp_att_ov_donut">
                         <canvas t-ref="this.donut.ref" role="img" t-att-aria-label="this.donutLabel"/>
                         <div class="o_tp_att_ov_donut_center" aria-hidden="true">
-                            <strong t-out="this.groups.total"/>
+                            <strong t-out="this.donutTotal"/>
                             <span>nhân viên</span>
                         </div>
                     </div>
@@ -216,13 +207,13 @@
                         <p class="o_tp_att_muted"><t t-out="this.data.trend_label"/> · đơn vị: nhân viên mỗi ngày · bấm cột để xem ngày đó</p>
                     </div>
                     <ul class="o_tp_att_ov_keys" aria-hidden="true">
-                        <li><span class="o_working"/>Đang làm</li>
-                        <li><span class="o_done"/>Đã về</li>
-                        <li><span class="o_not_started"/>Chưa đi làm</li>
+                        <li><span class="o_working"/><t t-out="this.groups.labels.working"/></li>
+                        <li><span class="o_done"/><t t-out="this.groups.labels.done"/></li>
+                        <li><span class="o_not_started"/><t t-out="this.groups.labels.not_started"/></li>
                     </ul>
                 </header>
                 <div class="o_tp_att_ov_chart">
-                    <canvas t-ref="this.trend.ref" role="img" t-att-aria-label="'Biểu đồ cột số nhân viên đang làm, đã về và chưa đi làm theo ngày, ' + this.data.trend_label"/>
+                    <canvas t-ref="this.trend.ref" role="img" t-att-aria-label="'Biểu đồ cột số nhân viên đã check in, đã check out và chưa đi làm theo ngày, ' + this.data.trend_label"/>
                 </div>
             </section>
             <section class="o_tp_att_ov_card" aria-labelledby="o_tp_att_ov_late_title">

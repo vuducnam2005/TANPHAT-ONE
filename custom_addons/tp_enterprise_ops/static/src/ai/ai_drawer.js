@@ -21,9 +21,54 @@ import { parseSafeMarkdownBlocks } from "./ai_markdown";
 import { clampPosition, dockGap, exceedsDragThreshold, fabSize, tipSide } from "./ai_launcher_geometry";
 
 export const TP_LOGO_MARK = "/tp_web_home/static/img/brand/tp_logo_mark.png";
+export const TP_ASSISTANT_MASCOT_VER = "20261218";
+export const TP_ASSISTANT_MASCOT = {
+    webp128: `/tp_enterprise_ops/static/img/tpd_assistant_mascot_128.webp?v=${TP_ASSISTANT_MASCOT_VER}`,
+    webp256: `/tp_enterprise_ops/static/img/tpd_assistant_mascot_256.webp?v=${TP_ASSISTANT_MASCOT_VER}`,
+    png128: `/tp_enterprise_ops/static/img/tpd_assistant_mascot_128.png?v=${TP_ASSISTANT_MASCOT_VER}`,
+    png256: `/tp_enterprise_ops/static/img/tpd_assistant_mascot_256.png?v=${TP_ASSISTANT_MASCOT_VER}`,
+};
+const MASCOT_PX = { fab: 58, head: 38, hero: 64, msg: 22 };
 const RETURN_MS = 220;
 const POPUP_GAP_PX = 12;
 const TOP_RESERVE_PX = 64;
+
+export class TpAiMascot extends Component {
+    static template = "tp_enterprise_ops.AiMascot";
+    props = useProps();
+
+    setup() {
+        this.state = proxy({ failed: false });
+    }
+
+    get sizeKey() {
+        return this.props.size || "fab";
+    }
+
+    get px() {
+        return MASCOT_PX[this.sizeKey] || 58;
+    }
+
+    get preferHiRes() {
+        return this.sizeKey === "hero" || this.sizeKey === "fab";
+    }
+
+    get webpSrcset() {
+        return `${TP_ASSISTANT_MASCOT.webp128} 1x, ${TP_ASSISTANT_MASCOT.webp256} 2x`;
+    }
+
+    get pngSrc() {
+        return this.preferHiRes ? TP_ASSISTANT_MASCOT.png256 : TP_ASSISTANT_MASCOT.png128;
+    }
+
+    get pngSrcset() {
+        return `${TP_ASSISTANT_MASCOT.png128} 1x, ${TP_ASSISTANT_MASCOT.png256} 2x`;
+    }
+
+    onImgError() {
+        this.state.failed = true;
+    }
+}
 
 class TpAiAdminConfigDialog extends Component {
     static template = "tp_enterprise_ops.AiAdminConfigDialog";
@@ -227,7 +272,7 @@ class TpAiAdminConfigDialog extends Component {
 
 export class TpAiChatPanel extends Component {
     static template = "tp_enterprise_ops.AiChatPanel";
-    static components = { InlineErrors };
+    static components = { InlineErrors, TpAiMascot };
     props = useProps();
 
     composerRef = signal.ref();
@@ -430,7 +475,7 @@ export class TpAiChatPanel extends Component {
  */
 export class TpAiAssistantDrawer extends Component {
     static template = "tp_enterprise_ops.AiAssistantDrawer";
-    static components = { TpAiChatPanel };
+    static components = { TpAiChatPanel, TpAiMascot };
 
     rootRef = signal.ref();
     fabRef = signal.ref();
@@ -438,7 +483,6 @@ export class TpAiAssistantDrawer extends Component {
 
     setup() {
         this.ai = useService("tp_ai_assistant");
-        this.logoSrc = TP_LOGO_MARK;
         this.visible = Boolean(user.isInternalUser);
         this.ui = proxy({ dragging: false, vw: window.innerWidth });
         this.drag = null;
@@ -495,7 +539,7 @@ export class TpAiAssistantDrawer extends Component {
     }
 
     get fabLabel() {
-        return this.s.phase === "open" ? "Thu gọn Trợ lý AI TPD Holding" : "Mở Trợ lý AI TPD Holding";
+        return this.s.phase === "open" ? "Thu gọn Trợ lý TPD" : "Mở Trợ lý TPD";
     }
 
     viewportBox() {

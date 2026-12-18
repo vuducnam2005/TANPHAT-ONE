@@ -5,7 +5,7 @@ import { useService } from "@web/core/utils/hooks";
 import { InlineErrors } from "@tp_web_home/validation/inline_errors";
 import { saveError } from "@tp_web_home/validation/validation";
 import { AdminDeleteDayDialog, AdminEditDayDialog } from "./admin_edit";
-import { GROUP_ORDER, formatDate } from "./common";
+import { OVERVIEW_GROUP_ORDER, formatDate } from "./common";
 import { AttPager } from "./parts";
 
 const SIZES = [10, 20, 50, 100];
@@ -56,10 +56,10 @@ export class GroupDialog extends Component {
         const total = data ? data.group_total : this.props.count;
         return `${this.groupLabel} — ${day} — ${total ?? "…"} nhân viên`;
     }
-    /** Group switch: the three main groups, plus "Chưa xác định" whenever it has people or is open. */
+    /** Group switch: "Đã check in", "Đã check out", plus "Chưa có dữ liệu khuôn mặt" whenever it has people or is open. */
     get tabs() {
         const counts = this.data?.counts || this.props.counts || {};
-        return GROUP_ORDER.filter((key) => key !== "unknown" || counts.unknown || this.state.group === "unknown")
+        return OVERVIEW_GROUP_ORDER.filter((key) => key !== "unknown" || counts.unknown || this.state.group === "unknown")
             .map((key) => ({ key, label: this.labels[key], count: counts[key] ?? 0 }));
     }
     get noteLabel() {

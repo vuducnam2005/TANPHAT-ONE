@@ -133,12 +133,17 @@ def distribution(cells):
 # Dashboard groups: one per person and classification day; 'unknown' is never folded into 'not_started'.
 DAY_GROUPS = ('working', 'done', 'not_started')
 GROUP_KEYS = (*DAY_GROUPS, 'unknown')
-GROUP_LABELS = {'working': 'Đang làm', 'done': 'Đã về', 'not_started': 'Chưa đi làm', 'unknown': 'Chưa xác định'}
+GROUP_LABELS = {
+    'working': 'Đã check in',
+    'done': 'Đã check out',
+    'not_started': 'Chưa đi làm',
+    'unknown': 'Chưa có dữ liệu khuôn mặt',
+}
 GROUP_HINTS = {
-    'working': 'Đang làm: đã ghi nhận vào, chưa ghi nhận ra.',
-    'done': 'Đã về: đã ghi nhận giờ ra.',
+    'working': 'Đã check in: đã ghi nhận vào, chưa ghi nhận ra.',
+    'done': 'Đã check out: đã ghi nhận giờ ra.',
     'not_started': 'Chưa đi làm: chưa ghi nhận chấm công trong ngày.',
-    'unknown': 'Chưa xác định: nguồn chưa có dữ liệu cho người hoặc ngày này.',
+    'unknown': 'Chưa có dữ liệu khuôn mặt: nguồn chưa có dữ liệu cho người hoặc ngày này.',
 }
 UNKNOWN_REASONS = {
     'no_source': 'Chưa có dữ liệu nguồn cho ngày này (chưa ghép mã hoặc nguồn chưa trả)',

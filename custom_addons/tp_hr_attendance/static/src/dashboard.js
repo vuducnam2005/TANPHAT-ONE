@@ -7,7 +7,7 @@ import { InlineErrors } from "@tp_web_home/validation/inline_errors";
 import { saveError } from "@tp_web_home/validation/validation";
 import { AdminDeleteDayDialog, AdminEditDayDialog } from "./admin_edit";
 import { CHART_COLORS, baseOptions, useLiveChart } from "./charts";
-import { GROUP_COLORS, GROUP_ORDER, STATE_ORDER, attendanceIssue, downloadBase64, formatDate, readStore, stepPeriod, writeStore } from "./common";
+import { GROUP_COLORS, OVERVIEW_GROUP_ORDER, STATE_ORDER, attendanceIssue, downloadBase64, formatDate, readStore, stepPeriod, writeStore } from "./common";
 import { GroupDialog } from "./group_dialog";
 import { useAttendanceLive } from "./live";
 import { AttPager, AttRealtimeBar, PersonDialog } from "./parts";
@@ -19,7 +19,6 @@ const MAX_SILENT_FAILURES = 6;
 const GROUP_CARDS = [
     { key: "working", icon: "login" },
     { key: "done", icon: "logout" },
-    { key: "not_started", icon: "schedule" },
 ];
 
 export class AttendanceDashboard extends Component {
@@ -127,27 +126,29 @@ export class AttendanceDashboard extends Component {
     get unit() {
         return this.data?.mode === "day" ? "người" : "nhân viên-ngày";
     }
-    /** Donut legend: the groups of the classification day that have people ("Chưa xác định" in grey). */
+    /** Total employees included in the displayed donut groups (excludes the removed "not_started" group). */
+    get donutTotal() {
+        const counts = this.groups?.counts;
+        if (!counts) {
+            return 0;
+        }
+        return OVERVIEW_GROUP_ORDER.reduce((sum, key) => sum + (Number(counts[key]) || 0), 0);
+    }
+    /** Donut legend: displayed groups ("Đã check in", "Đã check out", plus "Chưa có dữ liệu khuôn mặt" when > 0). */
     get legend() {
         const groups = this.groups;
-        if (!groups?.total) {
+        const total = this.donutTotal;
+        if (!groups || !total) {
             return [];
         }
-        return GROUP_ORDER.filter((key) => key !== "unknown" || groups.counts.unknown).map((key) => ({
+        return OVERVIEW_GROUP_ORDER.filter((key) => key !== "unknown" || groups.counts.unknown).map((key) => ({
             key, label: groups.labels[key], value: groups.counts[key],
-            percent: Math.round((groups.counts[key] * 1000) / groups.total) / 10,
+            percent: Math.round((groups.counts[key] * 1000) / total) / 10,
         }));
     }
     get donutLabel() {
         const parts = this.legend.map((item) => `${item.label}: ${item.value} nhân viên (${item.percent}%)`);
-        return [`Biểu đồ tình trạng ngày ${this.groups.date_label}, tổng ${this.groups.total} nhân viên`, ...parts].join(". ");
-    }
-    get unknownText() {
-        const groups = this.groups;
-        const reasons = Object.entries(groups?.reasons || {});
-        // One reason: its label is enough (the count is already in front); several: label and count each.
-        return reasons.map(([key, value]) => (reasons.length > 1 ? `${groups.reason_labels[key]}: ${value}` : groups.reason_labels[key]))
-            .join(" · ");
+        return [`Biểu đồ tình trạng ngày ${this.groups.date_label}, tổng ${this.donutTotal} nhân viên`, ...parts].join(". ");
     }
     get lateKnown() {
         return (this.data?.trend || []).some((day) => day.late_minutes !== null);
@@ -558,7 +559,7 @@ export class AttendanceDashboard extends Component {
             }
         }
         if (before.groups?.date === after.groups?.date) {
-            for (const key of GROUP_ORDER) {
+            for (const key of OVERVIEW_GROUP_ORDER) {
                 if (before.groups.counts[key] !== after.groups.counts[key]) {
                     fresh[`group:${key}`] = true;
                 }

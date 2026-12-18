@@ -33,9 +33,6 @@
         </div>
         <p t-if="!this.data and !this.state.serverError" role="status" class="o_tp_att_loading">Đang tải danh sách…</p>
         <t t-elif="this.data">
-            <p t-if="!this.data.live_ok and this.state.group !== 'unknown'" class="o_tp_att_gd_warn" role="status">
-                <i class="oi me-1" data-icon="schedule" aria-hidden="true"/>Chưa nhận được dữ liệu mới từ nguồn chấm công; người chưa có lượt chấm được tính là Chưa xác định.
-            </p>
             <p class="o_tp_att_gd_count" role="status" aria-live="polite">
                 <t t-if="this.filtered">Đang hiển thị <b t-out="this.data.total"/> / <t t-out="this.data.group_total"/> nhân viên khớp bộ lọc</t>
                 <t t-else=""><b t-out="this.data.group_total"/> nhân viên <t t-out="this.groupLabel.toLowerCase()"/></t>

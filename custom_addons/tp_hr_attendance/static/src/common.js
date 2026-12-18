@@ -17,6 +17,8 @@ export const STATE_COLORS = {
 export const TOTAL_COLOR = "#2563EB";
 /** Dashboard groups of one classification day (ATTENDANCE-DASH-004); "unknown" is never folded into another one. */
 export const GROUP_ORDER = ["working", "done", "not_started", "unknown"];
+/** Groups displayed in Attendance Overview cards/donut/group dialog (excludes "not_started"). */
+export const OVERVIEW_GROUP_ORDER = ["working", "done", "unknown"];
 export const GROUP_COLORS = { working: "#16A34A", done: "#7C3AED", not_started: "#EA580C", unknown: "#94A3B8" };
 export function attendanceIssue(row) {
     if (row.state === "missing") {

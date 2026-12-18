@@ -1,7 +1,7 @@
 // ENTI-ATTENDANCE-002 / ATTENDANCE-DASH-004: "Tổng quan chấm công" — three group cards, Chart.js charts, a compact
 // newest-marks table. Scoped to .o_tp_att_ov (+ the group dialog .o_tp_att_gd); keeps the attendance tokens
 // (.o_tp_att) and the scroll containment of CHG-20261118-039.
-// Groups: #16A34A Đang làm · #7C3AED Đã về · #EA580C Chưa đi làm · #94A3B8 Chưa xác định. Others: #2563EB main.
+// Groups: #16A34A Đã check in · #7C3AED Đã check out · #94A3B8 Chưa có dữ liệu khuôn mặt. Others: #2563EB main.
 .o_tp_att_ov, .o_tp_att_gd {
     --ov-working: #16a34a; --ov-done: #7c3aed; --ov-idle: #ea580c; --ov-unknown: #94a3b8;
     --ov-head: #eef3fa; --ov-hover: #f1f6ff;
@@ -33,18 +33,18 @@
 .o_tp_att_ov_search input { width: 180px; }
 .o_tp_att_ov_range span { color: var(--att-muted); }
 
-// Group cards: one classification day, three equal cards, then the "not determined" note.
+// Group cards: one classification day, two equal-width cards ("Đã check in" & "Đã check out").
 .o_tp_att_ov_groups { margin-bottom: 14px; }
 .o_tp_att_ov_groups_info { display: flex; flex-wrap: wrap; gap: 4px 0; margin: 0 0 8px; font-size: 13px; color: var(--att-muted);
     > span + span::before { content: "·"; margin: 0 8px; color: #94a3b8; }
     b { color: var(--att-navy); font-weight: 600; font-variant-numeric: tabular-nums; } }
-.o_tp_att_ov_kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.o_tp_att_ov_kpis { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
 // Compact strip: icon + name over "Xem danh sách" on the left, the number on the right (one short row per card).
 .o_tp_att_ov_kpi {
     --kpi: var(--ov-main); --kpi-soft: #eaf1ff;
     position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "label value" "more value";
     align-items: center; gap: 2px 12px; min-width: 0; margin: 0;
-    padding: 9px 18px 9px 16px; text-align: left; color: var(--att-navy); background: var(--att-surface);
+    padding: 10px 20px 10px 18px; text-align: left; color: var(--att-navy); background: var(--att-surface);
     border: 1px solid var(--att-line); border-radius: 10px; box-shadow: var(--ov-card-shadow); overflow: hidden;
     &::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 4px; background: var(--kpi); }
     .o_label { grid-area: label; display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 14px; font-weight: 600; color: var(--att-navy);
@@ -55,7 +55,6 @@
         .oi { font-size: 15px; transition: transform 200ms ease; } }
     &.o_working { --kpi: var(--ov-working); --kpi-soft: #e8f7ee; }
     &.o_done { --kpi: var(--ov-done); --kpi-soft: #f1ebfe; }
-    &.o_not_started { --kpi: var(--ov-idle); --kpi-soft: #fff1e7; }
 }
 button.o_tp_att_ov_kpi {
     cursor: pointer; transition: box-shadow 200ms ease, transform 200ms ease, border-color 200ms ease, background-color 200ms ease;
@@ -65,8 +64,6 @@ button.o_tp_att_ov_kpi {
     &:focus-visible { outline: 3px solid color-mix(in srgb, var(--kpi) 45%, transparent); outline-offset: 2px; border-color: var(--kpi); }
     &:active { transform: translateY(0); box-shadow: var(--ov-card-shadow); }
 }
-.o_tp_att_ov_live_warn { margin: 10px 0 0; padding: 8px 12px; border-radius: 10px; font-size: 13px; color: #92400e; background: #fff7e6;
-    border: 1px solid #fde3b0; }
 .o_tp_att_ov_sync_banner, .o_tp_att_ov_auth_banner {
     display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 14px;
     margin-bottom: 12px; padding: 10px 14px; border-radius: 12px; font-size: 13.5px;
@@ -90,15 +87,6 @@ button.o_tp_att_ov_kpi {
     &.o_danger { background: #fdecec; color: #b91c1c; }
     &.o_neutral { background: #eef1f5; color: #475569; }
 }
-.o_tp_att_ov_unknown { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; width: 100%; margin-top: 10px; padding: 8px 12px;
-    text-align: left; font-size: 13px; color: #334155; background: #f4f6f9; border: 1px dashed #b6c0cd; border-radius: 10px; cursor: pointer;
-    transition: background-color 200ms ease, border-color 200ms ease;
-    > .oi { font-size: 18px; color: #64748b; }
-    > span:not(.o_more) { flex: 1 1 260px; min-width: 0; }
-    .o_more { display: inline-flex; align-items: center; font-weight: 600; color: #475569; }
-    &:hover { background: #eef2f7; border-color: #94a3b8; }
-    &:focus-visible { outline: 3px solid rgba(100, 116, 139, .4); outline-offset: 2px; }
-    &.o_fresh { animation: o_tp_att_ov_flash 1.6s ease-out; } }
 
 .o_tp_att_ov_grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 14px; margin-bottom: 14px; align-items: stretch; }
 .o_tp_att_ov_main { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
@@ -116,7 +104,7 @@ button.o_tp_att_ov_kpi {
 
 // Group donut and its clickable legend.
 .o_tp_att_ov_status { display: flex; flex-direction: column; }
-.o_tp_att_ov_donut_row { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: 12px 18px; }
+.o_tp_att_ov_donut_row { flex: 1; display: grid; grid-template-columns: minmax(170px, 0.9fr) minmax(0, 1.15fr); align-items: center; gap: 12px 18px; }
 .o_tp_att_ov_donut { position: relative; width: 100%; max-width: 260px; aspect-ratio: 1; min-width: 0; justify-self: center;
     > canvas { position: absolute; inset: 0; } }
 .o_tp_att_ov_donut_center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; pointer-events: none;
@@ -132,7 +120,7 @@ button.o_tp_att_ov_kpi {
     .o_name { min-width: 0; font-size: 13.5px; font-weight: 600; overflow-wrap: anywhere; }
     b { font-size: 16px; font-variant-numeric: tabular-nums; }
     small { min-width: 44px; text-align: right; font-size: 12px; color: var(--att-muted); font-variant-numeric: tabular-nums; }
-    .o_working { --dot: var(--ov-working); } .o_done { --dot: var(--ov-done); } .o_not_started { --dot: var(--ov-idle); } .o_unknown { --dot: var(--ov-unknown); } }
+    .o_working { --dot: var(--ov-working); } .o_done { --dot: var(--ov-done); } .o_unknown { --dot: var(--ov-unknown); } }
 
 // Newest marks: a compact table (Mã NV · Họ và tên · Thời gian · Địa điểm), sticky header, body scroll.
 .o_tp_att_ov_recent { display: flex; flex-direction: column; }
@@ -197,7 +185,6 @@ button.o_tp_att_ov_kpi {
         .o_tp_att_gd_search input { width: 260px; }
         select { min-width: 200px; max-width: 280px; } }
     .o_tp_att_gd_meta { margin: 0 0 4px auto; font-size: 12.5px; }
-    .o_tp_att_gd_warn { margin: 0; padding: 7px 12px; border-radius: 10px; font-size: 13px; color: #92400e; background: #fff7e6; }
     .o_tp_att_gd_count { margin: 0; font-size: 13px; color: var(--att-muted); b { color: var(--att-navy); } }
     .o_tp_att_gd_error { margin: 0; }
     .o_tp_att_gd_wrap { max-height: unquote("min(60vh, 560px)"); transition: opacity 200ms ease; &.o_busy { opacity: .55; } }
@@ -254,9 +241,9 @@ button.o_tp_att_ov_kpi {
     .o_tp_att_ov_chart { height: 260px; }
     .o_tp_att_ov_recent_wrap { max-height: 380px; }
 }
-// Narrow: the three compact cards stack as rows.
+// Narrow: the two compact cards stack as rows.
 @container tpov (max-width: 539.98px) {
-    .o_tp_att_ov_kpis { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+    .o_tp_att_ov_kpis { grid-template-columns: minmax(0, 1fr); gap: 8px; }
     .o_tp_att_ov_donut_row { grid-template-columns: minmax(0, 1fr); }
     .o_tp_att_ov_donut { max-width: 220px; }
     .o_tp_att_ov_groups_info { gap: 2px 12px; > span + span::before { display: none; } }
@@ -272,7 +259,7 @@ button.o_tp_att_ov_kpi {
     .o_tp_att_gd .o_tp_att_gd_wrap { max-height: none; }
 }
 @media (prefers-reduced-motion: reduce) {
-    .o_tp_att_ov_kpi.o_fresh, .o_tp_att_ov_recent_table tr.o_fresh, .o_tp_att_ov_unknown.o_fresh,
+    .o_tp_att_ov_kpi.o_fresh, .o_tp_att_ov_recent_table tr.o_fresh,
     .o_tp_att_gd_table, .o_tp_att_gd_table tr.o_fresh { animation: none !important; }
     button.o_tp_att_ov_kpi, button.o_tp_att_ov_kpi:hover, button.o_tp_att_ov_kpi .o_more .oi { transform: none !important; transition: none; }
     .o_tp_att_ov_kpi.o_fresh, .o_tp_att_ov_recent_table tr.o_fresh, .o_tp_att_gd_table tr.o_fresh { box-shadow: inset 0 0 0 2px #facc15; }
