@@ -21,7 +21,7 @@ import { parseSafeMarkdownBlocks } from "./ai_markdown";
 import { clampPosition, dockGap, exceedsDragThreshold, fabSize, tipSide } from "./ai_launcher_geometry";
 
 export const TP_LOGO_MARK = "/tp_web_home/static/img/brand/tp_logo_mark.png";
-export const TP_ASSISTANT_MASCOT_VER = "20261218b";
+export const TP_ASSISTANT_MASCOT_VER = "20261218c";
 export const TP_ASSISTANT_MASCOT = {
     webp128: `/tp_enterprise_ops/static/img/tpd_assistant_mascot_128.webp?v=${TP_ASSISTANT_MASCOT_VER}`,
     webp256: `/tp_enterprise_ops/static/img/tpd_assistant_mascot_256.webp?v=${TP_ASSISTANT_MASCOT_VER}`,

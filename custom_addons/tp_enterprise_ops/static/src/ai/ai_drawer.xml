@@ -16,29 +16,26 @@
             />
         </picture>
         <svg t-else="" class="tp-ai-mascot-svg" viewBox="0 0 64 64" fill="none" aria-hidden="true">
-            <!-- Style-matched lively TPD Holding logo mascot fallback (arms, legs, headset & smile) -->
+            <!-- Style-matched lively TPD Holding logo mascot fallback (waving + hand on hip + navy sneakers) -->
             <!-- Arms -->
-            <path d="M21 31c-4.5-1.2-7.5-3.8-9.5-7.2" stroke="#17324D" stroke-width="3.2" stroke-linecap="round"/>
-            <circle cx="10.8" cy="22.4" r="3.4" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1"/>
-            <path d="M44 30.5c4.2 0.2 7.2-0.8 9.2-2.8" stroke="#17324D" stroke-width="3.2" stroke-linecap="round"/>
-            <circle cx="54.2" cy="26.5" r="3.2" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1"/>
-            <!-- Legs & sneakers -->
-            <path d="M25.5 47.5l-1.5 8.5" stroke="#17324D" stroke-width="3.2" stroke-linecap="round"/>
-            <path d="M38.5 47.5l2 7.5" stroke="#17324D" stroke-width="3.2" stroke-linecap="round"/>
-            <rect x="19" y="54.5" width="8.5" height="4.4" rx="2.2" fill="#0092DD" stroke="#FFFFFF" stroke-width="0.8"/>
-            <rect x="38.5" y="53.8" width="8.5" height="4.4" rx="2.2" fill="#0092DD" stroke="#FFFFFF" stroke-width="0.8"/>
+            <path d="M21 31c-4.8-1.4-7.8-4.2-9.8-7.6" stroke="#9CCCF0" stroke-width="3.4" stroke-linecap="round"/>
+            <circle cx="10.4" cy="22.0" r="3.6" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1"/>
+            <path d="M43.5 29.5c4.8 0.4 7.4 3.4 6.6 8.2" stroke="#9CCCF0" stroke-width="3.4" stroke-linecap="round"/>
+            <circle cx="49.8" cy="38.6" r="3.3" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1"/>
+            <!-- Legs & navy-white sneakers -->
+            <path d="M28 47.5l-1.8 8.2" stroke="#9CCCF0" stroke-width="3.4" stroke-linecap="round"/>
+            <path d="M36.5 47.5l1.2 8.2" stroke="#9CCCF0" stroke-width="3.4" stroke-linecap="round"/>
+            <rect x="20.5" y="54.2" width="8.8" height="4.6" rx="2.3" fill="#17324D" stroke="#FFFFFF" stroke-width="0.9"/>
+            <rect x="35.2" y="54.5" width="8.8" height="4.6" rx="2.3" fill="#17324D" stroke="#FFFFFF" stroke-width="0.9"/>
             <!-- Iconic TPD triangle body (with upper-left pill cutout & lower-right curve cutout) -->
             <path d="M32 7L22 24h11a3 3 0 0 1 0 6H20L10 48h14.5l7.5-12.5a8.5 8.5 0 0 1 11.2-3.2L32 7z" fill="#0092DD"/>
             <path d="M35.5 38.5a6.8 6.8 0 0 0 9.8-3.8L54 48H28.5l7-9.5z" fill="#0092DD"/>
-            <!-- Wireless assistant headset -->
-            <path d="M36.5 14.5c3.2 1.2 4.6 4.4 3.4 7.4-.6 1.5-2 2.4-3.8 2.6" stroke="#17324D" stroke-width="1.5" stroke-linecap="round"/>
-            <circle cx="39.8" cy="18.2" r="2.1" fill="#FFFFFF" stroke="#17324D" stroke-width="1"/>
             <!-- Expressive eyes & cheerful smile -->
-            <circle cx="29.4" cy="18.2" r="2.3" fill="#FFFFFF"/>
-            <circle cx="34.8" cy="18.2" r="2.3" fill="#FFFFFF"/>
-            <circle cx="29.6" cy="18.4" r="1.25" fill="#17324D"/>
-            <circle cx="35.0" cy="18.4" r="1.25" fill="#17324D"/>
-            <path d="M29.6 22c1.4 1.6 3.8 1.6 5.2 0" stroke="#17324D" stroke-width="1.4" stroke-linecap="round"/>
+            <circle cx="29.4" cy="18.2" r="2.4" fill="#FFFFFF"/>
+            <circle cx="34.8" cy="18.2" r="2.4" fill="#FFFFFF"/>
+            <circle cx="29.6" cy="18.4" r="1.3" fill="#17324D"/>
+            <circle cx="35.0" cy="18.4" r="1.3" fill="#17324D"/>
+            <path d="M29.6 22.1c1.4 1.6 3.8 1.6 5.2 0" stroke="#17324D" stroke-width="1.4" stroke-linecap="round"/>
         </svg>
     </t>
 
