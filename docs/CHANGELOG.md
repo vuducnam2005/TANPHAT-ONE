@@ -1,5 +1,10 @@
 # TPD Holding — Nhật ký thay đổi
 
+## CHG-20261218-005 — 2026-12-18 — Sửa cuộn dọc, thêm ảnh nhân viên cạnh tên & nhóm theo phòng ban cho tab “Dữ liệu khuôn mặt” (`tp_hr_attendance 20.0.6.0.1`) — DEV `5e04d997` & Production `rel-20261218-006 / 7ef31f9d`
+
+- **Phạm vi:** Gỡ lớp `o_tp_att_admin` gây nén chiều cao trên `.o_tp_att_face` và chuyển sang `display: block; height: 100%; overflow-y: auto;` + `.o_tp_face_table_card { overflow: visible; }` để cuộn dọc bình thường; thêm ảnh đại diện tròn `34×34px` (`/web/image/hr.employee.public/<id>/avatar_128`, kèm monogram dự phòng, giữ tách biệt với kho ảnh sinh trắc) ngay cạnh tên nhân viên; sắp xếp & phân nhóm theo phòng ban đúng chuẩn **Danh sách nhân viên** (`hr.department.tp_sequence`, `hr.employee.sequence`, thanh tiêu đề nhóm màu `#cbf3f7` thu gọn/mở rộng, mặc định 100 dòng/trang) và giữ nút thao tác 1 dòng gọn trên `1440×900`.
+- **Kiểm thử & Production (`https://tpdholding.vn`, `rel-20261218-006 / 7ef31f9d`, `USER-STANDING-20261208-TPD-AUTO`):** Static PASS; Odoo `tp_face_data` `6/6 PASS`; DEV Playwright Chrome 2 vai trò (`admin`, `dongtp`) `ok: true` (cuộn chuột thật `scrollTop=1200`, cuối trang `7351px`, `41/41` ảnh tải thành công `0` ảnh vỡ, đủ 10 phòng ban từ `Ban Giám đốc` → `XN22.12`, thu gọn/mở rộng đạt, `0` lỗi console/page, `0px` tràn ngang mobile); backup `C:\TANPHAT-backups\prod-env\20261218T173913` (`11,056,406` B, SHA-256 `2E928786…872933`); `-u tp_hr_attendance` (`13.13s`, `0` lỗi), `/web/health` `200`, `/dang-nhap` `200`, giữ nguyên `48/48` khuôn mặt trên máy thật (`38 confirmed`, `1 unregistered`), `tp-device-gateway`/`tp-9router`/`tp-postgres`/laptop `9router` (`200`) không bị ảnh hưởng.
+
 ## CHG-20261218-004 — 2026-12-18 — Thay thế hoàn toàn ENTI bằng TPD, hàng đợi lệnh hai chiều & Tab “Dữ liệu khuôn mặt” (`tp_hr_attendance 20.0.6.0.0`, `tp-device-gateway:rel-20261218-005`) — DEV & Production `rel-20261218-005 / 1f22cb8a`
 
 - **Phạm vi:**

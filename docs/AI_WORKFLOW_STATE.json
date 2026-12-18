@@ -1,13 +1,13 @@
 {
   "schema_version": 1,
   "scope_version": 1,
-  "updated_at": "2026-12-18T10:21:28.367271+00:00",
-  "last_change_id": "CHG-20261218-004",
-  "code_digest": "73c19e277a7c4e677d820ae47c1c552b4218b05311fd35c916405a5aa1d378de",
+  "updated_at": "2026-12-18T10:48:13.579359+00:00",
+  "last_change_id": "CHG-20261218-005",
+  "code_digest": "71bb12b2d9adf0eec1c2d00f885c41e8a833b7f9d5bc9978da3f14a937318e97",
   "code_file_count": 1113,
   "documentation": {
-    "docs/PROJECT_STATUS.md": "7561ef5c55be9e86707de1b79499d839420666a9215c3426779c19d4b9d79eaa",
-    "docs/CHANGELOG.md": "84b7eb5760bee38879ac7613e18483098e3bdad3694aeaeac3a8c2b74d1fe746",
+    "docs/PROJECT_STATUS.md": "2a3f399b209a1959eb4ffbd91aca589e26173ac1d7a06e82b302c3ce8a2f84ae",
+    "docs/CHANGELOG.md": "5668dd4c71883fa9fdf35ac2e82802aae2ef9d6037c236fb029a8f52a5ae01a6",
     "AGENTS.md": "eb518037e41db38cc7925b0ed2123f4539f36714bfd1f7a93fa1dd9a82b32124",
     "README_TANPHAT.md": "405fa341eb32b5cfa3d590f5ba8c68dc181026c7cfc2a851dbfd37fb27bc9bf2",
     "docs/AI_CHANGE_WORKFLOW.md": "4ddfe38288530a0998e9e298d567046a8365281eb59d3c5f0cb7573d3949992d",
@@ -20,6 +20,6 @@
     "docs/architecture/TP_PRODUCT_NAMING.md": "fee6aa742efdf781e2aa78ae3110630aac25b36e179b650dbe330e0577636e5c"
   },
   "reported_checks": [
-    "Gateway unittest 13/13 PASS; Odoo tp_tanphat_test 42/42 PASS; DEV Simulator E2E PASS; DEV Playwright 4 roles ok:true (0 console/page errors); SenseFace 7B PIN=99901 empirical capability + Prod rel-20261218-005 live 39/39 read-back (38 confirmed, 1 unregistered, 48/48 existing faces preserved, ENTI stopped)"
+    "Static PASS; Odoo tp_face_data 6/6 PASS; DEV Playwright 2 roles (admin/dongtp) ok:true (mouse.wheel scrollTop=1200/7351, 41/41 avatars loaded 0 broken, 10 dept groups in Danh sách nhân viên order, 0 console/page errors, 0px mobile overflow); Prod rel-20261218-006 health=200 ODOO_ERRS=0 48/48 faces preserved"
   ]
 }
