@@ -73,9 +73,9 @@
     border-radius: 50%;
     overflow: hidden;
     display: flex;
-    align-items: flex-end;
+    align-items: center;
     justify-content: center;
-    padding: 2px 2px 0;
+    padding: 3px;
     pointer-events: none;
 }
 
@@ -210,10 +210,10 @@
     border: 1.5px solid #9cccf0;
     background: radial-gradient(circle at 50% 24%, #ffffff 0%, #ebf5ff 70%, #d5ebff 100%);
     display: inline-flex;
-    align-items: flex-end;
+    align-items: center;
     justify-content: center;
     overflow: hidden;
-    padding: 2px 2px 0;
+    padding: 2px;
     box-shadow: 0 3px 10px rgba(0, 146, 221, 0.18);
     flex-shrink: 0;
 }
@@ -501,10 +501,10 @@
     background: radial-gradient(circle at 50% 24%, #ffffff 0%, #ebf5ff 68%, #d5ebff 100%);
     border: 2px solid #9cccf0;
     display: inline-flex;
-    align-items: flex-end;
+    align-items: center;
     justify-content: center;
     overflow: hidden;
-    padding: 3px 3px 0;
+    padding: 4px;
     box-shadow: 0 10px 24px -8px rgba(0, 146, 221, 0.34);
 }
 
@@ -627,16 +627,16 @@
 }
 
 .tp-ai-msg-avatar {
-    width: 22px;
-    height: 22px;
+    width: 24px;
+    height: 24px;
     border-radius: 50%;
     border: 1px solid #b5d8f4;
     background: radial-gradient(circle at 50% 24%, #ffffff 0%, #ebf5ff 75%, #d5ebff 100%);
     display: inline-flex;
-    align-items: flex-end;
+    align-items: center;
     justify-content: center;
     overflow: hidden;
-    padding: 1px 1px 0;
+    padding: 1.5px;
     flex-shrink: 0;
 }
 
