@@ -11,22 +11,21 @@
     <menuitem id="menu_mine" name="Công của tôi" parent="menu_group_attendance" action="action_mine" sequence="30" groups="base.group_user"/>
     <!-- Reachable from "Công của tôi". -->
     <menuitem id="menu_my_requests" name="Yêu cầu của tôi" parent="menu_group_attendance" action="action_my_requests" sequence="40" groups="base.group_user" active="False"/>
+    <!-- Visible to ALL THREE admin tiers (Admin tối cao, Admin hệ thống, Admin phân quyền); attendance_menu.py gates by can_manage_face_data. -->
+    <menuitem id="menu_face_data" name="Dữ liệu khuôn mặt" parent="menu_group_attendance" action="action_face_data" sequence="50"
+              groups="base.group_system"/>
 
-    <!-- Admin hệ thống (Original Admin) sees every management and configuration entry on the sidebar; attendance_menu.py hides Admin-only entries from other roles. -->
+    <!-- System Admin / Supreme Admin sees full technical management entries; attendance_menu.py hides System-Admin-only entries from other roles. -->
     <menuitem id="menu_group_attendance_admin" name="Quản trị chấm công" parent="menu_root" sequence="85"
               groups="hr.group_hr_manager,base.group_system"/>
     <menuitem id="menu_sources" name="Tổng quan quản trị" parent="menu_group_attendance_admin" action="action_sources" sequence="10"
               groups="hr.group_hr_manager,base.group_system"/>
     <menuitem id="menu_review" name="Xử lý điều chỉnh" parent="menu_group_attendance_admin" action="action_review" sequence="20"
               groups="hr.group_hr_manager,base.group_system"/>
-    <menuitem id="menu_admin_enti_images" name="Ảnh hồ sơ" parent="menu_group_attendance_admin" action="action_enti_employee_images" sequence="50"
-              groups="hr.group_hr_manager,base.group_system"/>
     <menuitem id="menu_admin_events" name="Sự kiện thô máy chấm công" parent="menu_group_attendance_admin" action="action_events" sequence="60"
               groups="hr.group_hr_manager,base.group_system"/>
 
     <menuitem id="menu_group_attendance_config" name="Cấu hình chấm công" parent="menu_root" sequence="95"
-              groups="hr.group_hr_manager,base.group_system"/>
-    <menuitem id="menu_enti_config" name="Kết nối chấm công" parent="menu_group_attendance_config" action="action_enti_config" sequence="10"
               groups="hr.group_hr_manager,base.group_system"/>
     <menuitem id="menu_admin_source_records" name="Nguồn API máy chấm công" parent="menu_group_attendance_config" action="action_source_records" sequence="30"
               groups="hr.group_hr_manager,base.group_system"/>

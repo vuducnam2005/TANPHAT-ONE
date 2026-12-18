@@ -23,15 +23,19 @@ rule_att_event_company,Attendance device events company,tp.hr.attendance.event,,
 access_att_enti_day_manager,Attendance ENTI days HR manager,tp.hr.attendance.enti.day,hr.group_hr_manager,r,
 access_att_enti_day_admin,Attendance ENTI days Admin,tp.hr.attendance.enti.day,base.group_system,r,
 rule_att_enti_day_company,Attendance ENTI days company,tp.hr.attendance.enti.day,,crud,"[('company_id', 'in', company_ids)]"
-access_att_enti_wizard_manager,Attendance ENTI config wizard HR manager,tp.hr.attendance.enti.config.wizard,hr.group_hr_manager,crud,
-access_att_enti_wizard_admin,Attendance ENTI config wizard Admin,tp.hr.attendance.enti.config.wizard,base.group_system,crud,
-rule_att_enti_wizard_own,Attendance ENTI config wizard own,tp.hr.attendance.enti.config.wizard,,crud,"[('create_uid', '=', user.id)]"
-access_att_enti_img_manager,Attendance ENTI employee images HR manager,tp.hr.attendance.enti.employee.image,hr.group_hr_manager,r,
-access_att_enti_img_admin,Attendance ENTI employee images Admin,tp.hr.attendance.enti.employee.image,base.group_system,r,
-rule_att_enti_img_company,Attendance ENTI employee images company,tp.hr.attendance.enti.employee.image,,crud,"[('company_id', 'in', company_ids)]"
+access_att_enti_img_manager,Attendance historical ENTI images HR manager,tp.hr.attendance.enti.employee.image,hr.group_hr_manager,r,
+access_att_enti_img_admin,Attendance historical ENTI images Admin,tp.hr.attendance.enti.employee.image,base.group_system,r,
+rule_att_enti_img_company,Attendance historical ENTI images company,tp.hr.attendance.enti.employee.image,,crud,"[('company_id', 'in', company_ids)]"
 access_att_source_code_admin,Attendance device codes Admin,tp.hr.attendance.source.code,base.group_system,crud,
 access_att_event_admin,Attendance device events Admin read,tp.hr.attendance.event,base.group_system,r,
 access_att_gateway_audit_admin,Attendance gateway audit Admin read,tp.hr.attendance.gateway.audit,base.group_system,r,
 rule_att_gateway_audit_company,Attendance gateway audit company,tp.hr.attendance.gateway.audit,,crud,"[('company_id', 'in', company_ids)]"
 access_att_sheet_override_user,Attendance sheet overrides read,tp.hr.attendance.sheet.override,base.group_user,r,
 rule_att_sheet_override_company,Attendance sheet overrides company,tp.hr.attendance.sheet.override,,crud,"[('company_id', 'in', company_ids)]"
+access_att_face_profile_admin,Attendance face profiles 3-tier Admin read,tp.hr.attendance.face.profile,base.group_system,r,
+rule_att_face_profile_company,Attendance face profiles company,tp.hr.attendance.face.profile,,crud,"[('company_id', 'in', company_ids)]"
+access_att_face_task_admin,Attendance face tasks 3-tier Admin read,tp.hr.attendance.face.task,base.group_system,r,
+rule_att_face_task_company,Attendance face tasks company,tp.hr.attendance.face.task,,crud,"[('company_id', 'in', company_ids)]"
+access_att_face_audit_admin,Attendance face audit 3-tier Admin read,tp.hr.attendance.face.audit,base.group_system,r,
+rule_att_face_audit_company,Attendance face audit company,tp.hr.attendance.face.audit,,crud,"[('company_id', 'in', company_ids)]"
+rule_att_face_blob_company,Attendance face blob vault company,tp.hr.attendance.face.blob,,crud,"[('company_id', 'in', company_ids)]"

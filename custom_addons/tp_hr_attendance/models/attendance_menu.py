@@ -1,17 +1,24 @@
-"""Menu visibility for HR-ATTENDANCE-001: processing entries follow the real capability, not a job title."""
+"""Menu visibility for HR-ATTENDANCE-001: processing entries follow real backend capabilities."""
 from odoo import models
 
-from .attendance_common import HR_MANAGER, is_correction_admin, is_original_admin
+from .attendance_common import (
+    HR_MANAGER,
+    can_manage_face_data,
+    is_correction_admin,
+    is_original_admin,
+)
 
-# Management and configuration menus shown in full to Original Admin (nothing hidden),
-# while keeping them off the sidebar for other roles.
+# Technical / gateway administration menus reserved strictly to System Admin / Supreme Admin.
 ORIGINAL_ADMIN_ONLY_MENUS = (
     'tp_hr_attendance.menu_sources',
-    'tp_hr_attendance.menu_enti_config',
-    'tp_hr_attendance.menu_admin_enti_images',
     'tp_hr_attendance.menu_admin_events',
     'tp_hr_attendance.menu_admin_source_records',
     'tp_hr_attendance.menu_admin_rules',
+)
+
+# Face Data tab is visible to ALL THREE admin tiers: Supreme Admin, System Admin, and Delegated/Granted Admin.
+FACE_ADMIN_MENUS = (
+    'tp_hr_attendance.menu_face_data',
 )
 
 ADMIN_FOLDERS = (
@@ -19,8 +26,6 @@ ADMIN_FOLDERS = (
     'tp_hr_attendance.menu_group_attendance_config',
 )
 
-# menu xmlid -> capability for non-Original-Admin users; actions still check rights.
-# "review" = the correction queue: only admins approve (Original + live delegated, CHG-20261119-012).
 GATED = {
     'tp_hr_attendance.menu_review': 'review',
 }
@@ -33,6 +38,14 @@ class IrUiMenuAttendance(models.Model):
         ids = set(super()._visible_menu_ids(debug))
         companies = self.env.companies or self.env.user.company_ids
         orig_admin = any(is_original_admin(self.env, company) for company in companies)
+        face_admin = any(can_manage_face_data(self.env, company) for company in companies)
+
+        if not face_admin:
+            for xmlid in FACE_ADMIN_MENUS:
+                menu = self.env.ref(xmlid, raise_if_not_found=False)
+                if menu:
+                    ids.discard(menu.id)
+
         if not orig_admin:
             for xmlid in ORIGINAL_ADMIN_ONLY_MENUS:
                 menu = self.env.ref(xmlid, raise_if_not_found=False)
@@ -45,7 +58,7 @@ class IrUiMenuAttendance(models.Model):
                     continue
                 if not any(is_correction_admin(self.env, company) for company in companies):
                     ids.discard(menu.id)
-        # Empty admin/config folders disappear when gating leaves them without a visible child.
+
         for folder_xmlid in ADMIN_FOLDERS:
             folder = self.env.ref(folder_xmlid, raise_if_not_found=False)
             if folder and folder.id in ids:

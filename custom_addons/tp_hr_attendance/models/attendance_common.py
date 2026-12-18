@@ -93,20 +93,100 @@ def _delegation_ready(env):
 
 
 def _is_correction_admin_user(user, company):
-    """Original Admin, or a delegated Full Admin whose grant is live in ``company`` (DEC-053/054/061).
+    """Original/System Admin, or a delegated Full Admin whose grant is live in ``company`` (DEC-053/054/061/076).
 
     Delegated Full Admins hold every admin right except granting/revoking admin rights, so they
-    handle attendance corrections like the Original Admin. The grant is read from the delegation
+    handle attendance corrections like System Admins. The grant is read from the delegation
     ledger itself (SQL, no session-company dependency) so a revoke takes effect immediately.
     """
     user = user.sudo().with_context(active_test=False)
-    if not user.active or user.share or not user.has_group('base.group_system'):
+    if not user.active or user.share or getattr(user, 'tp_hr_locked', False) or not user.has_group('base.group_system'):
         return False
     if company is not None and company not in user.company_ids:
         return False
     if user._tp_is_original_admin(company=company):
         return True
     return bool(company is not None and company.ids and user._tp_has_live_admin_grant(company=company))
+
+
+def admin_tier(env, company=None, lock=False):
+    """Authoritative 3-tier admin classification for attendance capabilities.
+
+    Returns one of: ``'supreme_admin'``, ``'system_admin'``, ``'admin'``, or ``'user'``.
+    """
+    target_company = company or env.company
+    if not target_company or target_company not in env.companies or not _delegation_ready(env):
+        return 'user'
+    if lock and not env.cr.readonly:
+        env.user.sudo()._tp_admin_lock()
+    user = env.user.sudo().with_context(active_test=False)
+    if not user.active or user.share or getattr(user, 'tp_hr_locked', False) or not user.has_group('base.group_system'):
+        return 'user'
+    if target_company not in user.company_ids:
+        return 'user'
+    if hasattr(user, '_tp_admin_tier'):
+        return user._tp_admin_tier(company=target_company, lock=lock)
+    if user._tp_is_original_admin(company=target_company):
+        return 'system_admin'
+    if user._tp_has_live_admin_grant(company=target_company):
+        return 'admin'
+    return 'user'
+
+
+def can_manage_face_data(env, company=None, lock=False):
+    """True for all three TPD admin tiers: Admin tối cao, Admin hệ thống, and Admin phân quyền.
+
+    Regular employees (and non-admin HR users) ALWAYS receive False.
+    """
+    if env.su:
+        return True
+    return admin_tier(env, company=company, lock=lock) in ('supreme_admin', 'system_admin', 'admin')
+
+
+def require_face_admin(env, company=None, message=None):
+    """Backend gate enforcing 3-tier admin capability for Face Data operations."""
+    if not can_manage_face_data(env, company=company, lock=True):
+        raise AccessError(
+            message or env._(
+                'Chỉ Admin tối cao, Admin hệ thống hoặc Admin phân quyền mới được quản lý dữ liệu khuôn mặt trên máy chấm công.'
+            ),
+        )
+
+
+def can_manage_face_target(env, employee, allow_self=True):
+    """Preserve DEC-062 / DEC-076 admin account protection on face management mutations.
+
+    - Admin tối cao: can manage everyone.
+    - Admin hệ thống: can manage everyone except Admin tối cao.
+    - Admin phân quyền: can manage all non-admin employees (and own face if ``allow_self``),
+      never Supreme Admin, System Admin, or another Granted Admin.
+    """
+    if env.su:
+        return True
+    if not employee:
+        return False
+    emp = employee.sudo().with_context(active_test=False)
+    company = emp.company_id or env.company
+    if not can_manage_face_data(env, company=company, lock=False):
+        return False
+    target_user = emp.user_id.sudo().with_context(active_test=False)
+    if not target_user:
+        return True
+    if hasattr(target_user, '_tp_can_manage_account_target'):
+        return bool(target_user.with_env(env)._tp_can_manage_account_target(allow_self=allow_self))
+    return True
+
+
+def require_face_target_access(env, employee, allow_self=True):
+    """Raise AccessError if caller cannot manage ``employee``'s face data under DEC-062/DEC-076."""
+    require_face_admin(env, company=(employee.sudo().with_context(active_test=False).company_id if employee else env.company))
+    if employee and not can_manage_face_target(env, employee, allow_self=allow_self):
+        raise AccessError(
+            env._(
+                'Tài khoản quản trị này được bảo vệ theo chính sách phân quyền hiện hành; '
+                'bạn không có quyền thay đổi hoặc truy cập dữ liệu khuôn mặt của tài khoản này.'
+            ),
+        )
 
 
 def correction_admins(env, company=None):

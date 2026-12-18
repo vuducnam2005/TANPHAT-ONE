@@ -23,6 +23,7 @@ const ATT_LEAF_ICONS = {
     "tp_hr_attendance.menu_board": "table_view",
     "tp_hr_attendance.menu_mine": "event_available",
     "tp_request.menu_att_requests_hub": "fact_check",
+    "tp_hr_attendance.menu_face_data": "face",
 };
 
 const ACTION_TO_LEAF_XMLIDS = {
@@ -35,20 +36,19 @@ const ACTION_TO_LEAF_XMLIDS = {
     "tp_request.action_att_req_mine": ["tp_request.menu_att_requests_hub"],
     "tp_request.action_att_req_to_approve": ["tp_request.menu_att_requests_hub"],
     "tp_request.action_att_req_processed": ["tp_request.menu_att_requests_hub"],
+    "tp_hr_attendance.action_face_data": ["tp_hr_attendance.menu_face_data"],
     "tp_hr_attendance.action_sources": ["tp_hr_attendance.menu_sources"],
-    "tp_hr_attendance.action_enti_employee_images": ["tp_hr_attendance.menu_admin_enti_images", "tp_hr_attendance.menu_sources"],
     "tp_hr_attendance.action_events": ["tp_hr_attendance.menu_admin_events", "tp_hr_attendance.menu_sources"],
     "tp_hr_attendance.action_rules": ["tp_hr_attendance.menu_admin_rules", "tp_hr_attendance.menu_sources"],
     "tp_hr_attendance.action_source_records": ["tp_hr_attendance.menu_admin_source_records", "tp_hr_attendance.menu_sources"],
-    "tp_hr_attendance.action_enti_config": ["tp_hr_attendance.menu_enti_config"],
     "tp_hr_attendance.action_review": ["tp_hr_attendance.menu_review"],
 };
 
 const MODEL_TO_LEAF_XMLIDS = {
     "tp.hr.attendance.day": ["tp_hr_attendance.menu_dashboard"],
     "tp.hr.attendance.correction": ["tp_hr_attendance.menu_review", "tp_hr_attendance.menu_mine"],
-    "tp.hr.attendance.enti.employee.image": ["tp_hr_attendance.menu_admin_enti_images", "tp_hr_attendance.menu_sources"],
-    "tp.hr.attendance.enti.config.wizard": ["tp_hr_attendance.menu_enti_config"],
+    "tp.hr.attendance.face.profile": ["tp_hr_attendance.menu_face_data"],
+    "tp.hr.attendance.face.task": ["tp_hr_attendance.menu_face_data"],
     "tp.hr.attendance.source": ["tp_hr_attendance.menu_admin_source_records", "tp_hr_attendance.menu_sources"],
     "tp.hr.attendance.event": ["tp_hr_attendance.menu_admin_events", "tp_hr_attendance.menu_sources"],
     "tp.hr.attendance.rule": ["tp_hr_attendance.menu_admin_rules", "tp_hr_attendance.menu_sources"],

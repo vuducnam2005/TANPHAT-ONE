@@ -91,7 +91,7 @@ class TestAttendanceAccess(AttendanceCase):
         board = self.env.ref('tp_hr_attendance.menu_board').id
         review = self.env.ref('tp_hr_attendance.menu_review').id
         admin_only_xmlids = (
-            'menu_sources', 'menu_enti_config', 'menu_admin_enti_images', 'menu_admin_events',
+            'menu_sources', 'menu_admin_events',
             'menu_admin_source_records', 'menu_admin_rules',
         )
         admin_only_menus = [self.env.ref(f'tp_hr_attendance.{xmlid}') for xmlid in admin_only_xmlids]
@@ -146,7 +146,7 @@ class TestAttendanceAccess(AttendanceCase):
             'action_days': 'cham-cong-ngay-cong',
             'action_source_records': 'cham-cong-ban-ghi-nguon',
             'action_events': 'cham-cong-su-kien-cham-cong',
-            'action_enti_employee_images': 'cham-cong-anh-ho-so',
+            'action_face_data': 'cham-cong-du-lieu-khuon-mat',
         }
         for xmlid, slug in expected_paths.items():
             self.assertEqual(self.env.ref(f'tp_hr_attendance.{xmlid}').path, slug, xmlid)

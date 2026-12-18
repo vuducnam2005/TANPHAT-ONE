@@ -134,10 +134,11 @@ export const NAV_GROUPS = [
                     "tp_hr_attendance.menu_mine",
                     "tp_hr_attendance.menu_board",
                     "tp_request.menu_att_requests_hub",
+                    "tp_hr_attendance.menu_face_data",
                 ],
                 labels: { "tp_request.menu_att_requests_hub": "Yêu cầu chấm công" },
                 alwaysCollapsible: true,
-                aliases: "cham cong bang cong cong cua toi enti yeu cau cham cong",
+                aliases: "cham cong bang cong cong cua toi du lieu khuon mat may cham cong yeu cau cham cong",
             },
         ],
         detailPages: [

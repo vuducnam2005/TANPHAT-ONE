@@ -60,7 +60,7 @@ class TestAttendancePrune(AttendanceCase):
         for xmlid in REMOVED_XMLIDS:
             self.assertFalse(self.env.ref(f'tp_hr_attendance.{xmlid}', raise_if_not_found=False), xmlid)
         cron = self.env.ref('tp_hr_attendance.ir_cron_enti_attendance_sync')
-        self.assertTrue(cron.active)
+        self.assertFalse(cron.active)
 
     def test_old_urls_land_on_the_overview(self):
         from odoo.addons.tp_branding.brand_urls import canonical_app_path
@@ -70,7 +70,9 @@ class TestAttendancePrune(AttendanceCase):
                     '/app/cham-cong/lich-su-nguon', '/app/cham-cong/doi-chieu-nhan-vien', '/app/cham-cong/ma-may',
                     '/app/cham-cong/phan-cong', '/app/nhan-su/cham-cong/chot-ky', '/app/bang-cong-theo-file'):
             self.assertEqual(canonical_app_path(old), '/app/cham-cong/tong-quan', old)
-        self.assertEqual(canonical_app_path('/app/cham-cong-anh-enti'), '/app/cham-cong/dong-bo-anh')
+        self.assertEqual(canonical_app_path('/app/cham-cong-anh-enti'), '/app/cham-cong/du-lieu-khuon-mat')
+        self.assertEqual(canonical_app_path('/app/cham-cong/cau-hinh'), '/app/cham-cong/quan-tri')
+        self.assertEqual(canonical_app_path('/app/cham-cong/du-lieu-khuon-mat'), '/app/cham-cong/du-lieu-khuon-mat')
 
     def test_no_new_rights_for_plain_accounts(self):
         """Former officer capabilities live only in HR manager / admin checks; a plain account gets nothing."""

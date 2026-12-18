@@ -7,32 +7,7 @@ from odoo.exceptions import AccessError
 from odoo.tests import tagged
 
 from .common import AttendanceCase
-from odoo.addons.tp_hr_attendance.models import enti_sync as enti_sync_module
 from odoo.addons.tp_hr_attendance.models.attendance_common import DEFAULT_TZ, internal
-
-
-class _FakeEnti:
-    def __init__(self, rows):
-        self.rows = rows
-
-    def get_employees(self):
-        return [{k: r[k] for k in ('keyNV', 'maNV', 'tenNV', 'tenBP')} for r in self.rows]
-
-    def get_attendance(self, start_date, end_date):
-        return {'data': list(self.rows), 'total': len(self.rows), 'pages': 1}
-
-
-def _enti_row(key, name, days, code=''):
-    row = {'keyNV': key, 'maNV': code, 'tenNV': name, 'tenBP': 'Synthetic Dept'}
-    for slot, (work_date, clock_in, clock_out, late) in enumerate(days, 1):
-        row[f'day{slot}'] = {
-            'ngay': f'{work_date.isoformat()}T00:00:00',
-            'vaoDau': clock_in,
-            'raCuoi': clock_out,
-            'diMuon': late,
-            'congLam': 1 if clock_in and clock_out else 0,
-        }
-    return row
 
 
 @tagged('post_install', '-at_install', 'tp_att_rollover')
@@ -40,36 +15,25 @@ class TestOverviewRollover(AttendanceCase):
     def setUp(self):
         super().setUp()
         self.source = internal(self.env['tp.hr.attendance.source']).create({
-            'name': 'Synthetic ENTI Rollover',
-            'namespace': 'synthetic-enti-rollover',
-            'kind': 'enti_api',
+            'name': 'Synthetic Device Rollover',
+            'namespace': 'synthetic-device-rollover',
+            'kind': 'device_gateway',
             'company_id': self.company.id,
             'timezone': DEFAULT_TZ,
             'state': 'ready',
             'live_enabled': True,
+            'gateway_status': 'ok',
+            'device_online': True,
+            'last_heartbeat_at': datetime(2026, 12, 8, 16, 59, 0),
+            'last_device_seen_at': datetime(2026, 12, 8, 16, 59, 0),
             'last_success_at': datetime(2026, 12, 8, 16, 55, 0),
         })
-        self.addCleanup(enti_sync_module._PACE.pop, (self.env.cr.dbname, self.source.id), None)
-        # ATT-PRUNE-001: identity is the declared device code only (no name matching).
-        for key, employee in (('roll-a', self.emp_a), ('roll-b', self.emp_b)):
-            self.env['tp.hr.attendance.source.code'].sudo().create(
-                {'source_id': self.source.id, 'external_code': key, 'employee_id': employee.id})
-        self.fake = _FakeEnti([])
-        entry = {'client': self.fake, 'lock': threading.Lock(), 'app_key': 'synthetic-rollover'}
-        Source = type(self.source)
-        self.patch(Source, '_tp_enti_entry', lambda rec: (entry, 'synthetic', 'synthetic', 'synthetic-rollover'))
-        self.patch(Source, '_tp_enti_ready', lambda rec, *args: self.fake)
-        self.patch(Source, '_tp_enti_notify', lambda rec, dates=(), health=None: None)
         self.DayModel = type(self.env['tp.hr.attendance.day'])
 
     def _seed_dec8_punches(self):
         d8 = date(2026, 12, 8)
-        self.fake.rows = [
-            _enti_row('roll-a', 'Synthetic Người Một', [(d8, '08:10', None, 0)]),
-            _enti_row('roll-b', 'Synthetic Người Hai', [(d8, '08:05', '17:30', 5)]),
-        ]
-        res = self.source._tp_run_enti(d8, d8, scope='range', origin='manual', wait=True)
-        self.assertTrue(res['success'], res)
+        self.seed(self.emp_a, d8, '08:10', None, late=0)
+        self.seed(self.emp_b, d8, '08:05', '17:30', late=5)
 
     def test_01_midnight_rollover_follow_current_vs_pinned_and_zero_state(self):
         """Scenarios 1, 2, 6, 13, 15: 23:59 -> 00:00 rollover with 0 punches, pinned dates stay, Dec 8 untouched."""
@@ -102,8 +66,12 @@ class TestOverviewRollover(AttendanceCase):
                 self.assertEqual(before['groups']['counts']['done'], 1)
                 self.assertEqual(len(before['recent']), 3)
 
-            # Advance past midnight VN time WITHOUT any new punch / bus event; ENTI stays healthy at 00:00:05.
-            internal(self.source).write({'last_success_at': t_after - timedelta(seconds=20)})
+            # Advance past midnight VN time WITHOUT any new punch / bus event; gateway stays healthy at 00:00:05.
+            internal(self.source).write({
+                'last_success_at': t_after - timedelta(seconds=20),
+                'last_heartbeat_at': t_after - timedelta(seconds=10),
+                'last_device_seen_at': t_after - timedelta(seconds=10),
+            })
             with patch.object(self.DayModel, '_tp_now_utc', return_value=t_after):
                 after = Day.tp_overview({'mode': 'day', 'date': '', 'follow_current': True, 'status': 'all'})
                 self.assertEqual(after['today'], '2026-12-09')
