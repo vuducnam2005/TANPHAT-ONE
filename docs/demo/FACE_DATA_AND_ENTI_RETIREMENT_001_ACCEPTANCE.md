@@ -1,8 +1,27 @@
-# Nghiệm thu & Hướng dẫn vận hành — Thay thế hoàn toàn ENTI bằng TPD & Quản lý dữ liệu khuôn mặt (`CHG-20261218-004` / `rel-20261218-005`)
+# Nghiệm thu & Hướng dẫn vận hành — Thay thế hoàn toàn ENTI bằng TPD & Quản lý dữ liệu khuôn mặt (`CHG-20261218-004 → 006` / `rel-20261218-005 → 007`)
 
-Ngày: 18/12/2026  
-Bản phát hành Production: **`rel-20261218-005`** (commit ứng dụng `1f22cb8a4745e3efac6f632c4c6c8acd0ef5d54a`, triển khai tại **https://tpdholding.vn** theo ủy quyền `USER-STANDING-20261208-TPD-AUTO`).  
-Phạm vi nâng cấp: `services/tp_device_gateway` (`tp-device-gateway:rel-20261218-005`), `custom_addons/tp_hr_attendance` (`20.0.5.4.1 → 20.0.6.0.0`), `tp_branding`, `tp_web_home`, `tp_admin_delegation`, và dọn tích hợp ENTI trên `PAC-PC` (`192.168.1.162`).
+Ngày: 18/12/2026
+Bản phát hành Production mới nhất: **`rel-20261218-007`** (commit ứng dụng `6dcb71fa83324a4b9629e0296f4649caab836bf4`, triển khai tại **https://tpdholding.vn** theo ủy quyền `USER-STANDING-20261208-TPD-AUTO`, nối tiếp `rel-20261218-005` & `rel-20261218-006`).
+Phạm vi nâng cấp: `services/tp_device_gateway` (`tp-device-gateway:rel-20261218-005`), `custom_addons/tp_hr_attendance` (`20.0.5.4.1 → 20.0.6.0.2`), `tp_branding`, `tp_web_home`, `tp_admin_delegation`, thiết kế lại toàn bộ giao diện 8 cột + 3 thao tác Thêm/Sửa/Xóa + cảnh báo chưa có mặt trên Tổng quan chấm công, và dọn tích hợp ENTI trên `PAC-PC` (`192.168.1.162`).
+
+## 0. Kết quả Kiểm thử Toàn luồng Mục 12 (`rel-20261218-007` — 18/12/2026)
+
+| Nhóm kiểm tra | Kết quả | Bằng chứng thực tế |
+|---|---|---|
+| Gateway trực tiếp | **PASS** | `tp-device-gateway:rel-20261218-005` `http://127.0.0.1:8092/health` `200 ok` (`queue_depth=0`), unit test `13/13 PASS`, SenseFace 7B `SN=8116244400150` (`ZAM70-NF70VA-Ver3.0.5`) online, 4 route nội bộ qua Cloudflare trả `403`. |
+| Quét vào thật | **CHƯA ĐỦ LƯỢT ĐẦU NGÀY (Simulator + Unit PASS)** | Cutover sang gateway diễn ra lúc `15:07` (18/12/2026) khi nhân viên đã có giờ vào buổi sáng; chưa có lượt quét mới đầu ngày trên máy thật sau cutover (sẽ tự kiểm nhận vào sáng ngày làm việc kế tiếp). Đường tạo `in_time` đã PASS ở `TestDeviceGateway.test_01` & `dev_e2e_sim.py`. |
+| Quét ra thật | **PASS** | **26 lượt quét thật** liên tục qua `tp-device-gateway` khi `Enti.exe` tắt hoàn toàn (VD `TP062`: `T0=11:22:22Z`, `T1=11:22:24Z`, `T2=11:22:24.545Z` → `T1-T0=2.0s`, `T2-T1=0.545s`, `T2-T0=2.545s`; `TP009`: `T1-T0=2.0s`, `T2-T1=0.835s`; `TP060`: `T1-T0=2.0s`, `T2-T1=0.626s`; đều `≪ 5s`), cập nhật đúng `out_time` vào `tp_cham_cong_ngay`. |
+| Thêm khuôn mặt | **PASS (DEV/Sim + Hardware `PIN=99901`); CHƯA QUÉT NGƯỜI THẬT** | Modal 3 bước (`FaceAddDialog`), chặn chọn người đã có mặt (`mode="add"`), kiểm tệp lỗi inline (`InlineErrors`), trích xuất thật `BIODATA v40.1` trên SenseFace 7B với `PIN=99901`. Chưa có người thật đứng quét trực tiếp trước máy sau khi tải ảnh từ TPD. |
+| Sửa khuôn mặt | **PASS (DEV/Sim + Odoo); CHƯA QUÉT NGƯỜI THẬT** | Modal song song (`FaceEditDialog`), giữ ảnh cũ hoạt động (`rollback` + `?slot=active`), Odoo `test_02` + `test_07` PASS, giữ nguyên `48/48` mặt thật không ghi đè dữ liệu nhân viên. Chưa quét người thật trực tiếp sau khi đổi ảnh. |
+| Xóa khuôn mặt | **PASS (DEV/Sim + Hardware `PIN=99901`); CHƯA QUÉT NGƯỜI THẬT** | Modal xác nhận gõ mã/tên (`FaceDeleteDialog`), xóa trên máy thật với `PIN=99901` đọc lại `BIODATA=0`, bảo toàn `1,871` ngày công & `48/48` khuôn mặt nhân viên; nhân viên bị xóa/chưa có mặt được báo `Chưa có dữ liệu khuôn mặt` (`reason='no_face'`). |
+| Lưu trữ / khôi phục | **PASS (DEV/Sim + Odoo)** | `test_03` + `dev_e2e_sim.py` PASS: lưu trữ → gỡ mẫu trên máy giữ kho bảo vệ; bỏ lưu trữ → tự khôi phục đúng PIN; không khôi phục dữ liệu đã xóa vĩnh viễn. |
+| Ba nhóm admin | **PASS** | Kiểm chứng Odoo `test_01` + DEV Playwright Chrome trên cả 3 tài khoản: Admin tối cao (`admin`), Admin hệ thống (`namvd`), Admin phân quyền (`dongtp` — thấy `3` hàng admin bảo vệ `Được bảo vệ` theo DEC-062/076). |
+| Nhân viên thường bị chặn | **PASS** | `anhctt` bị ẩn tab trên sidebar, chặn mở URL trực tiếp `/app/cham-cong/du-lieu-khuon-mat`, `/tp/attendance/face/photo/1` trả `403`, RPC `tp_face_overview` trả `odoo.exceptions.AccessError`. |
+| Không mất dữ liệu | **PASS** | Đối soát SQL Production PRE→POST: `hr_employee 52→52`, `hr_department 11→11`, `tp_cham_cong_ngay 1871→1871`, `tp_phien_cham_cong 950→950`, `tp_dieu_chinh_cham_cong 37→37`, `tp_yeu_cau 47→47`, `tp_du_lieu_khuon_mat 39→39`, `48/48` khuôn mặt máy thật nguyên vẹn. |
+| ENTI đã loại khỏi runtime | **PASS** | `ENTI_PROCS=0`, `\TPD-ENTI-Autostart=Disabled`, `ir_cron_enti_attendance_sync active=f`, nguồn `enti_api retired`, đã gỡ `enti_client.py`/`enti_sync.py`/`enti_wizard.py`/`enti_secrets.json`, nhận `26` lượt chấm thật không có ENTI. |
+| Giao diện responsive | **PASS** | DEV Playwright 5 viewport (`1440`, `1280`, `820`, `390`, `375`): `0px` tràn ngang, `38/38` ảnh thật tải đủ (`0` vỡ) + `14` monogram TPD, thẻ di động sạch, `0` lỗi console/page/`Component is destroyed`. |
+| Realtime không F5 | **PASS** | Odoo Bus `tp_hr_attendance/face_updated` + `tp_hr_attendance/updated` + `dev_e2e_sim.py` xác nhận cập nhật trực tiếp không cần F5, giữ bộ lọc và vị trí cuộn. |
+| Production health | **PASS** | `https://tpdholding.vn/web/health` `200`, `/dang-nhap` `200`, `tanphat-one-prod:rel-20261218-007` `healthy`, `PROD_ODOO_ERRS=0`, backup `C:\TANPHAT-backups\prod-env\20261218T182853` (`11,061,034` B, SHA-256 `297F976D…4D9033`). |
 
 ---
 
