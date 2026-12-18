@@ -232,13 +232,13 @@
         .o_tp_face_identity {
             display: flex;
             align-items: center;
-            gap: 10px;
-            min-width: 180px;
+            gap: 9px;
+            min-width: 150px;
         }
 
         .o_tp_face_avatar {
-            width: 36px;
-            height: 36px;
+            width: 34px;
+            height: 34px;
             border-radius: 50%;
             object-fit: cover;
             flex-shrink: 0;
@@ -247,14 +247,14 @@
         }
 
         .o_tp_face_avatar_fallback {
-            width: 36px;
-            height: 36px;
+            width: 34px;
+            height: 34px;
             border-radius: 50%;
             flex-shrink: 0;
             display: inline-flex;
             align-items: center;
             justify-content: center;
-            font-size: 0.78rem;
+            font-size: 0.76rem;
             font-weight: 700;
             color: #1e3a5f;
             background: #dbeafe;
@@ -268,6 +268,7 @@
 
         .o_emp_link {
             color: #111827;
+            line-height: 1.3;
             &:hover {
                 color: #1d4ed8;
                 text-decoration: underline !important;
@@ -275,7 +276,7 @@
         }
 
         .o_error_cell {
-            max-width: 240px;
+            max-width: 180px;
             white-space: normal;
             word-break: break-word;
         }
@@ -283,21 +284,29 @@
 
     .o_tp_face_row_actions {
         display: inline-flex;
-        flex-wrap: wrap;
+        flex-wrap: nowrap;
         align-items: center;
         justify-content: flex-end;
-        gap: 8px;
+        gap: 6px;
+        white-space: nowrap;
+
+        .btn-sm {
+            padding: 3px 8px;
+            font-size: 0.78rem;
+            white-space: nowrap;
+            min-height: 30px;
+        }
     }
 
     .o_tp_face_routine_btns {
         display: inline-flex;
-        flex-wrap: wrap;
+        flex-wrap: nowrap;
         gap: 4px;
     }
 
     .o_tp_face_danger_zone {
-        padding-left: 10px;
-        margin-left: 4px;
+        padding-left: 8px;
+        margin-left: 2px;
         border-left: 1px solid #e5e7eb;
     }
 
@@ -322,11 +331,12 @@
 .o_tp_face_pill {
     display: inline-flex;
     align-items: center;
-    padding: 2px 9px;
+    padding: 2px 8px;
     border-radius: 999px;
-    font-size: 0.75rem;
+    font-size: 0.74rem;
     font-weight: 600;
-    white-space: nowrap;
+    line-height: 1.3;
+    white-space: normal;
 
     &.o_good { background: #dcfce7; color: #166534; }
     &.o_info { background: #dbeafe; color: #1e40af; }
