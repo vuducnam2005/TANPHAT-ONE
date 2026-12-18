@@ -1,8 +1,12 @@
 .o_tp_att_face {
     display: flex;
     flex-direction: column;
-    gap: 16px;
-    padding: 20px 24px 32px;
+    gap: 14px;
+    padding: 20px 24px 36px;
+
+    > * {
+        flex-shrink: 0;
+    }
 
     .o_tp_face_header {
         display: flex;
@@ -131,18 +135,20 @@
 
     .o_tp_face_table {
         thead th {
-            font-size: 0.76rem;
+            font-size: 0.72rem;
             font-weight: 700;
             text-transform: uppercase;
             letter-spacing: 0.02em;
             color: #4b5563;
             background: #f9fafb;
-            white-space: nowrap;
-            padding: 10px 12px;
+            white-space: normal;
+            line-height: 1.25;
+            vertical-align: bottom;
+            padding: 9px 8px;
         }
 
         tbody td {
-            padding: 10px 12px;
+            padding: 9px 8px;
             vertical-align: middle;
         }
 
