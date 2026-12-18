@@ -17,6 +17,22 @@
         box-shadow: 0 2px 4px rgba(23, 50, 77, .04);
     }
     .o_tp_att_admin_connection { border-top: 3px solid var(--att-accent); }
+    .o_tp_att_admin_gateway {
+        border-top: 3px solid #0d9488;
+        .o_tp_att_gw_metrics {
+            grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+        }
+        .o_tp_att_gw_unmapped {
+            padding: 12px 14px;
+            border: 1px solid #f2c97d;
+            border-radius: 8px;
+            background: #fff9eb;
+        }
+        .o_tp_att_gw_map_sel {
+            min-width: 220px;
+            min-height: 34px;
+        }
+    }
     .o_tp_att_admin_location_bar {
         display: flex;
         flex-wrap: wrap;
@@ -266,4 +282,11 @@
 
 @media (prefers-reduced-motion: reduce) {
     .o_tp_att_admin, .o_tp_att_admin :is(button, input, select) { animation: none; transition: none; }
+}
+
+.o_tp_att_gw_log_box {
+    max-height: 460px;
+    overflow: auto;
+    border: 1px solid var(--att-line, #d7e2ef);
+    border-radius: 8px;
 }

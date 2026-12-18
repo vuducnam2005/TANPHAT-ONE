@@ -8,6 +8,7 @@ from odoo.exceptions import AccessError, ValidationError
 
 DEFAULT_TZ = 'Asia/Ho_Chi_Minh'
 DEFAULT_ATTENDANCE_LOCATION = 'Văn phòng Tấn Phát'
+GATEWAY_HEARTBEAT_STALE_SECONDS = 90
 LOCATION_MAX = 120
 HR_MANAGER = 'hr.group_hr_manager'
 HR_USER = 'hr.group_hr_user'

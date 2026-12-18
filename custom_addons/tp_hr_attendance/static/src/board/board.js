@@ -6,7 +6,7 @@ import { saveError } from "@tp_web_home/validation/validation";
 import { AdminEditDayDialog, AdminEditSheetRowDialog } from "../admin_edit";
 import { cellNote, downloadBase64, formatDate, lateText, readStore, stepPeriod, writeStore } from "../common";
 import { useAttendanceLive } from "../live";
-import { AttPager, PersonDialog } from "../parts";
+import { AttPager, AttRealtimeBar, PersonDialog } from "../parts";
 
 const STORE_KEY = "tp_hr_attendance.sheet";
 const MODES = [["day", "Ngày"], ["week", "Tuần"], ["month", "Tháng"]];
@@ -26,7 +26,7 @@ const DAY_STATES = [
 
 export class AttendanceBoard extends Component {
     static template = "tp_hr_attendance.Board";
-    static components = { AttPager, InlineErrors };
+    static components = { AttPager, AttRealtimeBar, InlineErrors };
     props = useProps();
 
     setup() {
@@ -55,11 +55,13 @@ export class AttendanceBoard extends Component {
             mobileView: "cards",
             ...period,
             loading: true,
+            refreshing: false,
             exporting: false,
             clearingNotes: {},
             serverError: null,
             attempt: 0,
             data: null,
+            liveStatus: { phase: "idle", receivedClock: "", updatedAtMs: 0, serverOffsetMs: 0 },
         });
         this.modes = MODES;
         this.cellNote = cellNote;
@@ -67,11 +69,22 @@ export class AttendanceBoard extends Component {
         this.lateText = lateText;
         this.request = 0;
         this.live = useAttendanceLive({
-            refresh: () => (this.state.loading || this.state.exporting ? false : this.load({ silent: true })),
+            refresh: () => (this.state.loading || this.state.refreshing || this.state.exporting ? false : this.load({ silent: true })),
             relevant: (payload) => {
                 const data = this.data;
                 const dates = payload.dates || [];
-                return Boolean(data) && (!dates.length || dates.some((day) => day >= data.start && day <= data.end));
+                return Boolean(data) && (
+                    !dates.length
+                    || dates.some((day) => day >= data.start && day <= data.end)
+                    || Boolean(payload.health && payload.health !== data.source?.health)
+                );
+            },
+            onEvent: (payload) => {
+                this.state.liveStatus = {
+                    ...this.state.liveStatus,
+                    phase: "processing",
+                    receivedClock: payload?.received_clock || this.state.liveStatus?.receivedClock || "",
+                };
             },
         });
 
@@ -235,7 +248,7 @@ export class AttendanceBoard extends Component {
     /** ``silent``: automatic refresh — no loading indicator, and a failure keeps the rows already shown. */
     async load({ silent = false } = {}) {
         const request = ++this.request;
-        this.state.loading = true;
+        this.state[silent ? "refreshing" : "loading"] = true;
         if (!silent) {
             this.state.serverError = null;
         }
@@ -245,7 +258,22 @@ export class AttendanceBoard extends Component {
             if (request !== this.request) {
                 return;
             }
-            Object.assign(this.state, { data, date: data.date, page: data.page, pageSize: data.page_size, serverError: null });
+            const offsetMs = typeof data.source?.server_now_ts === "number" && data.source.server_now_ts
+                ? data.source.server_now_ts - Date.now()
+                : 0;
+            Object.assign(this.state, {
+                data,
+                date: data.date,
+                page: data.page,
+                pageSize: data.page_size,
+                serverError: null,
+                liveStatus: {
+                    phase: "updated",
+                    receivedClock: this.state.liveStatus?.receivedClock || data.source?.gateway?.last_event_clock || "",
+                    updatedAtMs: data.source?.updated_ts || Date.now(),
+                    serverOffsetMs: offsetMs,
+                },
+            });
             if (data.mode === "range") {
                 Object.assign(this.state, { from: data.start, to: data.end });
             }
@@ -259,6 +287,7 @@ export class AttendanceBoard extends Component {
         } finally {
             if (request === this.request) {
                 this.state.loading = false;
+                this.state.refreshing = false;
                 this.live.flush();
             }
         }

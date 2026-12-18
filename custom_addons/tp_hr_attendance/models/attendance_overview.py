@@ -18,6 +18,7 @@ from odoo.exceptions import AccessError, UserError
 
 from .attendance_common import (
     DEFAULT_TZ,
+    GATEWAY_HEARTBEAT_STALE_SECONDS,
     HR_MANAGER,
     is_correction_admin,
     local_now,
@@ -87,6 +88,7 @@ SOURCE_LABELS = {
     'excel': 'Tổng hợp phiên vào-ra',
     'api': 'API máy chấm công',
     'enti': 'Tự động đồng bộ máy chấm công',
+    'device': 'Máy chấm công trực tiếp',
     'mixed': 'Tự động đồng bộ máy chấm công + lịch sử Excel',
     'none': 'Chưa có nguồn dữ liệu',
 }
@@ -157,7 +159,7 @@ def _cell_can_delete(cell):
     return bool(
         cell and not cell.get('cleared') and cell.get('state') != 'future' and (
             cell.get('in') or cell.get('out') or cell.get('punches')
-            or (cell.get('day_id') and cell.get('source') not in ('', 'enti'))
+            or (cell.get('day_id') and cell.get('source') not in ('', 'enti', 'device'))
         ),
     )
 
@@ -246,7 +248,7 @@ class AttendanceDayOverview(models.Model):
         if company:
             sources = self.env['tp.hr.attendance.source'].sudo().search([
                 ('company_id', '=', company.id),
-                ('kind', '=', 'enti_api'),
+                ('kind', 'in', ('device_gateway', 'enti_api')),
             ])
             preferred = sources.filtered(lambda s: s.live_enabled and s.state != 'paused')[:1] or sources[:1]
             candidate = (preferred.timezone or '').strip() if preferred else ''
@@ -639,15 +641,22 @@ class AttendanceDayOverview(models.Model):
         days = self.search([('company_id', '=', company.id), ('employee_id', 'in', ids), ('work_date', '>=', start),
                             ('work_date', '<=', end)])
         day_map = {(day.employee_id.id, day.work_date): day for day in days}
+        gw_source_ids = set(self.env['tp.hr.attendance.source'].sudo().search([
+            ('company_id', '=', company.id), ('kind', '=', 'device_gateway'),
+        ]).ids)
         enti = {}
         for rec in self.env['tp.hr.attendance.enti.day'].sudo().search_fetch([
                 ('company_id', '=', company.id), ('employee_id', 'in', ids), ('work_date', '>=', start),
                 ('work_date', '<=', end), ('state', 'in', ('applied', 'superseded_correction'))],
-                ['employee_id', 'work_date', 'vao_dau', 'di_muon', 've_som']):
-            enti[rec.employee_id.id, rec.work_date] = rec
+                ['employee_id', 'work_date', 'vao_dau', 'di_muon', 've_som', 'source_id']):
+            k = (rec.employee_id.id, rec.work_date)
+            prev = enti.get(k)
+            if not prev or rec.source_id.id in gw_source_ids:
+                enti[k] = rec
         events = defaultdict(list)
         for event in self.env['tp.hr.attendance.event'].sudo().search([
                 ('company_id', '=', company.id), ('employee_id', 'in', ids), ('state', '=', 'mapped'),
+                ('source_id.kind', '!=', 'device_gateway'),
                 ('local_date', '>=', start), ('local_date', '<=', end)], order='timestamp'):
             events[event.employee_id.id, event.local_date].append({
                 'id': event.id, 'at': event.timestamp, 'direction': event.direction, 'tz': event.tz,
@@ -753,7 +762,7 @@ class AttendanceDayOverview(models.Model):
                 }
                 rec = enti.get(key)
                 cleared_corr = cleared_map.get(key)
-                punched = bool(day and (day.in_time or day.out_time or day.source_kind != 'enti'))
+                punched = bool(day and (day.in_time or day.out_time or day.source_kind not in ('enti', 'device')))
                 if work_date > today:
                     cell['state'] = 'future'
                     if raw_leave:
@@ -804,7 +813,7 @@ class AttendanceDayOverview(models.Model):
                     src_kind = day.source_kind or 'excel'
                     if day.location_override:
                         cell_location = (day.location_name or '').strip()
-                    elif src_kind in ('enti', 'correction'):
+                    elif src_kind in ('enti', 'device', 'correction'):
                         cell_location = default_location or (day.location_name or '').strip()
                     else:
                         cell_location = (day.location_name or '').strip()
@@ -830,7 +839,7 @@ class AttendanceDayOverview(models.Model):
                 elif (
                     day and not (
                         day.note_suppressed and not day.in_time and not day.out_time
-                        and day.source_kind == 'enti' and not rec
+                        and day.source_kind in ('enti', 'device') and not rec
                     )
                 ) or rec:
                     # A source covers the day and returned no punch at all.
@@ -845,7 +854,7 @@ class AttendanceDayOverview(models.Model):
                     if day:
                         cell.update(source=day.source_kind or 'excel', day_id=day.id)
                     elif rec:
-                        cell['source'] = 'enti'
+                        cell['source'] = 'device' if rec.source_id.id in gw_source_ids else 'enti'
                 elif is_full_leave:
                     cell['state'] = LEAVE
                     cell['leave_note'] = leave_label
@@ -1058,6 +1067,8 @@ class AttendanceDayOverview(models.Model):
         """Where the data comes from and how fresh it is; ENTI error details only for attendance processors."""
         Source = self.env['tp.hr.attendance.source'].sudo()
         sources = Source.search([('company_id', '=', company.id)])
+        gw_sources = sources.filtered(lambda source: source.kind == 'device_gateway')
+        gw_live = gw_sources.filtered(lambda source: source.live_enabled and source.state != 'paused')[:1]
         enti_sources = sources.filtered(lambda source: source.kind == 'enti_api')
         live = enti_sources.filtered(lambda source: source.live_enabled and source.state != 'paused')[:1]
         last_event = self.env['tp.hr.attendance.event'].sudo().search([('company_id', '=', company.id)],
@@ -1065,13 +1076,37 @@ class AttendanceDayOverview(models.Model):
         latest_enti = self.env['tp.hr.attendance.enti.day'].sudo().search(
             [('company_id', '=', company.id), ('work_date', '<=', today),
              '|', ('vao_dau', '!=', False), ('ra_cuoi', '!=', False)], order='work_date desc', limit=1).work_date
-        if enti_sources:
+        utc_ref = now_utc if now_utc is not None else self._tp_now_utc()
+
+        # Gateway takes primary strip status once ENTI is off OR the direct device is online / has received punches.
+        gw_ref = gw_live or gw_sources[:1]
+        gw_hb_age = int((utc_ref - gw_ref.last_heartbeat_at).total_seconds()) if (gw_ref and gw_ref.last_heartbeat_at) else None
+        gw_effective_status = (gw_ref.gateway_status or 'unknown') if gw_ref else 'unknown'
+        if gw_ref:
+            if gw_ref.intake_paused or gw_ref.state == 'paused':
+                gw_effective_status = 'paused'
+            elif gw_hb_age is not None and gw_hb_age > GATEWAY_HEARTBEAT_STALE_SECONDS:
+                gw_effective_status = 'offline'
+            elif gw_ref.queue_depth > 0 and gw_effective_status == 'ok':
+                gw_effective_status = 'degraded'
+        gw_device_online = bool(
+            gw_ref and gw_ref.device_online and gw_effective_status != 'offline'
+            and (not gw_ref.last_device_seen_at or (utc_ref - gw_ref.last_device_seen_at).total_seconds() <= GATEWAY_HEARTBEAT_STALE_SECONDS)
+        )
+        gw_primary = bool(
+            gw_live and (not live or gw_device_online or gw_live.last_event_received_at)
+        ) or bool(gw_ref and not enti_sources)
+
+        if gw_primary:
+            kind = 'device'
+        elif enti_sources:
             kind = 'enti'
         elif last_event:
             kind = 'api'
         else:
             kind = 'none'
-        tz_name = (live or enti_sources[:1]).timezone if enti_sources else DEFAULT_TZ
+        primary_src = gw_ref if gw_primary else (live or enti_sources[:1])
+        tz_name = primary_src.timezone if primary_src else DEFAULT_TZ
         tz_ctx = self.with_context(tz=tz_name or DEFAULT_TZ)
 
         def stamp(value, pattern='%H:%M:%S %d/%m/%Y'):
@@ -1085,32 +1120,71 @@ class AttendanceDayOverview(models.Model):
         cron = self.env.ref('tp_hr_attendance.ir_cron_enti_attendance_sync', raise_if_not_found=False)
         cron_active = True if not cron else bool(cron.sudo().active)
         health, error_at, error, poll = 'off', '', '', 0
-        if live and cron_active:
-            poll = Source._tp_fast_settings()[0]
-            error_newer = live.last_error_at and (not live.last_success_at or live.last_error_at > live.last_success_at)
-            if error_newer:
+        gw_pending_map = gw_ref._tp_gateway_pending_map_count() if gw_ref else 0
+
+        if gw_primary and gw_ref:
+            if gw_ref.intake_paused or gw_ref.state == 'paused' or not gw_ref.live_enabled:
+                health = 'off'
+            elif gw_effective_status == 'offline' or not gw_ref.last_heartbeat_at:
                 health = 'error'
-                error_at = stamp(live.last_error_at)
-                error = live.last_error if processor else 'Đồng bộ tự động đang gián đoạn; dữ liệu đã có được giữ nguyên.'
-            elif not live.last_success_at:
-                health = 'stale'
+                error_at = stamp(gw_ref.last_error_at or gw_ref.last_heartbeat_at)
+                error = (
+                    (gw_ref.last_error or 'Mất kết nối bộ nhận máy chấm công trực tiếp.')
+                    if processor else 'Mất kết nối bộ nhận máy chấm công; dữ liệu đã có được giữ nguyên.'
+                )
             else:
-                utc_ref = now_utc if now_utc is not None else self._tp_now_utc()
-                age = (utc_ref - live.last_success_at).total_seconds()
-                stale_limit = STALE_AFTER if live._tp_fast_hours() else BG_STALE_AFTER
-                health = 'stale' if age > stale_limit else 'ok'
-        elif live and not cron_active:
-            health = 'off'
-        last_success = (live or enti_sources[:1]).last_success_at if enti_sources else False
+                health = 'ok'
+            last_success = gw_ref.last_event_processed_at or gw_ref.last_heartbeat_at or gw_ref.last_success_at
+            connected_flag = True
+            auto_flag = bool(gw_ref.live_enabled and not gw_ref.intake_paused and gw_ref.state != 'paused')
+        else:
+            if live and cron_active:
+                poll = Source._tp_fast_settings()[0]
+                error_newer = live.last_error_at and (not live.last_success_at or live.last_error_at > live.last_success_at)
+                if error_newer:
+                    health = 'error'
+                    error_at = stamp(live.last_error_at)
+                    error = live.last_error if processor else 'Đồng bộ tự động đang gián đoạn; dữ liệu đã có được giữ nguyên.'
+                elif not live.last_success_at:
+                    health = 'stale'
+                else:
+                    age = (utc_ref - live.last_success_at).total_seconds()
+                    stale_limit = STALE_AFTER if live._tp_fast_hours() else BG_STALE_AFTER
+                    health = 'stale' if age > stale_limit else 'ok'
+            elif live and not cron_active:
+                health = 'off'
+            last_success = (live or enti_sources[:1]).last_success_at if enti_sources else False
+            connected_flag = bool(enti_sources)
+            auto_flag = bool(live and cron_active)
+
+        gateway_strip = None
+        if gw_ref:
+            gateway_strip = {
+                'active': bool(gw_ref.live_enabled),
+                'primary': gw_primary,
+                'status': gw_effective_status,
+                'device_online': gw_device_online,
+                'intake_paused': bool(gw_ref.intake_paused),
+                'queue_depth': gw_ref.queue_depth or 0,
+                'pending_map_count': gw_pending_map if processor else 0,
+                'last_event_clock': stamp(gw_ref.last_event_received_at, '%H:%M:%S') if gw_ref.last_event_received_at else '',
+                'last_event_at': stamp(gw_ref.last_event_received_at) if gw_ref.last_event_received_at else '',
+                'heartbeat_ts': _stamp_ms(gw_ref.last_heartbeat_at),
+                'heartbeat_age_sec': gw_hb_age,
+                'avg_latency_ms': gw_ref.avg_latency_ms or 0,
+            }
+
         return {
             'kind': kind, 'label': SOURCE_LABELS.get(kind, 'Chưa có nguồn'),
-            'connected': bool(enti_sources), 'auto': bool(live and cron_active), 'cron_active': cron_active,
+            'connected': connected_flag, 'auto': auto_flag, 'cron_active': cron_active,
             'health': health, 'poll_seconds': poll,
             'updated_at': stamp(last_success) if last_success else '',
             'updated_ts': _stamp_ms(last_success),
+            'server_now_ts': _stamp_ms(utc_ref),
             'error_at': error_at, 'error': error,
             'data_to': latest_enti.strftime('%d/%m/%Y') if latest_enti else '',
             'latest_date': latest.isoformat() if latest else '',
+            'gateway': gateway_strip,
             # ATT-ENTI-NOTES-001: no explanatory source note on screens.
             'note': '',
         }
@@ -1187,15 +1261,19 @@ class AttendanceDayOverview(models.Model):
         result = {}
         if not employee_ids:
             return result
+        gw_source_ids = set(self.env['tp.hr.attendance.source'].sudo().search([
+            ('company_id', '=', company.id), ('kind', '=', 'device_gateway'),
+        ]).ids)
         for rec in self.env['tp.hr.attendance.enti.day'].sudo().search_fetch([
                 ('company_id', '=', company.id), ('employee_id', 'in', list(employee_ids)), ('work_date', '=', day),
-                ('state', '=', 'applied')], ['employee_id', 'raw_json']):
+                ('state', '=', 'applied')], ['employee_id', 'raw_json', 'source_id']):
             try:
                 raw = json.loads(rec.raw_json or '{}')
             except ValueError:
                 raw = {}
             if isinstance(raw, dict):
-                result[rec.employee_id.id] = (clock_has_seconds(raw.get('vaoDau')), clock_has_seconds(raw.get('raCuoi')))
+                if rec.employee_id.id not in result or rec.source_id.id in gw_source_ids:
+                    result[rec.employee_id.id] = (clock_has_seconds(raw.get('vaoDau')), clock_has_seconds(raw.get('raCuoi')))
         return result
 
     @api.model
@@ -1206,7 +1284,7 @@ class AttendanceDayOverview(models.Model):
         order = {employee_id: index for index, employee_id in enumerate(people)}
         day_cells = {employee_id: cells[employee_id, day] for employee_id in people if (employee_id, day) in cells}
         seconds = self._tp_mark_seconds(company, [employee_id for employee_id, cell in day_cells.items()
-                                                  if cell['source'] == 'enti' and (cell['in'] or cell['out'])], day)
+                                                  if cell['source'] in ('enti', 'device') and (cell['in'] or cell['out'])], day)
         marks = []
         for employee_id, cell in day_cells.items():
             if cell['state'] in UNDRAWN:
@@ -1220,7 +1298,7 @@ class AttendanceDayOverview(models.Model):
                                   'time': local.strftime('%H:%M:%S' if local.second else '%H:%M'),
                                   'location': place, 'order': order[employee_id]})
                 continue
-            exact = seconds.get(employee_id, (False, False)) if cell['source'] == 'enti' else (False, False)
+            exact = seconds.get(employee_id, (False, False)) if cell['source'] in ('enti', 'device') else (False, False)
             for kind, instant, clock, precise in (('in', cell['in_at'], cell['in'], exact[0]),
                                                   ('out', cell['out_at'], cell['out'], exact[1])):
                 if not clock:
@@ -1443,6 +1521,12 @@ class AttendanceDayOverview(models.Model):
         ], ['employee_id', 'ma_nv'], order='id'):
             if image.ma_nv and image.ma_nv not in codes[image.employee_id.id]:
                 codes[image.employee_id.id].append(image.ma_nv)
+        for src_code in self.env['tp.hr.attendance.source.code'].sudo().search([
+            ('company_id', '=', company.id), ('employee_id', 'in', employee_ids),
+            ('source_id.kind', '=', 'device_gateway'),
+        ], order='id'):
+            if not codes.get(src_code.employee_id.id) and src_code.external_code:
+                codes[src_code.employee_id.id].append(src_code.external_code)
         return {employee_id: ' / '.join(values) for employee_id, values in codes.items() if values}
 
     @staticmethod
@@ -1871,10 +1955,10 @@ class AttendanceDayOverview(models.Model):
                 ('company_id', '=', company.id), ('employee_id', 'in', list(employee_ids)),
                 ('work_date', '>=', start), ('work_date', '<=', end),
                 ('state', 'in', ('applied', 'superseded_correction'))],
-                ['employee_id', 'work_date', 'key_nv']):
-            seen[rec.employee_id.id, rec.work_date].add(rec.key_nv)
+                ['source_id', 'employee_id', 'work_date', 'key_nv']):
+            seen[rec.source_id.id, rec.employee_id.id, rec.work_date].add(rec.key_nv)
         dups = defaultdict(set)
-        for (employee_id, work_date), keys in seen.items():
+        for (_source_id, employee_id, work_date), keys in seen.items():
             if len(keys) > 1:
                 dups[employee_id].add(work_date)
         return dups

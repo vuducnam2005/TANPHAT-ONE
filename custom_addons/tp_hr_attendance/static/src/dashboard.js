@@ -10,7 +10,7 @@ import { CHART_COLORS, baseOptions, useLiveChart } from "./charts";
 import { GROUP_COLORS, GROUP_ORDER, STATE_ORDER, attendanceIssue, downloadBase64, formatDate, readStore, stepPeriod, writeStore } from "./common";
 import { GroupDialog } from "./group_dialog";
 import { useAttendanceLive } from "./live";
-import { AttPager, PersonDialog } from "./parts";
+import { AttPager, AttRealtimeBar, PersonDialog } from "./parts";
 
 const STORE_KEY = "tp_hr_attendance.overview.v2";
 const MODES = [["day", "Ngày"], ["week", "Tuần"], ["month", "Tháng"], ["range", "Khoảng ngày"]];
@@ -24,7 +24,7 @@ const GROUP_CARDS = [
 
 export class AttendanceDashboard extends Component {
     static template = "tp_hr_attendance.Dashboard";
-    static components = { AttPager, InlineErrors };
+    static components = { AttPager, AttRealtimeBar, InlineErrors };
     props = useProps();
 
     setup() {
@@ -57,6 +57,7 @@ export class AttendanceDashboard extends Component {
             attempt: 0,
             data: null,
             fresh: {},
+            liveStatus: { phase: "idle", receivedClock: "", updatedAtMs: 0, serverOffsetMs: 0 },
         });
         this.modes = MODES;
         this.groupCards = GROUP_CARDS;
@@ -77,6 +78,7 @@ export class AttendanceDashboard extends Component {
             maxFailures: MAX_SILENT_FAILURES,
             onOffline: () => this.onOffline(),
             onOnline: () => this.onOnline(),
+            onEvent: (payload) => this.onLiveBusEvent(payload),
         });
 
         onWillStart(() => this.load());
@@ -165,6 +167,19 @@ export class AttendanceDashboard extends Component {
         }
         if (!source.connected) {
             return { tone: "neutral", label: source.label || "Chưa kết nối nguồn tự động", at: source.updated_at || "" };
+        }
+        if (source.kind === "device") {
+            const gw = source.gateway || {};
+            if (gw.intake_paused || source.health === "off") {
+                return { tone: "neutral", label: "Đã khóa nhận dữ liệu", at: source.updated_at || "" };
+            }
+            if (gw.status === "offline" || source.health === "error") {
+                return { tone: "danger", label: "Mất kết nối bộ nhận", at: source.error_at || source.updated_at || "" };
+            }
+            if ((gw.queue_depth || 0) > 0) {
+                return { tone: "warn", label: `Có sự kiện chờ xử lý (${gw.queue_depth})`, at: source.updated_at || "" };
+            }
+            return { tone: "ok", label: "Máy chấm công trực tiếp hoạt động", at: source.updated_at || "" };
         }
         if (source.health === "error") {
             return { tone: "danger", label: "Lỗi đồng bộ nguồn", at: source.error_at || source.updated_at || "" };
@@ -437,6 +452,9 @@ export class AttendanceDashboard extends Component {
             this.autoRefresh.loaded({ msUntilNextDay: data.server_time?.ms_until_next_day ?? null });
 
             needsPage1Reload = Boolean(periodChanged && this.state.followCurrent && params.page > 1 && data.page > 1);
+            const offsetMs = typeof data.source?.server_now_ts === "number" && data.source.server_now_ts
+                ? data.source.server_now_ts - Date.now()
+                : (typeof data.server_time?.now_ms === "number" ? data.server_time.now_ms - Date.now() : 0);
             Object.assign(this.state, {
                 data,
                 status: data.status,
@@ -448,6 +466,12 @@ export class AttendanceDashboard extends Component {
                 offline: false,
                 screenUpdatedAt: data.server_time?.now_label || data.source?.updated_at || "",
                 screenUpdatedDate: data.groups?.date_label || "",
+                liveStatus: {
+                    phase: "updated",
+                    receivedClock: this.state.liveStatus?.receivedClock || data.source?.gateway?.last_event_clock || "",
+                    updatedAtMs: data.source?.updated_ts || data.server_time?.now_ms || Date.now(),
+                    serverOffsetMs: offsetMs,
+                },
             });
             if (!this.state.followCurrent && data.mode !== "range") {
                 this.state.date = data.date;
@@ -548,6 +572,14 @@ export class AttendanceDashboard extends Component {
         this.timers.highlight = browser.setTimeout(() => {
             this.state.fresh = {};
         }, HIGHLIGHT_MS);
+    }
+
+    onLiveBusEvent(payload) {
+        this.state.liveStatus = {
+            ...this.state.liveStatus,
+            phase: "processing",
+            receivedClock: payload?.received_clock || this.state.liveStatus?.receivedClock || "",
+        };
     }
 
     /** Automatic refresh (bus / poll / wake / rollover): never while loading, exporting, or logged out. */

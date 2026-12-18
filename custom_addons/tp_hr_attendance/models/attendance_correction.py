@@ -55,6 +55,7 @@ SUPPLEMENT_KINDS = [
 ]
 SOURCE_KIND_LABELS = {
     'enti': 'Đồng bộ máy chấm công',
+    'device': 'Máy chấm công trực tiếp',
     'correction': 'Điều chỉnh / sửa công đã duyệt',
     'excel': 'Tổng hợp phiên vào-ra',
     'api': 'Máy chấm công',
@@ -844,7 +845,7 @@ class AttendanceCorrection(models.Model):
         ], limit=1)
 
         is_cleared = bool(latest_approved and latest_approved.operation_kind == 'clear_day')
-        has_punched_day = bool(day and (day.in_time or day.out_time or day.source_kind != 'enti'))
+        has_punched_day = bool(day and (day.in_time or day.out_time or day.source_kind not in ('enti', 'device')))
         has_deletable_data = bool(
             day_date <= today and not is_cleared and (
                 cell.get('in') or cell.get('out') or sessions or has_punched_day
@@ -1145,7 +1146,7 @@ class AttendanceCorrection(models.Model):
                 self.env['tp.hr.attendance.source'].tp_set_source_location(clean_location, apply_all=True)
             else:
                 days = self.env['tp.hr.attendance.day'].sudo().search([
-                    ('company_id', '=', company.id), ('source_kind', 'in', ('enti', 'correction')),
+                    ('company_id', '=', company.id), ('source_kind', 'in', ('enti', 'device', 'correction')),
                 ])
                 if days:
                     internal(days).write({'location_name': clean_location or False, 'location_override': False})

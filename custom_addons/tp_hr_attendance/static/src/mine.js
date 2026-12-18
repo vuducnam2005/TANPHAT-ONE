@@ -23,7 +23,7 @@ import {
 } from "./common";
 import { AdminDeleteDayDialog, AdminEditDayDialog } from "./admin_edit";
 import { useAttendanceLive } from "./live";
-import { AttPager } from "./parts";
+import { AttPager, AttRealtimeBar } from "./parts";
 
 /**
  * "Công của tôi" (HR-ATTENDANCE-MINE-UI-001).
@@ -259,7 +259,7 @@ export class WithdrawDialog extends Component {
 
 export class MyAttendance extends Component {
     static template = "tp_hr_attendance.Mine";
-    static components = { AttPager, InlineErrors };
+    static components = { AttPager, AttRealtimeBar, InlineErrors };
     props = useProps();
 
     setup() {
@@ -295,6 +295,7 @@ export class MyAttendance extends Component {
             serverError: null,
             attempt: 0,
             data: null,
+            liveStatus: { phase: "idle", receivedClock: "", updatedAtMs: 0, serverOffsetMs: 0 },
         });
         this.modes = MODES;
         this.weekdayOptions = WEEKDAY_OPTIONS;
@@ -304,11 +305,28 @@ export class MyAttendance extends Component {
         this.request = 0;
         // ENTI-ATTENDANCE-002: a punch synced by the server shows here without F5 (bus + visible-tab fallback poll).
         this.live = useAttendanceLive({
-            refresh: () => (this.state.loading || this.state.exporting ? false : this.load({ silent: true })),
+            refresh: () => (this.state.loading || this.state.refreshing || this.state.exporting ? false : this.load({ silent: true })),
             relevant: (payload) => {
                 const data = this.data;
+                if (!data?.has_employee) {
+                    return false;
+                }
+                if (payload.health && payload.health !== data.source?.health) {
+                    return true;
+                }
+                const empIds = payload.employee_ids || [];
+                if (empIds.length && data.employee?.id && !empIds.includes(data.employee.id)) {
+                    return false;
+                }
                 const dates = payload.dates || [];
-                return Boolean(data?.has_employee) && (!dates.length || dates.some((day) => day >= data.start && day <= data.end));
+                return !dates.length || dates.some((day) => day >= data.start && day <= data.end);
+            },
+            onEvent: (payload) => {
+                this.state.liveStatus = {
+                    ...this.state.liveStatus,
+                    phase: "processing",
+                    receivedClock: payload?.received_clock || this.state.liveStatus?.receivedClock || "",
+                };
             },
         });
 
@@ -495,7 +513,16 @@ export class MyAttendance extends Component {
             if (request !== this.request) {
                 return;
             }
+            const offsetMs = typeof data.source?.server_now_ts === "number" && data.source.server_now_ts
+                ? data.source.server_now_ts - Date.now()
+                : 0;
             this.state.data = data;
+            this.state.liveStatus = {
+                phase: "updated",
+                receivedClock: this.state.liveStatus?.receivedClock || data.source?.gateway?.last_event_clock || "",
+                updatedAtMs: data.source?.updated_ts || Date.now(),
+                serverOffsetMs: offsetMs,
+            };
             if (data.has_employee) {
                 Object.assign(this.state, {
                     date: data.date,
@@ -666,6 +693,9 @@ export class MyAttendance extends Component {
     }
 
     sourceName(code) {
+        if (code === "device") {
+            return "Máy chấm công trực tiếp";
+        }
         if (code === "enti") {
             return "Máy chấm công";
         }

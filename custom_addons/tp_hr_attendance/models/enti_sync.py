@@ -699,21 +699,46 @@ class AttendanceSourceEnti(models.Model):
         pace["healthy"] = False
         return {"success": False, "message": message, "duration": round(moment - started, 2)}
 
-    def _tp_enti_notify(self, dates=(), health=None):
+    def _tp_enti_notify(
+        self,
+        dates=(),
+        health=None,
+        employee_ids=(),
+        change_type=None,
+        received_clock=None,
+        queue_depth=None,
+        pending_map_count=None,
+    ):
         """Wake the attendance screens of internal users. Payload has no personal data; screens re-read through
         their own access rules."""
         group = self.env.ref("base.group_user", raise_if_not_found=False)
         if not group:
             return
         changed = sorted({d.isoformat() for d in dates})
+        emp_ids = sorted({int(eid) for eid in (employee_ids or ())})[:100]
         payload = {
             "source_id": self.id,
+            "source_kind": self.kind,
             "at": fields.Datetime.now().isoformat(),
             # Up to 62 changed days; more than that (a long resync) is sent as "any day" so no screen misses it.
             "dates": changed if len(changed) <= 62 else [],
         }
+        if len(changed) == 1:
+            payload["work_date"] = changed[0]
+        if emp_ids:
+            payload["employee_ids"] = emp_ids
+            if len(emp_ids) == 1:
+                payload["employee_id"] = emp_ids[0]
         if health:
             payload["health"] = health
+        if change_type:
+            payload["change_type"] = str(change_type)
+        if received_clock:
+            payload["received_clock"] = str(received_clock)
+        if queue_depth is not None:
+            payload["queue_depth"] = max(0, int(queue_depth))
+        if pending_map_count is not None:
+            payload["pending_map_count"] = max(0, int(pending_map_count))
         try:
             self.env["bus.bus"].sudo()._sendone(group, BUS_TYPE, payload)
         except Exception as exc:  # noqa: BLE001 - a bus hiccup must not undo stored attendance

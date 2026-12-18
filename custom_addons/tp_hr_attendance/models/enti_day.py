@@ -167,14 +167,15 @@ class AttendanceEntiDay(models.Model):
                 changed |= day
         return changed
 
-    def _tp_project_to_canonical(self):
-        """Project this ENTI day record into canonical tp.hr.attendance.day and session.
+    def _tp_project_to_canonical(self, forced_data_state=None):
+        """Project this ENTI / direct-device day record into canonical tp.hr.attendance.day and session.
 
         Enforces rules:
         1. Approved correction exists -> Do NOT overwrite. Keep correction!
         2. Valid employee -> Update canonical tp.hr.attendance.day.
-           If both in and out valid -> create/update active session, data_state = 'ok'.
+           If both in and out valid (and not flagged review) -> create/update active session, data_state = 'ok'.
            If only in or only out -> data_state = 'missing', NO invalid session created.
+           If forced_data_state == 'review' -> data_state = 'review', NO invalid session created.
         3. Disable any other non-correction session of the employee & day (no double counting).
 
         Returns True when the canonical day or its session actually changed.
@@ -222,6 +223,9 @@ class AttendanceEntiDay(models.Model):
             ("work_date", "=", work_date),
         ], limit=1)
 
+        is_device = self.source_id.kind == "device_gateway"
+        target_source = "device" if is_device else "enti"
+
         has_in = bool(self.check_in_dt and self.vao_dau)
         has_out = bool(self.check_out_dt and self.ra_cuoi)
         full_pair = has_in and has_out and (self.check_out_dt > self.check_in_dt)
@@ -236,16 +240,34 @@ class AttendanceEntiDay(models.Model):
         recorded_hours = 0.0
         active_session = Session.browse()
 
-        if full_pair:
+        if forced_data_state == "review":
+            # Ambiguous/invalid machine direction: mark for review and NEVER fabricate a session.
+            if old_sessions:
+                internal(old_sessions).write({
+                    "active": False,
+                    "superseded_reason": "Dữ liệu máy chấm công cần kiểm tra lại trạng thái vào/ra",
+                })
+                changed = True
+            data_state = "review"
+        elif full_pair:
             delta = self.check_out_dt - self.check_in_dt
             recorded_hours = round(delta.total_seconds() / 3600, 2)
-            # Reuse the day's ENTI session, even one parked inactive while the day was half-punched.
+            # Reuse the day's machine/ENTI session (including inactive or matching exact pair) to avoid duplicates.
             enti_session = Session.with_context(active_test=False).search([
                 ("employee_id", "=", employee.id),
+                ("check_in", "=", self.check_in_dt),
+                ("check_out", "=", self.check_out_dt),
+            ], limit=1) or Session.with_context(active_test=False).search([
+                ("employee_id", "=", employee.id),
                 ("work_date", "=", work_date),
-                ("source", "=", "enti"),
+                ("source", "in", ("enti", "device")),
             ], order="active desc, id", limit=1)
-            session_vals = {"check_in": self.check_in_dt, "check_out": self.check_out_dt, "active": True}
+            session_vals = {
+                "check_in": self.check_in_dt,
+                "check_out": self.check_out_dt,
+                "active": True,
+                "source": target_source,
+            }
             if enti_session:
                 diff = _diff(enti_session, session_vals)
                 if diff:
@@ -254,14 +276,14 @@ class AttendanceEntiDay(models.Model):
                 active_session = enti_session
             else:
                 active_session = Session.create(dict(
-                    session_vals, employee_id=employee.id, company_id=company.id, work_date=work_date, source="enti",
+                    session_vals, employee_id=employee.id, company_id=company.id, work_date=work_date,
                 ))
                 changed = True
             stale = old_sessions - active_session
             if stale:
                 internal(stale).write({
                     "active": False,
-                    "superseded_reason": "Thay thế bằng dữ liệu đồng bộ máy chấm công",
+                    "superseded_reason": "Thay thế bằng dữ liệu máy chấm công trực tiếp" if is_device else "Thay thế bằng dữ liệu đồng bộ máy chấm công",
                 })
                 changed = True
             data_state = "ok"
@@ -270,7 +292,7 @@ class AttendanceEntiDay(models.Model):
             if old_sessions:
                 internal(old_sessions).write({
                     "active": False,
-                    "superseded_reason": "Thay thế bằng dữ liệu đồng bộ máy chấm công (thiếu giờ)",
+                    "superseded_reason": "Thay thế bằng dữ liệu máy chấm công (thiếu giờ)",
                 })
                 changed = True
             data_state = "missing"
@@ -280,7 +302,7 @@ class AttendanceEntiDay(models.Model):
         units_state, scheduled, units = "unconfirmed", 0.0, False
         if rule and active_session:
             units_state, scheduled, units = Day._tp_units(rule, work_date, active_session)
-        elif not full_pair:
+        elif not active_session:
             units_state = "pending"
             units = 0.0
 
@@ -295,14 +317,14 @@ class AttendanceEntiDay(models.Model):
             "last_out": self.check_out_dt if has_out else False,
             "in_time": self.vao_dau or "",
             "out_time": self.ra_cuoi or "",
-            "session_count": 1 if full_pair else 0,
+            "session_count": 1 if active_session else 0,
             "recorded_hours": recorded_hours,
             "scheduled_hours": scheduled,
             "units": units or 0.0,
             "units_state": units_state,
             "rule_id": rule.id if rule else False,
             "data_state": data_state,
-            "source_kind": "enti",
+            "source_kind": target_source,
         }
         if not day or not day.location_override:
             day_vals["location_name"] = self.source_id.location_name or False

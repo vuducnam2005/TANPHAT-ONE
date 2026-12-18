@@ -31,6 +31,7 @@ export function useAttendanceLive({
     onOnline = null,
     onOffline = null,
     onBusState = null,
+    onEvent = null,
 }) {
     let bus = null;
     try {
@@ -116,9 +117,11 @@ export function useAttendanceLive({
     }
 
     function onNotify(payload) {
-        if (live.destroyed || live.paused || !relevant(payload || {})) {
+        const event = payload || {};
+        if (live.destroyed || live.paused || !relevant(event)) {
             return;
         }
+        onEvent?.(event);
         const needRollover = Boolean(shouldRollover?.());
         if (document.hidden || isOffline()) {
             live.pending = true;

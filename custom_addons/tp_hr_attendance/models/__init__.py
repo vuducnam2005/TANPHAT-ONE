@@ -13,4 +13,5 @@ from . import (
     enti_image,
     enti_sync,
     enti_wizard,
+    device_gateway,
 )

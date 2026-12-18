@@ -1,4 +1,5 @@
 import { Component, onWillStart, onWillUnmount, proxy, useProps } from "@odoo/owl";
+import { Dialog } from "@web/core/dialog/dialog";
 import { registry } from "@web/core/registry";
 import { useService } from "@web/core/utils/hooks";
 import { InlineErrors } from "@tp_web_home/validation/inline_errors";
@@ -6,6 +7,48 @@ import { saveError } from "@tp_web_home/validation/validation";
 import { AdminDeleteDayDialog, AdminEditDayDialog } from "./admin_edit";
 import { downloadBase64 } from "./common";
 import { useAttendanceLive } from "./live";
+
+/**
+ * System Admin / Supreme Admin modal showing redacted gateway logs and Odoo gateway audit trail.
+ */
+export class GatewayLogsDialog extends Component {
+    static template = "tp_hr_attendance.GatewayLogsDialog";
+    static components = { Dialog, InlineErrors };
+    props = useProps();
+
+    setup() {
+        this.orm = useService("orm");
+        this.state = proxy({
+            loading: true,
+            tab: "gateway",
+            gatewayLogs: [],
+            gatewayError: "",
+            auditLogs: [],
+            serverError: null,
+            attempt: 0,
+        });
+        onWillStart(() => this.load());
+    }
+
+    async load() {
+        this.state.loading = true;
+        this.state.serverError = null;
+        try {
+            const res = await this.orm.call("tp.hr.attendance.source", "tp_gateway_fetch_logs", [
+                this.props.sourceId || false,
+                100,
+            ]);
+            this.state.gatewayLogs = res?.gateway_logs || [];
+            this.state.gatewayError = res?.gateway_error || "";
+            this.state.auditLogs = res?.audit_logs || [];
+        } catch (error) {
+            this.state.serverError = saveError(error, { verb: "tải nhật ký bộ nhận máy chấm công", write: false });
+            this.state.attempt++;
+        } finally {
+            this.state.loading = false;
+        }
+    }
+}
 
 /**
  * "Nguồn dữ liệu chấm công" (HR/admin area, ENTI-LIVE-001, ENTI-ATTENDANCE-002). The attendance device is the only
@@ -31,6 +74,7 @@ export class AttendanceSources extends Component {
             editingLocation: false, locationDraft: "", applyLocationAll: true, savingLocation: false,
             locationServerError: null, locationAttempt: 0,
             adminEmpId: "", adminDate: "",
+            gwBusy: "", gwMapSelection: {},
         });
         this.request = 0;
         // Sync health and the last update time follow the server sync without F5 (bus + visible-tab fallback poll).
@@ -51,6 +95,22 @@ export class AttendanceSources extends Component {
     }
     get enti() {
         return this.data?.api?.enti || {};
+    }
+    get gateway() {
+        return this.data?.gateway || null;
+    }
+    get gatewayTone() {
+        const st = this.gateway?.gateway_status;
+        if (st === "ok") {
+            return "good";
+        }
+        if (st === "offline") {
+            return "danger";
+        }
+        if (st === "degraded" || st === "paused") {
+            return "warn";
+        }
+        return "neutral";
     }
     get unmapped() {
         return (this.enti.unmapped_people || []).slice(0, 5);
@@ -378,14 +438,114 @@ export class AttendanceSources extends Component {
     }
 
     /** People are linked only through the employee codes HR declares on the source (never by name). */
-    openSourceCodes() {
+    openSourceCodes(sourceId = null) {
         return this.action.doAction({
             type: "ir.actions.act_window",
             res_model: "tp.hr.attendance.source",
-            res_id: this.enti.source_id,
+            res_id: sourceId || this.enti.source_id,
             views: [[false, "form"]],
             target: "current",
         });
+    }
+
+    // --------------------------------------------------------- Direct Device Gateway (System Admin ONLY)
+    async gatewayTestConnection() {
+        if (this.state.gwBusy || !this.gateway?.source_id) {
+            return;
+        }
+        Object.assign(this.state, { gwBusy: "test", serverError: null, notice: "" });
+        try {
+            const res = await this.orm.call("tp.hr.attendance.source", "tp_gateway_test_connection", [this.gateway.source_id]);
+            if (res?.ok) {
+                this.state.notice = res.message || "Kết nối bộ nhận thành công.";
+            } else {
+                this.state.serverError = { title: "Không kết nối được bộ nhận", message: res?.message || "Kiểm tra lại dịch vụ tp-device-gateway." };
+                this.state.attempt++;
+            }
+        } catch (error) {
+            this.state.serverError = saveError(error, { verb: "kiểm tra kết nối bộ nhận" });
+            this.state.attempt++;
+        } finally {
+            this.state.gwBusy = "";
+        }
+        await this.load({ silent: true });
+    }
+
+    async gatewayReplayQueue() {
+        if (this.state.gwBusy || !this.gateway?.source_id) {
+            return;
+        }
+        Object.assign(this.state, { gwBusy: "replay", serverError: null, notice: "" });
+        try {
+            const res = await this.orm.call("tp.hr.attendance.source", "tp_gateway_replay_queue", [this.gateway.source_id]);
+            if (res?.ok) {
+                this.state.notice = res.message || "Đã chạy đồng bộ bù hàng đợi.";
+            } else {
+                this.state.serverError = { title: "Đồng bộ bù chưa thành công", message: res?.message || "Không thể gọi đồng bộ bù bộ nhận." };
+                this.state.attempt++;
+            }
+        } catch (error) {
+            this.state.serverError = saveError(error, { verb: "đồng bộ bù bộ nhận" });
+            this.state.attempt++;
+        } finally {
+            this.state.gwBusy = "";
+        }
+        await this.load({ silent: true });
+    }
+
+    async gatewayToggleIntake() {
+        if (this.state.gwBusy || !this.gateway?.source_id) {
+            return;
+        }
+        const nextPaused = !this.gateway.intake_paused;
+        Object.assign(this.state, { gwBusy: "toggle", serverError: null, notice: "" });
+        try {
+            const res = await this.orm.call("tp.hr.attendance.source", "tp_gateway_toggle_intake", [nextPaused, this.gateway.source_id]);
+            if (res?.ok) {
+                this.state.notice = res.message || (nextPaused ? "Đã khóa nhận dữ liệu." : "Đã mở nhận dữ liệu.");
+            } else {
+                this.state.serverError = { title: "Không đổi được trạng thái nhận", message: res?.message || "Lỗi gọi bộ nhận." };
+                this.state.attempt++;
+            }
+        } catch (error) {
+            this.state.serverError = saveError(error, { verb: "khóa/mở nhận dữ liệu bộ nhận" });
+            this.state.attempt++;
+        } finally {
+            this.state.gwBusy = "";
+        }
+        await this.load({ silent: true });
+    }
+
+    gatewayOpenLogs() {
+        if (!this.gateway?.source_id) {
+            return;
+        }
+        this.dialog.add(GatewayLogsDialog, { sourceId: this.gateway.source_id });
+    }
+
+    async gatewayMapUnmapped(code) {
+        const empId = Number(this.state.gwMapSelection[code] || 0);
+        if (!empId || this.state.gwBusy || !this.gateway?.source_id) {
+            return;
+        }
+        Object.assign(this.state, { gwBusy: `map:${code}`, serverError: null, notice: "" });
+        try {
+            const res = await this.orm.call("tp.hr.attendance.source", "tp_gateway_map_code", [
+                code,
+                empId,
+                this.gateway.source_id,
+            ]);
+            if (res?.ok) {
+                delete this.state.gwMapSelection[code];
+                this.state.notice = res.message || `Đã ghép mã máy ${code}.`;
+            }
+        } catch (error) {
+            this.state.serverError = saveError(error, { verb: "ghép mã nhân viên máy chấm công" });
+            this.state.attempt++;
+        } finally {
+            this.state.gwBusy = "";
+        }
+        await this.load({ silent: true });
     }
 }
 

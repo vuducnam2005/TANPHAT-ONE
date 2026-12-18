@@ -43,7 +43,12 @@ class AttendanceSession(models.Model):
     check_out = fields.Datetime('Giờ ra', required=True)
     worked_hours = fields.Float('Giờ ghi nhận', compute='_compute_worked_hours', store=True)
     # 'import' only labels legacy rows kept from before ATT-PRUNE-001; nothing creates it any more.
-    source = fields.Selection([('import', 'Dữ liệu cũ'), ('correction', 'Điều chỉnh đã duyệt'), ('enti', 'Đồng bộ máy chấm công')], 'Nguồn', required=True, default='enti')
+    source = fields.Selection([
+        ('import', 'Dữ liệu cũ'),
+        ('correction', 'Điều chỉnh đã duyệt'),
+        ('enti', 'Đồng bộ máy chấm công'),
+        ('device', 'Máy chấm công trực tiếp'),
+    ], 'Nguồn', required=True, default='enti')
     # A punch replaced by an approved correction is kept inactive (never deleted) so the original stays auditable.
     active = fields.Boolean('Đang hiệu lực', default=True, index=True)
     day_id = fields.Many2one('tp.hr.attendance.day', 'Ngày công tổng hợp', index=True, ondelete='set null')
@@ -106,7 +111,12 @@ class AttendanceDay(models.Model):
     rule_id = fields.Many2one('tp.hr.attendance.rule', 'Quy tắc áp dụng', readonly=True)
     data_state = fields.Selection(DATA_STATES, 'Tình trạng dữ liệu', readonly=True, required=True, default='ok', index=True)
     # 'excel' (technical key kept) = a day summarized from its own sessions rather than projected from the sync.
-    source_kind = fields.Selection([('excel', 'Tổng hợp phiên vào-ra'), ('enti', 'Đồng bộ máy chấm công'), ('correction', 'Điều chỉnh đã duyệt')], string='Nguồn chuẩn', default='excel', index=True)
+    source_kind = fields.Selection([
+        ('excel', 'Tổng hợp phiên vào-ra'),
+        ('enti', 'Đồng bộ máy chấm công'),
+        ('device', 'Máy chấm công trực tiếp'),
+        ('correction', 'Điều chỉnh đã duyệt'),
+    ], string='Nguồn chuẩn', default='excel', index=True)
     location_name = fields.Char('Địa điểm', readonly=True)
     location_override = fields.Boolean('Đã chỉnh địa điểm riêng', readonly=True, default=False)
     manual_note = fields.Char('Ghi chú thủ công', readonly=True)
@@ -262,7 +272,7 @@ class AttendanceDay(models.Model):
                 continue
             sessions = Session.search([('employee_id', '=', employee_id), ('work_date', '=', work_date)], order='check_in')
             open_correction = opens.get((employee_id, work_date)) if not sessions else None
-            if day and day.source_kind == 'enti' and not open_correction and not any(
+            if day and day.source_kind in ('enti', 'device') and not open_correction and not any(
                     session.source == 'correction' for session in sessions):
                 # Only an approved correction may replace a synced day.
                 continue
@@ -294,7 +304,7 @@ class AttendanceDay(models.Model):
             sessions = day.session_ids.sorted('check_in')
             open_correction = opens.get((day.employee_id.id, day.work_date)) if not sessions else None
             corrected = bool(open_correction) or any(session.source == 'correction' for session in sessions)
-            if day.source_kind == 'enti' and not corrected:
+            if day.source_kind in ('enti', 'device') and not corrected:
                 continue
             # An in set by the admin without an out is a half-punched day (today: still working).
             data_state = 'missing' if open_correction else 'ok'

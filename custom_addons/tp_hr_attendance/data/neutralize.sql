@@ -1,8 +1,20 @@
--- Neutralize live ENTI attendance & employee photo sync in non-production databases
+-- Neutralize live ENTI attendance, direct device gateway & employee photo sync in non-production databases
 UPDATE tp_nguon_cham_cong
    SET live_enabled = false,
        state = 'paused',
        credential_ref = NULL;
+
+DO $$
+BEGIN
+    IF EXISTS (
+        SELECT 1 FROM information_schema.columns
+         WHERE table_name = 'tp_nguon_cham_cong' AND column_name = 'gateway_admin_url'
+    ) THEN
+        UPDATE tp_nguon_cham_cong
+           SET gateway_admin_url = NULL,
+               intake_paused = true;
+    END IF;
+END $$;
 
 DELETE FROM ir_config_parameter
  WHERE key IN (

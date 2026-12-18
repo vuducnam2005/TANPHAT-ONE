@@ -179,7 +179,7 @@ class AttendanceSource(models.Model):
         self.ensure_one()
         clean = normalize_location(self.env, location_name)
         target_val = clean or False
-        domain = [('company_id', '=', self.company_id.id), ('source_kind', 'in', ('enti', 'correction'))]
+        domain = [('company_id', '=', self.company_id.id), ('source_kind', 'in', ('enti', 'device', 'correction'))]
         if not apply_all:
             domain.append(('location_override', '=', False))
         days = self.env['tp.hr.attendance.day'].sudo().search(domain)
@@ -208,8 +208,9 @@ class AttendanceSource(models.Model):
         if not company:
             return ''
         sources = self.sudo().search([('company_id', '=', company.id), ('location_name', '!=', False)], order='id')
+        gw = sources.filtered(lambda s: s.kind == 'device_gateway' and s.live_enabled)[:1]
         enti = sources.filtered(lambda s: s.kind == 'enti_api')[:1]
-        chosen = enti or sources[:1]
+        chosen = gw or enti or sources[:1]
         return (chosen.location_name or '').strip() if chosen else ''
 
     @api.model
@@ -359,6 +360,8 @@ class AttendanceSource(models.Model):
         enti_latest_day = EntiDay.search([('company_id', '=', company.id)], order='work_date desc', limit=1)
         unmapped_people = self._tp_unidentified_people(company)
         unmapped_count = len(unmapped_people)
+        gw_sources = sources.filtered(lambda s: s.kind == 'device_gateway')
+        gw_unmapped_events = sum(s._tp_gateway_pending_map_count() for s in gw_sources) if gw_sources else 0
 
         today = local_today(DEFAULT_TZ)
         strip = Day._tp_source_strip(company, today)
@@ -366,7 +369,20 @@ class AttendanceSource(models.Model):
         cron_active = strip.get('cron_active', True)
 
         api_label = 'Chưa cấu hình'
-        if enti_sources:
+        if strip.get('kind') == 'device' and gw_sources:
+            gw_info = strip.get('gateway') or {}
+            gw_st = gw_info.get('status') or 'unknown'
+            if gw_st == 'ok':
+                api_label = 'Đang hoạt động (Máy chấm công trực tiếp)'
+            elif gw_st == 'paused':
+                api_label = 'Bộ nhận đang khóa nhận dữ liệu'
+            elif gw_st == 'offline':
+                api_label = 'Mất kết nối bộ nhận'
+            elif gw_st == 'degraded':
+                api_label = 'Bộ nhận có sự kiện chờ xử lý'
+            else:
+                api_label = 'Bộ nhận sẵn sàng chờ kết nối máy'
+        elif enti_sources:
             first_enti = enti_sources[0]
             if health == 'ok':
                 api_label = 'Đang hoạt động (Trực tiếp)'
@@ -383,6 +399,7 @@ class AttendanceSource(models.Model):
 
         can_manage_img = can_manage_enti_images(self.env, company)
         can_admin_edit = is_original_admin(self.env, company)
+        gateway_overview = self._tp_build_gateway_admin_overview(company) if can_admin_edit else None
         image_sync = self._tp_build_image_sync_overview(company, enti_sources, tz_env, params=params)
         employees = []
         if can_admin_edit:
@@ -396,15 +413,16 @@ class AttendanceSource(models.Model):
             'departments': Day._tp_departments(company),
             'employees': employees,
             'can_admin_edit': can_admin_edit,
+            'gateway': gateway_overview,
             'health': health,
             'cron_active': cron_active,
-            'mapping': {'unmapped': unmapped_count},
+            'mapping': {'unmapped': unmapped_count + (len(gateway_overview.get('unmapped_items') or []) if isinstance(gateway_overview, dict) else 0)},
             'image_sync': image_sync,
             'can_review': is_correction_admin(self.env, company),
             'can_export': Day._tp_can_export_shared(company),
-            'api': {'label': api_label, 'live': live_active and cron_active,
+            'api': {'label': api_label, 'live': live_active and (cron_active or bool(gw_sources.filtered('live_enabled'))),
                     'events': Event.search_count([('company_id', '=', company.id)]),
-                    'unmapped': Event.search_count([('company_id', '=', company.id), ('state', '=', 'unmapped')]),
+                    'unmapped': Event.search_count([('company_id', '=', company.id), ('state', '=', 'unmapped')]) or gw_unmapped_events,
                     'enti': {
                         'configured': bool(enti_sources),
                         'live': bool(enti_sources and enti_sources[0].live_enabled and cron_active),
@@ -611,19 +629,35 @@ class AttendanceSourceCode(models.Model):
             if not value or len(value) > CODE_MAX or any(ch.isspace() for ch in value):
                 raise ValidationError(self.env._('Mã trên máy không được trống, quá dài hoặc có khoảng trắng.'))
 
-    def _tp_guard(self):
-        if not is_internal(self) and not self.env.user.has_group(HR_MANAGER):
-            raise AccessError(self.env._('Chỉ quản lý nhân sự được gắn mã máy với nhân viên.'))
+    def _tp_guard(self, vals_list=None):
+        if is_internal(self):
+            return
+        sources = self.sudo().source_id
+        if vals_list:
+            src_ids = [v['source_id'] for v in vals_list if v.get('source_id')]
+            if src_ids:
+                sources |= self.env['tp.hr.attendance.source'].sudo().browse(src_ids)
+        gw_sources = sources.filtered(lambda s: s.kind == 'device_gateway')
+        if gw_sources:
+            for company in gw_sources.company_id:
+                require_original_admin(
+                    self.env,
+                    company,
+                    self.env._('Chỉ Admin hệ thống hoặc Admin tối cao được khai báo mã máy trên bộ nhận trực tiếp.'),
+                )
+            return
+        if not self.env.user.has_group(HR_MANAGER) and not is_original_admin(self.env, self.env.company):
+            raise AccessError(self.env._('Chỉ quản lý nhân sự hoặc Admin hệ thống được gắn mã máy với nhân viên.'))
 
     @api.model_create_multi
     def create(self, vals_list):
-        self._tp_guard()
+        self._tp_guard(vals_list)
         records = super().create(vals_list)
         records.source_id._tp_remap()
         return records
 
     def write(self, vals):
-        self._tp_guard()
+        self._tp_guard([vals] if vals else None)
         if 'external_code' in vals or 'employee_id' in vals or 'source_id' in vals:
             used = self.env['tp.hr.attendance.event'].sudo().search_count([
                 ('source_id', 'in', self.source_id.ids), ('external_code', 'in', self.mapped('external_code')), ('state', '=', 'mapped')], limit=1)

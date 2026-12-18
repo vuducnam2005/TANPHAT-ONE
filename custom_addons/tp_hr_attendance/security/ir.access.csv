@@ -29,7 +29,9 @@ rule_att_enti_wizard_own,Attendance ENTI config wizard own,tp.hr.attendance.enti
 access_att_enti_img_manager,Attendance ENTI employee images HR manager,tp.hr.attendance.enti.employee.image,hr.group_hr_manager,r,
 access_att_enti_img_admin,Attendance ENTI employee images Admin,tp.hr.attendance.enti.employee.image,base.group_system,r,
 rule_att_enti_img_company,Attendance ENTI employee images company,tp.hr.attendance.enti.employee.image,,crud,"[('company_id', 'in', company_ids)]"
-access_att_source_code_admin,Attendance device codes Admin read,tp.hr.attendance.source.code,base.group_system,r,
+access_att_source_code_admin,Attendance device codes Admin,tp.hr.attendance.source.code,base.group_system,crud,
 access_att_event_admin,Attendance device events Admin read,tp.hr.attendance.event,base.group_system,r,
+access_att_gateway_audit_admin,Attendance gateway audit Admin read,tp.hr.attendance.gateway.audit,base.group_system,r,
+rule_att_gateway_audit_company,Attendance gateway audit company,tp.hr.attendance.gateway.audit,,crud,"[('company_id', 'in', company_ids)]"
 access_att_sheet_override_user,Attendance sheet overrides read,tp.hr.attendance.sheet.override,base.group_user,r,
 rule_att_sheet_override_company,Attendance sheet overrides company,tp.hr.attendance.sheet.override,,crud,"[('company_id', 'in', company_ids)]"

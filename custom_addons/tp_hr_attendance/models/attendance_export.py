@@ -44,8 +44,13 @@ NOTE_WIDTH = 38
 NOTE_MAX_WIDTH = 56
 DAYS_PER_PAGE = 16
 NON_WORKED_STATES = ('future', 'off', 'rest', 'leave', 'absent', 'no_punch', 'no_source')
-SOURCE_NAMES = {'enti': 'Máy chấm công', 'excel': 'Tổng hợp phiên vào-ra', 'correction': 'Điều chỉnh đã duyệt',
-                'api': 'Máy chấm công'}
+SOURCE_NAMES = {
+    'enti': 'Máy chấm công',
+    'device': 'Máy chấm công trực tiếp',
+    'excel': 'Tổng hợp phiên vào-ra',
+    'correction': 'Điều chỉnh đã duyệt',
+    'api': 'Máy chấm công',
+}
 NOTE_DATES = 8
 
 

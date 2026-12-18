@@ -48,7 +48,7 @@
                             <field name="timezone"/>
                         </group>
                         <group>
-                            <field name="credential_ref" placeholder="TP_ATT_DEVICE_TOKEN"/>
+                            <field name="credential_ref" placeholder="TP_ATT_DEVICE_TOKEN" invisible="kind == 'device_gateway'"/>
                             <field name="live_enabled"/>
                             <field name="watermark"/>
                             <field name="last_success_at"/>
@@ -56,6 +56,30 @@
                             <field name="last_error_at"/>
                             <field name="last_error"/>
                             <field name="company_id" groups="base.group_multi_company"/>
+                        </group>
+                    </group>
+                    <group string="Cấu hình &amp; trạng thái bộ nhận trực tiếp (Gateway)" invisible="kind != 'device_gateway'">
+                        <group>
+                            <field name="gateway_id" placeholder="pac-pc-gw-01"/>
+                            <field name="gateway_admin_url" placeholder="http://tp-device-gateway:8092"/>
+                            <field name="device_id" placeholder="senseface-7b-vp"/>
+                            <field name="device_serial" placeholder="8116244400150"/>
+                            <field name="device_ip" placeholder="192.168.1.74"/>
+                            <field name="device_port"/>
+                            <field name="punch_mode"/>
+                            <field name="active_from_date"/>
+                        </group>
+                        <group>
+                            <field name="gateway_status"/>
+                            <field name="device_online"/>
+                            <field name="intake_paused"/>
+                            <field name="last_heartbeat_at"/>
+                            <field name="last_device_seen_at"/>
+                            <field name="last_event_received_at"/>
+                            <field name="last_event_processed_at"/>
+                            <field name="queue_depth"/>
+                            <field name="queue_error_count"/>
+                            <field name="avg_latency_ms"/>
                         </group>
                     </group>
                     <notebook>
@@ -91,9 +115,19 @@
                 <field name="timestamp"/>
                 <field name="local_date"/>
                 <field name="direction"/>
+                <field name="event_type" optional="show"/>
+                <field name="punch_state" optional="hide"/>
+                <field name="verify_mode" optional="hide"/>
                 <field name="external_code"/>
                 <field name="employee_id" options="{'no_create': True}" context="{'form_view_ref': 'tp_hr_workspace.employee_form'}"/>
                 <field name="state" widget="badge" decoration-success="state == 'mapped'" decoration-warning="state == 'unmapped'"/>
+                <field name="processing_state" widget="badge" optional="show"
+                       decoration-success="processing_state == 'applied'"
+                       decoration-warning="processing_state in ('pending_map', 'needs_review')"
+                       decoration-danger="processing_state == 'error'"/>
+                <field name="device_serial" optional="show"/>
+                <field name="latency_ms" optional="hide"/>
+                <field name="error_message" optional="hide"/>
                 <field name="source_id" optional="show"/>
                 <field name="source_event_id" optional="hide"/>
                 <field name="received_at" optional="show"/>

@@ -16,6 +16,111 @@
     </div>
     <p t-if="!this.data and !this.state.serverError" role="status" class="o_tp_att_loading">Đang tải quản trị chấm công…</p>
     <t t-if="this.data">
+        <section t-if="this.data.can_admin_edit and this.gateway and this.gateway.configured"
+                 class="o_tp_att_admin_panel o_tp_att_admin_gateway" aria-labelledby="tp_att_gw_title">
+            <header>
+                <div>
+                    <h2 id="tp_att_gw_title">Bộ nhận máy chấm công trực tiếp (TP Device Gateway)</h2>
+                    <div class="d-flex flex-wrap align-items-center gap-2 mt-1">
+                        <span class="o_tp_att_admin_health mt-0" t-att-class="'o_' + this.gatewayTone"
+                              t-out="this.gateway.gateway_status_label"/>
+                        <span class="o_tp_att_badge" t-att-class="this.gateway.device_online ? 'o_ok' : 'o_warn'">
+                            Máy chấm công: <t t-out="this.gateway.device_status_label"/>
+                        </span>
+                        <span class="text-muted small">
+                            Mã thiết bị: <strong t-out="this.gateway.device_id or '—'"/>
+                            <t t-if="this.gateway.device_serial"> · SN: <strong t-out="this.gateway.device_serial"/></t>
+                        </span>
+                        <span class="text-muted small">
+                            IP thiết bị: <strong t-out="this.gateway.device_ip or '—'"/> · Cổng nhận: <strong t-out="this.gateway.device_port"/>
+                        </span>
+                    </div>
+                </div>
+                <div class="o_tp_att_admin_actions">
+                    <button type="button" class="btn btn-outline-primary"
+                            t-att-disabled="!!this.state.gwBusy"
+                            t-on-click="() => this.gatewayTestConnection()">
+                        <i class="oi me-1" data-icon="network_check" aria-hidden="true"/>
+                        <t t-out="this.state.gwBusy === 'test' ? 'Đang kiểm tra…' : 'Kiểm tra kết nối'"/>
+                    </button>
+                    <button type="button" class="btn btn-outline-secondary"
+                            t-att-disabled="!!this.state.gwBusy"
+                            t-on-click="() => this.gatewayReplayQueue()">
+                        <i class="oi me-1" data-icon="sync" aria-hidden="true"/>
+                        <t t-out="this.state.gwBusy === 'replay' ? 'Đang gửi bù…' : 'Đồng bộ bù'"/>
+                    </button>
+                    <button type="button" class="btn btn-outline-secondary"
+                            t-att-disabled="!!this.state.gwBusy"
+                            t-on-click="() => this.gatewayOpenLogs()">
+                        <i class="oi me-1" data-icon="receipt_long" aria-hidden="true"/>
+                        Xem log đã che
+                    </button>
+                    <button type="button"
+                            t-att-class="this.gateway.intake_paused ? 'btn btn-success' : 'btn btn-outline-danger'"
+                            t-att-disabled="!!this.state.gwBusy"
+                            t-on-click="() => this.gatewayToggleIntake()">
+                        <i class="oi me-1" t-att-data-icon="this.gateway.intake_paused ? 'play_arrow' : 'pause'" aria-hidden="true"/>
+                        <t t-if="this.state.gwBusy === 'toggle'">Đang xử lý…</t>
+                        <t t-elif="this.gateway.intake_paused">Mở nhận dữ liệu</t>
+                        <t t-else="">Khóa nhận dữ liệu</t>
+                    </button>
+                    <button type="button" class="btn btn-light"
+                            t-on-click="() => this.openSourceCodes(this.gateway.source_id)">
+                        Mã máy (<t t-out="this.gateway.mapped_codes_count"/>)
+                    </button>
+                </div>
+            </header>
+
+            <dl class="o_tp_att_admin_metrics o_tp_att_gw_metrics">
+                <div><dt>Lần nhận sự kiện gần nhất</dt><dd class="o_stamp" t-out="this.gateway.last_event_received_at or 'Chưa có'"/></div>
+                <div><dt>Lần xử lý thành công gần nhất</dt><dd class="o_stamp" t-out="this.gateway.last_event_processed_at or 'Chưa có'"/></div>
+                <div><dt>Sự kiện trong hàng đợi</dt><dd t-att-class="this.gateway.queue_depth &gt; 0 ? 'o_attention' : ''" t-out="this.gateway.queue_depth"/></div>
+                <div><dt>Sự kiện lỗi / cần kiểm tra</dt><dd t-att-class="(this.gateway.error_event_count + this.gateway.queue_error_count) &gt; 0 ? 'o_attention' : ''" t-out="this.gateway.error_event_count + this.gateway.queue_error_count"/></div>
+                <div><dt>Sự kiện chưa ghép mã</dt><dd t-att-class="this.gateway.pending_map_count &gt; 0 ? 'o_attention' : ''" t-out="this.gateway.pending_map_count"/></div>
+                <div><dt>Độ trễ trung bình</dt><dd><t t-out="this.gateway.avg_latency_ms"/> <small class="fw-normal text-muted">ms</small></dd></div>
+            </dl>
+
+            <p class="o_tp_att_admin_data_to">
+                Nhịp tim bộ nhận: <strong t-out="this.gateway.last_heartbeat_at or 'Chưa có'"/>
+                · Tín hiệu máy gần nhất: <strong t-out="this.gateway.last_device_seen_at or 'Chưa có'"/>
+                · Tổng sự kiện đã lưu: <strong t-out="this.gateway.total_events"/>
+                <t t-if="this.gateway.active_from_date"> · Áp dụng từ ngày: <strong t-out="this.gateway.active_from_date"/></t>
+            </p>
+            <p t-if="this.gateway.last_error" class="o_tp_att_admin_data_to text-danger" t-out="this.gateway.last_error"/>
+
+            <div t-if="this.gateway.unmapped_items?.length" class="o_tp_att_gw_unmapped mt-3" role="alert">
+                <div class="fw-semibold text-warning-emphasis mb-2">
+                    <i class="oi me-1" data-icon="warning" aria-hidden="true"/>
+                    Cảnh báo: có <t t-out="this.gateway.pending_map_count"/> sự kiện chưa ghép mã nhân viên (không tự đoán theo tên)
+                </div>
+                <ul class="o_tp_att_admin_rows">
+                    <li t-foreach="this.gateway.unmapped_items" t-as="item" t-key="item.id" class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                        <div>
+                            <strong>Mã máy: <t t-out="item.code"/></strong>
+                            <span class="o_tp_att_badge o_warn ms-2">Chờ ghép mã</span>
+                            <div class="small text-muted" t-out="item.reason"/>
+                        </div>
+                        <div class="d-flex flex-wrap align-items-center gap-2">
+                            <select class="form-select form-select-sm o_tp_att_gw_map_sel"
+                                    t-on-change="(ev) => { this.state.gwMapSelection[item.code] = ev.target.value; }"
+                                    t-att-aria-label="'Chọn nhân viên cho mã máy ' + item.code">
+                                <option value="">— Chọn nhân viên đúng —</option>
+                                <option t-foreach="this.data.employees or []" t-as="emp" t-key="emp.id" t-att-value="emp.id"
+                                        t-att-selected="'' + emp.id === '' + (this.state.gwMapSelection[item.code] || '')">
+                                    <t t-out="emp.name"/><t t-if="emp.code"> (<t t-out="emp.code"/>)</t>
+                                </option>
+                            </select>
+                            <button type="button" class="btn btn-sm btn-primary"
+                                    t-att-disabled="!this.state.gwMapSelection[item.code] or !!this.state.gwBusy"
+                                    t-on-click="() => this.gatewayMapUnmapped(item.code)">
+                                Gắn mã &amp; áp dụng
+                            </button>
+                        </div>
+                    </li>
+                </ul>
+            </div>
+        </section>
+
         <section class="o_tp_att_admin_connection" aria-label="Kết nối chấm công">
             <div class="o_tp_att_admin_connection_head">
                 <div>
@@ -339,5 +444,64 @@
 
     </t>
 </div>
+</t>
+
+<t t-name="tp_hr_attendance.GatewayLogsDialog">
+    <Dialog title="'Nhật ký bộ nhận máy chấm công (đã che dữ liệu nhạy cảm)'" size="'xl'" contentClass="'o_tp_att_dialog'">
+        <InlineErrors errors="[]" server="this.state.serverError" attempt="this.state.attempt"/>
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+            <div class="btn-group btn-group-sm" role="tablist">
+                <button type="button" class="btn" t-att-class="this.state.tab === 'gateway' ? 'btn-primary' : 'btn-outline-secondary'"
+                        t-on-click="() => this.state.tab = 'gateway'">
+                    Log bộ nhận (<t t-out="this.state.gatewayLogs.length"/>)
+                </button>
+                <button type="button" class="btn" t-att-class="this.state.tab === 'audit' ? 'btn-primary' : 'btn-outline-secondary'"
+                        t-on-click="() => this.state.tab = 'audit'">
+                    Nhật ký thao tác quản trị (<t t-out="this.state.auditLogs.length"/>)
+                </button>
+            </div>
+            <button type="button" class="btn btn-sm btn-outline-secondary" t-att-disabled="this.state.loading" t-on-click="() => this.load()">
+                <i class="oi me-1" data-icon="refresh" aria-hidden="true"/>Tải lại
+            </button>
+        </div>
+
+        <p t-if="this.state.loading" role="status" class="text-muted">Đang tải nhật ký…</p>
+        <t t-elif="this.state.tab === 'gateway'">
+            <div t-if="this.state.gatewayError" class="alert alert-warning small mb-2" role="status" t-out="this.state.gatewayError"/>
+            <p t-if="!this.state.gatewayLogs.length" class="text-muted small">Chưa có dòng log bộ nhận nào.</p>
+            <div t-else="" class="o_tp_att_gw_log_box">
+                <table class="table table-sm table-striped align-middle mb-0 small">
+                    <thead><tr><th>Thời điểm (UTC)</th><th>Mức</th><th>Nội dung đã che</th></tr></thead>
+                    <tbody>
+                        <tr t-foreach="this.state.gatewayLogs" t-as="entry" t-key="entry_index">
+                            <td class="text-nowrap font-monospace" t-out="entry.ts"/>
+                            <td><span class="badge" t-att-class="entry.level === 'ERROR' ? 'text-bg-danger' : (entry.level === 'WARNING' ? 'text-bg-warning' : 'text-bg-secondary')" t-out="entry.level"/></td>
+                            <td class="font-monospace text-break" t-out="entry.message"/>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </t>
+        <t t-else="">
+            <p t-if="!this.state.auditLogs.length" class="text-muted small">Chưa có thao tác quản trị bộ nhận nào được ghi nhận.</p>
+            <div t-else="" class="o_tp_att_gw_log_box">
+                <table class="table table-sm table-striped align-middle mb-0 small">
+                    <thead><tr><th>Thời điểm</th><th>Người thực hiện</th><th>Thao tác</th><th>Kết quả</th><th>Chi tiết</th></tr></thead>
+                    <tbody>
+                        <tr t-foreach="this.state.auditLogs" t-as="row" t-key="row.id">
+                            <td class="text-nowrap" t-out="row.at"/>
+                            <td t-out="row.actor"/>
+                            <td t-out="row.action"/>
+                            <td><span class="badge" t-att-class="row.result === 'ok' ? 'text-bg-success' : 'text-bg-danger'" t-out="row.result === 'ok' ? 'Thành công' : 'Lỗi'"/></td>
+                            <td t-out="row.summary"/>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </t>
+        <t t-set-slot="footer">
+            <button type="button" class="btn btn-outline-secondary" t-on-click="() => this.props.close()">Đóng</button>
+        </t>
+    </Dialog>
 </t>
 </templates>
