@@ -1,13 +1,13 @@
 {
   "schema_version": 1,
   "scope_version": 1,
-  "updated_at": "2026-12-18T07:33:50.060146+00:00",
-  "last_change_id": "CHG-20261218-001",
-  "code_digest": "39cd23c0d40bfc98c5f3234969eeb36c7b0c2625a236243b584362d113abf33d",
+  "updated_at": "2026-12-18T08:46:47.373449+00:00",
+  "last_change_id": "CHG-20261218-002",
+  "code_digest": "c7f768455dfc3f12e6caf3434b5d6057b8ef6c65a6de600b32bf7e5302f52d6c",
   "code_file_count": 1114,
   "documentation": {
-    "docs/PROJECT_STATUS.md": "b3a7b8b4ad4de89ff05e198bbd77df2c02ad7ce37be36212c549187c793eb447",
-    "docs/CHANGELOG.md": "6239c30dc845d7f35655eb3261dea8f20028624c8d220dc3e908f70f55364e20",
+    "docs/PROJECT_STATUS.md": "a02507a684aff75127aa75618577a7d2b4b342c8be2216c7109e6dd18e16b1f2",
+    "docs/CHANGELOG.md": "022f8e41909a859b9fd44bfa2a41536a2e19dd9e15be12c06f06a2fcbde63567",
     "AGENTS.md": "eb518037e41db38cc7925b0ed2123f4539f36714bfd1f7a93fa1dd9a82b32124",
     "README_TANPHAT.md": "405fa341eb32b5cfa3d590f5ba8c68dc181026c7cfc2a851dbfd37fb27bc9bf2",
     "docs/AI_CHANGE_WORKFLOW.md": "4ddfe38288530a0998e9e298d567046a8365281eb59d3c5f0cb7573d3949992d",
@@ -20,6 +20,6 @@
     "docs/architecture/TP_PRODUCT_NAMING.md": "fee6aa742efdf781e2aa78ae3110630aac25b36e179b650dbe330e0577636e5c"
   },
   "reported_checks": [
-    "unittest 9/9 PASS; DEV Odoo tp_device_gateway+TestEntiProjection 15/15 PASS; DEV live E2E 126ms/68ms & outage auto-replay 0.02s PASS; PROD rel-20261218-001 parallel health=200 CF=403 FW-block=PASS 39/39 PINs"
+    "Static/unit PASS (py_compile 3/3, XML 4/4, node --check 5/5, geometry 5/5, sass 2/2, ruff 0, test_enti_pure 6/6); DEV Playwright 9/9 PASS (0 errors); Prod rel-20261218-002/88830ec3 deployed + live /web/health 200, 4 mascot assets 200+decode, bundles verified, SQL 0 loss"
   ]
 }
