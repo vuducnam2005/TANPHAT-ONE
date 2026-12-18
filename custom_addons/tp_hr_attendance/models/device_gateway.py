@@ -41,8 +41,7 @@ from .attendance_common import (
 )
 from .attendance_figures import parse_hours
 from .attendance_logic import CODE_MAX
-from .enti_day import _parse_time_str
-from .enti_sync import _digest
+from .attendance_sync_base import digest_day_payload as _digest, parse_time_str as _parse_time_str
 
 _logger = logging.getLogger(__name__)
 
@@ -104,6 +103,10 @@ GATEWAY_CONFIG_FIELDS = frozenset({
 GATEWAY_TELEMETRY_FIELDS = frozenset({
     "gateway_status",
     "device_online",
+    "device_firmware",
+    "device_push_version",
+    "device_user_count",
+    "device_face_count",
     "last_heartbeat_at",
     "last_device_seen_at",
     "last_event_received_at",
@@ -414,6 +417,10 @@ class AttendanceSourceGateway(models.Model):
 
     gateway_status = fields.Selection(GATEWAY_STATUSES, "Trạng thái bộ nhận", default="unknown", readonly=True)
     device_online = fields.Boolean("Máy chấm công trực tuyến", default=False, readonly=True)
+    device_firmware = fields.Char("Phiên bản firmware máy", readonly=True)
+    device_push_version = fields.Char("Phiên bản ADMS Push", readonly=True)
+    device_user_count = fields.Integer("Số user trên máy", default=0, readonly=True)
+    device_face_count = fields.Integer("Số khuôn mặt trên máy", default=0, readonly=True)
     last_heartbeat_at = fields.Datetime("Nhịp tim bộ nhận gần nhất", readonly=True)
     last_device_seen_at = fields.Datetime("Tín hiệu máy gần nhất", readonly=True)
     last_event_received_at = fields.Datetime("Nhận sự kiện gần nhất", readonly=True)
@@ -535,7 +542,7 @@ class AttendanceSourceGateway(models.Model):
         source = self._tp_find_gateway_source(gateway_id=gateway_id, device_serial=serial)
         if not source:
             return {"ok": False, "error": "gateway_source_not_configured"}
-        source._lock_enti_sync()
+        source._lock_source_sync()
 
         now = fields.Datetime.now()
         gw_status = str(snapshot.get("status") or "ok")
@@ -551,6 +558,22 @@ class AttendanceSourceGateway(models.Model):
             "intake_paused": bool(snapshot.get("intake_paused")),
             "last_success_at": now,
         }
+        caps_list = snapshot.get("capabilities") or []
+        first_cap = next(
+            (c for c in caps_list if isinstance(c, dict) and (not serial or c.get("device_serial") == serial)),
+            caps_list[0] if caps_list and isinstance(caps_list[0], dict) else None,
+        )
+        if first_cap:
+            if first_cap.get("firmware_version"):
+                vals["device_firmware"] = str(first_cap["firmware_version"])[:128]
+            if first_cap.get("push_version"):
+                vals["device_push_version"] = str(first_cap["push_version"])[:64]
+            if first_cap.get("device_name") and not source.device_model:
+                vals["device_model"] = str(first_cap["device_name"])[:128]
+            if first_cap.get("user_count") is not None:
+                vals["device_user_count"] = max(0, int(first_cap["user_count"]))
+            if first_cap.get("face_count") is not None:
+                vals["device_face_count"] = max(0, int(first_cap["face_count"]))
         if first_dev.get("last_seen_at"):
             seen_dt = _parse_utc_iso(first_dev["last_seen_at"])
             if seen_dt:
@@ -576,7 +599,7 @@ class AttendanceSourceGateway(models.Model):
         internal(source).write(vals)
         if prev_status != vals["gateway_status"] or (prev_queue == 0) != (vals["queue_depth"] == 0):
             health = "paused" if vals["intake_paused"] else ("ok" if vals["gateway_status"] == "ok" else "error")
-            source._tp_enti_notify(
+            source._tp_notify_attendance_updated(
                 dates=(),
                 health=health,
                 change_type="health",
@@ -610,7 +633,7 @@ class AttendanceSourceGateway(models.Model):
         if self.state == "paused" or self.intake_paused:
             return {"ok": False, "error": "intake_paused"}
 
-        self._lock_enti_sync()
+        self._lock_source_sync()
         Event = self.env["tp.hr.attendance.event"].sudo()
         codes = self._tp_code_employees()
         tz_name = self.timezone or DEFAULT_TZ
@@ -865,7 +888,7 @@ class AttendanceSourceGateway(models.Model):
             primary_change = "punch_out" if "punch_out" in change_types else (
                 "punch_in" if "punch_in" in change_types else "punch_updated"
             )
-            self._tp_enti_notify(
+            self._tp_notify_attendance_updated(
                 dates=changed_dates,
                 health="ok",
                 employee_ids=sorted(changed_emp_ids),
@@ -875,7 +898,7 @@ class AttendanceSourceGateway(models.Model):
                 pending_map_count=self._tp_gateway_pending_map_count(),
             )
         elif any(r.get("processing_state") == "pending_map" for r in results):
-            self._tp_enti_notify(
+            self._tp_notify_attendance_updated(
                 dates=(),
                 health="ok",
                 change_type="pending_map",
@@ -1111,7 +1134,7 @@ class AttendanceSourceGateway(models.Model):
                     changed_dates.add(work_date)
                     changed_emps.add(emp.id)
             if changed_dates:
-                source._tp_enti_notify(
+                source._tp_notify_attendance_updated(
                     dates=changed_dates,
                     health="ok",
                     employee_ids=sorted(changed_emps),
@@ -1214,6 +1237,10 @@ class AttendanceSourceGateway(models.Model):
             "device_serial": source.device_serial or "",
             "device_ip": source.device_ip or "",
             "device_port": source.device_port or 8091,
+            "device_firmware": source.device_firmware or "",
+            "device_push_version": source.device_push_version or "",
+            "device_user_count": source.device_user_count or 0,
+            "device_face_count": source.device_face_count or 0,
             "punch_mode": source.punch_mode or "auto",
             "active_from_date": source.active_from_date.isoformat() if source.active_from_date else "",
             "location_name": source.location_name or "",
@@ -1296,14 +1323,14 @@ class AttendanceSourceGateway(models.Model):
         try:
             _code, data = source._tp_call_gateway_admin("POST", "/internal/intake", payload={"paused": target})
             actual = bool(data.get("intake_paused", target))
-            source._lock_enti_sync()
+            source._lock_source_sync()
             internal(source).write({
                 "intake_paused": actual,
                 "gateway_status": "paused" if actual else "ok",
             })
             msg = "Đã khóa nhận sự kiện mới từ máy chấm công." if actual else "Đã mở nhận dữ liệu trực tiếp từ máy chấm công."
             source._tp_gateway_audit(action_name, "ok", msg)
-            source._tp_enti_notify(
+            source._tp_notify_attendance_updated(
                 dates=(),
                 health="paused" if actual else "ok",
                 change_type="health",

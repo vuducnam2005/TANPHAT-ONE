@@ -41,7 +41,7 @@ services:
       TP_BUILD_VERSION: ${TP_DEV_VERSION:-dev}
       TP_GIT_SHA: ${TP_DEV_SHA:-dev}
       TP_AI_SECRETS_FILE: /run/tp-dev-secrets/ai_secrets.json
-      TP_ENTI_SECRETS_FILE: /run/tp-dev-secrets/enti_secrets.json
+      TP_DEVICE_GATEWAY_SECRETS_FILE: /run/tp-dev-secrets/device_gateway_secrets.json
       TP_DEV_ACCESS_POLICY_FILE: /run/tp-dev-secrets/dev_access_policy.json
     volumes:
       - C:/Projects/TANPHAT-ONE:/workspace:ro

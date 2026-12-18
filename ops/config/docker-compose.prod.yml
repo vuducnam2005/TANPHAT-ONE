@@ -40,7 +40,7 @@ services:
       TP_BUILD_VERSION: ${TP_RELEASE_TAG}
       TP_GIT_SHA: ${TP_GIT_SHA:?TP_GIT_SHA is required}
       TP_AI_SECRETS_FILE: /run/tp-secrets/ai_secrets.json
-      TP_ENTI_SECRETS_FILE: /run/tp-secrets/enti_secrets.json
+      TP_DEVICE_GATEWAY_SECRETS_FILE: /run/tp-secrets/device_gateway_secrets.json
     volumes:
       - ./config/odoo.conf:/etc/odoo/odoo.conf:ro
       - ./secrets:/run/tp-secrets

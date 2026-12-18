@@ -1,20 +1,32 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- HR-ATTENDANCE-SIMPLE-002: fixed reference working hours (display only; late values come from the attendance device). -->
+<!-- HR-ATTENDANCE-SIMPLE-002 & TPD direct device face management data -->
 <odoo noupdate="1">
     <record id="param_reference_hours" model="ir.config_parameter">
         <field name="key">tp_hr_attendance.reference_hours</field>
         <field name="value">08:30-17:00</field>
     </record>
 
+    <!-- Retired legacy ENTI cron kept inactive for clean upgrade compatibility -->
     <record id="ir_cron_enti_attendance_sync" model="ir.cron">
-        <field name="name">Đồng bộ chấm công tự động</field>
+        <field name="name">Đồng bộ chấm công tự động (ENTI cũ — đã ngừng)</field>
         <field name="model_id" ref="model_tp_hr_attendance_source"/>
         <field name="state">code</field>
         <field name="code">model._tp_cron_enti_sync()</field>
         <field name="interval_number">1</field>
+        <field name="interval_type">days</field>
+        <field name="priority">50</field>
+        <field name="active">False</field>
+    </record>
+
+    <!-- Periodic watchdog for stuck / timed-out face device tasks & offline retry flush -->
+    <record id="ir_cron_face_task_watchdog" model="ir.cron">
+        <field name="name">Kiểm tra tồn đọng tác vụ dữ liệu khuôn mặt</field>
+        <field name="model_id" ref="model_tp_hr_attendance_face_task"/>
+        <field name="state">code</field>
+        <field name="code">model._tp_cron_face_task_watchdog()</field>
+        <field name="interval_number">5</field>
         <field name="interval_type">minutes</field>
-        <!-- ENTI-ATTENDANCE-002: each run polls "today" for about a minute; other jobs go first. -->
-        <field name="priority">10</field>
+        <field name="priority">20</field>
         <field name="active">True</field>
     </record>
 </odoo>

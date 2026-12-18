@@ -38,6 +38,7 @@ SOURCE_STATES = [
     ('ready', 'Sẵn sàng'),
     ('connected', 'Đang kết nối'),
     ('paused', 'Tạm dừng'),
+    ('retired', 'Đã ngừng sử dụng (lịch sử)'),
     ('error', 'Lỗi kết nối'),
 ]
 DIRECTION_LABELS = [('IN', 'Vào'), ('OUT', 'Ra'), ('UNKNOWN', 'Chưa rõ chiều')]
@@ -89,7 +90,12 @@ class AttendanceSource(models.Model):
 
     name = fields.Char('Tên nguồn', required=True)
     company_id = fields.Many2one('res.company', 'Công ty', required=True, default=lambda self: self.env.company, index=True)
-    kind = fields.Selection([('device_api', 'API máy chấm công'), ('enti_api', 'API chấm công')], 'Loại', required=True, default='device_api')
+    kind = fields.Selection(
+        [('device_api', 'API máy chấm công'), ('enti_api', 'Nguồn lịch sử ENTI (đã ngừng sử dụng)')],
+        'Loại',
+        required=True,
+        default='device_api',
+    )
     namespace = fields.Char('Không gian mã', required=True,
                             help='Mã nhân viên trên máy chỉ có nghĩa trong không gian này (vd. may-van-phong-1).')
     state = fields.Selection(SOURCE_STATES, 'Trạng thái', required=True, default='not_configured')
@@ -226,7 +232,7 @@ class AttendanceSource(models.Model):
             source = self.sudo().search(domain + [('id', '=', int(source_id))], limit=1)
         else:
             source = (
-                self.sudo().search(domain + [('kind', '=', 'enti_api')], order='id', limit=1)
+                self.sudo().search(domain + [('kind', '=', 'device_gateway')], order='live_enabled desc, id asc', limit=1)
                 or self.sudo().search(domain, order='id', limit=1)
             )
         if not source:
@@ -254,7 +260,11 @@ class AttendanceSource(models.Model):
 
     def unlink(self):
         if self.env['tp.hr.attendance.event'].sudo().search_count([('source_id', 'in', self.ids)], limit=1):
-            raise UserError(self.env._('Nguồn đã có sự kiện; chuyển sang Tạm dừng thay vì xóa.'))
+            raise UserError(self.env._('Nguồn đã có sự kiện chấm công; chuyển sang Tạm dừng hoặc Đã ngừng sử dụng thay vì xóa.'))
+        if self.env['tp.hr.attendance.enti.day'].sudo().search_count([('source_id', 'in', self.ids)], limit=1):
+            raise UserError(self.env._('Nguồn còn bản ghi ngày công lịch sử; không được xóa để giữ toàn vẹn dữ liệu lịch sử.'))
+        if self.env['tp.hr.attendance.enti.employee.image'].sudo().search_count([('source_id', 'in', self.ids)], limit=1):
+            raise UserError(self.env._('Nguồn còn bản ghi ảnh lịch sử; không được xóa để giữ truy vết lịch sử.'))
         self._tp_guard({})
         return super().unlink()
 
@@ -343,8 +353,9 @@ class AttendanceSource(models.Model):
         sources = self.sudo().search([('company_id', '=', company.id)])
         Event = self.env['tp.hr.attendance.event'].sudo()
         EntiDay = self.env['tp.hr.attendance.enti.day'].sudo()
+        gw_sources = sources.filtered(lambda s: s.kind == 'device_gateway')
         enti_sources = sources.filtered(lambda s: s.kind == 'enti_api')
-        tz_name = enti_sources[:1].timezone if enti_sources else DEFAULT_TZ
+        tz_name = (gw_sources[:1].timezone if gw_sources else (enti_sources[:1].timezone if enti_sources else DEFAULT_TZ))
         tz_env = Day.with_context(tz=tz_name or DEFAULT_TZ)
 
         def stamp(value):
@@ -354,22 +365,17 @@ class AttendanceSource(models.Model):
             return value.strftime('%d/%m/%Y') if value else ''
 
         states = dict(self._fields['state'].selection)
-        live_active = any(s.live_enabled for s in sources)
-        mapped_count = len(enti_sources.sudo().code_ids)
-        enti_days_count = EntiDay.search_count([('company_id', '=', company.id)])
-        enti_latest_day = EntiDay.search([('company_id', '=', company.id)], order='work_date desc', limit=1)
-        unmapped_people = self._tp_unidentified_people(company)
-        unmapped_count = len(unmapped_people)
-        gw_sources = sources.filtered(lambda s: s.kind == 'device_gateway')
+        live_active = any(s.live_enabled and s.kind == 'device_gateway' for s in sources)
+        enti_days_count = EntiDay.search_count([('company_id', '=', company.id), ('source_id', 'in', enti_sources.ids)]) if enti_sources else 0
+        enti_latest_day = EntiDay.search([('company_id', '=', company.id), ('source_id', 'in', enti_sources.ids)], order='work_date desc', limit=1) if enti_sources else EntiDay.browse()
         gw_unmapped_events = sum(s._tp_gateway_pending_map_count() for s in gw_sources) if gw_sources else 0
 
         today = local_today(DEFAULT_TZ)
         strip = Day._tp_source_strip(company, today)
         health = strip['health']
-        cron_active = strip.get('cron_active', True)
 
-        api_label = 'Chưa cấu hình'
-        if strip.get('kind') == 'device' and gw_sources:
+        api_label = 'Chưa cấu hình bộ nhận máy chấm công'
+        if gw_sources:
             gw_info = strip.get('gateway') or {}
             gw_st = gw_info.get('status') or 'unknown'
             if gw_st == 'ok':
@@ -382,31 +388,18 @@ class AttendanceSource(models.Model):
                 api_label = 'Bộ nhận có sự kiện chờ xử lý'
             else:
                 api_label = 'Bộ nhận sẵn sàng chờ kết nối máy'
-        elif enti_sources:
-            first_enti = enti_sources[0]
-            if health == 'ok':
-                api_label = 'Đang hoạt động (Trực tiếp)'
-            elif health == 'error':
-                api_label = 'Cần kiểm tra đồng bộ'
-            elif health == 'stale':
-                api_label = 'Đồng bộ đang chậm' if first_enti.last_success_at else 'Chờ đồng bộ thành công'
-            elif not cron_active or not first_enti.live_enabled or first_enti.state == 'paused':
-                api_label = 'Đồng bộ tự động đang tắt'
-            else:
-                api_label = states.get(first_enti.state, 'Chưa kết nối')
         elif sources:
             api_label = f'{len(sources)} nguồn đã khai báo'
 
-        can_manage_img = can_manage_enti_images(self.env, company)
         can_admin_edit = is_original_admin(self.env, company)
         gateway_overview = self._tp_build_gateway_admin_overview(company) if can_admin_edit else None
-        image_sync = self._tp_build_image_sync_overview(company, enti_sources, tz_env, params=params)
         employees = []
         if can_admin_edit:
             employees = [
                 {'id': p['id'], 'code': p['code'], 'name': p['name'], 'department': p['department']}
                 for p in Day._tp_people(company).values()
             ]
+        primary_source = gw_sources[:1] or sources[:1]
 
         return {
             'today': today.isoformat(),
@@ -415,37 +408,28 @@ class AttendanceSource(models.Model):
             'can_admin_edit': can_admin_edit,
             'gateway': gateway_overview,
             'health': health,
-            'cron_active': cron_active,
-            'mapping': {'unmapped': unmapped_count + (len(gateway_overview.get('unmapped_items') or []) if isinstance(gateway_overview, dict) else 0)},
-            'image_sync': image_sync,
+            'mapping': {'unmapped': len(gateway_overview.get('unmapped_items') or []) if isinstance(gateway_overview, dict) else 0},
             'can_review': is_correction_admin(self.env, company),
             'can_export': Day._tp_can_export_shared(company),
-            'api': {'label': api_label, 'live': live_active and (cron_active or bool(gw_sources.filtered('live_enabled'))),
+            'location_name': self._tp_default_location(company),
+            'primary_source_id': primary_source.id if primary_source else False,
+            'legacy_enti': {
+                'present': bool(enti_sources),
+                'retired': True,
+                'days_count': enti_days_count,
+                'data_to': day(enti_latest_day.work_date) if enti_latest_day else '',
+            },
+            'api': {'label': api_label, 'live': live_active,
                     'events': Event.search_count([('company_id', '=', company.id)]),
                     'unmapped': Event.search_count([('company_id', '=', company.id), ('state', '=', 'unmapped')]) or gw_unmapped_events,
-                    'enti': {
-                        'configured': bool(enti_sources),
-                        'live': bool(enti_sources and enti_sources[0].live_enabled and cron_active),
-                        'cron_active': cron_active,
-                        'state': enti_sources[:1].state if enti_sources else 'not_configured',
-                        'last_success_at': stamp(enti_sources[:1].last_success_at) if enti_sources else '',
-                        'last_error': enti_sources[:1].last_error or '' if enti_sources else '',
-                        'source_id': enti_sources[:1].id if enti_sources else False,
-                        'location_name': self._tp_default_location(company),
-                        'mapped_count': mapped_count,
-                        'unmapped_count': unmapped_count,
-                        'days_count': enti_days_count,
-                        'data_to': day(enti_latest_day.work_date) if enti_latest_day else '',
-                        'unmapped_people': unmapped_people,
-                    },
-                    'sources': [{'id': source.id, 'name': source.name, 'namespace': source.namespace, 'state': source.state,
-                                 'state_label': states[source.state], 'vendor': source.vendor or '', 'model': source.device_model or '',
+                    'sources': [{'id': source.id, 'name': source.name, 'namespace': source.namespace, 'kind': source.kind, 'state': source.state,
+                                 'state_label': states.get(source.state, source.state), 'vendor': source.vendor or '', 'model': source.device_model or '',
                                  'location_name': source.location_name or '',
                                  'last_success_at': stamp(source.last_success_at), 'latest_event_at': stamp(source.latest_event_at),
                                  'last_error': source.last_error or '', 'codes': len(source.code_ids)} for source in sources]},
             'checklist': [{'key': key, 'label': label} for key, label in VENDOR_CHECKLIST],
-            'can_configure': can_manage_img,
-            'can_edit_location': is_original_admin(self.env, company),
+            'can_configure': can_admin_edit,
+            'can_edit_location': can_admin_edit,
             'reference_hours': (self.env['ir.config_parameter'].sudo().get_str('tp_hr_attendance.reference_hours') or '08:30-17:00'),
         }
 

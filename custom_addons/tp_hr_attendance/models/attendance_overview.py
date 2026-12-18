@@ -87,9 +87,9 @@ TABLE_FILTERS = ('attention', 'all', 'late', *STATUS_ORDER)
 SOURCE_LABELS = {
     'excel': 'Tổng hợp phiên vào-ra',
     'api': 'API máy chấm công',
-    'enti': 'Tự động đồng bộ máy chấm công',
-    'device': 'Máy chấm công trực tiếp',
-    'mixed': 'Tự động đồng bộ máy chấm công + lịch sử Excel',
+    'enti': 'Lịch sử ENTI (đã ngừng đồng bộ)',
+    'device': 'Máy chấm công trực tiếp (TPD)',
+    'mixed': 'Máy chấm công trực tiếp + dữ liệu lịch sử',
     'none': 'Chưa có nguồn dữ liệu',
 }
 MINE_STATE_FILTER_LABELS = {
@@ -1093,19 +1093,17 @@ class AttendanceDayOverview(models.Model):
             gw_ref and gw_ref.device_online and gw_effective_status != 'offline'
             and (not gw_ref.last_device_seen_at or (utc_ref - gw_ref.last_device_seen_at).total_seconds() <= GATEWAY_HEARTBEAT_STALE_SECONDS)
         )
-        gw_primary = bool(
-            gw_live and (not live or gw_device_online or gw_live.last_event_received_at)
-        ) or bool(gw_ref and not enti_sources)
+        gw_primary = bool(gw_ref)
 
         if gw_primary:
             kind = 'device'
-        elif enti_sources:
-            kind = 'enti'
         elif last_event:
             kind = 'api'
+        elif enti_sources:
+            kind = 'enti'
         else:
             kind = 'none'
-        primary_src = gw_ref if gw_primary else (live or enti_sources[:1])
+        primary_src = gw_ref if gw_primary else (enti_sources[:1])
         tz_name = primary_src.timezone if primary_src else DEFAULT_TZ
         tz_ctx = self.with_context(tz=tz_name or DEFAULT_TZ)
 
@@ -1117,13 +1115,11 @@ class AttendanceDayOverview(models.Model):
         latest_event = last_event.local_date if last_event and last_event.local_date <= today else None
         latest = max(filter(None, [latest_day, latest_event, latest_enti]), default=None)
         processor = self.env.user.has_group(HR_MANAGER) or self.env.user.has_group('base.group_system')
-        cron = self.env.ref('tp_hr_attendance.ir_cron_enti_attendance_sync', raise_if_not_found=False)
-        cron_active = True if not cron else bool(cron.sudo().active)
         health, error_at, error, poll = 'off', '', '', 0
         gw_pending_map = gw_ref._tp_gateway_pending_map_count() if gw_ref else 0
 
         if gw_primary and gw_ref:
-            if gw_ref.intake_paused or gw_ref.state == 'paused' or not gw_ref.live_enabled:
+            if gw_ref.intake_paused or gw_ref.state in ('paused', 'retired') or not gw_ref.live_enabled:
                 health = 'off'
             elif gw_effective_status == 'offline' or not gw_ref.last_heartbeat_at:
                 health = 'error'
@@ -1136,26 +1132,12 @@ class AttendanceDayOverview(models.Model):
                 health = 'ok'
             last_success = gw_ref.last_event_processed_at or gw_ref.last_heartbeat_at or gw_ref.last_success_at
             connected_flag = True
-            auto_flag = bool(gw_ref.live_enabled and not gw_ref.intake_paused and gw_ref.state != 'paused')
+            auto_flag = bool(gw_ref.live_enabled and not gw_ref.intake_paused and gw_ref.state not in ('paused', 'retired'))
         else:
-            if live and cron_active:
-                poll = Source._tp_fast_settings()[0]
-                error_newer = live.last_error_at and (not live.last_success_at or live.last_error_at > live.last_success_at)
-                if error_newer:
-                    health = 'error'
-                    error_at = stamp(live.last_error_at)
-                    error = live.last_error if processor else 'Đồng bộ tự động đang gián đoạn; dữ liệu đã có được giữ nguyên.'
-                elif not live.last_success_at:
-                    health = 'stale'
-                else:
-                    age = (utc_ref - live.last_success_at).total_seconds()
-                    stale_limit = STALE_AFTER if live._tp_fast_hours() else BG_STALE_AFTER
-                    health = 'stale' if age > stale_limit else 'ok'
-            elif live and not cron_active:
-                health = 'off'
-            last_success = (live or enti_sources[:1]).last_success_at if enti_sources else False
-            connected_flag = bool(enti_sources)
-            auto_flag = bool(live and cron_active)
+            health = 'off'
+            last_success = enti_sources[:1].last_success_at if enti_sources else False
+            connected_flag = False
+            auto_flag = False
 
         gateway_strip = None
         if gw_ref:
@@ -1176,7 +1158,7 @@ class AttendanceDayOverview(models.Model):
 
         return {
             'kind': kind, 'label': SOURCE_LABELS.get(kind, 'Chưa có nguồn'),
-            'connected': connected_flag, 'auto': auto_flag, 'cron_active': cron_active,
+            'connected': connected_flag, 'auto': auto_flag, 'cron_active': auto_flag,
             'health': health, 'poll_seconds': poll,
             'updated_at': stamp(last_success) if last_success else '',
             'updated_ts': _stamp_ms(last_success),

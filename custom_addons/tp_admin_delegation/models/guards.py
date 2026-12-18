@@ -63,6 +63,9 @@ _SENSITIVE_PARAM_PREFIXES = (
     'tp_hr_attendance.enti_app_key',
     'tp_hr_attendance.enti_token',
     'tp_hr_attendance.enti_secret',
+    'tp_hr_attendance.gateway_',
+    'tp_hr_attendance.face_secret',
+    'tp_hr_attendance.test_gateway_',
 )
 _SECRET_VALUE_PARAM_EXACT = frozenset({
     'database.secret',
@@ -74,6 +77,9 @@ _SECRET_VALUE_PARAM_PREFIXES = (
     'tp_hr_attendance.enti_app_key',
     'tp_hr_attendance.enti_token',
     'tp_hr_attendance.enti_secret',
+    'tp_hr_attendance.gateway_secret',
+    'tp_hr_attendance.gateway_token',
+    'tp_hr_attendance.face_secret',
 )
 _SENSITIVE_XMLID_MODELS = frozenset({
     'res.users',

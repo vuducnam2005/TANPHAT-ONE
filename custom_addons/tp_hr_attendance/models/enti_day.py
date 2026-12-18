@@ -22,6 +22,7 @@ from .attendance_common import (
     local_to_utc,
 )
 from .attendance_correction import float_clock
+from .attendance_sync_base import parse_time_str as _parse_time_str
 
 _logger = logging.getLogger(__name__)
 
@@ -31,47 +32,6 @@ ENTI_DAY_STATES = [
     ("superseded_correction", "Giữ điều chỉnh đã duyệt"),
     ("ignored", "Bỏ qua"),
 ]
-
-
-def _parse_time_str(time_val, work_date, tz_name=DEFAULT_TZ):
-    """Parse time string like '08:15', '08:15:30', or ISO '2026-11-16T08:15:00' to (HH:MM string, UTC datetime)."""
-    if not time_val:
-        return "", False
-    time_str = str(time_val).strip()
-    if not time_str or time_str in ("null", "None", "-"):
-        return "", False
-
-    zone = ZoneInfo(tz_name or DEFAULT_TZ)
-
-    # If full datetime string
-    if "T" in time_str or " " in time_str:
-        clean = time_str.replace("T", " ").split(".")[0]
-        try:
-            dt = datetime.strptime(clean, "%Y-%m-%d %H:%M:%S")
-            dt = dt.replace(tzinfo=zone)
-            utc_dt = dt.astimezone(UTC).replace(tzinfo=None)
-            clock_str = dt.strftime("%H:%M")
-            return clock_str, utc_dt
-        except ValueError:
-            pass
-
-    # If HH:MM or HH:MM:SS
-    parts = time_str.split(":")
-    if len(parts) >= 2:
-        try:
-            hour = int(parts[0])
-            minute = int(parts[1])
-            second = int(parts[2]) if len(parts) > 2 else 0
-            clock_str = f"{hour:02d}:{minute:02d}"
-            local_dt = datetime.combine(work_date, datetime.min.time()).replace(
-                hour=hour, minute=minute, second=second, tzinfo=zone,
-            )
-            utc_dt = local_dt.astimezone(UTC).replace(tzinfo=None)
-            return clock_str, utc_dt
-        except (ValueError, TypeError):
-            pass
-
-    return time_str[:5], False
 
 
 class AttendanceEntiDay(models.Model):

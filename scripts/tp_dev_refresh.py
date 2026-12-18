@@ -184,9 +184,13 @@ def run_dev_sanitization_in_odoo(
     company_partner_ids = set(
         r[0] for r in (cr.execute('SELECT partner_id FROM res_company WHERE partner_id IS NOT NULL') or cr.fetchall())
     )
-    for image_table in ('tp_anh_nhan_vien_may_cham_cong', 'tp_hr_attendance_enti_employee_image'):
+    for image_table in ('tp_anh_nhan_vien_may_cham_cong', 'tp_hr_attendance_enti_employee_image', 'tp_anh_khuon_mat_bao_ve'):
         if _table_exists(cr, image_table):
             cr.execute(f'DELETE FROM {image_table}')
+    if _table_exists(cr, 'tp_du_lieu_khuon_mat'):
+        cr.execute("UPDATE tp_du_lieu_khuon_mat SET has_stored_photo = false, photo_sha256 = NULL, sync_state = 'unverified'")
+    if _table_exists(cr, 'tp_tac_vu_khuon_mat'):
+        cr.execute("UPDATE tp_tac_vu_khuon_mat SET state = 'cancelled' WHERE state IN ('queued', 'sent', 'device_acked', 'verifying')")
     for contract_table in ('tp_hop_dong_nhan_su', 'tp_hr_contract_document'):  # new, pre-DB-VN-RENAME-001
         if _table_exists(cr, contract_table):
             if _table_exists(cr, 'hr_version') and 'tp_contract_document_id' in _table_columns(cr, 'hr_version'):
@@ -197,7 +201,7 @@ def run_dev_sanitization_in_odoo(
         """
         SELECT id, store_fname
           FROM ir_attachment
-         WHERE res_model IN ('hr.employee', 'hr.employee.public', 'tp.hr.attendance.enti.employee.image', 'tp.hr.contract.document')
+         WHERE res_model IN ('hr.employee', 'hr.employee.public', 'tp.hr.attendance.enti.employee.image', 'tp.hr.attendance.face.blob', 'tp.hr.attendance.face.profile', 'tp.hr.contract.document')
             OR (res_model IN ('res.users', 'res.partner') AND res_field LIKE 'image_%%'
                 AND (res_model != 'res.partner' OR res_id != ALL(%s)))
         """,
