@@ -64,6 +64,12 @@ package.json
 *.dump
 test-results/
 playwright-report/
+.playwright-cli/
+.ruff_cache/
+.pytest_cache/
+.mypy_cache/
+htmlcov/
+*.__gc
 /excel_summary.json
 /hdsd_and_tudien.txt
 /summary_readable.txt

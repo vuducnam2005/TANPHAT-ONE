@@ -255,6 +255,12 @@ switch ($Command) {
         }
         $relManifest | ConvertTo-Json -Depth 5 | Set-Content -Path (Join-Path $relDir 'release-manifest.json') -Encoding UTF8
 
+        # 3b. Clean intermediate extracted source build context now that immutable image + release-manifest.json exist
+        #     (rollback -Mode app only reads release-manifest.json + tanphat-one-prod:<tag>; avoids ~1.1 GB/release C: bloat)
+        if (Test-Path -LiteralPath $srcDir) {
+            Remove-Item -LiteralPath $srcDir -Recurse -Force -ErrorAction SilentlyContinue
+        }
+
         # 4. Update C:\TANPHAT-prod\.env & run migration (if requested) + switch container
         $prodEnv = Join-Path $PROD_ROOT '.env'
         $prevLines = Get-Content $prodEnv

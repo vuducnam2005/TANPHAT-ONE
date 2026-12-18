@@ -5,7 +5,8 @@ Chỉ giữ công cụ đang dùng cho vận hành, phát hành, nhập dữ li�
 | Script | Dùng cho |
 | --- | --- |
 | `dev.py`, `dev.ps1` | Khởi động/dừng runtime local (PostgreSQL 55432, Odoo 18069/18079) |
-| `tp_env_ctl.ps1`, `tp_dev_refresh.py` | Tách môi trường DEV/PROD, đồng bộ DEV, backup và phát hành Production (`DEC-077`) |
+| `tp_env_ctl.ps1`, `tp_dev_refresh.py` | Tách môi trường DEV/PROD, đồng bộ DEV, backup và phát hành Production (`DEC-077`); tự dọn `releases\<tag>\source` sau khi đóng image bất biến |
+| `tp_clean_cache.py` | Dọn cache (`__pycache__`, `.ruff_cache`, `.playwright-cli`, `frontend/dist`, `.vite`) & staging `releases\rel-*\source` theo allowlist; mặc định `--dry-run`, bảo vệ DB/filestore/secrets/backups/symlink và xuất manifest JSON |
 | `tp_partner_import.py` | CLI nhập danh bạ Khách hàng & Đối tác từ Excel KH-KD (dry-run preview, apply idempotent, rollback theo batch) |
 | `ai_workflow.py` | Checkpoint `start/finish/check` theo `AGENTS.md` |
 | `backup_restore.py` | Backup/diễn tập khôi phục local ([runbook](../ops/runbooks/BACKUP_RESTORE.md)) |
