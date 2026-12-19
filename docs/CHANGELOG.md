@@ -1,5 +1,10 @@
 # TPD Holding — Nhật ký thay đổi
 
+## CHG-20261219-001 — 2026-12-19 — Đổi biểu tượng Trợ lý TPD sang chữ “AI” xanh (`#1F4CD9`) trên nền trắng (`#FFFFFF`) bằng Nano Banana (`tp_enterprise_ops 20.0.2.2.3`)
+
+- **Phạm vi:** Thay 4 tệp `custom_addons/tp_enterprise_ops/static/img/tpd_assistant_mascot_{128,256}.{png,webp}` bằng ảnh chữ “AI” xanh trên nền trắng tạo bằng Nano Banana (căn giữa trong khung tròn, `128px`: `5,093 B`/`1,800 B`; `256px`: `15,828 B`/`3,196 B`), tăng `TP_ASSISTANT_MASCOT_VER="20261219a"` (`ai_drawer.js`), đổi nền các khung tròn (`.tp-ai-fab`, `.tp-ai-avatar`, `.tp-ai-hero-emblem`, `.tp-ai-msg-avatar`) sang `#ffffff` (`ai_drawer.scss`) và đồng bộ SVG dự phòng (`ai_drawer.xml`).
+- **Kiểm tra:** Kiểm tra ảnh PNG/WebP, `py_compile`, XML, `node --check`, `git diff --check`, `ai_workflow.py finish/check`.
+
 ## CHG-20261218-007 — 2026-12-18 — Dọn dẹp chuyên sâu ổ `C:` trên máy cá nhân & `PAC-PC` và bổ sung cơ chế chống phình dung lượng (`scripts/tp_env_ctl.ps1`, `scripts/tp_clean_cache.py`, `.gitignore`)
 
 - **Phạm vi:** Dọn 3 worktree sạch đã phát hành xong (`C:\TANPHAT-att-ai-ui`, `C:\TANPHAT-device-gw`, `C:\TANPHAT-face-enti` bằng `git worktree remove`, giữ nguyên nhánh/commit trong `.git`), dọn cache tái tạo được và log test/migration cũ trên máy cá nhân (bảo toàn 100% PostgreSQL, filestore, secrets, backups, dirty WIP `C:\TANPHAT ONE` và 2 worktree Codex dirty); trên `PAC-PC` dọn 9 thư mục staging `C:\TANPHAT-prod\releases\rel-*\source\` (`+10.67 GB` trống thực tế trên `C:`, giữ nguyên mọi `release-manifest.json` & `release-history.jsonl`), `probe-20261218-gw`, 658 `__pycache__` trong `C:\Projects\TANPHAT-ONE`, và 8 image Docker cũ chỉ thuộc TANPHAT (`-7.58 GB` nội bộ Docker, giữ `rel-20261218-007/006/005` & gateway đang chạy, không chạm `retail_ai`, `9router`, `postgres`, `C:\TANPHAT-backups` hay VHDX). Bổ sung tự động xóa `$srcDir` trong `scripts/tp_env_ctl.ps1`, công cụ `scripts/tp_clean_cache.py` (mặc định `--dry-run`, allowlist, khóa bảo vệ, manifest JSON) + `scripts/tests/test_tp_clean_cache.py`, cập nhật `.gitignore`, `scripts/README.md` và `docs/operations/TP_ENVIRONMENT_SPLIT_AND_RELEASE_RUNBOOK.md`.

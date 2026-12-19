@@ -20,8 +20,8 @@
     place-items: center;
     border: 2px solid #9cccf0;
     border-radius: 50%;
-    background: radial-gradient(circle at 50% 24%, #ffffff 0%, #ebf5ff 70%, #d5ebff 100%);
-    box-shadow: 0 12px 26px -10px rgba(0, 146, 221, 0.52), 0 3px 8px rgba(15, 23, 42, 0.14);
+    background: #ffffff;
+    box-shadow: 0 12px 26px -10px rgba(31, 76, 217, 0.36), 0 3px 8px rgba(15, 23, 42, 0.14);
     cursor: grab;
     touch-action: none; // only the icon owns the drag gesture; the page keeps scrolling
     user-select: none;
@@ -208,7 +208,7 @@
     height: 40px;
     border-radius: 50%;
     border: 1.5px solid #9cccf0;
-    background: radial-gradient(circle at 50% 24%, #ffffff 0%, #ebf5ff 70%, #d5ebff 100%);
+    background: #ffffff;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -498,7 +498,7 @@
     width: 68px;
     height: 68px;
     border-radius: 50%;
-    background: radial-gradient(circle at 50% 24%, #ffffff 0%, #ebf5ff 68%, #d5ebff 100%);
+    background: #ffffff;
     border: 2px solid #9cccf0;
     display: inline-flex;
     align-items: center;
@@ -631,7 +631,7 @@
     height: 24px;
     border-radius: 50%;
     border: 1px solid #b5d8f4;
-    background: radial-gradient(circle at 50% 24%, #ffffff 0%, #ebf5ff 75%, #d5ebff 100%);
+    background: #ffffff;
     display: inline-flex;
     align-items: center;
     justify-content: center;
