@@ -1,9 +1,14 @@
 # TPD Holding — Nhật ký thay đổi
 
+## CHG-20261219-002 — 2026-12-19 — Biên nhận phát hành Production `rel-20261219-001` (`789942a4`) cho biểu tượng Trợ lý TPD “AI” xanh trên nền trắng
+
+- **Phạm vi:** Tài liệu biên nhận thuần túy (không build/restart/upgrade thêm).
+- **Biên nhận:** `tp-prod-odoo` `tanphat-one-prod:rel-20261219-001` (`healthy`), `tp_enterprise_ops` `20.0.2.2.3`, backup `C:\TANPHAT-backups\prod-env\20261219T135137`, `/web/health` `200`, 4 ảnh `?v=20261219a` HTTP `200`, bundle live `/web/assets/651cd0a/web.assets_web.min.js` (`has20261219a=True`) & `/web/assets/ec8213a/web.assets_web.min.css` (`hasNewBlueShadow=True`), `PROD_ODOO_ERR_COUNT=0`, `C:` trống `47.45 GB`.
+
 ## CHG-20261219-001 — 2026-12-19 — Đổi biểu tượng Trợ lý TPD sang chữ “AI” xanh (`#1F4CD9`) trên nền trắng (`#FFFFFF`) bằng Nano Banana (`tp_enterprise_ops 20.0.2.2.3`)
 
 - **Phạm vi:** Thay 4 tệp `custom_addons/tp_enterprise_ops/static/img/tpd_assistant_mascot_{128,256}.{png,webp}` bằng ảnh chữ “AI” xanh trên nền trắng tạo bằng Nano Banana (căn giữa trong khung tròn, `128px`: `5,093 B`/`1,800 B`; `256px`: `15,828 B`/`3,196 B`), tăng `TP_ASSISTANT_MASCOT_VER="20261219a"` (`ai_drawer.js`), đổi nền các khung tròn (`.tp-ai-fab`, `.tp-ai-avatar`, `.tp-ai-hero-emblem`, `.tp-ai-msg-avatar`) sang `#ffffff` (`ai_drawer.scss`) và đồng bộ SVG dự phòng (`ai_drawer.xml`).
-- **Kiểm tra:** Kiểm tra ảnh PNG/WebP, `py_compile`, XML, `node --check`, `git diff --check`, `ai_workflow.py finish/check`.
+- **Kiểm tra & Production (`rel-20261219-001 / 789942a4`, `USER-STANDING-20261208-TPD-AUTO`):** Static (`py_compile`, XML, `node --check`, Pillow 128/256 PNG/WebP, `git diff --check`, `ai_workflow.py finish/check`) PASS; DEV (`127.0.0.1:8079`) 4 ảnh HTTP `200`; backup Production `C:\TANPHAT-backups\prod-env\20261219T135137` (`11,091,866` B, SHA-256 `93542596…E132C5E5`, `18,059` TOC); `/web/health` `200` (`production`, `789942a4`), 4 ảnh `?v=20261219a` HTTP `200` (`5093`/`1800`/`15828`/`3196` B), bundle live `/web/assets/651cd0a/web.assets_web.min.js` (`has20261219a=True`, `hasOld20261218c=False`) & `/web/assets/ec8213a/web.assets_web.min.css` (`hasNewBlueShadow=True`), `PROD_ODOO_ERR_COUNT=0`, `C:` trống `47.45 GB`.
 
 ## CHG-20261218-007 — 2026-12-18 — Dọn dẹp chuyên sâu ổ `C:` trên máy cá nhân & `PAC-PC` và bổ sung cơ chế chống phình dung lượng (`scripts/tp_env_ctl.ps1`, `scripts/tp_clean_cache.py`, `.gitignore`)
 
